@@ -856,15 +856,16 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
           <span style={{ flex: 1 }} />
           {(encounter.creatures.length > 0 || allTraps.length > 0) && (
             <button onClick={startCombat}
-              title="Start combat with this encounter" className="btn btn-primary"
-              style={{ padding: '3px 12px', fontSize: 'var(--font-size-xs)' }}>
+              title="Start combat with this encounter" className="btn btn-sm btn-primary">
               Start Combat <Icon name="play" style={{ verticalAlign: '-0.125em' }} />
             </button>
           )}
         </div>
       </div>{/* end encounter card */}
 
-      {/* Bottom of left column: creature search OR template search */}
+      {/* Bottom of left column: creature search OR template search. One box with the card's share of the height,
+          whatever it holds (the tabs and a list, or treasure mode's Items list alone), so the card never resizes. */}
+      <div className="encounter-selectors" style={{ flex: '1 1 0', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', minHeight: 0 }}>
       {templateModeKey ? (() => {
         const targetEc = encounter.creatures.find(c => ecMatches(c, templateModeKey))
         const appliedNames = targetEc?.monsterTemplates ?? []
@@ -880,12 +881,14 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
           />
         )
       })() : (
-        treasureMode ? (
-          // Treasure mode (the footer's Treasure button): the items to place in the encounter, whose treasure shows above.
+        treasureMode ? <>
+          {/* Treasure mode (the footer's Treasure button): the items to place in the encounter, whose treasure shows above.
+              The tabs stay (none selected) so nothing moves; picking one leaves treasure mode for it. */}
+          <SelectorTabs tab={selectorTab} onTab={t => { setSelectorTab(t); setSelectorPick(null) }} />
           <RecordSelector kind="item" list={itemList} pick={selectorPick} onPick={pickFromSelector}
             onAdd={r => void createTreasure(partyLevel ?? 1, { item: itemRefOf(r), encounterId: encounter.id })}
             headerExtra={<button className="btn btn-sm" onClick={leaveTreasure} title="Back to the encounter's list and the Monsters, Traps and Skill challenges tabs (Esc)">Done</button>} />
-        ) : <>
+        </> : <>
           <SelectorTabs tab={selectorTab} onTab={setSelectorTab} />
           {selectorTab === 'monsters'
             ? <CompendiumSearchPanel comp={comp} onActivate={addCreature} onSelect={selectPreview}
@@ -899,6 +902,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
                 onAdd={r => save({ traps: withTrap(encounter.traps ?? [], trapRefOf(r)) })} />}
         </>
       )}
+      </div>{/* end selectors */}
       </div>{/* end left column */}
 
       {/* ─── Right column: preview ─── */}
@@ -1190,17 +1194,6 @@ const LEVEL_CELLS: { delta: number; label: string; color: string }[] = [
   { delta: 6, label: 'Deadly', color: DIFFICULTY_COLORS.Deadly },
 ]
 
-/** A footer button of the encounter builder, filled while it has something set. */
-const footerButton = (active: boolean): React.CSSProperties => ({
-  padding: '3px 12px', borderRadius: 'var(--radius-sm)',
-  border: '1px solid var(--border)',
-  background: active ? 'var(--active)' : 'transparent',
-  color: active ? 'var(--text)' : 'var(--muted)',
-  fontWeight: 600, fontSize: 'var(--font-size-xs)',
-  cursor: 'pointer', lineHeight: 1.2,
-  display: 'inline-flex', alignItems: 'center', gap: 4,
-})
-
 /**
  * The footer's Treasure button, with the count placed in this encounter: it toggles treasure mode, the encounter's
  * treasure and the items to add to it in place of the selector tabs (pressed while open). Its treasure is granted
@@ -1209,7 +1202,7 @@ const footerButton = (active: boolean): React.CSSProperties => ({
 function EncounterTreasureButton({ encounter, active, onClick }: { encounter: Encounter; active: boolean; onClick: () => void }) {
   const count = useCampaignStore(s => s.treasures.filter(t => t.encounterId === encounter.id).length)
   return (
-    <button className="encounter-treasure-button" aria-pressed={active} onClick={onClick} style={{ ...footerButton(count > 0), ...(active ? { borderColor: 'var(--accent)', color: 'var(--text)' } : {}) }}
+    <button className={`btn btn-sm${active ? ' btn-primary' : ''} encounter-treasure-button`} aria-pressed={active} onClick={onClick}
       title={active ? 'Back to the selector tabs (Esc)' : count ? `${count} treasure${count === 1 ? '' : 's'} placed in this encounter: show and add treasure` : 'Place treasure in this encounter'}>
       <Icon name="coins" /> Treasure{count ? ` (${count})` : ''}
     </button>
@@ -1230,7 +1223,7 @@ function BackgroundImagePicker({ imageId, onChange }: { imageId?: string; onChan
         title={imageId
           ? `Player-screen background set${imageUrl ? ' — click to replace' : ''}`
           : 'Set a background image for the player display'}
-        style={footerButton(!!imageId)}
+        className="btn btn-sm"
       >
         <Icon name="image" /> {imageId ? 'Background' : 'Add background'}
       </button>

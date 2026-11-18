@@ -287,10 +287,16 @@ app.whenReady().then(async () => {
     await until(() => ![...document.querySelectorAll('.encounter-trap-row input[aria-label="Trap name"]')].some(i => i.value === 'Snare Line'), 'the removed trap row')
     // Treasure mode: the footer's Treasure button (not a tab) puts the encounter's treasure and the items in place of the tabs.
     if (await js(() => [...document.querySelectorAll('.encounter-selector-tabs button')].some(b => b.textContent === 'Items'))) throw new Error('Items is still a selector tab')
+    const cardHeight = () => js(() => Math.round(document.querySelector('.encounter-body').closest('.stat-block-4e').getBoundingClientRect().height))
+    const listModeHeight = await cardHeight()
+    const listTableTop = await js(() => Math.round(document.querySelector('.encounter-selectors > :last-child').getBoundingClientRect().top))
     await js(() => document.querySelector('.encounter-treasure-button').click())
     // The encounter's treasure takes its list's place; the Items table takes the tabs' place, at their full height.
-    await until(() => !!document.querySelector('.encounter-body .encounter-treasure-list') && !document.querySelector('.encounter-creatures') && !!document.querySelector('.encounter-selector-items') && !document.querySelector('.encounter-selector-tabs'), 'treasure mode')
+    const tableTop = () => js(() => Math.round(document.querySelector('.encounter-selectors > :last-child').getBoundingClientRect().top))
+    await until(() => !!document.querySelector('.encounter-body .encounter-treasure-list') && !document.querySelector('.encounter-creatures') && !!document.querySelector('.encounter-selector-items') && !document.querySelector('.encounter-selector-tabs [aria-selected="true"]'), 'treasure mode, no tab selected')
     if (await js(() => document.querySelector('.encounter-treasure-button').getAttribute('aria-pressed') !== 'true')) throw new Error('The Treasure button is not pressed in treasure mode')
+    if (await cardHeight() !== listModeHeight) throw new Error('The encounter card resized in treasure mode: ' + listModeHeight + ' -> ' + await cardHeight())
+    if (await tableTop() !== listTableTop) throw new Error('The table below moved in treasure mode: ' + listTableTop + ' -> ' + await tableTop())
     await setInput('.encounter-selector-items input[aria-label="Search items"]', 'Lantern')
     await until(() => document.querySelectorAll('.encounter-selector-items .record-row').length === 1, 'the item search')
     await dblclick('.encounter-selector-items .record-row')
@@ -306,7 +312,7 @@ app.whenReady().then(async () => {
     await js(id => window.api.entity.delete('treasure', id), encTreasure.id)
     // Esc leaves treasure mode for the tab it came from.
     await js(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
-    await until(() => !!document.querySelector('.encounter-selector-tabs') && !document.querySelector('.encounter-treasure-list') && !!document.querySelector('.encounter-creatures'), 'the list and tabs again')
+    await until(() => !!document.querySelector('.encounter-selector-tabs [aria-selected="true"]') && !document.querySelector('.encounter-treasure-list') && !!document.querySelector('.encounter-creatures'), 'the list and a selected tab again')
     await tab('Traps')
     await sleep(300)
     await screenshot('out/encounter-selectors.png')
