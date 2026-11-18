@@ -10,6 +10,7 @@ import { useCampaignStore } from '../../stores/campaign-store'
 import { Modal } from '../shared/Modal'
 import { useItemFacts } from './item-refs'
 import { gp, saveTreasure } from './treasure-data'
+import { missingName } from '../shared/missing'
 
 export type GrantPlace = { encounterId: string } | { questId: string }
 /** `none`: nothing to grant; `granted`: some or all granted; `skipped`: ended without granting; `cancel`: not ended. */
@@ -60,7 +61,7 @@ function GrantDialog({ pending }: { pending: Pending }) {
   const name = (t: Treasure) => {
     if (t.money) return `${t.money.text || 'Money'} (${gp(t.money.gp)})`
     const f = t.item ? facts(t.item) : undefined
-    return f === undefined ? 'Loading…' : f === null ? 'An item that no longer exists' : f.name
+    return f === undefined ? 'Loading…' : f === null ? missingName('item', t.item!) : f.name
   }
   return (
     <Modal title={pending.title} onClose={() => close('cancel')} minWidth={420} maxWidth={620}

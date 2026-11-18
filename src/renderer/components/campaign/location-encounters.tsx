@@ -15,6 +15,8 @@ import { useParty } from '../treasure/treasure-data'
 import { useEncounterXp } from '../rewards/encounter-xp'
 import { useChallengeFacts } from '../challenge/challenge-refs'
 import { useTrapRows } from './EncounterTraps'
+import { useTrapMissing } from '../trap/trap-refs'
+import { missingName } from '../shared/missing'
 import { StandaloneChallenge } from './SkillChallenges'
 import { createLocationEncounter, detachEncounter, useLocationEncounter } from './location-rows'
 import { encounterDifficulty, encounterLevel } from '../creature/dnd4e-utils'
@@ -93,6 +95,7 @@ export function EncounterSection({ location, editing }: { location: Location; ed
   const previews = useRowPreviews(e?.creatures ?? [])
   const trapRows = useTrapRows(e?.traps ?? [])
   const challengeFacts = useChallengeFacts()
+  const missingTrap = useTrapMissing()
   const header = (title: string, actions?: React.ReactNode, level?: number, difficulty?: { label: string; color: string }) => (
     <div className="sb-header" style={{ gap: 6 }}>
       <span className="sb-name">{title}</span>
@@ -160,7 +163,7 @@ export function EncounterSection({ location, editing }: { location: Location; ed
             const m = previews?.[i]?.monster
             return (
               <RowCells key={i}>
-                <RowName name={ec.overrideName || m?.name || (previews ? 'This creature no longer exists' : 'Loading…')} />
+                <RowName name={ec.overrideName || m?.name || (previews ? missingName('creature', ec) : 'Loading…')} />
                 <PlainNumber value={m?.level} />
                 <span style={mutedCell}>{m ? cap(m.role ?? '') : ''}</span>
                 <span style={mutedCell}>{m?.xp.toLocaleString('en-US')}</span>
@@ -174,7 +177,7 @@ export function EncounterSection({ location, editing }: { location: Location; ed
             const info = trapRows[i]
             return (
               <RowCells key={`trap-${i}`}>
-                <RowName name={info?.name ?? 'Loading…'} />
+                <RowName name={info?.name ?? (missingTrap(t) ? missingName('trap', t) : 'Loading…')} />
                 <PlainNumber value={info?.level} />
                 <span style={kindCell}>{info?.kind}</span>
                 <span style={mutedCell}>{info?.xp.toLocaleString('en-US')}</span>
@@ -189,7 +192,7 @@ export function EncounterSection({ location, editing }: { location: Location; ed
             const level = challengeLevel(c, f, frame)
             return (
               <RowCells key={`challenge-${i}`}>
-                <RowName name={c.overrideName || f?.name || 'Loading…'} />
+                <RowName name={c.overrideName || f?.name || (f === null ? missingName('skill challenge', c) : 'Loading…')} />
                 <PlainNumber value={level} />
                 <span style={kindCell}>Challenge</span>
                 <span style={mutedCell}>{f ? challengeXp(level, 1).toLocaleString('en-US') : ''}</span>

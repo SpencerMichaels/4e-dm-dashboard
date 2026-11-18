@@ -11,6 +11,8 @@ import { generateId } from '@common/utils/id'
 import { useCampaignStore } from '../../stores/campaign-store'
 import { useParty } from '../treasure/treasure-data'
 import { TrapPreview, useTrapRows, trapKey } from './EncounterTraps'
+import { useTrapMissing } from '../trap/trap-refs'
+import { missingName } from '../shared/missing'
 import { withChallenge } from './SkillChallenges'
 import { ListHeader, ListRow, PlainNumber, RemoveButton, RowCells, RowName, controlsCell, kindCell, mutedCell } from './encounter-rows'
 
@@ -73,6 +75,7 @@ export function LocationTraps({ location, onLocation, editing }: {
 }) {
   const traps = location.traps ?? []
   const rows = useTrapRows(traps.map(r => ({ ...r, count: 1 })))
+  const missing = useTrapMissing()
   const [open, setOpen] = useState<string | null>(null)
   if (!traps.length) return null
   return <>
@@ -87,7 +90,7 @@ export function LocationTraps({ location, onLocation, editing }: {
             <ListRow className="location-trap-row" selected={selected} onSelect={() => setOpen(selected ? null : key)}
               title="Its encounter here takes it into combat, hidden">
               <RowCells>
-                <RowName name={info?.name ?? 'Loading…'} />
+                <RowName name={info?.name ?? (missing(ref) ? missingName('trap', ref) : 'Loading…')} />
                 <PlainNumber value={info?.level} />
                 <span style={kindCell} title={info ? `${info.kind}${info.role ? ' (' + info.role.toLowerCase() + ')' : ''}` : ''}>{info?.kind}</span>
                 <span style={mutedCell}>{info?.xp.toLocaleString('en-US')}</span>

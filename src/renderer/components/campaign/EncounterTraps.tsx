@@ -5,7 +5,8 @@ import { useMemo } from 'react'
 import type { EncounterTrap, TrapRef } from '@common/types'
 import { Icon } from '../shared/Icon'
 import { CountStepper, ListRow, PlainNumber, RemoveButton, RowCells, RowName, controlsCell, kindCell, mutedCell, totalCell } from './encounter-rows'
-import { customTrap, trapKey, useTrap, useTrapSources } from '../trap/trap-refs'
+import { customTrap, trapKey, useTrap, useTrapMissing, useTrapSources } from '../trap/trap-refs'
+import { missingName } from '../shared/missing'
 import { TrapStatblock } from '../trap/TrapStatblock'
 
 export interface TrapRowInfo { key: string; name: string; level: number; role: string; kind: string; xp: number }
@@ -21,7 +22,7 @@ export function useTrapRows(traps: EncounterTrap[]): TrapRowInfo[] {
       const t = customTrap(et, records, library)
       return t ? [{ key: trapKey(et), name: et.overrideName || t.name, level: t.level, role: cap(t.role), kind: cap(t.kind), xp: t.xp }] : []
     }
-    const e = index.find(x => x.id === et.compendiumId)
+    const e = (index ?? []).find(x => x.id === et.compendiumId)
     return e ? [{ key: trapKey(et), name: et.overrideName || e.name, level: e.level, role: e.role, kind: e.trapType, xp: e.xp }] : []
   }), [traps, records, library, index])
 }
@@ -43,6 +44,7 @@ interface Props {
 export function EncounterTraps({ traps, onChange, selectedKey, onSelect, location }: Props) {
   const fromLocation = (location?.traps ?? []).map(r => ({ ...r, count: 1 }))
   const rows = useTrapRows([...traps, ...fromLocation])
+  const missing = useTrapMissing()
   const update = (key: string, patch: Partial<EncounterTrap>) => onChange(traps.map(t => trapKey(t) === key ? { ...t, ...patch } : t))
   const select = (key: string) => onSelect(selectedKey === key ? null : key)
   // The role cell shows the kind (trap or hazard); its title adds the role.
@@ -56,7 +58,7 @@ export function EncounterTraps({ traps, onChange, selectedKey, onSelect, locatio
       return (
         <ListRow key={key} className="encounter-trap-row" selected={selected} onSelect={() => select(key)}>
           <RowCells>
-            <RowName name={info?.name ?? 'Loading…'} original={et.overrideName ?? info?.name} renamed={!!et.overrideName}
+            <RowName name={info?.name ?? (missing(et) ? missingName('trap', et) : 'Loading…')} original={et.overrideName ?? info?.name} renamed={!!et.overrideName}
               onRename={name => update(key, { overrideName: name })} />
             <PlainNumber value={info?.level} />
             <span style={kindCell} title={kindTitle(info)}>{info?.kind}</span>
@@ -83,7 +85,7 @@ export function EncounterTraps({ traps, onChange, selectedKey, onSelect, locatio
         <ListRow key={key} className="encounter-trap-row location-trap-row" selected={selected} onSelect={() => select(key)}
           title={`Noted on ${location!.name}: it joins this encounter's combat, hidden (edit it on the location's page)`}>
           <RowCells>
-            <RowName name={info?.name ?? 'Loading…'} suffix={`· from ${location!.name}`} />
+            <RowName name={info?.name ?? (missing(et) ? missingName('trap', et) : 'Loading…')} suffix={`· from ${location!.name}`} />
             <PlainNumber value={info?.level} />
             <span style={kindCell} title={kindTitle(info)}>{info?.kind}</span>
             <span style={mutedCell}>{info?.xp.toLocaleString()}</span>

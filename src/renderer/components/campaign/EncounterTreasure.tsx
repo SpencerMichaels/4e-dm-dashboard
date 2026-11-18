@@ -10,6 +10,7 @@
 import type { Treasure } from '@common/types'
 import { useCampaignStore } from '../../stores/campaign-store'
 import { Icon } from '../shared/Icon'
+import { missingName } from '../shared/missing'
 import { GhostNumberInput } from '../shared/GhostNumberInput'
 import { useItemFacts } from '../treasure/item-refs'
 import { deleteTreasure, saveTreasure } from '../treasure/treasure-data'
@@ -57,7 +58,7 @@ export function TreasureList({ place, selectedId, onSelect, empty = 'Add items f
             <RowCells>
               {t.money
                 ? <RowName name={t.money.text} placeholder="Money" onRename={text => update({ money: { ...t.money!, text: text ?? '' } })} />
-                : <RowName name={f === undefined ? 'Loading…' : f === null ? 'This item no longer exists' : f.name} />}
+                : <RowName name={f === undefined ? 'Loading…' : f === null ? missingName('item', t.item!) : f.name} />}
               {t.money ? <span /> : <PlainNumber value={f?.level} />}
               {(() => { const kind = t.money ? 'Money' : f ? (f.consumable ? 'Consumable' : cap(f.rarity ?? '')) : ''; return <span style={kindCell} title={kind}>{kind}</span> })()}
               {t.money

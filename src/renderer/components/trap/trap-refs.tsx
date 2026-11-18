@@ -1,5 +1,5 @@
 // Traps by reference (a campaign trap record, a Library one, or a published trap), shared by encounters and
-// locations: the sources to resolve them, a loader for the kit trap, and a search to add one. Library traps
+// locations: the sources to resolve them, whether a reference finds nothing, and a loader for the kit trap. Library traps
 // are used live, like published ones.
 
 import { useEffect, useMemo, useState } from 'react'
@@ -19,10 +19,24 @@ type TrapRecords = { id: string; content: Trap }[]
 export function useTrapSources() {
   const records = useCampaignStore(s => s.traps)
   const library = useLibraryStore(s => s.traps)
-  const [index, setIndex] = useState<TrapIndexEntry[]>([])
+  // null until the published index has loaded (so a reference it lacks can be told from one still loading).
+  const [index, setIndex] = useState<TrapIndexEntry[] | null>(null)
   const version = useContentStore(s => s.version)
   useEffect(() => { void loadIndex(version).then(setIndex) }, [version])
   return { records, library, index }
+}
+
+/**
+ * Whether a reference finds no trap: a campaign or Shared trap since deleted, or a published one the installed
+ * content pack doesn't have. Undefined while the published index loads.
+ */
+export function useTrapMissing(): (ref: TrapRef) => boolean | undefined {
+  const { records, library, index } = useTrapSources()
+  return useMemo(() => (ref: TrapRef) => {
+    const custom = customTrap(ref, records, library)
+    if (custom !== undefined) return custom === null
+    return index === null ? undefined : !index.some(e => e.id === ref.compendiumId)
+  }, [records, library, index])
 }
 
 /** A campaign or Library trap a reference points to (undefined for a published reference). */
@@ -53,38 +67,6 @@ export function useTrap(ref: TrapRef | undefined): Trap | null | undefined {
   return trap
 }
 
-/** A search box over campaign, Library, and published traps; Enter adds the first match. */
-export function TrapSearch({ onAdd, placeholder = '+ Add a trap…', style }: { onAdd: (ref: TrapRef) => void; placeholder?: string; style?: React.CSSProperties }) {
-  const { records, library, index } = useTrapSources()
-  const [query, setQuery] = useState('')
-  const results = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return []
-    const custom = records.filter(r => r.content.name.toLowerCase().includes(q)).map(r => ({ ref: { trapId: r.id } as TrapRef, name: r.content.name, level: r.content.level, label: 'Custom' }))
-    const shared = library.filter(r => r.content.name.toLowerCase().includes(q)).map(r => ({ ref: { libraryId: r.id } as TrapRef, name: r.content.name, level: r.content.level, label: 'Shared' }))
-    const published = index.filter(e => e.name.toLowerCase().includes(q)).map(e => ({ ref: { compendiumId: e.id } as TrapRef, name: e.name, level: e.level, label: e.trapType }))
-    return [...custom, ...shared, ...published].slice(0, 8)
-  }, [query, records, library, index])
-  const add = (ref: TrapRef) => { onAdd(ref); setQuery('') }
-  const small = { fontSize: 'var(--font-size-xs)' }
-  return (
-    <div className="trap-search" style={{ position: 'relative', ...style }}>
-      <input className="ghost" value={query} onChange={e => setQuery(e.target.value)} placeholder={placeholder} aria-label="Search traps to add"
-        onKeyDown={e => { if (e.key === 'Enter' && results[0]) add(results[0].ref); if (e.key === 'Escape') setQuery('') }}
-        style={{ ...small, width: '100%' }} />
-      {results.length > 0 && (
-        <div className="trap-search-results" role="listbox" style={{ position: 'absolute', left: 0, right: 0, top: '100%', zIndex: 20, background: 'var(--surface)', border: '1px solid var(--border)', padding: '2px 6px' }}>
-          {results.map(r => (
-            <button key={trapKey(r.ref)} role="option" aria-selected={false} onClick={() => add(r.ref)}
-              style={{ ...small, display: 'flex', width: '100%', justifyContent: 'space-between', gap: 8, background: 'none', border: 'none', cursor: 'pointer', padding: '1px 0', color: 'inherit' }}>
-              <span>{r.name}</span><span style={{ color: 'var(--muted)' }}>{r.label} · L{r.level}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
 
 /** Several kit traps at once (references that no longer resolve are left out). */
 export function useTraps(refs: TrapRef[]): Trap[] {

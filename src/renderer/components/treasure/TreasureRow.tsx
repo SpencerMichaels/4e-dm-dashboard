@@ -5,6 +5,7 @@
 import type { Treasure, TreasureSlot } from '@common/types'
 import type { ItemFacts } from '@common/rules/treasure'
 import { Icon } from '../shared/Icon'
+import { missingName } from '../shared/missing'
 import { deleteTreasure, gp, useLiveTreasure, usePlaces } from './treasure-data'
 
 const small = { fontSize: 'var(--font-size-xs)' }
@@ -39,7 +40,7 @@ export function TreasureRow({ treasure, facts, showLevel, showPlace = true, slot
         <span style={muted}>gp</span>
       </> : <>
         <span style={{ ...small, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: 600 }}>
-          {facts === undefined ? 'Loading…' : facts === null ? 'This item no longer exists' : facts.name}
+          {facts === undefined ? 'Loading…' : facts === null ? missingName('item', treasure.item ?? {}) : facts.name}
         </span>
         <span style={muted}>{facts ? facts.consumable ? `L${facts.level} · ${facts.priceGp != null ? gp(facts.priceGp) : 'no price'}` : `L${facts.level}${facts.rarity ? ' ' + facts.rarity : ''}` : ''}</span>
       </>}

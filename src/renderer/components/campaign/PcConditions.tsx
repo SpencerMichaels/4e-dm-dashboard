@@ -15,6 +15,7 @@ import { generateId } from '@common/utils/id'
 import { diseaseKey, useDisease, useDiseaseNames } from '../disease/disease-refs'
 import { DiseaseStatblock } from '../disease/DiseaseStatblock'
 import { Modal } from '../shared/Modal'
+import { missingName } from '../shared/missing'
 
 const dc = (v: number | { text: string }) => typeof v === 'number' ? `DC ${v}` : v.text
 const now = () => new Date().toISOString()
@@ -85,7 +86,7 @@ function PcDiseaseRow({ carried, onChange }: { carried: PcDisease; onChange: (ne
   const [open, setOpen] = useState(false)
   const [roll, setRoll] = useState('')
   if (disease === undefined) return null
-  const name = disease?.name ?? 'This disease no longer exists'
+  const name = disease?.name ?? missingName('disease', carried)
   const small = { fontSize: 'var(--font-size-xs)', padding: '1px 8px' }
 
   const move = (d: Disease, stage: number, outcome: EnduranceOutcome) => {

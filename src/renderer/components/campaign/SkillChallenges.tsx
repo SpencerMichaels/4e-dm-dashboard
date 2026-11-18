@@ -21,6 +21,7 @@ import { useLiveRecord, useParty } from '../treasure/treasure-data'
 import { ChallengeStatblock } from '../challenge/ChallengeStatblock'
 import { challengeKey, useChallenge, useChallengeFacts } from '../challenge/challenge-refs'
 import { askGrant } from '../treasure/grant'
+import { missingName } from '../shared/missing'
 
 const small = { fontSize: 'var(--font-size-xs)' }
 const now = () => new Date().toISOString()
@@ -64,7 +65,7 @@ export function EncounterChallenges({ encounter, frame, save, selectedKey, onSel
       // Its level without this row's own: the challenge's, or the encounter's for one that follows the party.
       const base = challengeLevel({ ...row, level: undefined }, f, frame)
       const selected = selectedKey === key
-      const name = f === undefined ? 'Loading…' : f === null ? 'This skill challenge no longer exists' : row.overrideName || f.name
+      const name = f === undefined ? 'Loading…' : f === null ? missingName('skill challenge', row) : row.overrideName || f.name
       return (
         <ListRow key={key} className="encounter-challenge-row" selected={selected} onSelect={() => onSelect(selected ? null : key)}>
           <RowCells>
@@ -116,7 +117,7 @@ export function StandaloneChallenge({ encounter }: { encounter: Encounter }) {
   const level = challengeLevel(row, c, e.level ?? party.level)
   const grant = () => askGrant({ encounterId: e.id }, `Grant treasure: ${c?.name ?? e.name ?? 'the skill challenge'}`)
   if (c === undefined) return null
-  if (c === null) return <div className="sb-row" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>This skill challenge no longer exists</div>
+  if (c === null) return <div className="sb-row" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>{missingName('skill challenge', row)}</div>
   return (
     <div className="location-challenge">
       {record && editing

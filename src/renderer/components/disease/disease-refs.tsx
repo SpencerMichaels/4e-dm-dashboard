@@ -11,6 +11,7 @@ import { useLibraryStore } from '../../stores/library-store'
 import { cachedPerVersion, useContentStore } from '../../stores/content-store'
 import { DiseaseStatblock } from './DiseaseStatblock'
 import { Icon } from '../shared/Icon'
+import { missingName } from '../shared/missing'
 
 export { diseaseKey } from '@common/rules/pc-conditions'
 
@@ -88,7 +89,7 @@ export function DiseaseChips({ text }: { text: string }) {
 function OpenDisease({ diseaseRef }: { diseaseRef: DiseaseRef }) {
   const disease = useDisease(diseaseRef)
   if (disease === undefined) return <div style={{ fontSize: 11, color: 'var(--muted)' }}>Loading…</div>
-  if (!disease) return <div style={{ fontSize: 11, color: 'var(--muted)' }}>This disease no longer exists.</div>
+  if (!disease) return <div style={{ fontSize: 11, color: 'var(--muted)' }}>{missingName('disease', diseaseRef)}</div>
   return <div className="disease-open" style={{ marginTop: 4 }}><DiseaseStatblock disease={disease} /></div>
 }
 
