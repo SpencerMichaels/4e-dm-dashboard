@@ -117,6 +117,9 @@ app.whenReady().then(async () => {
     if (banner.height < 32 || banner.height > 180) throw new Error('The campaign banner is not between 32 and 180px tall: ' + banner.height)
     if (banner.scrolls) throw new Error('The session board scrolls with a banner')
     if (!banner.name) throw new Error('The campaign banner does not show the campaign name')
+    // Edit sits right after the name; the image icons only show while editing.
+    if (await js(() => { const h = document.querySelector('.home-banner h1').getBoundingClientRect(), e = document.querySelector('.home-banner button[aria-label="Edit"]').getBoundingClientRect(); return e.left - h.right < 0 || e.left - h.right > 16 })) throw new Error('The campaign banner\'s Edit is not right after the name')
+    if (await js(() => !!document.querySelector('.home-banner button[aria-label="Replace the image"], .home-banner button[aria-label="Remove the image"]'))) throw new Error('The campaign banner shows its image icons outside edit mode')
     // A short window: the banner shrinks (to a bar at most) rather than the board scrolling.
     const [winW, winH] = win.getContentSize()
     win.setContentSize(winW, 300)
@@ -126,11 +129,18 @@ app.whenReady().then(async () => {
     if (await js(() => { const main = document.querySelector('.home-board').parentElement; return main.scrollHeight > main.clientHeight || document.querySelector('.home-banner').getBoundingClientRect().height < 32 })) throw new Error('The session board scrolls in a short window, or the banner is under 32px')
     win.setContentSize(winW, winH)
     await until(h => document.querySelector('.home-banner').getBoundingClientRect().height === h, 'the banner back at full height', banner.height)
-    // The campaign's description, left of the party (which sits at the right): read only until Edit, which makes the banner a bar.
+    // The campaign's description, left of the party (which sits at the right): read only until Edit, which brings the
+    // image icons after Edit and leaves the banner and Edit where they were.
     if (await js(() => document.querySelector('.home-description-empty')?.textContent) !== 'This campaign has no description.') throw new Error('An empty campaign description does not say so')
     if (await js(() => { const main = document.querySelector('.home-board').parentElement, party = document.querySelector('.home-party'), d = document.querySelector('.home-description'); return Math.abs(main.getBoundingClientRect().left + main.clientWidth - party.getBoundingClientRect().right) > 30 || d.getBoundingClientRect().right > party.getBoundingClientRect().left })) throw new Error('The party is not at the right with the description beside it')
+    const homeEditAt = () => js(() => { const r = document.querySelector('.home-banner button[aria-label="Edit"]').getBoundingClientRect(); return `${Math.round(r.left)},${Math.round(r.top)}` })
+    const homeEditBefore = await homeEditAt()
     await js(() => document.querySelector('.home-banner button[aria-label="Edit"]').click())
-    await until(() => document.querySelector('.home-description .notes-prose')?.getAttribute('contenteditable') === 'true' && document.querySelector('.home-banner').getBoundingClientRect().height === 32, 'the description editor and the banner bar')
+    await until(() => document.querySelector('.home-description .notes-prose')?.getAttribute('contenteditable') === 'true' && !!document.querySelector('.home-banner button[aria-label="Remove the image"]'), 'the description editor and the image icons')
+    await sleep(200)
+    if (await js(h => document.querySelector('.home-banner').getBoundingClientRect().height !== h, banner.height)) throw new Error('Editing shrank the campaign banner')
+    if (await homeEditAt() !== homeEditBefore) throw new Error('Editing moved the campaign banner\'s Edit: ' + homeEditBefore + ' -> ' + await homeEditAt())
+    await screenshot('out/home-banner-edit.png')
     await js(() => { const p = document.querySelector('.home-description .notes-prose'); p.focus(); document.execCommand('insertText', false, 'The smoke over the city. ') })
     await until(() => window.api.campaign.list().then(cs => cs.some(c => (c.description ?? '').includes('The smoke over the city.'))), 'the description saved after a pause')
     await js(() => document.querySelector('.home-banner button[aria-label="Edit"]').click())
@@ -142,8 +152,12 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.home-description').textContent.includes('Paragraph 60.'), 'the long description')
     if (await js(() => { const main = document.querySelector('.home-board').parentElement, party = document.querySelector('.home-party'), d = document.querySelector('.home-description'); return main.scrollHeight > main.clientHeight || d.getBoundingClientRect().height > party.getBoundingClientRect().height + 1 })) throw new Error('A long campaign description makes the board taller')
     await js(() => window.api.campaign.update({ description: '' }))
+    await js(() => document.querySelector('.home-banner button[aria-label="Edit"]').click())
+    await until(() => !!document.querySelector('.home-banner button[aria-label="Remove the image"]'), 'the image icons in edit mode')
     await js(() => document.querySelector('.home-banner button[aria-label="Remove the image"]').click())
     await until(() => !document.querySelector('.home-banner') && !!document.querySelector('button[aria-label="Set a banner image"]'), 'the name heading again')
+    await js(() => document.querySelector('.home-board button[aria-label="Edit"]').click())
+    await until(() => !document.querySelector('button[aria-label="Set a banner image"]'), 'the name heading without its image icon outside edit mode')
     await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('PCs')).click())
     // The PCs page is the character library: no party level or level warnings (those are the Home board's).
     await until(() => document.querySelectorAll('.pc-library .pc-row').length === 2, 'the PCs page rows')
@@ -175,6 +189,8 @@ app.whenReady().then(async () => {
     const treeOrder = await js(() => [...document.querySelectorAll('.locations-tree [role="treeitem"]')].map(r => r.getAttribute('aria-level') + ' ' + r.querySelector('.location-tree-name').textContent).join(', '))
     if (!treeOrder.includes('1 Smoke Vault, 2 Smoke Hall, 3 Smoke Cell, 3 Smoke Ambush')) throw new Error('The tree does not nest the places: ' + treeOrder)
     if (!await js(() => !!document.querySelector('.locations-tree [data-id="smoke-ambush"] [aria-label="Event"]'))) throw new Error('The event is not marked as one')
+    // No treasure here yet: the Treasure column shows a dash.
+    if (await js(() => document.querySelector('.locations-tree [data-id="smoke-hall"] .location-tree-treasure')?.textContent) !== '–') throw new Error('A place without treasure does not show a dash in the Treasure column')
     // h collapses the selected place (the list's own keys), l expands it again.
     await js(() => document.querySelector('.locations-tree [data-id="smoke-hall"]').click())
     await js(() => document.querySelector('.locations-tree').dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true })))
@@ -219,9 +235,13 @@ app.whenReady().then(async () => {
     await js(() => document.querySelector('.location-banner .location-name').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
     await sleep(100)
     if (await js(() => !!document.querySelector('.location-banner input[aria-label="Location name"]'))) throw new Error('The name renames outside edit mode')
+    // The name bar's icons follow the name, Edit first; Set an image only while editing.
+    if (await js(() => { const n = document.querySelector('.location-banner .location-name').getBoundingClientRect(), e = document.querySelector('.location-edit').getBoundingClientRect(); return e.left - n.right < 0 || e.left - n.right > 16 })) throw new Error('The name bar\'s Edit is not right after the name')
+    if (await js(() => !!document.querySelector('.location-banner button[aria-label="Set an image"]'))) throw new Error('The name bar shows Set an image outside edit mode')
     await js(() => document.querySelector('.location-edit').click())
     const prose = '.location-notes .ProseMirror'
     await until(s => document.querySelector(s)?.getAttribute('contenteditable') === 'true', 'the description editor in edit mode', prose)
+    if (await js(() => { const b = document.querySelector('.location-banner button[aria-label="Set an image"]'), e = document.querySelector('.location-edit'); return !b || !(e.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) })) throw new Error('Set an image does not show after Edit while editing')
     // A formatted text editor storing Markdown: no box, no drag handle, no spellcheck (fantasy names aren't misspellings); it grows with its text.
     if (await js(s => document.querySelector(s).getAttribute('spellcheck'), prose) !== 'false') throw new Error('The description is spellchecked')
     if (await js(s => { const st = getComputedStyle(document.querySelector(s)); return [st.borderTopStyle, st.borderBottomStyle, st.outlineStyle, st.resize].some(v => v !== 'none') }, prose))
@@ -442,6 +462,9 @@ app.whenReady().then(async () => {
     // A web link opens in the system browser (main sends window.open there; stubbed here so no browser starts).
     await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Locations')).click())
     await until(() => !!document.querySelector('.locations-tree [data-id="vault"]'), 'the location list')
+    // The Treasure column: what the vault's treasure not yet found is worth, as the Rewards page counts it (the level 4
+    // Lantern at level 4 is currency at its 840 gp, with the idol's 250 gp).
+    await until(() => document.querySelector('.locations-tree [data-id="vault"] .location-tree-treasure')?.textContent === '1,090 gp', 'the vault\'s treasure worth in the tree')
     await js(() => document.querySelector('.locations-tree [data-id="vault"]').click())
     await js(() => document.querySelector('.locations-open').click())
     await until(() => !!document.querySelector('.location-page'), 'the location page')
@@ -472,12 +495,16 @@ app.whenReady().then(async () => {
     // The image reaches the main area's edges (left, top, right: no padding around it).
     const flush = await js(() => { const main = document.querySelector('.location-page').parentElement.getBoundingClientRect(); const mainEl = document.querySelector('.location-page').parentElement; const b = document.querySelector('.location-banner').getBoundingClientRect(); return [b.left - main.left, b.top - main.top, main.left + mainEl.clientWidth - b.right].map(Math.round).join() })
     if (flush !== '0,0,0') throw new Error('The banner image has padding around it (left, top, right): ' + flush)
-    // Edit shrinks it to a thin bar of the same width, its Edit button where it was.
-    const editAt = () => js(() => { const r = document.querySelector('.location-edit').getBoundingClientRect(); const b = document.querySelector('.location-banner').getBoundingClientRect(); return `${Math.round(r.left)},${Math.round(r.top)},${Math.round(b.width)}` })
+    // Its icons follow the name, Edit first; the image icons show only while editing. Edit keeps the banner's height,
+    // and the banner, its width and the Edit button stay where they were.
+    if (await js(() => { const n = document.querySelector('.location-banner .location-name').getBoundingClientRect(), e = document.querySelector('.location-edit').getBoundingClientRect(); return e.left - n.right < 0 || e.left - n.right > 16 || Math.abs((e.top + e.bottom) / 2 - (n.top + n.bottom) / 2) > 12 })) throw new Error('The location banner\'s Edit is not right after the name')
+    if (await js(() => !!document.querySelector('.location-banner button[aria-label="Replace the image"], .location-banner button[aria-label="Remove the image"]') || !document.querySelector('.location-banner button[aria-label="Show to players"]'))) throw new Error('The image banner shows its image icons outside edit mode, or no Show to players')
+    const editAt = () => js(() => { const r = document.querySelector('.location-edit').getBoundingClientRect(); const b = document.querySelector('.location-banner').getBoundingClientRect(); return `${Math.round(r.left)},${Math.round(r.top)},${Math.round(b.width)},${Math.round(b.height)}` })
     const editBefore = await editAt()
     await js(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', bubbles: true })))
-    await until(() => !!document.querySelector('.location-selectors') && Math.round(document.querySelector('.location-banner').getBoundingClientRect().height) === 32, 'edit mode by e, the banner a thin bar')
-    if (await editAt() !== editBefore) throw new Error('Edit moved the banner or its Edit button: ' + editBefore + ' -> ' + await editAt())
+    await until(() => !!document.querySelector('.location-selectors') && !!document.querySelector('.location-banner button[aria-label="Remove the image"]') && !!document.querySelector('.location-banner button[aria-label="Replace the image"]'), 'edit mode by e, with the image icons')
+    await sleep(200)
+    if (await editAt() !== editBefore) throw new Error('Edit moved or shrank the banner, or moved its Edit button: ' + editBefore + ' -> ' + await editAt())
     await locTab('Skill challenges')
     await js(() => [...document.querySelectorAll('.encounter-selector-challenges button')].find(b => b.textContent.trim() === 'New').click())
     await until(() => !!document.querySelector('.location-encounter .location-challenge .challenge-statblock') && document.querySelector('.location-encounter .sb-name')?.textContent === 'Skill challenge', 'the new skill challenge as the encounter')
@@ -507,6 +534,27 @@ app.whenReady().then(async () => {
       throw new Error('The challenge did not reset: ' + JSON.stringify(reset.challenges))
     await sleep(300) // let the page paint before the frame is taken
     await screenshot('out/location-challenge.png')
+    // In a short window what is under the banner scrolls, and the image banner shrinks as it does: its height follows
+    // the column's scroll, down to a 32px bar, steady at the bottom (no shrinking and growing back), and back to full
+    // height at the top.
+    const [bridgeW, bridgeH] = win.getContentSize()
+    win.setContentSize(bridgeW, 420)
+    await until(() => { const c = document.querySelector('.location-content'); return c.scrollHeight - c.clientHeight > 40 }, 'the location column overflowing in a short window')
+    const bannerHeight = () => js(() => Math.round(document.querySelector('.location-banner').getBoundingClientRect().height))
+    if (await bannerHeight() !== 180) throw new Error('The banner is not at full height before scrolling: ' + await bannerHeight())
+    await js(() => { document.querySelector('.location-content').scrollTop = 20 })
+    await until(() => Math.round(document.querySelector('.location-banner').getBoundingClientRect().height) === 160, 'the banner 20px shorter after 20px of scroll')
+    await js(() => { document.querySelector('.location-content').scrollTop = 100000 })
+    await sleep(400)
+    const atBottom = []
+    for (let i = 0; i < 5; i++) { atBottom.push(await js(() => { const c = document.querySelector('.location-content'); return `${Math.round(document.querySelector('.location-banner').getBoundingClientRect().height)}/${Math.round(c.scrollTop)}` })); await sleep(100) }
+    if (new Set(atBottom).size !== 1 || +atBottom[0].split('/')[0] >= 160 || +atBottom[0].split('/')[0] < 32) throw new Error('The banner does not shrink steadily at the bottom of the column: ' + atBottom.join())
+    if (await js(() => { const c = document.querySelector('.location-content'); return c.scrollHeight - c.clientHeight - c.scrollTop > 1 })) throw new Error('The column cannot be scrolled to its bottom')
+    await screenshot('out/location-banner-scrolled.png')
+    await js(() => { document.querySelector('.location-content').scrollTop = 0 })
+    await until(() => Math.round(document.querySelector('.location-banner').getBoundingClientRect().height) === 180, 'the banner back at full height at the top')
+    win.setContentSize(bridgeW, bridgeH)
+    await sleep(300)
     // Renaming the location (double click its name) renames its encounter as shown, never in its file: an encounter
     // keeps its own name, which it shows again when unlinked.
     await js(() => document.querySelector('.location-banner .location-name').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))

@@ -193,7 +193,7 @@ function CampaignHome() {
       height: '100%', padding: '0 var(--space-6) var(--space-6)',
       display: 'flex', flexDirection: 'column', overflow: 'hidden',
     }}>
-      {campaign && <CampaignBanner name={campaign.name} imageId={campaign.bannerImageId} thin={editing} edit={edit} />}
+      {campaign && <CampaignBanner name={campaign.name} imageId={campaign.bannerImageId} editing={editing} edit={edit} />}
       <CombatInProgress />
       {/* The description in the space left of the party: as tall as the party panel (it scrolls inside if longer). */}
       <div style={{ ...panel, display: 'flex', gap: 'var(--space-6)' }}>
@@ -238,16 +238,17 @@ function CampaignDescription({ description, editing }: { description: string; ed
 
 const pickBanner = async () => { const id = await window.api.image.importDialog(); if (id) await window.api.campaign.update({ bannerImageId: id }) }
 
-// Below this height the banner is a bar: a dark overlay with the name beside its icons, as a location's while editing.
+// Below this height the banner is a bar: a dark overlay with the name and its icons on one line, as a location's scrolled down.
 const BANNER_BAR = 64
 
 /**
  * The campaign's name over its banner image (decoration only, never shown to players), up to 180px tall with the name
- * over a dark gradient at its foot; the first thing to shrink, down to a 32px bar, when the board needs the room, and
- * a bar while editing. Its icons in the corner: set or replace the image, remove it, Edit. Without an image, the name
- * as a heading with the same icons after it.
+ * over a dark gradient at its foot; the first thing to shrink, down to a 32px bar, when the board needs the room (the
+ * description being edited may take some). Its icons, same size, right after the name: Edit first (so it never moves as
+ * the others come and go), then while editing set or replace the image and remove it. Without an image, the name as a
+ * heading with the same icons after it.
  */
-function CampaignBanner({ name, imageId, thin, edit }: { name: string; imageId?: string; thin: boolean; edit: (className: string) => React.ReactNode }) {
+function CampaignBanner({ name, imageId, editing, edit }: { name: string; imageId?: string; editing: boolean; edit: (className: string) => React.ReactNode }) {
   const url = useImage(imageId)
   const ref = useRef<HTMLDivElement>(null)
   const [short, setShort] = useState(false)
@@ -260,32 +261,31 @@ function CampaignBanner({ name, imageId, thin, edit }: { name: string; imageId?:
     observer.observe(el)
     return () => observer.disconnect()
   }, [!!url])
-  const bar = thin || short
   const setTitle = url ? 'Replace the campaign\'s banner image' : 'Set a banner image for the campaign (decoration on this page)'
   if (!url) return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexShrink: 0, paddingTop: 'var(--space-6)', marginBottom: 'var(--space-4)' }}>
       <h1 style={{ fontSize: 'var(--font-size-2xl)', margin: 0 }}>{name}</h1>
-      <button className="btn btn-icon btn-sm" onClick={() => void pickBanner()} aria-label="Set a banner image" title={setTitle}><Icon name="image" /></button>
       {edit('btn btn-icon btn-sm')}
+      {editing && <button className="btn btn-icon btn-sm" onClick={() => void pickBanner()} aria-label="Set a banner image" title={setTitle}><Icon name="image" /></button>}
     </div>
   )
   return (
     <div ref={ref} className="stat-block-4e home-banner" style={{
-      position: 'relative', flex: thin ? '0 0 32px' : '0 1 180px', minHeight: 32, overflow: 'hidden', margin: '0 calc(-1 * var(--space-6)) var(--space-4)',
+      position: 'relative', flex: '0 1 180px', minHeight: 32, overflow: 'hidden', margin: '0 calc(-1 * var(--space-6)) var(--space-4)',
       border: 'none', borderRadius: 0, background: `center / cover no-repeat url("${url}")`,
     }}>
-      <div style={{ position: 'absolute', inset: 0, background: bar ? 'var(--overlay)' : 'linear-gradient(to bottom, transparent 40%, var(--overlay))', pointerEvents: 'none' }} />
-      <div style={{ position: 'absolute', top: 6, right: 6, color: 'var(--on-dark)', filter: 'drop-shadow(0 1px 2px var(--overlay))' }}>
-        <span className="sb-header-actions" style={{ margin: 0 }}>
-          <button className="sb-icon-btn" onClick={() => void pickBanner()} aria-label="Replace the image" title={setTitle}><Icon name="image" /></button>
-          <button className="sb-icon-btn" onClick={() => void window.api.campaign.update({ bannerImageId: undefined })} aria-label="Remove the image"
-            title="Remove the banner image"><Icon name="image-off" /></button>
+      <div style={{ position: 'absolute', inset: 0, background: short ? 'var(--overlay)' : 'linear-gradient(to bottom, transparent 40%, var(--overlay))', pointerEvents: 'none' }} />
+      <div style={{ position: 'absolute', left: 'var(--space-6)', right: 'var(--space-6)', bottom: short ? 0 : 8, top: short ? 0 : undefined, display: 'flex', alignItems: 'center', gap: 6, color: 'var(--on-dark)', whiteSpace: 'nowrap', overflow: 'hidden' }}>
+        <h1 style={{ margin: 0, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', fontFamily: 'var(--font-display)', fontSize: short ? 'var(--font-size-lg)' : 'var(--font-size-2xl)', fontWeight: 600, textShadow: '0 1px 3px var(--overlay)' }}>
+          {name}
+        </h1>
+        <span className="sb-header-actions" style={{ margin: 0, flexShrink: 0, filter: 'drop-shadow(0 1px 2px var(--overlay))' }}>
           {edit('sb-icon-btn')}
+          {editing && <button className="sb-icon-btn" onClick={() => void pickBanner()} aria-label="Replace the image" title={setTitle}><Icon name="image" /></button>}
+          {editing && <button className="sb-icon-btn" onClick={() => void window.api.campaign.update({ bannerImageId: undefined })} aria-label="Remove the image"
+            title="Remove the banner image"><Icon name="image-off" /></button>}
         </span>
       </div>
-      <h1 style={{ position: 'absolute', left: 'var(--space-6)', right: bar ? 110 : 'var(--space-6)', bottom: bar ? 0 : 8, top: bar ? 0 : undefined, margin: 0, display: 'flex', alignItems: bar ? 'center' : undefined, color: 'var(--on-dark)', fontFamily: 'var(--font-display)', fontSize: bar ? 'var(--font-size-lg)' : 'var(--font-size-2xl)', fontWeight: 600, textShadow: '0 1px 3px var(--overlay)', whiteSpace: 'nowrap', overflow: 'hidden' }}>
-        {name}
-      </h1>
     </div>
   )
 }

@@ -1,6 +1,6 @@
 // The Locations page: the campaign's places as a tree (a room in a crypt in a town, by `Location.parentId`), laid out
-// like a compendium page: the tree with its columns (its encounter's level and difficulty, its traps, its treasure not
-// yet found) beside the selected place as its page reads, compact (LocationView). Click selects, double click renames,
+// like a compendium page: the tree with its columns (its encounter's level and difficulty, its traps, what its treasure
+// not yet found is worth) beside the selected place as its page reads, compact (LocationView). Click selects, double click renames,
 // Enter or the banner's open icon opens its page. Events (`Location.event`) are rows too, after the places beside them,
 // marked with a bolt; they hold nothing. Drag a row onto another to move it inside, or onto the headings to
 // move it to the top level. Keys, with the list focused: j/k or the arrows move, h/l collapse and expand (h on a
@@ -15,7 +15,9 @@ import { useUiStore } from '../../stores/ui-store'
 import { useCampaignActions } from '../../hooks/use-campaign'
 import { useHotkeys } from '../../hooks/use-hotkeys'
 import { useEncounterXp } from '../rewards/encounter-xp'
-import { useParty } from '../treasure/treasure-data'
+import { gp, useParty, usePlaces } from '../treasure/treasure-data'
+import { useItemFacts } from '../treasure/item-refs'
+import { treasureShare } from '@common/rules/treasure'
 import { ConfirmDialog } from '../shared/ConfirmDialog'
 import { Icon } from '../shared/Icon'
 import { LocationView } from './LocationEditor'
@@ -63,6 +65,7 @@ export function LocationsView() {
   const listRef = useRef<HTMLDivElement>(null)
   const xp = useEncounterXp()
   const party = useParty()
+  const worth = useUnfoundWorth()
 
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase()
@@ -171,7 +174,7 @@ export function LocationsView() {
             <span>Location</span>
             <span>Encounter</span>
             <span>Traps</span>
-            <span title="Treasure here not yet found">Treasure</span>
+            <span title="Treasure here not yet found, as the Rewards page counts it: magic items, and the rest in gp">Treasure</span>
           </div>
           {locations.length === 0 ? (
             <div className="record-empty" style={{ gridColumn: '1 / -1', padding: 'var(--space-3)', color: 'var(--muted)' }}>No locations yet. Make one with +.</div>
@@ -181,7 +184,7 @@ export function LocationsView() {
             <div className="striped-rows" style={SUBGRID}>
               {rows.map(r => (
                 <LocationRow key={r.location.id} row={r} selected={r.location.id === selected?.id} expanded={!!search || !collapsed.has(r.location.id)}
-                  xp={xp} party={party} dropping={dropTarget === r.location.id} renaming={renamingId === r.location.id}
+                  xp={xp} party={party} worth={worth.get(r.location.id)} dropping={dropTarget === r.location.id} renaming={renamingId === r.location.id}
                   onSelect={() => { setSelectedId(r.location.id); listRef.current?.focus() }}
                   onToggle={() => setCollapsed(r.location.id, !collapsed.has(r.location.id))}
                   onRename={() => setRenamingId(r.location.id)}
@@ -226,11 +229,42 @@ export function LocationsView() {
   )
 }
 
+interface Worth { items: number; gp: number }
+
+/**
+ * What each place's treasure not yet found is worth, by location id, counted as the Rewards page counts it
+ * (`treasureShare` at the treasure's level frame): its magic items, and the rest (money, consumables, items at or
+ * below the level) in gp.
+ */
+function useUnfoundWorth(): Map<string, Worth> {
+  const treasures = useCampaignStore(s => s.treasures)
+  const itemFacts = useItemFacts()
+  const { frameOf } = usePlaces()
+  return useMemo(() => {
+    const worth = new Map<string, Worth>()
+    for (const t of treasures) {
+      if (!t.locationId || t.found) continue
+      const share = treasureShare(t, t.item ? itemFacts(t.item) : undefined, frameOf(t))
+      const w = worth.get(t.locationId) ?? { items: 0, gp: 0 }
+      worth.set(t.locationId, { items: w.items + (share.item ? 1 : 0), gp: w.gp + share.gp })
+    }
+    return worth
+  }, [treasures, itemFacts, frameOf])
+}
+
+/** "2 items · 1,250 gp", leaving out a part that is none; empty when there is nothing. */
+function worthText(w: Worth | undefined): string {
+  if (!w) return ''
+  return [w.items && `${w.items} ${w.items === 1 ? 'item' : 'items'}`, w.gp && gp(w.gp)].filter(Boolean).join(' · ')
+}
+
 /** A place in the tree: its chevron (with places inside it), its name indented by depth, its encounter, traps and treasure. */
-function LocationRow({ row, xp, party, selected, expanded, dropping, renaming, onSelect, onToggle, onRename, onRenamed, onDragStart, onDragEnd, drop }: {
+function LocationRow({ row, xp, party, worth, selected, expanded, dropping, renaming, onSelect, onToggle, onRename, onRenamed, onDragStart, onDragEnd, drop }: {
   row: TreeRow<Location>
   xp: Record<string, number>
   party: { level: number | undefined; size: number }
+  /** What its treasure not yet found is worth (useUnfoundWorth). */
+  worth: Worth | undefined
   selected: boolean
   expanded: boolean
   dropping: boolean
@@ -247,7 +281,7 @@ function LocationRow({ row, xp, party, selected, expanded, dropping, renaming, o
   const [name, setName] = useState(l.name)
   useEffect(() => { if (renaming) setName(l.name) }, [renaming])
   const traps = l.traps?.length ?? 0
-  const unfound = useCampaignStore(s => s.treasures.filter(t => t.locationId === l.id && !t.found).length)
+  const treasure = worthText(worth)
   return (
     <div role="treeitem" aria-selected={selected} aria-expanded={hasChildren ? expanded : undefined} aria-level={depth + 1}
       data-id={l.id} className="sb-list-row location-tree-row" draggable={!renaming}
@@ -274,7 +308,8 @@ function LocationRow({ row, xp, party, selected, expanded, dropping, renaming, o
       </span>
       <EncounterCell locationId={l.id} xp={xp} party={party} />
       <span style={{ ...FITS, color: traps ? undefined : 'var(--muted)' }}>{traps || '–'}</span>
-      <span style={{ ...FITS, color: unfound ? undefined : 'var(--muted)' }}>{unfound || '–'}</span>
+      <span className="location-tree-treasure" title={treasure ? 'Treasure here not yet found, as the Rewards page counts it' : undefined}
+        style={{ ...FITS, whiteSpace: 'nowrap', color: treasure ? undefined : 'var(--muted)' }}>{treasure || '–'}</span>
     </div>
   )
 }

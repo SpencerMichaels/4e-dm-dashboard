@@ -67,11 +67,12 @@ function LocationPage({ location, onLocation }: { location: Location; onLocation
   useHotkeys([{ key: 'e', handler: () => setEditing(e => !e) }])
   return (
     // The banner stays put, reaching the window's edges (the main area neither pads nor scrolls this page,
-    // AppShell.module.css); what is under it scrolls. Editing never moves the banner (or the Edit button just clicked)
-    // or anything under it: an image banner shrinks to a thin bar, and the selector tabs come in under the detail pane.
+    // AppShell.module.css); what is under it scrolls, and an image banner shrinks as it does. Editing never moves the
+    // banner (or the Edit button just clicked, first after the name) or anything under it: the image icons come in after
+    // Edit, and the selector tabs under the detail pane.
     <div className="location-page" style={{ height: '100%', padding: 'var(--space-6) var(--space-6) 0', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <LocationView location={location} onLocation={onLocation} editing={editing} page
-          actions={<button className="sb-icon-btn location-edit" onClick={() => setEditing(e => !e)} aria-pressed={editing} aria-label="Edit"
+          edit={<button className="sb-icon-btn location-edit" onClick={() => setEditing(e => !e)} aria-pressed={editing} aria-label="Edit"
             title={editing ? 'Done editing (e)' : 'Edit: add encounters, traps, skill challenges and treasure (e)'}><Icon name="pencil" /></button>} />
     </div>
   )
@@ -94,17 +95,19 @@ function useCollapsedSections(): [Section[], (s: Section) => void] {
 }
 
 /**
- * The location as read at the table: banner, description, then its encounter, traps and treasure. `actions` go after
- * the banner's own icons (the page's Edit; the sidebar's open and close). `compact`: the map sidebar's lower banner.
+ * The location as read at the table: banner, description, then its encounter, traps and treasure. `edit` (the page's
+ * Edit) goes first after the name, `actions` after the banner's own icons (the sidebars' open, close or delete).
+ * `compact`: the sidebars' lower banner.
  * `page`: the location page, laid out like the encounter builder: at the left the description and what is here (each
  * section collapsible from its header), scrolling under the banner; at
  * the right the detail pane, the stat block of the selected row, and while editing the selector tabs under it, their
  * picks shown in it too. Nothing at the left moves when editing.
  */
-export function LocationView({ location, onLocation, editing, actions, compact, renameOnOpen, page }: {
+export function LocationView({ location, onLocation, editing, edit, actions, compact, renameOnOpen, page }: {
   location: Location
   onLocation: (patch: Partial<Location>) => void
   editing: boolean
+  edit?: React.ReactNode
   actions?: React.ReactNode
   compact?: boolean
   /** Start with the name being typed (a new map pin's location). */
@@ -129,7 +132,10 @@ export function LocationView({ location, onLocation, editing, actions, compact, 
   useEffect(() => { if (editing) setTab(lastTab.current) }, [editing])
   const selectHere = (d: LocationDetail | null) => { setDetail(d); if (d) setTab(null) }
   const hasTraps = !!location.traps?.length
-  const banner = <LocationBanner location={location} onLocation={onLocation} actions={actions} height={compact ? 120 : 180} bleed={compact ? 'var(--space-2)' : 'var(--space-6)'} editing={editing} thin={editing} renameOnOpen={renameOnOpen} />
+  // On the page, the column under the banner, whose scrolling shrinks it.
+  const content = useRef<HTMLDivElement>(null)
+  const banner = <LocationBanner location={location} onLocation={onLocation} edit={edit} actions={actions} height={compact ? 120 : 180} bleed={compact ? 'var(--space-2)' : 'var(--space-6)'}
+    editing={editing} renameOnOpen={renameOnOpen} scroller={page ? content : undefined} />
   if (!page) return (
     <div className="location-view" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
       {banner}
@@ -167,7 +173,7 @@ export function LocationView({ location, onLocation, editing, actions, compact, 
       <div className="location-body" style={{ flex: 1, minHeight: 0, display: 'flex', gap: 'var(--space-3)', paddingBottom: 'var(--space-6)' }}>
         <div className="location-main" style={{ flex: '1 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
           {/* Room for its scrollbar always, so a growing list doesn't shift it. */}
-          <div className="location-content" style={{ flex: '1 1 0', minHeight: 0, overflowY: 'auto', scrollbarGutter: 'stable', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+          <div ref={content} className="location-content" style={{ flex: '1 1 0', minHeight: 0, overflowY: 'auto', scrollbarGutter: 'stable', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
             <Description location={location} onLocation={onLocation} editing={editing} page />
             <LocationPlaces location={location} editing={editing} collapsed={collapsed.includes('places')} onToggle={() => toggle('places')} newId={newId} />
             <LocationPlaces location={location} kind="event" editing={editing} collapsed={collapsed.includes('events')} onToggle={() => toggle('events')} newId={newId} />
@@ -263,26 +269,61 @@ function DetailPane({ detail }: { detail: LocationDetail | null }) {
     }
   }
 }
+
+// An image banner scrolled down to this height or less is a bar: a dark overlay with the name and its icons on one line.
+const BANNER_BAR = 64
+// The least an image banner shrinks to as the page scrolls.
+const BANNER_MIN = 32
+
+/**
+ * How much an image banner of `height` has shrunk as `scroller` (the column under it) scrolled: as much as it scrolled,
+ * down to BANNER_MIN, and back as it scrolls up. The scroller grows by what the banner gives up, which takes as much off
+ * how far it can scroll; so the banner gives up at most half the overflow it had at full height, and the bottom of the
+ * column is still reached at a scroll position that keeps the banner where it is (no shrinking and growing back there).
+ * With no overflow nothing changes. The overflow is measured against the banner's height as laid out, so it holds while
+ * a render is pending; content that changes size is caught up on the next scroll (the browser clamps one gone too far).
+ */
+function useScrollShrink(banner: React.RefObject<HTMLDivElement | null>, scroller: React.RefObject<HTMLDivElement | null> | undefined, height: number, active: boolean): number {
+  const [shrink, setShrink] = useState(0)
+  useEffect(() => {
+    const el = scroller?.current
+    if (!el || !active) { setShrink(0); return }
+    const update = () => {
+      const given = banner.current ? height - banner.current.getBoundingClientRect().height : 0
+      const overflow = el.scrollHeight - el.clientHeight + given
+      setShrink(Math.max(0, Math.min(Math.round(el.scrollTop), height - BANNER_MIN, Math.floor(overflow / 2))))
+    }
+    update()
+    el.addEventListener('scroll', update, { passive: true })
+    return () => el.removeEventListener('scroll', update)
+  }, [scroller, height, active])
+  return shrink
+}
+
 /**
  * The banner: the background image (also the Player window's) about 180px tall with the name over a dark gradient at
- * its bottom left, or a plain name bar without one. Double click the name to rename. Its icons, same size, in the
- * corner: Show to players, set or replace the image, remove it, then `actions`. `thin`: an image banner shrinks to a
- * bar its icons' height, the name beside them; its width and its icons' place never change.
+ * its bottom left, or a plain name bar without one. Double click the name to rename (while editing). Its icons, same
+ * size, right after the name: `edit` first (so it never moves as the others come and go), Show to players, while
+ * editing set or replace the image and remove it, then `actions`. With a `scroller`, an image banner shrinks as that
+ * column scrolls (useScrollShrink), a bar from BANNER_BAR down; its width never changes.
  */
-function LocationBanner({ location, onLocation, actions, height, renameOnOpen, thin, bleed, editing }: {
+function LocationBanner({ location, onLocation, edit, actions, height, renameOnOpen, bleed, editing, scroller }: {
   location: Location
   onLocation: (patch: Partial<Location>) => void
+  edit?: React.ReactNode
   actions?: React.ReactNode
   height: number
   renameOnOpen?: boolean
-  /** Shrunk to a thin bar (while editing): the same width, its icons where they were. */
-  thin?: boolean
-  /** Renaming (double click on the name) only while editing; a new map pin's location opens renaming anyway. */
+  /** Renaming (double click on the name) and the image icons only while editing; a new map pin's location opens renaming anyway. */
   editing?: boolean
   /** The padding around the banner, which an image banner cancels to reach the edges (left, top, right). */
   bleed: string
+  /** The scrolling column under the banner (the page's), whose scroll shrinks an image banner. */
+  scroller?: React.RefObject<HTMLDivElement | null>
 }) {
   const url = useImage(location.sceneImageId)
+  const ref = useRef<HTMLDivElement>(null)
+  const shrink = useScrollShrink(ref, scroller, height, !!url)
   const [renaming, setRenaming] = useState<string | null>(renameOnOpen ? location.name : null)
   const commit = () => { if (renaming !== null && renaming.trim() && renaming.trim() !== location.name) onLocation({ name: renaming.trim() }); setRenaming(null) }
   const pickImage = async () => { const id = await window.api.image.importDialog(); if (id) onLocation({ sceneImageId: id }) }
@@ -290,16 +331,18 @@ function LocationBanner({ location, onLocation, actions, height, renameOnOpen, t
     ? <input autoFocus className="ghost sb-name" value={renaming} aria-label="Location name" onChange={e => setRenaming(e.target.value)} onBlur={commit}
       onKeyDown={e => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setRenaming(null) }}
       style={{ color: 'inherit', font: 'inherit', width: 'auto', fieldSizing: 'content', minWidth: '6ch' } as React.CSSProperties} />
-    : <span className="sb-name location-name" title={editing ? 'Double-click to rename' : undefined} onDoubleClick={editing ? () => setRenaming(location.name) : undefined}>{location.name || 'Unnamed location'}</span>
+    : <span className="sb-name location-name" title={editing ? 'Double-click to rename' : undefined} onDoubleClick={editing ? () => setRenaming(location.name) : undefined}
+        style={url ? { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' } : undefined}>{location.name || 'Unnamed location'}</span>
   // An event says so before its name.
   const eventMark = location.event && <span className="location-event-mark" title="An event: something that happens in the place holding it" style={{ display: 'inline-flex', flexShrink: 0 }}><Icon name="zap" label="Event" /></span>
   const icons = (
-    <span className="sb-header-actions" style={url ? { margin: 0 } : undefined}>
+    <span className="sb-header-actions" style={url ? { margin: 0, flexShrink: 0, fontFamily: 'var(--font-ui)', textShadow: 'none', filter: 'drop-shadow(0 1px 2px var(--overlay))' } : undefined}>
+      {edit}
       <button className="sb-icon-btn" onClick={() => showLocation(location)} aria-label="Show to players"
         title="Show this location on the Player window (its background and name)"><Icon name="eye" /></button>
-      <button className="sb-icon-btn" onClick={() => void pickImage()} aria-label={url ? 'Replace the image' : 'Set an image'}
-        title={url ? 'Replace the background image (the banner and the Player window\'s)' : 'Set a background image (the banner and the Player window\'s)'}><Icon name="image" /></button>
-      {location.sceneImageId && <button className="sb-icon-btn" onClick={() => onLocation({ sceneImageId: undefined })} aria-label="Remove the image"
+      {editing && <button className="sb-icon-btn" onClick={() => void pickImage()} aria-label={url ? 'Replace the image' : 'Set an image'}
+        title={url ? 'Replace the background image (the banner and the Player window\'s)' : 'Set a background image (the banner and the Player window\'s)'}><Icon name="image" /></button>}
+      {editing && location.sceneImageId && <button className="sb-icon-btn" onClick={() => onLocation({ sceneImageId: undefined })} aria-label="Remove the image"
         title="Remove the background image"><Icon name="image-off" /></button>}
       {actions}
     </span>
@@ -309,13 +352,14 @@ function LocationBanner({ location, onLocation, actions, height, renameOnOpen, t
       <div className="sb-header" style={{ gap: 6 }}><LocationPath location={location} style={{ opacity: 0.75 }} />{eventMark}{name}{icons}</div>
     </div>
   )
+  const shown = height - shrink
+  const bar = shown <= BANNER_BAR
   return (
-    <div className="stat-block-4e location-banner" style={{ position: 'relative', flexShrink: 0, height: thin ? 32 : height, overflow: 'hidden', margin: `calc(-1 * ${bleed}) calc(-1 * ${bleed}) 0`, border: 'none', borderRadius: 0, background: `center / cover no-repeat url("${url}")`, transition: 'height 150ms ease' }}>
-      <div style={{ position: 'absolute', inset: 0, background: thin ? 'var(--overlay)' : 'linear-gradient(to bottom, transparent 40%, var(--overlay))', pointerEvents: 'none' }} />
-      <div style={{ position: 'absolute', top: 6, right: 6, color: 'var(--on-dark)', filter: 'drop-shadow(0 1px 2px var(--overlay))' }}>{icons}</div>
-      <div style={{ position: 'absolute', left: 12, right: thin ? 140 : 12, bottom: thin ? 0 : 8, top: thin ? 0 : undefined, display: 'flex', alignItems: thin ? 'center' : 'flex-start', color: 'var(--on-dark)', fontFamily: 'var(--font-display)', fontSize: thin ? 'var(--font-size-lg)' : 'var(--font-size-2xl)', fontWeight: 600, textShadow: '0 1px 3px var(--overlay)', whiteSpace: 'nowrap', overflow: 'hidden', flexDirection: thin ? 'row' : 'column', gap: thin ? 6 : 0, justifyContent: thin ? undefined : 'flex-end' }}>
+    <div ref={ref} className="stat-block-4e location-banner" style={{ position: 'relative', flexShrink: 0, height: shown, overflow: 'hidden', margin: `calc(-1 * ${bleed}) calc(-1 * ${bleed}) 0`, border: 'none', borderRadius: 0, background: `center / cover no-repeat url("${url}")` }}>
+      <div style={{ position: 'absolute', inset: 0, background: bar ? 'var(--overlay)' : 'linear-gradient(to bottom, transparent 40%, var(--overlay))', pointerEvents: 'none' }} />
+      <div style={{ position: 'absolute', left: 12, right: 12, bottom: bar ? 0 : 8, top: bar ? 0 : undefined, display: 'flex', alignItems: bar ? 'center' : 'flex-start', color: 'var(--on-dark)', fontFamily: 'var(--font-display)', fontSize: bar ? 'var(--font-size-lg)' : 'var(--font-size-2xl)', fontWeight: 600, textShadow: '0 1px 3px var(--overlay)', whiteSpace: 'nowrap', overflow: 'hidden', flexDirection: bar ? 'row' : 'column', gap: bar ? 6 : 0, justifyContent: bar ? undefined : 'flex-end' }}>
         <LocationPath location={location} style={{ flexWrap: 'nowrap' }} />
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>{eventMark}{name}</span>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, maxWidth: '100%' }}>{eventMark}{name}{icons}</span>
       </div>
     </div>
   )
