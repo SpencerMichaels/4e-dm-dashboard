@@ -58,14 +58,13 @@ function LocationPage({ location, onLocation }: { location: Location; onLocation
   const [editing, setEditing] = useState(false)
   useHotkeys([{ key: 'e', handler: () => setEditing(e => !e) }])
   return (
-    // The page scrolls in the main area like any other; editing adds the selectors as a column at its side, held in view.
-    <div className="location-page" style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'flex-start' }}>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <LocationView location={location} onLocation={onLocation} editing={editing}
+    // The page scrolls in the main area like any other. Editing never moves the banner (or the Edit button just
+    // clicked): an image banner shrinks to a thin bar, and the selectors come in as a column beside what is under it.
+    <div className="location-page">
+      <LocationView location={location} onLocation={onLocation} editing={editing}
+        side={editing && <LocationSelectors location={location} onLocation={onLocation} />}
           actions={<button className="sb-icon-btn location-edit" onClick={() => setEditing(e => !e)} aria-pressed={editing} aria-label="Edit"
             title={editing ? 'Done editing (e)' : 'Edit: add encounters, traps, skill challenges and treasure (e)'}><Icon name="pencil" /></button>} />
-      </div>
-      {editing && <LocationSelectors location={location} onLocation={onLocation} />}
     </div>
   )
 }
@@ -73,8 +72,9 @@ function LocationPage({ location, onLocation }: { location: Location; onLocation
 /**
  * The location as read at the table: banner, description, then its encounter, traps and treasure. `actions` go after
  * the banner's own icons (the page's Edit; the sidebar's open and close). `compact`: the map sidebar's lower banner.
+ * `side`: a column beside everything under the banner (the page's selectors while editing); the banner keeps its width.
  */
-export function LocationView({ location, onLocation, editing, actions, compact, renameOnOpen }: {
+export function LocationView({ location, onLocation, editing, actions, compact, renameOnOpen, side }: {
   location: Location
   onLocation: (patch: Partial<Location>) => void
   editing: boolean
@@ -82,14 +82,16 @@ export function LocationView({ location, onLocation, editing, actions, compact, 
   compact?: boolean
   /** Start with the name being typed (a new map pin's location). */
   renameOnOpen?: boolean
+  side?: React.ReactNode
 }) {
   const treasure = usePlaceTreasure({ locationId: location.id })
   const [treasureId, setTreasureId] = useState<string | null>(null)
   const hasTraps = !!location.traps?.length
   return (
     <div className="location-view" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-      <LocationBanner location={location} onLocation={onLocation} actions={actions} height={compact ? 120 : 180} renameOnOpen={renameOnOpen} />
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)', alignItems: 'flex-start' }}>
+      <LocationBanner location={location} onLocation={onLocation} actions={actions} height={compact ? 120 : 180} bleed={compact ? 'var(--space-2)' : 'var(--space-6)'} thin={editing} renameOnOpen={renameOnOpen} />
+      <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'flex-start' }}>
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)', alignItems: 'flex-start' }}>
         <Description location={location} onLocation={onLocation} />
         <div style={{ flex: '1 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
           <EncounterSection location={location} editing={editing} />
@@ -109,6 +111,8 @@ export function LocationView({ location, onLocation, editing, actions, compact, 
           )}
         </div>
       </div>
+      {side}
+      </div>
     </div>
   )
 }
@@ -116,14 +120,19 @@ export function LocationView({ location, onLocation, editing, actions, compact, 
 /**
  * The banner: the background image (also the Player window's) about 180px tall with the name over a dark gradient at
  * its bottom left, or a plain name bar without one. Double click the name to rename. Its icons, same size, in the
- * corner: Show to players, set or replace the image, remove it, then `actions`.
+ * corner: Show to players, set or replace the image, remove it, then `actions`. `thin`: an image banner shrinks to a
+ * bar its icons' height, the name beside them; its width and its icons' place never change.
  */
-function LocationBanner({ location, onLocation, actions, height, renameOnOpen }: {
+function LocationBanner({ location, onLocation, actions, height, renameOnOpen, thin, bleed }: {
   location: Location
   onLocation: (patch: Partial<Location>) => void
   actions?: React.ReactNode
   height: number
   renameOnOpen?: boolean
+  /** Shrunk to a thin bar (while editing): the same width, its icons where they were. */
+  thin?: boolean
+  /** The padding around the banner, which an image banner cancels to reach the edges (left, top, right). */
+  bleed: string
 }) {
   const url = useImage(location.sceneImageId)
   const [renaming, setRenaming] = useState<string | null>(renameOnOpen ? location.name : null)
@@ -151,10 +160,10 @@ function LocationBanner({ location, onLocation, actions, height, renameOnOpen }:
     </div>
   )
   return (
-    <div className="stat-block-4e location-banner" style={{ position: 'relative', height, overflow: 'hidden', background: `center / cover no-repeat url("${url}")` }}>
-      <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, transparent 40%, var(--overlay))', pointerEvents: 'none' }} />
+    <div className="stat-block-4e location-banner" style={{ position: 'relative', height: thin ? 32 : height, overflow: 'hidden', margin: `calc(-1 * ${bleed}) calc(-1 * ${bleed}) 0`, border: 'none', borderRadius: 0, background: `center / cover no-repeat url("${url}")`, transition: 'height 150ms ease' }}>
+      <div style={{ position: 'absolute', inset: 0, background: thin ? 'var(--overlay)' : 'linear-gradient(to bottom, transparent 40%, var(--overlay))', pointerEvents: 'none' }} />
       <div style={{ position: 'absolute', top: 6, right: 6, color: 'var(--on-dark)', filter: 'drop-shadow(0 1px 2px var(--overlay))' }}>{icons}</div>
-      <div style={{ position: 'absolute', left: 12, right: 12, bottom: 8, color: 'var(--on-dark)', fontFamily: 'var(--font-display)', fontSize: 'var(--font-size-2xl)', fontWeight: 600, textShadow: '0 1px 3px var(--overlay)' }}>
+      <div style={{ position: 'absolute', left: 12, right: thin ? 140 : 12, bottom: thin ? 0 : 8, top: thin ? 0 : undefined, display: 'flex', alignItems: thin ? 'center' : undefined, color: 'var(--on-dark)', fontFamily: 'var(--font-display)', fontSize: thin ? 'var(--font-size-lg)' : 'var(--font-size-2xl)', fontWeight: 600, textShadow: '0 1px 3px var(--overlay)', whiteSpace: 'nowrap', overflow: 'hidden' }}>
         {name}
       </div>
     </div>

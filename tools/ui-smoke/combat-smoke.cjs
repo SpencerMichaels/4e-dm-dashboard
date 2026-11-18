@@ -216,8 +216,15 @@ app.whenReady().then(async () => {
     await until(() => { const b = document.querySelector('.location-banner'); return !!b && getComputedStyle(b).backgroundImage.startsWith('url(') && b.getBoundingClientRect().height === 180 && b.querySelector('.location-name')?.textContent === 'Smoke Bridge' }, 'the image banner')
     await sleep(300)
     await screenshot('out/location-banner.png')
+    // The image reaches the main area's edges (left, top, right: no padding around it).
+    const flush = await js(() => { const main = document.querySelector('.location-page').parentElement.getBoundingClientRect(); const mainEl = document.querySelector('.location-page').parentElement; const b = document.querySelector('.location-banner').getBoundingClientRect(); return [b.left - main.left, b.top - main.top, main.left + mainEl.clientWidth - b.right].map(Math.round).join() })
+    if (flush !== '0,0,0') throw new Error('The banner image has padding around it (left, top, right): ' + flush)
+    // Edit shrinks it to a thin bar of the same width, its Edit button where it was.
+    const editAt = () => js(() => { const r = document.querySelector('.location-edit').getBoundingClientRect(); const b = document.querySelector('.location-banner').getBoundingClientRect(); return `${Math.round(r.left)},${Math.round(r.top)},${Math.round(b.width)}` })
+    const editBefore = await editAt()
     await js(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', bubbles: true })))
-    await until(() => !!document.querySelector('.location-selectors'), 'edit mode by e')
+    await until(() => !!document.querySelector('.location-selectors') && Math.round(document.querySelector('.location-banner').getBoundingClientRect().height) === 32, 'edit mode by e, the banner a thin bar')
+    if (await editAt() !== editBefore) throw new Error('Edit moved the banner or its Edit button: ' + editBefore + ' -> ' + await editAt())
     await locTab('Skill challenges')
     await js(() => [...document.querySelectorAll('.encounter-selector-challenges button')].find(b => b.textContent.trim() === 'New').click())
     await until(() => !!document.querySelector('.location-encounter .location-challenge .challenge-statblock') && document.querySelector('.location-encounter .sb-name')?.textContent === 'Skill challenge', 'the new skill challenge as the encounter')
