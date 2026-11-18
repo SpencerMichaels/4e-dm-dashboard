@@ -138,7 +138,15 @@ app.whenReady().then(async () => {
     if (!(await js(() => !!document.querySelector('.location-encounter .sb-header .location-encounter-open.sb-icon-btn') && !!document.querySelector('.location-encounter .sb-header .location-encounter-start.sb-icon-btn')))) throw new Error('The location encounter header has no edit and Start Combat icons')
     if (await js(() => [...document.querySelectorAll('.location-encounter button')].some(b => /Start Combat|Open in builder/.test(b.textContent)))) throw new Error('The location encounter still has text buttons for the builder or combat')
     if (await js(() => document.querySelector('.location-encounter .sb-name').textContent !== 'Encounter')) throw new Error('The location encounter shows a name of its own')
-    // The description has no drag handle; it grows with its text.
+    // Its text is edited only in edit mode: with no description, read mode shows none, and the name doesn't rename.
+    if (await js(() => !!document.querySelector('.location-notes'))) throw new Error('An empty description shows outside edit mode')
+    await js(() => document.querySelector('.location-banner .location-name').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
+    await sleep(100)
+    if (await js(() => !!document.querySelector('.location-banner input[aria-label="Location name"]'))) throw new Error('The name renames outside edit mode')
+    await js(() => document.querySelector('.location-edit').click())
+    await until(() => !!document.querySelector('.location-notes'), 'the description in edit mode')
+    // The description has no drag handle; it grows with its text. No spellcheck: fantasy names aren't misspellings.
+    if (await js(() => document.querySelector('.location-notes').spellcheck)) throw new Error('The description is spellchecked')
     const notesHeight = () => js(() => document.querySelector('.location-notes').getBoundingClientRect().height)
     const shortHeight = await notesHeight()
     await setInput('.location-notes', Array.from({ length: 30 }, (_, i) => `Line ${i + 1}`).join('\n'))
@@ -155,6 +163,10 @@ app.whenReady().then(async () => {
     await setInput('.location-notes', 'A vault of soot. The idol sits on a plinth.')
     await sleep(300)
     if ((await js(() => window.api.entity.get('location', 'vault'))).description !== 'A vault of soot. The idol sits on a plinth.') throw new Error('The description was not saved')
+    // Out of edit mode it reads, but can't be typed in.
+    await js(() => document.querySelector('.location-edit').click())
+    await until(() => !document.querySelector('.location-selectors'), 'read mode again')
+    if (!(await js(() => document.querySelector('.location-notes')?.readOnly))) throw new Error('The description is editable outside edit mode')
     // A trap row opens its stat block under it; click again closes it.
     await js(() => document.querySelector('.location-trap-row').click())
     await until(() => document.querySelector('.location-trap')?.innerText.includes('Countermeasures'), 'the trap stat block')

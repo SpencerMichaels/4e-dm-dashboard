@@ -1,8 +1,9 @@
 // A location's page: a place to read and run at the table, not a builder. A banner (its background image with the name
 // over it, or a plain name bar without one), its description, then what is here: its encounter (location-rows.tsx; at
 // most one, named after the location), its traps and its treasure. Edit (the pencil, or e) brings the selector tabs in
-// a column beside the page (Encounters, Traps, Skill challenges, Items) and the remove buttons; double click in a tab
-// adds. The map's location sidebar shows the same view, compact.
+// a column beside the page (Encounters, Traps, Skill challenges, Items) and the remove buttons, and makes its text
+// editable (the description, and the name by double click); double click in a tab adds. The map's location sidebar
+// shows the same view, compact.
 
 import { useEffect, useRef, useState } from 'react'
 import type { Location } from '@common/types'
@@ -89,10 +90,10 @@ export function LocationView({ location, onLocation, editing, actions, compact, 
   const hasTraps = !!location.traps?.length
   return (
     <div className="location-view" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-      <LocationBanner location={location} onLocation={onLocation} actions={actions} height={compact ? 120 : 180} bleed={compact ? 'var(--space-2)' : 'var(--space-6)'} thin={editing} renameOnOpen={renameOnOpen} />
+      <LocationBanner location={location} onLocation={onLocation} actions={actions} height={compact ? 120 : 180} bleed={compact ? 'var(--space-2)' : 'var(--space-6)'} editing={editing} thin={editing} renameOnOpen={renameOnOpen} />
       <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'flex-start' }}>
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)', alignItems: 'flex-start' }}>
-        <Description location={location} onLocation={onLocation} />
+        <Description location={location} onLocation={onLocation} editing={editing} />
         <div style={{ flex: '1 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
           <EncounterSection location={location} editing={editing} />
           {(hasTraps || editing) && (
@@ -123,7 +124,7 @@ export function LocationView({ location, onLocation, editing, actions, compact, 
  * corner: Show to players, set or replace the image, remove it, then `actions`. `thin`: an image banner shrinks to a
  * bar its icons' height, the name beside them; its width and its icons' place never change.
  */
-function LocationBanner({ location, onLocation, actions, height, renameOnOpen, thin, bleed }: {
+function LocationBanner({ location, onLocation, actions, height, renameOnOpen, thin, bleed, editing }: {
   location: Location
   onLocation: (patch: Partial<Location>) => void
   actions?: React.ReactNode
@@ -131,6 +132,8 @@ function LocationBanner({ location, onLocation, actions, height, renameOnOpen, t
   renameOnOpen?: boolean
   /** Shrunk to a thin bar (while editing): the same width, its icons where they were. */
   thin?: boolean
+  /** Renaming (double click on the name) only while editing; a new map pin's location opens renaming anyway. */
+  editing?: boolean
   /** The padding around the banner, which an image banner cancels to reach the edges (left, top, right). */
   bleed: string
 }) {
@@ -142,7 +145,7 @@ function LocationBanner({ location, onLocation, actions, height, renameOnOpen, t
     ? <input autoFocus className="ghost sb-name" value={renaming} aria-label="Location name" onChange={e => setRenaming(e.target.value)} onBlur={commit}
       onKeyDown={e => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setRenaming(null) }}
       style={{ color: 'inherit', font: 'inherit', width: 'auto', fieldSizing: 'content', minWidth: '6ch' } as React.CSSProperties} />
-    : <span className="sb-name location-name" title="Double-click to rename" onDoubleClick={() => setRenaming(location.name)}>{location.name || 'Unnamed location'}</span>
+    : <span className="sb-name location-name" title={editing ? 'Double-click to rename' : undefined} onDoubleClick={editing ? () => setRenaming(location.name) : undefined}>{location.name || 'Unnamed location'}</span>
   const icons = (
     <span className="sb-header-actions" style={url ? { margin: 0 } : undefined}>
       <button className="sb-icon-btn" onClick={() => showLocation(location)} aria-label="Show to players"
@@ -170,12 +173,16 @@ function LocationBanner({ location, onLocation, actions, height, renameOnOpen, t
   )
 }
 
-/** What the place is and notes about what is there: prose under the banner, growing with its text, with no outline or
- * line at all (click and type) and no drag handle. */
-function Description({ location, onLocation }: { location: Location; onLocation: (patch: Partial<Location>) => void }) {
+/**
+ * What the place is and notes about what is there: prose under the banner, growing with its text, with no outline or
+ * line at all (click and type) and no drag handle. Edited only in edit mode (read only otherwise, and nothing at all
+ * when empty), and not spellchecked: fantasy names aren't misspellings.
+ */
+function Description({ location, onLocation, editing }: { location: Location; onLocation: (patch: Partial<Location>) => void; editing: boolean }) {
+  if (!editing && !location.description) return null
   return (
     <textarea className="ghost location-notes" value={location.description} onChange={e => onLocation({ description: e.target.value })}
-      placeholder="Describe the place, and note what is here…" aria-label="Description"
+      readOnly={!editing} spellCheck={false} placeholder="Describe the place, and note what is here…" aria-label="Description"
       style={{ flex: '1 1 360px', minWidth: 0, minHeight: '12em', resize: 'none', border: 'none', padding: 'var(--space-2)', fontSize: 'var(--font-size-md, 1rem)', lineHeight: 1.6, color: 'inherit', fieldSizing: 'content' } as React.CSSProperties} />
   )
 }
