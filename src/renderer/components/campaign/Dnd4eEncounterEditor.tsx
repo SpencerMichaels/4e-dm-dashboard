@@ -106,7 +106,9 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
   const { setView } = useUiStore()
   const comp = useCompendium()
   const catalog = useTemplateCatalog()
-  const [template, setTemplate] = useState<EncounterTemplate | null>(null)
+  // The encounter template it's built to (saved on the encounter), picked in the Monsters search's filters.
+  const template = ENCOUNTER_TEMPLATES.find(t => t.name === encounter.template) ?? null
+  const setTemplate = (t: EncounterTemplate | null) => save({ template: t?.name })
   const [targetDelta, setTargetDelta] = useState(0)
   const [adding, setAdding] = useState<string | null>(null)
   const [previewId, setPreviewId] = useState<string | null>(null)
@@ -566,9 +568,9 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
               </span>
             })()}
           </span>
-          {totalXP > 0 && (
+          {(totalXP > 0 || targetXP != null) && (
             <span style={{ whiteSpace: 'nowrap' }}>
-              {totalXP.toLocaleString()} XP
+              {totalXP.toLocaleString()}{targetXP != null && <span title="The target: the XP for the difficulty picked on the bar"> / {targetXP.toLocaleString()}</span>} XP
             </span>
           )}
         </div>
@@ -596,56 +598,6 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
           )}
         </div>
 
-        {/* Template + XP tally */}
-        <div className="sb-row" style={{ borderTop: '1px solid var(--sb-separator)', justifyContent: 'space-between' }}>
-          <select className="ghost" value={template?.name ?? ''}
-            onChange={e => setTemplate(ENCOUNTER_TEMPLATES.find(t => t.name === e.target.value) ?? null)}>
-            <option value="">Freeform</option>
-            {ENCOUNTER_TEMPLATES.map(t => <option key={t.name} value={t.name}>{t.name}</option>)}
-          </select>
-          <span style={{ fontWeight: 600, fontSize: 'var(--font-size-xs)', whiteSpace: 'nowrap' }}>
-            {totalXP.toLocaleString()}
-            {targetXP != null && <span style={{ color: 'var(--muted)', fontWeight: 400 }}> / {targetXP.toLocaleString()}</span>}
-            {' '}XP
-          </span>
-        </div>
-
-        {/* Template slots */}
-        {templateSlotFill && (
-          <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', padding: '4px 8px' }}>
-            {templateSlotFill.map((slot, i) => {
-              const roleName = slot.role
-                ? (slot.altRole ? `${capitalize(slot.role)}/${capitalize(slot.altRole)}` : capitalize(slot.role))
-                : (slot.modifier ? capitalize(slot.modifier) : 'Any')
-              const levelLabel = slot.targetLevel != null ? ` L${slot.targetLevel}` : ''
-              const fraction = slot.filled / slot.count
-              const done = fraction >= 1
-              return (
-                <button key={i} onClick={() => filterBySlot(slot)}
-                  title={`Click to filter compendium to ${roleName}${levelLabel}`}
-                  style={{
-                    position: 'relative', overflow: 'hidden',
-                    padding: '2px 8px', borderRadius: 'var(--radius-sm)', cursor: 'pointer',
-                    fontSize: 'var(--font-size-xs)', fontWeight: 600,
-                    background: 'var(--hover)',
-                    color: done ? 'var(--text)' : 'var(--text)',
-                    border: '1px solid var(--border)',
-                  }}>
-                  {/* Progress fill */}
-                  <div style={{
-                    position: 'absolute', left: 0, top: 0, bottom: 0,
-                    width: `${fraction * 100}%`,
-                    background: done ? 'var(--accent)' : withAlpha('var(--accent)', 0.25),
-                    transition: 'width 0.2s',
-                  }} />
-                  <span style={{ position: 'relative' }}>
-                    {slot.filled}/{slot.count} {roleName}{levelLabel}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-        )}
 
         {/* What the encounter holds, in one scrolling body: creatures, traps, its skill challenge, treasure, diseases. */}
         <div className="encounter-body" style={{ flex: 1, minHeight: 0, overflowX: 'hidden', overflowY: 'auto' }}>
@@ -890,7 +842,50 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
           <SelectorTabs tab={selectorTab} onTab={setSelectorTab} />
           {selectorTab === 'monsters'
             ? <CompendiumSearchPanel comp={comp} onActivate={addCreature} onSelect={selectPreview}
-                selectedId={previewId} maxCreatureXP={targetXP} tooltip={tooltip} />
+                selectedId={previewId} maxCreatureXP={targetXP} tooltip={tooltip}
+                // The encounter template (DMG pp. 58-59) is a guide for this search: picked among its filters, its
+                // slots below them (each filters the search to its role and level).
+                filtersExtra={
+                  <select className="ghost encounter-template" value={template?.name ?? ''} aria-label="Encounter template" title="An encounter template to build to (DMG pp. 58-59)"
+                    onChange={e => setTemplate(ENCOUNTER_TEMPLATES.find(t => t.name === e.target.value) ?? null)} style={{ color: 'inherit' }}>
+                    <option value="">template</option>
+                    {ENCOUNTER_TEMPLATES.map(t => <option key={t.name} value={t.name}>{t.name}</option>)}
+                  </select>}
+                below={templateSlotFill && (
+                  <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', padding: '4px 8px' }}>
+                    {templateSlotFill.map((slot, i) => {
+                      const roleName = slot.role
+                        ? (slot.altRole ? `${capitalize(slot.role)}/${capitalize(slot.altRole)}` : capitalize(slot.role))
+                        : (slot.modifier ? capitalize(slot.modifier) : 'Any')
+                      const levelLabel = slot.targetLevel != null ? ` L${slot.targetLevel}` : ''
+                      const fraction = slot.filled / slot.count
+                      const done = fraction >= 1
+                      return (
+                        <button key={i} onClick={() => filterBySlot(slot)}
+                          title={`Click to filter compendium to ${roleName}${levelLabel}`}
+                          style={{
+                            position: 'relative', overflow: 'hidden',
+                            padding: '2px 8px', borderRadius: 'var(--radius-sm)', cursor: 'pointer',
+                            fontSize: 'var(--font-size-xs)', fontWeight: 600,
+                            background: 'var(--hover)',
+                            color: done ? 'var(--text)' : 'var(--text)',
+                            border: '1px solid var(--border)',
+                          }}>
+                          {/* Progress fill */}
+                          <div style={{
+                            position: 'absolute', left: 0, top: 0, bottom: 0,
+                            width: `${fraction * 100}%`,
+                            background: done ? 'var(--accent)' : withAlpha('var(--accent)', 0.25),
+                            transition: 'width 0.2s',
+                          }} />
+                          <span style={{ position: 'relative' }}>
+                            {slot.filled}/{slot.count} {roleName}{levelLabel}
+                          </span>
+                        </button>
+                      )
+                    })}
+                  </div>
+                )} />
             : selectorTab === 'challenges'
               ? <RecordSelector kind="challenge" list={challengeList} pick={selectorPick} onPick={pickFromSelector}
                   onAdd={r => save({ challenges: withChallenge(encounter.challenges ?? [], challengeRefOf(r)) })}

@@ -351,6 +351,18 @@ app.whenReady().then(async () => {
     await sleep(300)
     await screenshot('out/encounter-selectors.png')
     await tab('Monsters')
+    // The encounter template is one of the Monsters search's filters (no row of its own, no "Freeform"); its slots show
+    // under the filters, and it's saved on the encounter. The header carries the XP total and its target.
+    if (await js(() => [...document.querySelectorAll('.encounter-body ~ * option, .stat-block-4e > .sb-row option')].some(o => o.textContent === 'Freeform'))) throw new Error('The old template row is still there')
+    if (!(await js(() => /^[\d,]+ \/ [\d,]+ XP$/.test([...document.querySelectorAll('.sb-subheader span')].map(s => s.textContent.trim()).find(t => / XP$/.test(t)) ?? '')))) throw new Error('The header lacks the XP total and target')
+    await js(() => { const s = document.querySelector('select.encounter-template'); s.value = 'Double Line'; s.dispatchEvent(new Event('change', { bubbles: true })) })
+    await until(() => [...document.querySelectorAll('.stat-block-4e button')].some(b => /^\d\/3 Brute\/Soldier/.test(b.textContent.trim())), 'the template slots under the filters')
+    for (let i = 0; i < 30 && (await js(() => window.api.entity.get('encounter', 'smoke-fight'))).template !== 'Double Line'; i++) await sleep(100)
+    if ((await js(() => window.api.entity.get('encounter', 'smoke-fight'))).template !== 'Double Line') throw new Error('The encounter template was not saved')
+    await sleep(300)
+    await screenshot('out/encounter-template.png')
+    await js(() => { const s = document.querySelector('select.encounter-template'); s.value = ''; s.dispatchEvent(new Event('change', { bubbles: true })) })
+    for (let i = 0; i < 30 && (await js(() => window.api.entity.get('encounter', 'smoke-fight'))).template; i++) await sleep(100)
     // The encounter's own level (its level frame) sets its budget; the party's level shows beside it when they differ.
     await setInput('input[aria-label="Planned for party level"]', '6')
     await until(() => document.querySelector('.encounter-level-note')?.textContent === '(the party is level 4)', 'the party level note')
@@ -404,9 +416,9 @@ app.whenReady().then(async () => {
     await js(() => { const i = document.querySelector('.encounter-challenge-row .row-name input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'Smother the braziers'); i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
     for (let i = 0; i < 30 && !(await js(() => window.api.entity.get('encounter', 'smoke-fight'))).challenges?.some(r => r.overrideName === 'Smother the braziers'); i++) await sleep(100)
     if (!(await js(() => window.api.entity.get('encounter', 'smoke-fight'))).challenges?.some(r => r.overrideName === 'Smother the braziers')) throw new Error('Renaming the skill challenge row did not save')
-    const xpText = await js(() => (document.body.innerText.match(/[\d,]+ XP/g) ?? []).join(' '))
+    const xpText = await js(() => (document.body.innerText.match(/[\d,]+( \/ [\d,]+)? XP/g) ?? []).join(' '))
     // Creatures 950 + dire rat 100; traps 175 + 200 + Swinging Blade 250; the skill challenge 175 (complexity 1, level 4).
-    if (!/\b1,?850 XP/.test(xpText)) throw new Error('Encounter XP does not include every trap and its skill challenge: ' + xpText)
+    if (!/\b1,?850( \/ [\d,]+)? XP/.test(xpText)) throw new Error('Encounter XP does not include every trap and its skill challenge: ' + xpText)
     // The encounter lists the diseases its creatures can expose a target to.
     await until(() => document.querySelector('.encounter-diseases')?.innerText.includes('Mire Fever'), 'the encounter diseases')
     if (!(await js(() => document.querySelector('.encounter-diseases').innerText.includes('from Mire Rat')))) throw new Error('Disease source missing')

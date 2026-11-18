@@ -4,7 +4,7 @@
  * Renders the filter header, subheader, creature list, and status bar.
  */
 
-import { useMemo } from 'react'
+import { useMemo, type ReactNode } from 'react'
 import { MultiSelectDropdown } from '@renderer/components/shared/MultiSelectDropdown'
 import { Icon } from '../shared/Icon'
 import { CreatureCompendiumList } from './CreatureCompendiumList'
@@ -19,11 +19,15 @@ interface Props {
   selectedId: string | null
   /** Optional XP cap — filters out creatures above this XP value */
   maxCreatureXP?: number
+  /** After the filters (the encounter builder's template picker). */
+  filtersExtra?: ReactNode
+  /** Under the filters, above the list (an encounter template's slots). */
+  below?: ReactNode
   /** Optional tooltip function for glossary terms on filter options */
   tooltip?: (term: string) => string
 }
 
-export function CompendiumSearchPanel({ comp, onSelect, onActivate, selectedId, maxCreatureXP, tooltip: tip }: Props) {
+export function CompendiumSearchPanel({ comp, onSelect, onActivate, selectedId, maxCreatureXP, tooltip: tip, filtersExtra, below }: Props) {
   const noContent = useNoContent()
   const { filters, filtered: allFiltered, filterOptions, updateFilter, resetFilters, hasActiveFilters, searchRef, totalCount, loading, filtering } = comp
   const tooltip = tip ?? (() => '')
@@ -84,8 +88,10 @@ export function CompendiumSearchPanel({ comp, onSelect, onActivate, selectedId, 
             <option value="">source</option>
             {filterOptions.sources.map(s => <option key={s} value={s}>{s}</option>)}
           </select>
+          {filtersExtra}
         </span>
       </div>
+      {below}
 
       {/* List */}
       {loading ? (
