@@ -77,22 +77,23 @@ export function RowName({ name, original, renamed, selected, warning, onRename, 
 }) {
   const [editing, setEditing] = useState<string | null>(null)
   const commit = () => { if (editing !== null) onRename!(editing.trim() || undefined); setEditing(null) }
+  // A row: the name truncates on its own, with the warning after it; renaming, the field fills the cell.
   return (
-    <span className="row-name" style={{ ...xs, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: selected ? 600 : 400, minWidth: 0 }}
+    <span className="row-name" style={{ ...xs, display: 'flex', alignItems: 'center', gap: 3, whiteSpace: 'nowrap', fontWeight: selected ? 600 : 400, minWidth: 0 }}
       onDoubleClick={onRename && (e => { e.stopPropagation(); setEditing(original ?? name) })}>
-      {warning}
       {editing !== null ? (
         <input autoFocus value={editing} aria-label="Name"
           onChange={e => setEditing(e.target.value)}
           onBlur={commit}
           onKeyDown={e => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setEditing(null) }}
           onClick={e => e.stopPropagation()}
-          style={{ width: '100%', ...xs, padding: '0 2px', border: '1px solid var(--border)', borderRadius: 2, background: 'var(--background)', color: 'var(--text)' }} />
-      ) : (
-        <span title={onRename ? 'Double-click to rename' : undefined} style={{ color: renamed ? 'var(--accent)' : name ? undefined : 'var(--muted)' }}>
+          style={{ flex: 1, minWidth: 0, ...xs, padding: '0 2px', border: '1px solid var(--border)', borderRadius: 2, background: 'var(--background)', color: 'var(--text)' }} />
+      ) : <>
+        <span title={onRename ? 'Double-click to rename' : undefined} style={{ overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, color: renamed ? 'var(--accent)' : name ? undefined : 'var(--muted)' }}>
           {name || placeholder}{suffix && <span style={{ color: 'var(--muted)' }}> {suffix}</span>}
         </span>
-      )}
+        {warning}
+      </>}
     </span>
   )
 }

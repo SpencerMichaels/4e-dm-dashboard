@@ -358,6 +358,13 @@ app.whenReady().then(async () => {
     if ((await js(() => window.api.entity.get('encounter', 'smoke-fight'))).template !== 'Double Line') throw new Error('The encounter template was not saved')
     await sleep(300)
     await screenshot('out/encounter-template.png')
+    // A creature's level warning comes after its name, and renaming a warned creature gives a usable field.
+    const warningAfter = await js(() => { const n = [...document.querySelectorAll('.encounter-creatures .row-name')].find(n => n.textContent.includes('Moss Troll')); const w = n?.querySelector('span[title*="levels from party"]'); return n && w && w.getBoundingClientRect().left >= n.firstElementChild.getBoundingClientRect().right - 1 })
+    if (!warningAfter) throw new Error('The level warning is not after the name')
+    await js(() => [...document.querySelectorAll('.encounter-creatures .row-name')].find(n => n.textContent.includes('Moss Troll')).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
+    await until(() => (document.querySelector('.encounter-creatures .row-name input')?.getBoundingClientRect().width ?? 0) > 60, 'a usable rename field on a warned creature')
+    await js(() => document.querySelector('.encounter-creatures .row-name input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    await until(() => !document.querySelector('.encounter-creatures .row-name input'), 'the rename cancelled')
     await js(() => { const s = document.querySelector('select.encounter-template'); s.value = ''; s.dispatchEvent(new Event('change', { bubbles: true })) })
     for (let i = 0; i < 30 && (await js(() => window.api.entity.get('encounter', 'smoke-fight'))).template; i++) await sleep(100)
     // The encounter's own level (its level frame) sets its budget; the party's level shows beside it when they differ.
@@ -365,7 +372,7 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.encounter-level-note')?.textContent === '(the party is level 4)', 'the party level note')
     if ((await js(() => window.api.entity.get('encounter', 'smoke-fight'))).level !== 6) throw new Error('The encounter level was not saved')
     // A creature far below the encounter's level warns with a negative difference (the level 1 knifer at level 6).
-    await until(() => [...document.querySelectorAll('.encounter-creatures .row-name')].find(n => n.textContent.includes('Gutter Knifer'))?.querySelector('span[title]')?.title.startsWith('-5 levels'), 'a negative level warning')
+    await until(() => [...document.querySelectorAll('.encounter-creatures .row-name')].find(n => n.textContent.includes('Gutter Knifer'))?.querySelector('span[title*="levels from party"]')?.title.startsWith('-5 levels'), 'a negative level warning')
     await setInput('input[aria-label="Planned for party level"]', '')
     await until(() => !document.querySelector('.encounter-level-note'), 'the encounter back at the party level')
     // The party size is part of the frame too ("6 level 8 PCs"): the budget is for six, and the note names the real party.
