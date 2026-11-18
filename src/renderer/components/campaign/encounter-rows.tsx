@@ -21,6 +21,9 @@ export const totalCell: CSSProperties = { ...xs, color: 'var(--text-secondary)',
 /** The controls cell: buttons at its right edge. */
 export const controlsCell: CSSProperties = { display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end', gap: 3 }
 
+/** The level and count columns: steppers (or fixed numbers) centered in them, so their labels center too. */
+const STEPPER_COLUMNS = [1, 4]
+
 /** The column header over the list (labels in column order; the controls column has none). */
 export function ListHeader({ labels }: { labels: string[] }) {
   return (
@@ -32,7 +35,7 @@ export function ListHeader({ labels }: { labels: string[] }) {
       flexShrink: 0, color: 'var(--muted)', fontWeight: 600,
       fontSize: 'var(--font-size-xs)', userSelect: 'none',
     }}>
-      {labels.map((l, i) => <span key={i}>{l}</span>)}
+      {labels.map((l, i) => <span key={i} style={STEPPER_COLUMNS.includes(i) ? { textAlign: 'center' } : undefined}>{l}</span>)}
       <span></span>
     </div>
   )
@@ -113,7 +116,7 @@ function Stepper({ value, onStep, canDown, canUp, labels, title, style }: {
       <Icon name={delta < 0 ? 'chevron-down' : 'chevron-up'} size={10} /></button>
   )
   return (
-    <span style={{ ...mutedCell, display: 'inline-flex', alignItems: 'center', gap: 1 }} onClick={e => e.stopPropagation()}>
+    <span style={{ ...mutedCell, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 1 }} onClick={e => e.stopPropagation()}>
       {chevron(-1, canDown)}
       <span title={title} style={{ minWidth: 14, textAlign: 'center', ...style }}>{value}</span>
       {chevron(1, canUp)}

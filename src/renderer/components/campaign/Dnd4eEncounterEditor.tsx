@@ -656,7 +656,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
                     <LevelStepper level={level} adjusted={adjust !== 0} canDown={adjust > -5} canUp={adjust < 5}
                       title={adjust ? `Base level ${level - adjust}, adjusted ${adjust > 0 ? '+' : ''}${adjust}` : undefined}
                       onStep={d => setLevelAdjust(key, Math.max(-5, Math.min(5, adjust + d)))} />
-                    <span style={mutedCell}>{effectiveRole}{modLbl}</span>
+                    <span style={mutedCell}>{capitalize(effectiveRole)}{modLbl}</span>
                     <span style={mutedCell}>{creatureXP.toLocaleString()}</span>
                     <CountStepper count={ec.count || 1} onChange={c => updateCount(key, c)} />
                     <span style={{ ...xsStyle, color: 'var(--text-secondary)', fontWeight: 600 }}>
