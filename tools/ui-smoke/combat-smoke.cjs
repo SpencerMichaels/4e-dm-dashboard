@@ -563,6 +563,20 @@ app.whenReady().then(async () => {
       throw new Error('The level variant was not made: ' + JSON.stringify(fights.map(e => ({ id: e.id, level: e.level, rows: e.creatures.map(c => c.levelAdjust) }))))
     if (variant.locationId !== 'vault') throw new Error('The variant is not at the location')
     await screenshot('out/encounter-variant.png')
+    // The location shows the variant for the party's level; the party it's planned for is a dropdown of its variants,
+    // and the one picked is what shows and what the pencil (and Start Combat) opens.
+    await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Locations')).click())
+    await until(() => [...document.querySelectorAll('*')].some(el => el.children.length === 0 && el.textContent.trim() === 'Smoke Vault'), 'the location list')
+    await js(() => [...document.querySelectorAll('*')].find(el => el.children.length === 0 && el.textContent.trim() === 'Smoke Vault').click())
+    await until(() => [...(document.querySelector('.location-encounter select.location-encounter-variant')?.options ?? [])].map(o => o.textContent).join() === 'Party of 1 at level 4,Party of 1 at level 6', 'the variant dropdown')
+    if (await js(() => document.querySelector('.location-encounter-variant').value) !== 'smoke-fight') throw new Error('The location does not show the variant for the party\'s level')
+    if (await js(() => !!document.querySelector('.location-encounter [role="tablist"]'))) throw new Error('The location still shows variant tabs')
+    await setInput('.location-encounter-variant', variant.id)
+    await until(id => document.querySelector('.location-encounter-variant').value === id && document.querySelector('.location-encounter-difficulty')?.textContent === 'Deadly', 'the level 6 variant shown', variant.id)
+    await sleep(300)
+    await screenshot('out/location-variant.png')
+    await js(() => document.querySelector('.location-encounter-open').click())
+    await until(id => !!document.querySelector('.encounter-variants') && [...document.querySelectorAll('.encounter-variants button')].find(b => b.className.includes('btn-primary'))?.textContent.trim() === 'L6', 'the picked variant in the builder', variant.id)
     // The Encounters list shows the group once, with a tab per level.
     await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Encounters')).click())
     await until(() => [...document.querySelectorAll('.encounter-variant-chips button')].map(b => b.textContent).join() === 'L4,L6', 'the grouped encounter row')

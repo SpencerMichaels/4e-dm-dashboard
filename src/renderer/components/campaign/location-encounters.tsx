@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { Encounter, EncounterCreature, EncounterRowPreview, Location } from '@common/types'
 import { challengeLevel, challengeXp, encounterFrame, encounterPartySize, isSkillChallenge } from '@common/rules/rewards'
-import { groupVariants, variantLabel } from '@common/rules/encounter-variants'
+import { groupVariants } from '@common/rules/encounter-variants'
 import { useCampaignStore } from '../../stores/campaign-store'
 import { useUiStore } from '../../stores/ui-store'
 import { Icon } from '../shared/Icon'
@@ -78,7 +78,7 @@ function useRowPreviews(rows: EncounterCreature[]): (EncounterRowPreview | null)
 
 /**
  * The location's encounter as a section of its page, with no name of its own (it follows the location's): its party and
- * XP, its level variants as tabs, then a skill challenge standing alone where it runs (statblock, counter, Done), or
+ * XP, the party it's planned for (a dropdown of its level variants, when it has more than one), then a skill challenge standing alone where it runs (statblock, counter, Done), or
  * what a fight holds as the builder's rows, read only. Its header has same-size icons after its title, like an
  * entry's Edit: edit it in the builder, Start Combat, and (editing) unlink. Without one: New encounter,
  * which opens the builder.
@@ -121,6 +121,7 @@ export function EncounterSection({ location, editing }: { location: Location; ed
     await window.api.combat.init(e.id)
     setView({ type: 'combat' })
   }
+  const planFor = (v: Encounter) => `Party of ${encounterPartySize(v, party.size)} at level ${encounterFrame(v, party.level) ?? '–'}`
   const alone = isSkillChallenge(e)
   const total = xp[e.id] ?? 0
   const difficulty = total > 0 && frame != null ? encounterDifficulty(total, encounterPartySize(e, party.size), frame) : undefined
@@ -138,15 +139,19 @@ export function EncounterSection({ location, editing }: { location: Location; ed
         </span>
       ), total > 0 ? encounterLevel(total, encounterPartySize(e, party.size)) : undefined, difficulty)}
       <div className="sb-subheader" style={{ gap: 8 }}>
-        <span>Party of {encounterPartySize(e, party.size)} at level {frame ?? '–'}{e.done ? ' · done' : ''}</span>
+        {/* With level variants, the party it's planned for picks which one shows (and runs): an underlined dropdown like
+            the compendium's header filters. */}
+        <span>
+          {variants.length > 1
+            ? <select className="ghost location-encounter-variant" value={e.id} onChange={ev => setShownId(ev.target.value)} aria-label="Level variant"
+              title="Which level variant shows here (and runs with Start Combat)" style={{ color: 'inherit', font: 'inherit' }}>
+              {variants.map(v => <option key={v.id} value={v.id}>{planFor(v)}</option>)}
+            </select>
+            : planFor(e)}
+          {e.done ? ' · done' : ''}
+        </span>
         <span style={{ whiteSpace: 'nowrap' }}>{xp[e.id] != null ? `${xp[e.id].toLocaleString('en-US')} XP` : ''}</span>
       </div>
-      {variants.length > 1 && (
-        <div className="sb-row" role="tablist" aria-label="Level variants" style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-          {variants.map(v => <button key={v.id} role="tab" aria-selected={v.id === e.id} className={`btn btn-sm${v.id === e.id ? ' btn-primary' : ''}`}
-            onClick={() => setShownId(v.id)}>{variantLabel(v, variants, party)}</button>)}
-        </div>
-      )}
       {alone ? <StandaloneChallenge key={e.id} encounter={e} /> : <>
         {!empty && <ListHeader labels={['Name', 'Lvl', 'Role', 'XP', '×', 'Total']} />}
         <div className="striped-rows" style={{ borderTop: empty ? '1px solid var(--sb-separator)' : 'none' }}>
