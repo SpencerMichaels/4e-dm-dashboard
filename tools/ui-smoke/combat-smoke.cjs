@@ -136,6 +136,13 @@ app.whenReady().then(async () => {
     if (await js(() => !!document.querySelector('.location-selectors') || !!document.querySelector('.location-trap-row button[aria-label="Remove from this location"]'))) throw new Error('The location page shows editing controls before Edit')
     if (!(await js(() => [...document.querySelectorAll('.location-encounter button')].some(b => b.textContent.includes('Start Combat'))))) throw new Error('The location encounter has no Start Combat')
     if (await js(() => document.querySelector('.location-encounter .sb-name').textContent !== 'Encounter')) throw new Error('The location encounter shows a name of its own')
+    // The description has no drag handle; it grows with its text.
+    const notesHeight = () => js(() => document.querySelector('.location-notes').getBoundingClientRect().height)
+    const shortHeight = await notesHeight()
+    await setInput('.location-notes', Array.from({ length: 30 }, (_, i) => `Line ${i + 1}`).join('\n'))
+    await sleep(100)
+    if (await js(() => getComputedStyle(document.querySelector('.location-notes')).resize) !== 'none' || await notesHeight() <= shortHeight)
+      throw new Error('The description does not grow with its text, or has a drag handle')
     await setInput('.location-notes', 'A vault of soot. The idol sits on a plinth.')
     await sleep(300)
     if ((await js(() => window.api.entity.get('location', 'vault'))).description !== 'A vault of soot. The idol sits on a plinth.') throw new Error('The description was not saved')
