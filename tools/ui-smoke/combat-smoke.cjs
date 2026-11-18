@@ -534,35 +534,43 @@ app.whenReady().then(async () => {
     await until(() => !document.querySelector('.encounter-creatures .row-name input'), 'the rename cancelled')
     await js(() => { const s = document.querySelector('select.encounter-template'); s.value = ''; s.dispatchEvent(new Event('change', { bubbles: true })) })
     for (let i = 0; i < 30 && (await js(() => window.api.entity.get('encounter', 'smoke-fight'))).template; i++) await sleep(100)
-    // The encounter's own level (its level frame) sets its budget; the party's level shows beside it when they differ.
-    await setInput('input[aria-label="Planned for party level"]', '6')
-    await until(() => document.querySelector('.encounter-level-note')?.textContent === '(the party is level 4)', 'the party level note')
-    if ((await js(() => window.api.entity.get('encounter', 'smoke-fight'))).level !== 6) throw new Error('The encounter level was not saved')
-    // A creature far below the encounter's level warns with a negative difference (the level 1 knifer at level 6).
-    await until(() => [...document.querySelectorAll('.encounter-creatures .row-name')].find(n => n.textContent.includes('Gutter Knifer'))?.querySelector('span[title*="levels from party"]')?.title.startsWith('-5 levels'), 'a negative level warning')
-    await setInput('input[aria-label="Planned for party level"]', '')
-    await until(() => !document.querySelector('.encounter-level-note'), 'the encounter back at the party level')
-    // The party size is part of the frame too ("6 level 8 PCs"): the budget is for six, and the note names the real party.
-    const targetBefore = await js(() => document.querySelector('.encounter-body')?.parentElement.textContent.match(/([\d,]+) \/ ([\d,]+) XP/)?.[2])
-    await setInput('input[aria-label="Planned party size"]', '6')
-    await until(() => document.querySelector('.encounter-level-note')?.textContent === '(the party is 1 PC)', 'the party size note')
-    if ((await js(() => window.api.entity.get('encounter', 'smoke-fight'))).partySize !== 6) throw new Error('The planned party size was not saved')
-    const targetSix = await js(() => document.querySelector('.encounter-body')?.parentElement.textContent.match(/([\d,]+) \/ ([\d,]+) XP/)?.[2])
-    if (Number(targetSix.replace(/,/g, '')) !== 6 * Number(targetBefore.replace(/,/g, ''))) throw new Error(`The target XP is not for six PCs: ${targetBefore} -> ${targetSix}`)
-    await setInput('input[aria-label="Planned party size"]', '')
-    await until(() => !document.querySelector('.encounter-level-note'), 'the encounter back at the party size')
+    // The party it's planned for is an underlined dropdown of its level variants (no number fields, no variant tabs),
+    // ending in Add variant…, which opens the form for another party.
+    const variantOptions = () => js(() => [...(document.querySelector('select.encounter-variant')?.options ?? [])].map(o => o.textContent).join())
+    if (await variantOptions() !== 'Party of 1 at level 4,Add variant…') throw new Error('The party dropdown is wrong: ' + await variantOptions())
+    if (await js(() => !!document.querySelector('input[aria-label="Planned for party level"], input[aria-label="Planned party size"], button[aria-label="New level variant"]'))) throw new Error('The builder still has party fields or the variant button')
+    const targetOf = () => js(() => document.querySelector('.encounter-body')?.parentElement.textContent.match(/([\d,]+) \/ ([\d,]+) XP/)?.[2])
     // A level variant: a copy two levels up, each creature row's level adjustment shifted by 2, in one group with the original.
-    await js(() => document.querySelector('button[aria-label="New level variant"]').click())
+    await setInput('select.encounter-variant', '__add-variant')
     await until(() => !!document.querySelector('.encounter-variants input[aria-label="Variant level"]'), 'the variant form')
+    if (await js(() => document.querySelector('select.encounter-variant').value) !== 'smoke-fight') throw new Error('Add variant… stayed picked in the dropdown')
     await setInput('.encounter-variants input[aria-label="Variant level"]', '6')
     await js(() => [...document.querySelectorAll('.encounter-variants button')].find(b => b.textContent.trim() === 'Create').click())
-    await until(() => [...document.querySelectorAll('.encounter-variants button')].map(b => b.textContent.trim()).join() === 'L4 (party),L6', 'the variant tabs')
+    await until(() => document.querySelector('select.encounter-variant')?.value !== 'smoke-fight' && [...(document.querySelector('select.encounter-variant')?.options ?? [])].map(o => o.textContent).join() === 'Party of 1 at level 4,Party of 1 at level 6,Add variant…', 'the new variant, open, in the dropdown')
     const fights = (await js(() => window.api.entity.list('encounter'))).filter(e => e.variantGroup === 'smoke-fight')
     const original = fights.find(e => e.id === 'smoke-fight'), variant = fights.find(e => e.id !== 'smoke-fight')
     if (fights.length !== 2 || original.level !== 4 || variant.level !== 6 || variant.creatures.some((c, i) => (c.levelAdjust ?? 0) !== (original.creatures[i].levelAdjust ?? 0) + 2))
       throw new Error('The level variant was not made: ' + JSON.stringify(fights.map(e => ({ id: e.id, level: e.level, rows: e.creatures.map(c => c.levelAdjust) }))))
     if (variant.locationId !== 'vault') throw new Error('The variant is not at the location')
+    // Its level sets its budget; the party's level shows beside it when they differ.
+    await until(() => document.querySelector('.encounter-level-note')?.textContent === '(the party is level 4)', 'the party level note')
+    await sleep(300)
     await screenshot('out/encounter-variant.png')
+    // The party size is part of the frame too: a variant for six PCs at the same level has six times the budget.
+    const targetOne = await targetOf()
+    await setInput('select.encounter-variant', '__add-variant')
+    await until(() => !!document.querySelector('.encounter-variants input[aria-label="Variant party size"]'), 'the variant form again')
+    await setInput('.encounter-variants input[aria-label="Variant party size"]', '6')
+    await js(() => [...document.querySelectorAll('.encounter-variants button')].find(b => b.textContent.trim() === 'Create').click())
+    await until(() => document.querySelector('.encounter-level-note')?.textContent === '(the party is 1 PC at level 4)', 'the six-PC variant and its note')
+    const targetSix = await targetOf()
+    if (Number(targetSix.replace(/,/g, '')) !== 6 * Number(targetOne.replace(/,/g, ''))) throw new Error(`The target XP is not for six PCs: ${targetOne} -> ${targetSix}`)
+    const six = (await js(() => window.api.entity.list('encounter'))).find(e => e.variantGroup === 'smoke-fight' && e.partySize === 6)
+    if (!six || six.level !== 6) throw new Error('The six-PC variant was not made: ' + JSON.stringify(six))
+    await js(id => window.api.entity.delete('encounter', id), six.id)
+    // Picking a variant in the dropdown opens it.
+    await setInput('select.encounter-variant', 'smoke-fight')
+    await until(() => document.querySelector('select.encounter-variant')?.value === 'smoke-fight' && !document.querySelector('.encounter-level-note'), 'the original, picked in the dropdown')
     // The location shows the variant for the party's level; the party it's planned for is a dropdown of its variants,
     // and the one picked is what shows and what the pencil (and Start Combat) opens.
     await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Locations')).click())
@@ -576,13 +584,13 @@ app.whenReady().then(async () => {
     await sleep(300)
     await screenshot('out/location-variant.png')
     await js(() => document.querySelector('.location-encounter-open').click())
-    await until(id => !!document.querySelector('.encounter-variants') && [...document.querySelectorAll('.encounter-variants button')].find(b => b.className.includes('btn-primary'))?.textContent.trim() === 'L6', 'the picked variant in the builder', variant.id)
+    await until(id => document.querySelector('select.encounter-variant')?.value === id, 'the picked variant in the builder', variant.id)
     // The Encounters list shows the group once, with a tab per level.
     await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Encounters')).click())
     await until(() => [...document.querySelectorAll('.encounter-variant-chips button')].map(b => b.textContent).join() === 'L4,L6', 'the grouped encounter row')
     await js(id => window.api.entity.delete('encounter', id), variant.id)
     await js(() => [...document.querySelectorAll('*')].find(el => el.children.length === 0 && el.textContent.trim() === 'Smoke Fight').click())
-    await until(() => !!document.querySelector('input[aria-label="Planned for party level"]') && !document.querySelector('.encounter-variants'), 'the original without its variant')
+    await until(() => document.querySelector('select.encounter-variant')?.options.length === 2, 'the original without its variant')
 
     // Traps: rows with XP in the encounter's list, and a trap row previews the trap stat block.
     // The location's Swinging Blade shows as a read-only row; the other two location traps are the encounter's own.

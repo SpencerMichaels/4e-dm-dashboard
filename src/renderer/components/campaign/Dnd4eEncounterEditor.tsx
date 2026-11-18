@@ -24,7 +24,8 @@ import { EncounterTreasureList, useEncounterTreasure } from './EncounterTreasure
 import { useItemFacts } from '../treasure/item-refs'
 import { treasureShare } from '@common/rules/treasure'
 import { RewardsMeter } from '../rewards/RewardsMeter'
-import { challengeLevel, challengeXp, isSkillChallenge, xpToNextLevel } from '@common/rules/rewards'
+import { challengeLevel, challengeXp, encounterFrame, encounterPartySize, isSkillChallenge, xpToNextLevel } from '@common/rules/rewards'
+import { variantsOf } from '@common/rules/encounter-variants'
 import { useTraps } from '../trap/trap-refs'
 import { EncounterDiseases } from '../disease/disease-refs'
 import { contentText } from '@common/rules/diseases'
@@ -40,6 +41,9 @@ import { useLibraryStore } from '@renderer/stores/library-store'
 import { capitalize } from '@common/utils/format'
 import { isActivePc, partyLevel as derivePartyLevel } from '@common/rules/party'
 import '../creature/statblock.css'
+
+/** The party dropdown's last option, which opens the Add variant form. */
+const ADD_VARIANT = '__add-variant'
 
 
 /** Get a unique key for an encounter creature entry */
@@ -159,6 +163,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
 
   // Traps noted on the encounter's location join its combat too (once; the encounter's own row wins).
   const locations = useCampaignStore(s => s.locations)
+  const encounters = useCampaignStore(s => s.encounters)
   const location = encounter.locationId ? locations.find(l => l.id === encounter.locationId) : undefined
   // (Not for a skill challenge standing on its own: no fight, so its location's traps don't join it.)
   const alone = isSkillChallenge(encounter)
@@ -515,10 +520,6 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
             title={location ? `Named after its location, ${location.name} (rename the location to rename it)` : undefined}
             placeholder="Encounter Name" aria-label="Encounter name"
             style={{ color: 'inherit', width: 'auto', fieldSizing: 'content' as any }} />
-          <span className="sb-header-actions">
-            <button className="sb-icon-btn" onClick={() => setVariantFormOpen(o => !o)} aria-pressed={variantFormOpen} aria-label="New level variant"
-              title="Make a variant of this encounter for another party level"><Icon name="layers" /></button>
-          </span>
           {actualEL != null && (
             <span style={{ whiteSpace: 'nowrap' }}>Level {actualEL}</span>
           )}
@@ -527,17 +528,20 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
         {/* Subheader: party info + XP */}
         <div className="sb-subheader" style={{ gap: 8 }}>
           <span style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
-            {/* The party it's built for ("6 level 8 PCs"): empty fields are the active party's now. */}
-            Party of
-            <input className="ghost header-input encounter-party-size" type="number" min={1} max={12} value={encounter.partySize ?? ''} placeholder={currentPartySize ? String(currentPartySize) : '–'}
-              onChange={e => { const n = Number(e.target.value); save({ partySize: Number.isInteger(n) && n >= 1 && n <= 12 ? n : undefined }) }}
-              aria-label="Planned party size" title="The number of PCs this encounter is planned for: its budget and difficulty use it (empty: the active party's size now)"
-              style={{ width: '3ch', color: 'inherit', fontWeight: 700, textAlign: 'center', fieldSizing: 'fixed' } as React.CSSProperties} />
-            at level
-            <input className="ghost header-input encounter-level" type="number" min={1} max={30} value={encounter.level ?? ''} placeholder={currentPartyLevel != null ? String(currentPartyLevel) : '–'}
-              onChange={e => { const l = Number(e.target.value); save({ level: Number.isInteger(l) && l >= 1 && l <= 30 ? l : undefined }) }}
-              aria-label="Planned for party level" title="The party level this encounter is planned for: its budget and difficulty use it (empty: the party's level now)"
-              style={{ width: '3ch', color: 'inherit', fontWeight: 700, textAlign: 'center', fieldSizing: 'fixed' } as React.CSSProperties} />
+            {/* The party it's built for ("Party of 6 at level 8"), as the location page shows it: an underlined dropdown of
+                its level variants (picking one opens it), then Add variant…, which opens the form for another party. */}
+            <select className="ghost encounter-variant" value={encounter.id} aria-label="Level variant"
+              title="The party this encounter is planned for (its budget and difficulty use it): pick a level variant, or add one"
+              onChange={e => {
+                if (e.target.value === ADD_VARIANT) setVariantFormOpen(true)
+                else if (e.target.value !== encounter.id) setView({ type: 'encounter', encounterId: e.target.value })
+              }} style={{ color: 'inherit', font: 'inherit' }}>
+              {variantsOf(encounter, encounters, { level: currentPartyLevel, size: currentPartySize }).map(v => {
+                const level = encounterFrame(v, currentPartyLevel), size = encounterPartySize(v, currentPartySize)
+                return <option key={v.id} value={v.id}>Party of {size} at level {level ?? '–'}</option>
+              })}
+              <option value={ADD_VARIANT}>Add variant…</option>
+            </select>
             {(() => {
               const sizeOff = encounter.partySize != null && currentPartySize > 0 && encounter.partySize !== currentPartySize
               const levelOff = encounter.level != null && currentPartyLevel != null && encounter.level !== currentPartyLevel
