@@ -1,7 +1,7 @@
-// The encounter builder's selectors, as tabs under the encounter: Monsters (the creature search), Traps and Skill challenges
-// (the compendium pages' lists: published, Shared and campaign entries), and Items in treasure mode (the footer's Treasure
-// button, in place of the tabs). Click previews on the right;
-// double click adds to the encounter (a creature row, a trap row, or treasure placed in this encounter).
+// The encounter builder's selectors, as tabs under the encounter: Monsters (the creature search), Traps, Skill challenges
+// and Items (the compendium pages' lists: published, Shared and campaign entries). Click previews on the right; double
+// click adds to the encounter (a creature row, a trap row, a skill challenge row, or treasure placed in this encounter).
+// On Items the builder is in treasure mode: the encounter's treasure, and its level's treasure meter, in place of its list.
 
 import { useEffect, useState } from 'react'
 import type { Item } from '@kit'
@@ -12,9 +12,9 @@ import { ItemStatblock } from '../item/ItemStatblock'
 import { RecordListPanel, type RecordListState } from '../compendium/RecordList'
 import type { RecordRow } from '../compendium/RecordCompendium'
 
-/** The selectors; `items` is treasure mode, entered from the footer's Treasure button rather than a tab. */
+/** The selectors; on `items` the builder is in treasure mode (the encounter's treasure in place of its list). */
 export type SelectorTab = 'monsters' | 'traps' | 'items' | 'challenges'
-const TABS: { key: SelectorTab; label: string }[] = [{ key: 'monsters', label: 'Monsters' }, { key: 'traps', label: 'Traps' }, { key: 'challenges', label: 'Skill challenges' }]
+const TABS: { key: SelectorTab; label: string }[] = [{ key: 'monsters', label: 'Monsters' }, { key: 'traps', label: 'Traps' }, { key: 'challenges', label: 'Skill challenges' }, { key: 'items', label: 'Items' }]
 
 /** What the builder previews from a selector: a trap, a skill challenge or an item, by reference (`key` identifies the row). */
 export type SelectorPick = { kind: 'trap'; ref: TrapRef; key: string } | { kind: 'challenge'; ref: EncounterChallenge; key: string } | { kind: 'item'; ref: ItemRef & { itemLevel: number }; key: string }

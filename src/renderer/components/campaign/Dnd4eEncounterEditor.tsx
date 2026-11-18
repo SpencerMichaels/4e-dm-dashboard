@@ -200,23 +200,8 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
   // Picking anything else (a row, a trap row, a monster) previews that instead.
   useEffect(() => { if (selectedRowKey || selectedTrapKey || previewId) { setSelectorPick(null); setSelectedChallengeKey(null); setSelectedTreasureId(null) } }, [selectedRowKey, selectedTrapKey, previewId])
   const pick = !templateModeKey && selectorTab !== 'monsters' ? selectorPick : null
-  // Treasure mode (the `items` selector): the encounter's treasure in place of its list, and the Items table in place of the tabs,
-  // until the footer button, Done, or Esc goes back to the tab it left.
-  const [tabBeforeTreasure, setTabBeforeTreasure] = useState<SelectorTab>('monsters')
+  // Treasure mode is the Items tab: the encounter's treasure (and its level's treasure meter) in place of its list.
   const treasureMode = selectorTab === 'items' && !templateModeKey
-  const leaveTreasure = () => { setSelectorTab(tabBeforeTreasure); setSelectorPick(null) }
-  const toggleTreasure = () => {
-    if (selectorTab === 'items') return leaveTreasure()
-    setTabBeforeTreasure(selectorTab)
-    setSelectorTab('items')
-    setSelectorPick(null)
-  }
-  useEffect(() => {
-    if (selectorTab !== 'items' || templateModeKey) return
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) leaveTreasure() }
-    window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
-  })
 
   // Calculate total XP: 1 template = elite (2×), 2 templates = solo (5×), minion = standard / 4
   const totalXP = useMemo(() => {
@@ -789,7 +774,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
 
         </div>{/* end encounter body */}
 
-        {/* Bottom toolbar: background image picker, treasure, start combat */}
+        {/* Bottom toolbar: background image picker, start combat */}
         <div style={{
           padding: '4px var(--space-2)', borderTop: '1px solid var(--sb-separator)',
           display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexShrink: 0,
@@ -799,7 +784,6 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
             imageId={encounter.backgroundImageId}
             onChange={id => save({ backgroundImageId: id || undefined })}
           />
-          <EncounterTreasureButton encounter={encounter} active={treasureMode} onClick={toggleTreasure} />
           <span style={{ flex: 1 }} />
           {(encounter.creatures.length > 0 || allTraps.length > 0) && (
             <button onClick={startCombat}
@@ -828,17 +812,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
           />
         )
       })() : (
-        treasureMode ? <>
-          {/* Treasure mode (the footer's Treasure button): the items to place in the encounter, whose treasure shows above.
-              The tabs stay (none selected) so nothing moves; picking one leaves treasure mode for it. */}
-          <SelectorTabs tab={selectorTab} onTab={t => { setSelectorTab(t); setSelectorPick(null) }} />
-          <RecordSelector kind="item" list={itemList} pick={selectorPick} onPick={pickFromSelector}
-            onAdd={r => void createTreasure(partyLevel ?? 1, { item: itemRefOf(r), encounterId: encounter.id })}
-            headerExtra={<>
-              <button className="btn btn-sm" onClick={() => void createTreasure(partyLevel ?? 1, { money: { text: '', gp: 0 }, encounterId: encounter.id })} title="Add coins, gems, or art objects (double-click its row to describe it)">+ Money</button>
-              <button className="btn btn-sm" onClick={leaveTreasure} title="Back to the encounter's list and the Monsters, Traps and Skill challenges tabs (Esc)">Done</button>
-            </>} />
-        </> : <>
+        <>
           <SelectorTabs tab={selectorTab} onTab={setSelectorTab} />
           {selectorTab === 'monsters'
             ? <CompendiumSearchPanel comp={comp} onActivate={addCreature} onSelect={selectPreview}
@@ -891,8 +865,14 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
                   onAdd={r => save({ challenges: withChallenge(encounter.challenges ?? [], challengeRefOf(r)) })}
                   headerExtra={<button className="btn btn-sm" title="A new skill challenge in this campaign, added to the encounter (it follows the party's level; edit it on the Skill Challenges page)"
                     onClick={async () => { const c = await createChallenge(); save({ challenges: withChallenge(encounter.challenges ?? [], { challengeId: c.challengeId }) }); selectChallenge(challengeKey({ challengeId: c.challengeId })) }}>New</button>} />
-            : <RecordSelector kind="trap" list={trapList} pick={selectorPick} onPick={pickFromSelector}
-                onAdd={r => save({ traps: withTrap(encounter.traps ?? [], trapRefOf(r)) })} />}
+            : selectorTab === 'traps'
+              ? <RecordSelector kind="trap" list={trapList} pick={selectorPick} onPick={pickFromSelector}
+                  onAdd={r => save({ traps: withTrap(encounter.traps ?? [], trapRefOf(r)) })} />
+              // Items: treasure placed in this encounter, whose treasure the list above shows on this tab.
+              : <RecordSelector kind="item" list={itemList} pick={selectorPick} onPick={pickFromSelector}
+                  onAdd={r => void createTreasure(partyLevel ?? 1, { item: itemRefOf(r), encounterId: encounter.id })}
+                  headerExtra={<button className="btn btn-sm" onClick={() => void createTreasure(partyLevel ?? 1, { money: { text: '', gp: 0 }, encounterId: encounter.id })}
+                    title="Add coins, gems, or art objects (double-click its row to describe it)">+ Money</button>} />}
         </>
       )}
       </div>{/* end selectors */}
@@ -1187,21 +1167,6 @@ const LEVEL_CELLS: { delta: number; label: string; color: string }[] = [
   { delta: 5, label: 'Deadly', color: DIFFICULTY_COLORS.Deadly },
   { delta: 6, label: 'Deadly', color: DIFFICULTY_COLORS.Deadly },
 ]
-
-/**
- * The footer's Treasure button, with the count placed in this encounter: it toggles treasure mode, the encounter's
- * treasure and the items to add to it in place of the selector tabs (pressed while open). Its treasure is granted
- * when the encounter ends (treasure/grant.tsx).
- */
-function EncounterTreasureButton({ encounter, active, onClick }: { encounter: Encounter; active: boolean; onClick: () => void }) {
-  const count = useCampaignStore(s => s.treasures.filter(t => t.encounterId === encounter.id).length)
-  return (
-    <button className={`btn btn-sm${active ? ' btn-primary' : ''} encounter-treasure-button`} aria-pressed={active} onClick={onClick}
-      title={active ? 'Back to the selector tabs (Esc)' : count ? `${count} treasure${count === 1 ? '' : 's'} placed in this encounter: show and add treasure` : 'Place treasure in this encounter'}>
-      <Icon name="coins" /> Treasure{count ? ` (${count})` : ''}
-    </button>
-  )
-}
 
 function BackgroundImagePicker({ imageId, onChange }: { imageId?: string; onChange: (id: string | undefined) => void }) {
   const imageUrl = useImage(imageId)

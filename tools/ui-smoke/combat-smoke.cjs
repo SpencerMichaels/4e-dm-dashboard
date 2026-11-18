@@ -253,9 +253,9 @@ app.whenReady().then(async () => {
     const preview = await js(() => document.body.innerText)
     for (const text of ['Drillmaster', 'Sweeping Cut', 'Level 6']) if (!preview.includes(text)) throw new Error(`Row preview is missing "${text}"`)
     await screenshot('out/combat-encounter-preview.png')
-    // Treasure isn't in the encounter's list: a footer button beside the background picker opens it in a dialog.
+    // Treasure isn't in the encounter's list: the Items tab shows it in the list's place (treasure mode).
     if (await js(() => !!document.querySelector('.encounter-body .treasure-section'))) throw new Error('The encounter body still lists treasure')
-    if (!await js(() => document.querySelector('.encounter-treasure-button')?.textContent.trim() === 'Treasure')) throw new Error('The encounter footer has no Treasure button')
+    if (await js(() => !!document.querySelector('.encounter-treasure-button'))) throw new Error('The footer still has a Treasure button')
     // A skill challenge in the fight, from the Skill challenges tab: one line like a creature row, its statblock on the
     // right. At complexity 3 mid-combat it draws a warning (DMG2, In-Combat Challenges); at 1 it doesn't.
     const braziers = { id: 'braziers', createdAt: now, updatedAt: now, content: { id: 'braziers', name: 'Douse the braziers', level: null, complexity: 3, setup: 'The braziers feed the captain.', primarySkills: [{ skill: 'athletics', dc: 'moderate', text: 'Tip a brazier over.' }], secondarySkills: [], success: 'The fire dies.', failure: 'The room fills with smoke.', flavor: '', sources: [], provenance: { origin: 'human', at: now } } }
@@ -297,23 +297,21 @@ app.whenReady().then(async () => {
     await js(() => [...document.querySelectorAll('.encounter-trap-row')].find(r => r.querySelector('.row-name').textContent.trim() === 'Tripwire').click())
     await js(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true })))
     await until(() => ![...document.querySelectorAll('.encounter-trap-row .row-name')].some(n => n.textContent.trim() === 'Tripwire'), 'the trap row removed with Delete')
-    // Treasure mode: the footer's Treasure button (not a tab) puts the encounter's treasure and the items in place of the tabs.
-    if (await js(() => [...document.querySelectorAll('.encounter-selector-tabs button')].some(b => b.textContent === 'Items'))) throw new Error('Items is still a selector tab')
+    // Treasure mode is the Items tab: the encounter's treasure in place of its list, the Items table in the tabs' list's place.
+    if (!(await js(() => [...document.querySelectorAll('.encounter-selector-tabs button')].some(b => b.textContent === 'Items')))) throw new Error('Items is not a selector tab')
     const cardHeight = () => js(() => Math.round(document.querySelector('.encounter-body').closest('.stat-block-4e').getBoundingClientRect().height))
     const listModeHeight = await cardHeight()
     const listTableTop = await js(() => Math.round(document.querySelector('.encounter-selectors > :last-child').getBoundingClientRect().top))
-    await js(() => document.querySelector('.encounter-treasure-button').click())
+    await tab('Items')
     // The encounter's treasure takes its list's place; the Items table takes the tabs' place, at their full height.
     const tableTop = () => js(() => Math.round(document.querySelector('.encounter-selectors > :last-child').getBoundingClientRect().top))
-    await until(() => !!document.querySelector('.encounter-body .encounter-treasure-list') && !document.querySelector('.encounter-creatures') && !!document.querySelector('.encounter-selector-items') && !document.querySelector('.encounter-selector-tabs [aria-selected="true"]'), 'treasure mode, no tab selected')
-    if (await js(() => document.querySelector('.encounter-treasure-button').getAttribute('aria-pressed') !== 'true')) throw new Error('The Treasure button is not pressed in treasure mode')
+    await until(() => !!document.querySelector('.encounter-body .encounter-treasure-list') && !document.querySelector('.encounter-creatures') && !!document.querySelector('.encounter-selector-items') && document.querySelector('.encounter-selector-tabs [aria-selected="true"]')?.textContent === 'Items', 'treasure mode on the Items tab')
     if (await cardHeight() !== listModeHeight) throw new Error('The encounter card resized in treasure mode: ' + listModeHeight + ' -> ' + await cardHeight())
     if (await tableTop() !== listTableTop) throw new Error('The table below moved in treasure mode: ' + listTableTop + ' -> ' + await tableTop())
     await setInput('.encounter-selector-items input[aria-label="Search items"]', 'Lantern')
     await until(() => document.querySelectorAll('.encounter-selector-items .record-row').length === 1, 'the item search')
     await dblclick('.encounter-selector-items .record-row')
     await until(() => document.querySelector('.encounter-treasure-list .treasure-row')?.textContent.includes('Lantern of Paths'), 'the item added as the encounter\'s treasure')
-    await until(() => document.querySelector('.encounter-treasure-button')?.textContent.includes('Treasure (1)'), 'the footer button counting the encounter\'s treasure')
     // The level's treasure meter covers the difficulty bar: magic items and monetary, this encounter's part apart, and
     // the even-spread guide explained (not a rule) in the bar's tooltip.
     const treasureMeter = await js(() => {
@@ -344,10 +342,9 @@ app.whenReady().then(async () => {
     const encTreasure = (await treasures()).find(t => t.encounterId === 'smoke-fight' && t.item?.compendiumId === 'wondrous9001')
     if (!encTreasure || encTreasure.level !== 4) throw new Error('The item from treasure mode was not saved as the encounter\'s treasure')
     await js(id => window.api.entity.delete('treasure', id), encTreasure.id)
-    // Esc leaves treasure mode for the tab it came from.
-    await js(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
-    await until(() => !!document.querySelector('.encounter-selector-tabs [aria-selected="true"]') && !document.querySelector('.encounter-treasure-list') && !!document.querySelector('.encounter-creatures'), 'the list and a selected tab again')
+    // Another tab leaves treasure mode: the encounter's list is back.
     await tab('Traps')
+    await until(() => !document.querySelector('.encounter-treasure-list') && !!document.querySelector('.encounter-creatures'), 'the encounter list again')
     await sleep(300)
     await screenshot('out/encounter-selectors.png')
     await tab('Monsters')
