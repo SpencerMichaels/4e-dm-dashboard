@@ -19,6 +19,7 @@ import { useLibraryStore } from '../../stores/library-store'
 import { useUiStore } from '../../stores/ui-store'
 import { Icon } from '../shared/Icon'
 import { WarningIcon } from './level-warnings'
+import { kindCell, removeStyle, rowGrid } from './EncounterTraps'
 import { useLiveRecord, useParty } from '../treasure/treasure-data'
 import { ChallengeStatblock } from '../challenge/ChallengeStatblock'
 import { challengeKey, useChallenge, useChallengeFacts } from '../challenge/challenge-refs'
@@ -40,8 +41,9 @@ export function withChallenge(rows: EncounterChallenge[], ref: EncounterChalleng
 }
 
 /**
- * The builder's skill challenges: one line each like a creature row (name, level here, complexity, XP); clicking
- * one shows its statblock in the right pane. A complexity 3+ challenge in a fight gets a warning (DMG2 ch. 3).
+ * Skill challenge rows in the encounter's list, after its creatures and traps, on the same columns: its level here,
+ * a monster's XP at that level, the complexity as the count (it's worth that many monsters, RC pp. 293-294), and the total.
+ * Clicking one shows its statblock in the right pane. A complexity 3+ challenge in a fight gets a warning (DMG2 ch. 3).
  */
 export function EncounterChallenges({ encounter, frame, save, selectedKey, onSelect }: {
   encounter: Encounter
@@ -55,32 +57,37 @@ export function EncounterChallenges({ encounter, frame, save, selectedKey, onSel
   if (!rows.length) return null
   const alone = isSkillChallenge(encounter)
   const update = (key: string, patch: Partial<EncounterChallenge>) => save({ challenges: rows.map(r => challengeKey(r) === key ? { ...r, ...patch } : r) })
-  return (
-    <div className="encounter-challenges" style={{ borderTop: '1px solid var(--sb-separator)' }}>
-      <div className="sb-row"><b className="sb-label">Skill challenges</b></div>
-      {rows.map(row => {
-        const key = challengeKey(row)
-        const f = facts(row)
-        const level = challengeLevel(row, f, frame)
-        return (
-          <div key={key} className="encounter-challenge-row sb-row" onClick={() => onSelect(selectedKey === key ? null : key)}
-            style={{ display: 'flex', gap: 6, alignItems: 'center', cursor: 'pointer', background: selectedKey === key ? 'var(--active)' : undefined }}>
-            <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f === undefined ? 'Loading…' : f === null ? 'This skill challenge no longer exists' : f.name}</span>
+  const muted = { ...small, color: 'var(--muted)', whiteSpace: 'nowrap' as const }
+  return <>
+    {rows.map(row => {
+      const key = challengeKey(row)
+      const f = facts(row)
+      const level = challengeLevel(row, f, frame)
+      return (
+        <div key={key} className="encounter-challenge-row" onClick={() => onSelect(selectedKey === key ? null : key)}
+          style={{ ...rowGrid, background: selectedKey === key ? 'var(--active)' : undefined }}>
+          <span style={{ ...small, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
             {f && !alone && f.complexity >= 3 && <WarningIcon icon="triangle-exclamation-point"
               text={'Complexity 3 or higher in the midst of combat: not enough monsters to keep the characters busy, or the challenge takes too much of the party\'s attention (DMG2 ch. 3, In-Combat Challenges). In a fight, use 1 or 2 (RC p. 159).'} />}
-            <label style={{ ...small, display: 'flex', alignItems: 'center', gap: 2, color: 'var(--muted)', whiteSpace: 'nowrap' }} onClick={e => e.stopPropagation()}
-              title={f?.level == null ? 'Its level here (it follows the party\'s: empty is the encounter\'s level)' : 'Its level here (empty: its own)'}>
-              L<input className="ghost" type="number" min={1} max={30} value={row.level ?? ''} placeholder={String(level)} aria-label="Skill challenge level"
-                onChange={e => { const l = Number(e.target.value); update(key, { level: Number.isInteger(l) && l >= 1 && l <= 30 ? l : undefined }) }} style={{ ...small, width: 34, textAlign: 'center' }} />
-            </label>
-            <span style={{ ...small, color: 'var(--muted)', whiteSpace: 'nowrap' }}>{f ? `Complexity ${f.complexity} · ${challengeXp(level, f.complexity).toLocaleString('en-US')} XP` : ''}</span>
+            {f === undefined ? 'Loading…' : f === null ? 'This skill challenge no longer exists' : f.name}
+          </span>
+          <span onClick={e => e.stopPropagation()}
+            title={f?.level == null ? 'Its level here (it follows the party\'s: empty is the encounter\'s level)' : 'Its level here (empty: its own)'}>
+            <input className="ghost" type="number" min={1} max={30} value={row.level ?? ''} placeholder={String(level)} aria-label="Skill challenge level"
+              onChange={e => { const l = Number(e.target.value); update(key, { level: Number.isInteger(l) && l >= 1 && l <= 30 ? l : undefined }) }} style={{ ...small, width: 34, textAlign: 'center' }} />
+          </span>
+          <span style={kindCell} title="Skill challenge">Challenge</span>
+          <span style={muted}>{f ? challengeXp(level, 1).toLocaleString('en-US') : ''}</span>
+          <span style={muted} title={f ? `Complexity ${f.complexity}: worth ${f.complexity} monsters of its level` : undefined}>{f?.complexity}</span>
+          <span style={{ ...small, color: 'var(--text-secondary)', fontWeight: 600 }}>{f ? challengeXp(level, f.complexity).toLocaleString('en-US') : ''}</span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'flex-end' }}>
             <button onClick={e => { e.stopPropagation(); save({ challenges: rows.filter(r => challengeKey(r) !== key) }); if (selectedKey === key) onSelect(null) }}
-              title="Remove" aria-label="Remove" style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', display: 'inline-flex' }}><Icon name="x" /></button>
-          </div>
-        )
-      })}
-    </div>
-  )
+              title="Remove" aria-label="Remove" style={removeStyle}><Icon name="x" /></button>
+          </span>
+        </div>
+      )
+    })}
+  </>
 }
 
 /** A challenge's statblock by reference at a level, with an Edit link to its compendium page for the campaign's own. */

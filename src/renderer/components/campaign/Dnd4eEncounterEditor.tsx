@@ -13,8 +13,9 @@ import type { MonsterTemplate } from '../creature/template-types'
 import { parseSkillModifications, type MonsterTheme, type ThemePower } from '../creature/template-types'
 import { findByRef, useTemplateCatalog } from '../creature/template-catalog'
 import { kitViewCreature } from '../creature/kit-view'
-import { EncounterTraps, trapKey, useTrapRows, withTrap } from './EncounterTraps'
+import { ENC_ROW_COLS, EncounterTraps, trapKey, useTrapRows, withTrap } from './EncounterTraps'
 import { TreasureSection } from '../treasure/TreasureSection'
+import { Modal } from '../shared/Modal'
 import { EncounterVariants } from './EncounterVariants'
 import { ChallengePreview, EncounterChallenges, createChallenge, withChallenge } from './SkillChallenges'
 import { challengeKey, useChallengeFacts } from '../challenge/challenge-refs'
@@ -169,6 +170,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
   const alone = isSkillChallenge(encounter)
   const locationTraps = useMemo(() => alone ? [] : (location?.traps ?? []).filter(r => !(encounter.traps ?? []).some(t => trapKey(t) === trapKey(r))), [alone, location, encounter.traps])
   const allTraps = useMemo<EncounterTrap[]>(() => [...(encounter.traps ?? []), ...locationTraps.map(r => ({ ...r, count: 1 }))], [encounter.traps, locationTraps])
+  const hasRows = encounter.creatures.length > 0 || allTraps.length > 0 || (encounter.challenges?.length ?? 0) > 0
   const trapRows = useTrapRows(allTraps)
   // Where the encounter's diseases come from: its creatures (as adjusted) and its traps.
   const encounterTraps = useTraps(allTraps)
@@ -576,10 +578,10 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
 
         {/* What the encounter holds, in one scrolling body: creatures, traps, its skill challenge, treasure, diseases. */}
         <div className="encounter-body" style={{ flex: 1, minHeight: 0, overflowX: 'hidden', overflowY: 'auto' }}>
-        {/* Creature list — column headers */}
-        {encounter.creatures.length > 0 && (
+        {/* The encounter's list (creatures, then traps, then skill challenges) — column headers */}
+        {hasRows && (
           <div style={{
-            display: 'grid', gridTemplateColumns: '1fr 24px 70px 50px 28px 50px 70px',
+            display: 'grid', gridTemplateColumns: ENC_ROW_COLS,
             gap: 'var(--space-2)', padding: '2px var(--space-2)',
             borderTop: '1px solid var(--sb-separator)',
             borderBottom: '1px solid var(--sb-separator, var(--border))',
@@ -596,11 +598,11 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
           </div>
         )}
 
-        {/* Creature list */}
-        <div className="striped-rows encounter-creatures" style={{ borderTop: encounter.creatures.length === 0 ? '1px solid var(--sb-separator)' : 'none' }}>
-          {encounter.creatures.length === 0 ? (
+        {/* The list: creature rows, then trap and skill challenge rows on the same columns */}
+        <div className="striped-rows encounter-creatures" style={{ borderTop: hasRows ? 'none' : '1px solid var(--sb-separator)' }}>
+          {!hasRows ? (
             <div className="sb-row" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>
-              Add creatures from the Monsters tab below
+              Add creatures, traps, and skill challenges from the tabs below
             </div>
           ) : (
             encounter.creatures.map((ec) => {
@@ -646,7 +648,6 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
               }
 
               const isRowSelected = selectedRowKey === key
-              const ENC_ROW_COLS = 'minmax(0, 1fr) 40px 60px 46px 28px 46px auto'
               const xsStyle = { fontSize: 'var(--font-size-xs)' }
               const mutedCell: React.CSSProperties = { ...xsStyle, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--muted)' }
               return (
@@ -807,19 +808,18 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
               )
             })
           )}
+          <EncounterTraps traps={encounter.traps ?? []} onChange={traps => save({ traps: traps.length ? traps : undefined })}
+            location={location && locationTraps.length ? { name: location.name, traps: locationTraps } : undefined}
+            selectedKey={selectedTrapKey}
+            onSelect={key => { setSelectedTrapKey(key); if (key) { setSelectedRowKey(null); setPreviewId(null); setPreviewCreature(null) } }} />
+          <EncounterChallenges encounter={encounter} frame={partyLevel} save={save} selectedKey={selectedChallengeKey} onSelect={selectChallenge} />
         </div>
 
-        <EncounterTraps traps={encounter.traps ?? []} onChange={traps => save({ traps: traps.length ? traps : undefined })}
-          location={location && locationTraps.length ? { name: location.name, traps: locationTraps } : undefined}
-          selectedKey={selectedTrapKey}
-          onSelect={key => { setSelectedTrapKey(key); if (key) { setSelectedRowKey(null); setPreviewId(null); setPreviewCreature(null) } }} />
-        <EncounterChallenges encounter={encounter} frame={partyLevel} save={save} selectedKey={selectedChallengeKey} onSelect={selectChallenge} />
-        <TreasureSection place={{ encounterId: encounter.id }} level={partyLevel} encounterStyle search={false} />
         <EncounterDiseases sources={diseaseSources} />
 
         </div>{/* end encounter body */}
 
-        {/* Bottom toolbar: background image picker + start combat */}
+        {/* Bottom toolbar: background image picker, treasure, start combat */}
         <div style={{
           padding: '4px var(--space-2)', borderTop: '1px solid var(--sb-separator)',
           display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexShrink: 0,
@@ -829,6 +829,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
             imageId={encounter.backgroundImageId}
             onChange={id => save({ backgroundImageId: id || undefined })}
           />
+          <EncounterTreasureButton encounter={encounter} level={partyLevel} />
           <span style={{ flex: 1 }} />
           {(encounter.creatures.length > 0 || allTraps.length > 0) && (
             <button onClick={startCombat}
@@ -1164,6 +1165,36 @@ const LEVEL_CELLS: { delta: number; label: string; color: string }[] = [
   { delta: 6, label: 'Deadly', color: DIFFICULTY_COLORS.Deadly },
 ]
 
+/** A footer button of the encounter builder, filled while it has something set. */
+const footerButton = (active: boolean): React.CSSProperties => ({
+  padding: '3px 12px', borderRadius: 'var(--radius-sm)',
+  border: '1px solid var(--border)',
+  background: active ? 'var(--active)' : 'transparent',
+  color: active ? 'var(--text)' : 'var(--muted)',
+  fontWeight: 600, fontSize: 'var(--font-size-xs)',
+  cursor: 'pointer', lineHeight: 1.2,
+  display: 'inline-flex', alignItems: 'center', gap: 4,
+})
+
+/**
+ * The treasure placed in this encounter, behind a footer button with its count: a dialog lists it and adds an item
+ * or money (the Items tab adds items too). New treasure takes the encounter's level.
+ */
+function EncounterTreasureButton({ encounter, level }: { encounter: Encounter; level: number | undefined }) {
+  const count = useCampaignStore(s => s.treasures.filter(t => t.encounterId === encounter.id).length)
+  const [open, setOpen] = useState(false)
+  return <>
+    <button className="encounter-treasure-button" onClick={() => setOpen(true)} style={footerButton(count > 0)}
+      title={count ? `${count} treasure${count === 1 ? '' : 's'} placed in this encounter` : 'Place treasure in this encounter'}>
+      <Icon name="coins" /> Treasure{count ? ` (${count})` : ''}
+    </button>
+    {open && <Modal title={<>Treasure: {encounter.name || 'Unnamed encounter'}</>} onClose={() => setOpen(false)} minWidth={520} maxWidth={760}
+      footer={<button className="btn btn-primary" onClick={() => setOpen(false)}>Done</button>}>
+      <TreasureSection place={{ encounterId: encounter.id }} level={level} />
+    </Modal>}
+  </>
+}
+
 function BackgroundImagePicker({ imageId, onChange }: { imageId?: string; onChange: (id: string | undefined) => void }) {
   const imageUrl = useImage(imageId)
   const handleUpload = useCallback(async () => {
@@ -1178,15 +1209,7 @@ function BackgroundImagePicker({ imageId, onChange }: { imageId?: string; onChan
         title={imageId
           ? `Player-screen background set${imageUrl ? ' — click to replace' : ''}`
           : 'Set a background image for the player display'}
-        style={{
-          padding: '3px 12px', borderRadius: 'var(--radius-sm)',
-          border: '1px solid var(--border)',
-          background: imageId ? 'var(--active)' : 'transparent',
-          color: imageId ? 'var(--text)' : 'var(--muted)',
-          fontWeight: 600, fontSize: 'var(--font-size-xs)',
-          cursor: 'pointer', lineHeight: 1.2,
-          display: 'inline-flex', alignItems: 'center', gap: 4,
-        }}
+        style={footerButton(!!imageId)}
       >
         <Icon name="image" /> {imageId ? 'Background' : 'Add background'}
       </button>

@@ -249,7 +249,9 @@ app.whenReady().then(async () => {
     const preview = await js(() => document.body.innerText)
     for (const text of ['Drillmaster', 'Sweeping Cut', 'Level 6']) if (!preview.includes(text)) throw new Error(`Row preview is missing "${text}"`)
     await screenshot('out/combat-encounter-preview.png')
-    if (!await js(() => document.querySelector('.treasure-section .sb-label')?.textContent === 'Treasure')) throw new Error('The encounter editor has no Treasure section')
+    // Treasure isn't in the encounter's list: a footer button beside the background picker opens it in a dialog.
+    if (await js(() => !!document.querySelector('.encounter-body .treasure-section'))) throw new Error('The encounter body still lists treasure')
+    if (!await js(() => document.querySelector('.encounter-treasure-button')?.textContent.trim() === 'Treasure')) throw new Error('The encounter footer has no Treasure button')
     // A skill challenge in the fight, from the Skill challenges tab: one line like a creature row, its statblock on the
     // right. At complexity 3 mid-combat it draws a warning (DMG2, In-Combat Challenges); at 1 it doesn't.
     const braziers = { id: 'braziers', createdAt: now, updatedAt: now, content: { id: 'braziers', name: 'Douse the braziers', level: null, complexity: 3, setup: 'The braziers feed the captain.', primarySkills: [{ skill: 'athletics', dc: 'moderate', text: 'Tip a brazier over.' }], secondarySkills: [], success: 'The fire dies.', failure: 'The room fills with smoke.', flavor: '', sources: [], provenance: { origin: 'human', at: now } } }
@@ -287,8 +289,14 @@ app.whenReady().then(async () => {
     await setInput('.encounter-selector-items input[aria-label="Search items"]', 'Lantern')
     await until(() => document.querySelectorAll('.encounter-selector-items .record-row').length === 1, 'the item search')
     await dblclick('.encounter-selector-items .record-row')
-    await until(() => document.querySelector('.encounter-body .treasure-section')?.textContent.includes('Lantern of Paths'), 'the item added as the encounter\'s treasure')
-    if (await js(() => !!document.querySelector('.encounter-body .treasure-section select[aria-label="Placed in"]'))) throw new Error('The encounter\'s treasure rows offer a place')
+    await until(() => document.querySelector('.encounter-treasure-button')?.textContent.includes('Treasure (1)'), 'the footer button counting the encounter\'s treasure')
+    await js(() => document.querySelector('.encounter-treasure-button').click())
+    await until(() => document.querySelector('.dialog-shell .treasure-section')?.textContent.includes('Lantern of Paths'), 'the item in the encounter\'s treasure dialog')
+    if (await js(() => !!document.querySelector('.dialog .treasure-section select[aria-label="Placed in"]'))) throw new Error('The encounter\'s treasure rows offer a place')
+    await sleep(300)
+    await screenshot('out/combat-encounter-treasure.png')
+    await js(() => [...document.querySelectorAll('.dialog-shell button')].find(b => b.textContent.trim() === 'Done').click())
+    await until(() => !document.querySelector('.dialog-shell .treasure-section'), 'the closed treasure dialog')
     const encTreasure = (await treasures()).find(t => t.encounterId === 'smoke-fight' && t.item?.compendiumId === 'wondrous9001')
     if (!encTreasure || encTreasure.level !== 4) throw new Error('The item from the Items tab was not saved as the encounter\'s treasure')
     await js(id => window.api.entity.delete('treasure', id), encTreasure.id)
@@ -329,11 +337,17 @@ app.whenReady().then(async () => {
     await js(() => [...document.querySelectorAll('*')].find(el => el.children.length === 0 && el.textContent.trim() === 'Smoke Fight').click())
     await until(() => !!document.querySelector('input[aria-label="Planned for party level"]') && !document.querySelector('.encounter-variants'), 'the original without its variant')
 
-    // Traps: rows with XP, and a trap row previews the trap stat block.
+    // Traps: rows with XP in the encounter's list, and a trap row previews the trap stat block.
     // The location's Swinging Blade shows as a read-only row; the other two location traps are the encounter's own.
     await until(() => document.querySelectorAll('.encounter-trap-row').length === 3, 'the trap rows')
-    const trapRows = await js(() => [...document.querySelectorAll('.encounter-trap-row')].map(r => r.innerText).join(' | '))
-    if (!trapRows.includes('175 XP') || !trapRows.includes('200 XP') || !/Swinging Blade[\s\S]*from Smoke Vault/.test(trapRows)) throw new Error('Trap rows wrong: ' + trapRows)
+    // Trap and skill challenge rows sit in the creature list on its columns (no headings of their own).
+    const listed = await js(() => [...document.querySelectorAll('.encounter-creatures > *')].map(r => r.className.split(' ')[0] || 'creature'))
+    if (listed.filter(c => c === 'encounter-trap-row').length !== 3 || listed[listed.length - 1] !== 'encounter-challenge-row' || listed.indexOf('encounter-trap-row') < 1) throw new Error('The encounter list order is wrong: ' + JSON.stringify(listed))
+    if (await js(() => /Traps and hazards|Skill challenges\n/.test(document.querySelector('.encounter-body').innerText))) throw new Error('The encounter body still has trap or skill challenge headings')
+    const trapCols = await js(() => [...document.querySelectorAll('.encounter-trap-row')].map(r => [...r.children].map(c => c.innerText.trim())))
+    if (!trapCols.some(c => c[3] === '175' && c[5] === '175') || !trapCols.some(c => c[3] === '200') || !trapCols.some(c => /Swinging Blade[\s\S]*from Smoke Vault/.test(c[0]) && c[5] === '250')) throw new Error('Trap rows wrong: ' + JSON.stringify(trapCols))
+    const challengeCols = await js(() => [...document.querySelector('.encounter-challenge-row').children].map(c => c.innerText.trim()))
+    if (challengeCols[2] !== 'Challenge' || challengeCols[4] !== '1' || challengeCols[5] !== '175') throw new Error('Skill challenge row wrong: ' + JSON.stringify(challengeCols))
     const xpText = await js(() => (document.body.innerText.match(/[\d,]+ XP/g) ?? []).join(' '))
     // Creatures 950 + dire rat 100; traps 175 + 200 + Swinging Blade 250; the skill challenge 175 (complexity 1, level 4).
     if (!/\b1,?850 XP/.test(xpText)) throw new Error('Encounter XP does not include every trap and its skill challenge: ' + xpText)
