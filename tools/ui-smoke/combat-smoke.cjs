@@ -143,6 +143,13 @@ app.whenReady().then(async () => {
     await sleep(100)
     if (await js(() => getComputedStyle(document.querySelector('.location-notes')).resize) !== 'none' || await notesHeight() <= shortHeight)
       throw new Error('The description does not grow with its text, or has a drag handle')
+    // No outline or line around it, focused or not: click and type.
+    await js(() => document.querySelector('.location-notes').focus())
+    if (await js(() => { const s = getComputedStyle(document.querySelector('.location-notes')); return [s.borderTopStyle, s.borderRightStyle, s.borderBottomStyle, s.borderLeftStyle, s.outlineStyle].some(v => v !== 'none') }))
+      throw new Error('The description shows an outline or a line')
+    // The encounter's header shows its encounter level at the right, as the builder's does: 1,675 XP for one PC is
+    // nearest a level 17 monster's 1,600 (DMG p. 57).
+    if (await js(() => document.querySelector('.location-encounter .location-encounter-level')?.textContent) !== 'Level 17') throw new Error('The location encounter does not show its level')
     await setInput('.location-notes', 'A vault of soot. The idol sits on a plinth.')
     await sleep(300)
     if ((await js(() => window.api.entity.get('location', 'vault'))).description !== 'A vault of soot. The idol sits on a plinth.') throw new Error('The description was not saved')

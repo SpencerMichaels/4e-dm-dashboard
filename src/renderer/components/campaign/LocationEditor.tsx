@@ -170,12 +170,13 @@ function LocationBanner({ location, onLocation, actions, height, renameOnOpen, t
   )
 }
 
-/** What the place is and notes about what is there: prose under the banner, growing with its text (no drag handle). */
+/** What the place is and notes about what is there: prose under the banner, growing with its text, with no outline or
+ * line at all (click and type) and no drag handle. */
 function Description({ location, onLocation }: { location: Location; onLocation: (patch: Partial<Location>) => void }) {
   return (
     <textarea className="ghost location-notes" value={location.description} onChange={e => onLocation({ description: e.target.value })}
       placeholder="Describe the place, and note what is here…" aria-label="Description"
-      style={{ flex: '1 1 360px', minWidth: 0, minHeight: '12em', resize: 'none', padding: 'var(--space-2)', fontSize: 'var(--font-size-md, 1rem)', lineHeight: 1.6, color: 'inherit', fieldSizing: 'content' } as React.CSSProperties} />
+      style={{ flex: '1 1 360px', minWidth: 0, minHeight: '12em', resize: 'none', border: 'none', padding: 'var(--space-2)', fontSize: 'var(--font-size-md, 1rem)', lineHeight: 1.6, color: 'inherit', fieldSizing: 'content' } as React.CSSProperties} />
   )
 }
 

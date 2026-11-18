@@ -17,6 +17,7 @@ import { useChallengeFacts } from '../challenge/challenge-refs'
 import { useTrapRows } from './EncounterTraps'
 import { StandaloneChallenge } from './SkillChallenges'
 import { createLocationEncounter, detachEncounter, useLocationEncounter } from './location-rows'
+import { encounterLevel } from '../creature/dnd4e-utils'
 import { ListHeader, PlainNumber, RowCells, RowName, kindCell, mutedCell, totalCell } from './encounter-rows'
 
 const cap = (s: string) => s ? s[0].toUpperCase() + s.slice(1) : s
@@ -91,10 +92,12 @@ export function EncounterSection({ location, editing }: { location: Location; ed
   const previews = useRowPreviews(e?.creatures ?? [])
   const trapRows = useTrapRows(e?.traps ?? [])
   const challengeFacts = useChallengeFacts()
-  const header = (title: string, actions?: React.ReactNode) => (
+  const header = (title: string, actions?: React.ReactNode, level?: number) => (
     <div className="sb-header" style={{ gap: 6 }}>
       <span className="sb-name">{title}</span>
       {actions}
+      {/* Its encounter level, as the builder's header shows it (the level whose XP per PC is nearest its own). */}
+      {level != null && <span className="location-encounter-level" style={{ whiteSpace: 'nowrap' }}>Level {level}</span>}
     </div>
   )
   if (!group || !e) return (
@@ -114,6 +117,7 @@ export function EncounterSection({ location, editing }: { location: Location; ed
     setView({ type: 'combat' })
   }
   const alone = isSkillChallenge(e)
+  const total = xp[e.id] ?? 0
   const empty = !e.creatures.length && !(e.traps ?? []).length && !(e.challenges ?? []).length
   return (
     <div className="stat-block-4e location-encounter encounter-summary">
@@ -122,7 +126,7 @@ export function EncounterSection({ location, editing }: { location: Location; ed
           <button className="sb-icon-btn" onClick={() => void detachEncounter(location.id)} aria-label="Unlink the encounter"
             title="Unlink the encounter from this location (it stays in the campaign)"><Icon name="unlink" /></button>
         </span>
-      ))}
+      ), total > 0 ? encounterLevel(total, encounterPartySize(e, party.size)) : undefined)}
       <div className="sb-subheader" style={{ gap: 8 }}>
         <span>Party of {encounterPartySize(e, party.size)} at level {frame ?? '–'}{e.done ? ' · done' : ''}</span>
         <span style={{ whiteSpace: 'nowrap' }}>{xp[e.id] != null ? `${xp[e.id].toLocaleString('en-US')} XP` : ''}</span>
