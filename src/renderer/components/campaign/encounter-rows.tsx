@@ -59,15 +59,14 @@ export function RowCells({ children }: { children: ReactNode }) {
 }
 
 /**
- * The name cell: bold while selected, in the accent color when renamed, and renamed by double click (Enter or
+ * The name cell: in the accent color when renamed, and renamed by double click (Enter or
  * leaving the field saves, Escape cancels; an empty name goes back to the original). `onRename` absent: not renameable.
  */
-export function RowName({ name, original, renamed, selected, warning, onRename, placeholder, suffix }: {
+export function RowName({ name, original, renamed, warning, onRename, placeholder, suffix }: {
   name: string
   /** What the rename field starts from (default `name`). */
   original?: string
   renamed?: boolean
-  selected: boolean
   warning?: ReactNode
   onRename?: (name: string | undefined) => void
   /** After the name, muted (where a location's trap comes from). */
@@ -79,7 +78,7 @@ export function RowName({ name, original, renamed, selected, warning, onRename, 
   const commit = () => { if (editing !== null) onRename!(editing.trim() || undefined); setEditing(null) }
   // A row: the name truncates on its own, with the warning after it; renaming, the field fills the cell.
   return (
-    <span className="row-name" style={{ ...xs, display: 'flex', alignItems: 'center', gap: 3, whiteSpace: 'nowrap', fontWeight: selected ? 600 : 400, minWidth: 0 }}
+    <span className="row-name" style={{ ...xs, display: 'flex', alignItems: 'center', gap: 3, whiteSpace: 'nowrap', minWidth: 0 }}
       onDoubleClick={onRename && (e => { e.stopPropagation(); setEditing(original ?? name) })}>
       {editing !== null ? (
         <input autoFocus value={editing} aria-label="Name"

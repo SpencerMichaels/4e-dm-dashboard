@@ -41,8 +41,8 @@ export function EncounterTreasureList({ encounterId, selectedId, onSelect }: {
           <ListRow key={t.id} className="treasure-row" selected={selected} onSelect={() => onSelect(selected ? null : t.id)}>
             <RowCells>
               {t.money
-                ? <RowName name={t.money.text} placeholder="Money" selected={selected} onRename={text => update({ money: { ...t.money!, text: text ?? '' } })} />
-                : <RowName name={f === undefined ? 'Loading…' : f === null ? 'This item no longer exists' : f.name} selected={selected} />}
+                ? <RowName name={t.money.text} placeholder="Money" onRename={text => update({ money: { ...t.money!, text: text ?? '' } })} />
+                : <RowName name={f === undefined ? 'Loading…' : f === null ? 'This item no longer exists' : f.name} />}
               {t.money ? <span /> : <PlainNumber value={f?.level} />}
               {(() => { const kind = t.money ? 'Money' : f ? (f.consumable ? 'Consumable' : cap(f.rarity ?? '')) : ''; return <span style={kindCell} title={kind}>{kind}</span> })()}
               {t.money

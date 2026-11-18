@@ -55,7 +55,7 @@ export function EncounterTraps({ traps, onChange, selectedKey, onSelect, locatio
       return (
         <ListRow key={key} className="encounter-trap-row" selected={selected} onSelect={() => select(key)}>
           <RowCells>
-            <RowName name={info?.name ?? 'Loading…'} original={et.overrideName ?? info?.name} renamed={!!et.overrideName} selected={selected}
+            <RowName name={info?.name ?? 'Loading…'} original={et.overrideName ?? info?.name} renamed={!!et.overrideName}
               onRename={name => update(key, { overrideName: name })} />
             <PlainNumber value={info?.level} />
             <span style={kindCell} title={kindTitle(info)}>{info?.kind}</span>
@@ -82,7 +82,7 @@ export function EncounterTraps({ traps, onChange, selectedKey, onSelect, locatio
         <ListRow key={key} className="encounter-trap-row location-trap-row" selected={selected} onSelect={() => select(key)}
           title={`Noted on ${location!.name}: it joins this encounter's combat, hidden (edit it on the location's page)`}>
           <RowCells>
-            <RowName name={info?.name ?? 'Loading…'} selected={selected} suffix={`· from ${location!.name}`} />
+            <RowName name={info?.name ?? 'Loading…'} suffix={`· from ${location!.name}`} />
             <PlainNumber value={info?.level} />
             <span style={kindCell} title={kindTitle(info)}>{info?.kind}</span>
             <span style={mutedCell}>{info?.xp.toLocaleString()}</span>

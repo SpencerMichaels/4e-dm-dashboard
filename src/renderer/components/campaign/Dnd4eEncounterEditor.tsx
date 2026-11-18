@@ -650,7 +650,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
               return (
                 <ListRow key={key} selected={isRowSelected} onSelect={() => selectRow(key)}>
                   <RowCells>
-                    <RowName name={info.name} original={ec.overrideName || info.name} renamed={!!ec.overrideName} selected={isRowSelected}
+                    <RowName name={info.name} original={ec.overrideName || info.name} renamed={!!ec.overrideName}
                       onRename={name => renameCreature(key, name)}
                       warning={outOfRange && <span title={`${levelDelta > 0 ? '+' : ''}${levelDelta} levels from party — DMG recommends ±4`} style={{ color: 'var(--danger)', display: 'inline-flex', flexShrink: 0 }}><Icon name="triangle-exclamation-point" /></span>} />
                     <LevelStepper level={level} adjusted={adjust !== 0} canDown={adjust > -5} canUp={adjust < 5}

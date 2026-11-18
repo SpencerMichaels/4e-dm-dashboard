@@ -71,7 +71,7 @@ export function EncounterChallenges({ encounter, frame, save, selectedKey, onSel
       return (
         <ListRow key={key} className="encounter-challenge-row" selected={selected} onSelect={() => onSelect(selected ? null : key)}>
           <RowCells>
-            <RowName name={name} original={row.overrideName ?? f?.name} renamed={!!row.overrideName} selected={selected}
+            <RowName name={name} original={row.overrideName ?? f?.name} renamed={!!row.overrideName}
               onRename={f ? (n => update(key, { overrideName: n })) : undefined}
               warning={f && !alone && f.complexity >= 3 && <WarningIcon icon="triangle-exclamation-point"
                 text={'Complexity 3 or higher in the midst of combat: not enough monsters to keep the characters busy, or the challenge takes too much of the party\'s attention (DMG2 ch. 3, In-Combat Challenges). In a fight, use 1 or 2 (RC p. 159).'} />} />
