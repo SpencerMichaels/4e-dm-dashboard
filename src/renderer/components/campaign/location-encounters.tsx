@@ -17,7 +17,7 @@ import { useChallengeFacts } from '../challenge/challenge-refs'
 import { useTrapRows } from './EncounterTraps'
 import { StandaloneChallenge } from './SkillChallenges'
 import { createLocationEncounter, detachEncounter, useLocationEncounter } from './location-rows'
-import { encounterLevel } from '../creature/dnd4e-utils'
+import { encounterDifficulty, encounterLevel } from '../creature/dnd4e-utils'
 import { ListHeader, PlainNumber, RowCells, RowName, kindCell, mutedCell, totalCell } from './encounter-rows'
 
 const cap = (s: string) => s ? s[0].toUpperCase() + s.slice(1) : s
@@ -93,12 +93,16 @@ export function EncounterSection({ location, editing }: { location: Location; ed
   const previews = useRowPreviews(e?.creatures ?? [])
   const trapRows = useTrapRows(e?.traps ?? [])
   const challengeFacts = useChallengeFacts()
-  const header = (title: string, actions?: React.ReactNode, level?: number) => (
+  const header = (title: string, actions?: React.ReactNode, level?: number, difficulty?: { label: string; color: string }) => (
     <div className="sb-header" style={{ gap: 6 }}>
       <span className="sb-name">{title}</span>
       {actions}
       {/* Its encounter level, as the builder's header shows it (the level whose XP per PC is nearest its own). */}
-      {level != null && <span className="location-encounter-level" style={{ whiteSpace: 'nowrap' }}>Level {level}</span>}
+      {level != null && <span className="location-encounter-level" style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        Level {level}
+        {/* Its difficulty for the party it's planned for, a pill in the builder's difficulty bar color for it (DMG p. 56). */}
+        {difficulty && <span className="location-encounter-difficulty" style={{ padding: '0 6px', borderRadius: 999, fontSize: 10, fontWeight: 700, letterSpacing: '0.02em', background: difficulty.color, color: 'var(--on-fill)', fontFamily: 'var(--font-ui)' }}>{difficulty.label}</span>}
+      </span>}
     </div>
   )
   if (!group || !e) return (
@@ -119,6 +123,7 @@ export function EncounterSection({ location, editing }: { location: Location; ed
   }
   const alone = isSkillChallenge(e)
   const total = xp[e.id] ?? 0
+  const difficulty = total > 0 && frame != null ? encounterDifficulty(total, encounterPartySize(e, party.size), frame) : undefined
   const empty = !e.creatures.length && !(e.traps ?? []).length && !(e.challenges ?? []).length
   return (
     <div className="stat-block-4e location-encounter encounter-summary">
@@ -131,7 +136,7 @@ export function EncounterSection({ location, editing }: { location: Location; ed
           {editing && <button className="sb-icon-btn" onClick={() => void detachEncounter(location.id)} aria-label="Unlink the encounter"
             title="Unlink the encounter from this location (it stays in the campaign)"><Icon name="unlink" /></button>}
         </span>
-      ), total > 0 ? encounterLevel(total, encounterPartySize(e, party.size)) : undefined)}
+      ), total > 0 ? encounterLevel(total, encounterPartySize(e, party.size)) : undefined, difficulty)}
       <div className="sb-subheader" style={{ gap: 8 }}>
         <span>Party of {encounterPartySize(e, party.size)} at level {frame ?? '–'}{e.done ? ' · done' : ''}</span>
         <span style={{ whiteSpace: 'nowrap' }}>{xp[e.id] != null ? `${xp[e.id].toLocaleString('en-US')} XP` : ''}</span>

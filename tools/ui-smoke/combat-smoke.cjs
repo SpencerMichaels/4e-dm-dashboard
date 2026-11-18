@@ -158,8 +158,15 @@ app.whenReady().then(async () => {
     if (await js(() => { const s = getComputedStyle(document.querySelector('.location-notes')); return [s.borderTopStyle, s.borderRightStyle, s.borderBottomStyle, s.borderLeftStyle, s.outlineStyle].some(v => v !== 'none') }))
       throw new Error('The description shows an outline or a line')
     // The encounter's header shows its encounter level at the right, as the builder's does: 1,675 XP for one PC is
-    // nearest a level 17 monster's 1,600 (DMG p. 57).
-    if (await js(() => document.querySelector('.location-encounter .location-encounter-level')?.textContent) !== 'Level 17') throw new Error('The location encounter does not show its level')
+    // nearest a level 17 monster's 1,600 (DMG p. 57). After it, a pill names its difficulty for the party it's planned
+    // for, level 4: 13 levels above is Deadly (DMG p. 56), in the builder's difficulty bar color for Deadly.
+    const levelInfo = await js(() => {
+      const pill = document.querySelector('.location-encounter .location-encounter-difficulty')
+      const probe = document.createElement('span'); probe.style.background = 'var(--danger)'; document.body.appendChild(probe)
+      const deadly = getComputedStyle(probe).backgroundColor; probe.remove()
+      return { text: document.querySelector('.location-encounter .location-encounter-level')?.textContent, label: pill?.textContent, colored: !!pill && getComputedStyle(pill).backgroundColor === deadly }
+    })
+    if (levelInfo.text !== 'Level 17Deadly' || levelInfo.label !== 'Deadly' || !levelInfo.colored) throw new Error('The location encounter does not show its level and difficulty: ' + JSON.stringify(levelInfo))
     await setInput('.location-notes', 'A vault of soot. The idol sits on a plinth.')
     await sleep(300)
     if ((await js(() => window.api.entity.get('location', 'vault'))).description !== 'A vault of soot. The idol sits on a plinth.') throw new Error('The description was not saved')
