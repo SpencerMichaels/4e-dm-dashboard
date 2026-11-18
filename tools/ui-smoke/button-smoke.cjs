@@ -86,9 +86,10 @@ app.whenReady().then(async () => {
     await openDialog('Command palette', 'command palette')
 
     await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Locations')).click())
-    await until(() => document.body.innerText.includes('Smoke Vault'), 'the location list')
+    await until(() => !!document.querySelector('.locations-tree [data-id="vault"]'), 'the location list')
     await audit('location list')
-    await clickText('Smoke Vault')
+    await js(() => document.querySelector('.locations-tree [data-id="vault"]').click())
+    await js(() => document.querySelector('.locations-open').click())
     await until(() => !!document.querySelector('.location-trap-row'), 'the location page')
     await audit('location page')
     await js(() => document.querySelector('.location-edit').click())

@@ -9,6 +9,7 @@ import type { Encounter, EntityType } from '@common/types'
 import { ConfirmDialog } from '../shared/ConfirmDialog'
 import { Icon } from '../shared/Icon'
 import { PCListView } from './PCListView'
+import { LocationsView } from './LocationsView'
 import { isSkillChallenge } from '@common/rules/rewards'
 import { encounterName } from './encounter-name'
 
@@ -77,6 +78,11 @@ export function EntityList({ entityType }: Props) {
   // Player characters get their own dedicated inline-edit list view
   if (entityType === 'player-character') {
     return <PCListView />
+  }
+
+  // Locations are a tree of places (a room in a crypt in a town)
+  if (entityType === 'location') {
+    return <LocationsView />
   }
 
   // Creatures and items get the shared compendium page

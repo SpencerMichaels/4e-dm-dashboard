@@ -1,7 +1,7 @@
 // A location's page: a place to read and run at the table, not a builder. A banner (its background image with the name
 // over it, or a plain name bar without one), then under it, like the encounter builder: at the left its description and
-// what is here (its encounter, location-rows.tsx, at most one and named after the location; its traps; its treasure),
-// at the right the detail pane, the stat block of the selected row. Edit (the pencil, or e) brings the selector tabs
+// what is here (its encounter, location-rows.tsx, at most one and named after the location; its traps; its treasure;
+// the places inside it, location-places.tsx, whose path of places holding it shows in the banner), at the right the detail pane, the stat block of the selected row. Edit (the pencil, or e) brings the selector tabs
 // under the detail pane (Encounters, Traps, Skill challenges, Items) and the remove buttons, and makes its text editable
 // (the description, and the name by double click); double click in a tab adds. The map's location sidebar shows the
 // same view, compact, in one column.
@@ -28,6 +28,7 @@ import { TreasureList, usePlaceTreasure } from './EncounterTreasure'
 import { ChallengePreview, createChallenge } from './SkillChallenges'
 import { LocationTraps, SectionHeader, addChallengeHere, attachEncounter, type LocationDetail } from './location-rows'
 import { EncounterPickPreview, EncounterSection, EncounterSelector, useUnplacedEncounters } from './location-encounters'
+import { LocationPath, LocationPlaces } from './location-places'
 import '../creature/statblock.css'
 
 const TABS: { key: SelectorTab; label: string }[] = [
@@ -77,7 +78,7 @@ function LocationPage({ location, onLocation }: { location: Location; onLocation
 }
 
 const COLLAPSED_KEY = 'location-sections-collapsed'
-type Section = 'encounter' | 'traps' | 'treasure'
+type Section = 'encounter' | 'traps' | 'treasure' | 'places'
 
 /** Which of the page's sections are collapsed (from their headers); remembered in this window, a convenience. */
 function useCollapsedSections(): [Section[], (s: Section) => void] {
@@ -146,6 +147,7 @@ export function LocationView({ location, onLocation, editing, actions, compact, 
               <TreasureList place={{ locationId: location.id }} selectedId={treasureId} onSelect={setTreasureId} />
             </div>
           )}
+          <LocationPlaces location={location} editing={editing} />
         </div>
       </div>
     </div>
@@ -184,6 +186,7 @@ export function LocationView({ location, onLocation, editing, actions, compact, 
                   empty="Add items from the Items tab, or + Currency" />}
               </div>
             )}
+            <LocationPlaces location={location} editing={editing} collapsed={collapsed.includes('places')} onToggle={() => toggle('places')} />
           </div>
         </div>
         {/* While editing, the selector list (as tall as it is, up to half) and its tabs go under the detail pane. */}
@@ -295,14 +298,15 @@ function LocationBanner({ location, onLocation, actions, height, renameOnOpen, t
   )
   if (!url) return (
     <div className="stat-block-4e location-banner" style={{ flexShrink: 0 }}>
-      <div className="sb-header" style={{ gap: 6 }}>{name}{icons}</div>
+      <div className="sb-header" style={{ gap: 6 }}><LocationPath location={location} style={{ opacity: 0.75 }} />{name}{icons}</div>
     </div>
   )
   return (
     <div className="stat-block-4e location-banner" style={{ position: 'relative', flexShrink: 0, height: thin ? 32 : height, overflow: 'hidden', margin: `calc(-1 * ${bleed}) calc(-1 * ${bleed}) 0`, border: 'none', borderRadius: 0, background: `center / cover no-repeat url("${url}")`, transition: 'height 150ms ease' }}>
       <div style={{ position: 'absolute', inset: 0, background: thin ? 'var(--overlay)' : 'linear-gradient(to bottom, transparent 40%, var(--overlay))', pointerEvents: 'none' }} />
       <div style={{ position: 'absolute', top: 6, right: 6, color: 'var(--on-dark)', filter: 'drop-shadow(0 1px 2px var(--overlay))' }}>{icons}</div>
-      <div style={{ position: 'absolute', left: 12, right: thin ? 140 : 12, bottom: thin ? 0 : 8, top: thin ? 0 : undefined, display: 'flex', alignItems: thin ? 'center' : undefined, color: 'var(--on-dark)', fontFamily: 'var(--font-display)', fontSize: thin ? 'var(--font-size-lg)' : 'var(--font-size-2xl)', fontWeight: 600, textShadow: '0 1px 3px var(--overlay)', whiteSpace: 'nowrap', overflow: 'hidden' }}>
+      <div style={{ position: 'absolute', left: 12, right: thin ? 140 : 12, bottom: thin ? 0 : 8, top: thin ? 0 : undefined, display: 'flex', alignItems: thin ? 'center' : 'flex-start', color: 'var(--on-dark)', fontFamily: 'var(--font-display)', fontSize: thin ? 'var(--font-size-lg)' : 'var(--font-size-2xl)', fontWeight: 600, textShadow: '0 1px 3px var(--overlay)', whiteSpace: 'nowrap', overflow: 'hidden', flexDirection: thin ? 'row' : 'column', gap: thin ? 6 : 0, justifyContent: thin ? undefined : 'flex-end' }}>
+        <LocationPath location={location} style={{ flexWrap: 'nowrap' }} />
         {name}
       </div>
     </div>

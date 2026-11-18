@@ -24,6 +24,11 @@ import { ListHeader, ListRow, PlainNumber, RowCells, RowName, kindCell, mutedCel
 
 const cap = (s: string) => s ? s[0].toUpperCase() + s.slice(1) : s
 
+/** An encounter's difficulty for the party it's planned for, a pill in the builder's difficulty bar color for it (DMG p. 56). */
+export function DifficultyPill({ difficulty }: { difficulty: { label: string; color: string } }) {
+  return <span className="location-encounter-difficulty" style={{ padding: '0 6px', borderRadius: 999, fontSize: 10, fontWeight: 700, letterSpacing: '0.02em', background: difficulty.color, color: 'var(--on-fill)', fontFamily: 'var(--font-ui)' }}>{difficulty.label}</span>
+}
+
 /** The campaign's encounters that no location has, by name (the Encounters tab's rows). */
 export function useUnplacedEncounters() {
   const encounters = useCampaignStore(s => s.encounters)
@@ -108,7 +113,7 @@ export function EncounterSection({ location, editing, collapsed, onToggle, selec
       {level != null && <span className="location-encounter-level" style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
         Level {level}
         {/* Its difficulty for the party it's planned for, a pill in the builder's difficulty bar color for it (DMG p. 56). */}
-        {difficulty && <span className="location-encounter-difficulty" style={{ padding: '0 6px', borderRadius: 999, fontSize: 10, fontWeight: 700, letterSpacing: '0.02em', background: difficulty.color, color: 'var(--on-fill)', fontFamily: 'var(--font-ui)' }}>{difficulty.label}</span>}
+        {difficulty && <DifficultyPill difficulty={difficulty} />}
       </span>}
     </SectionHeader>
   )

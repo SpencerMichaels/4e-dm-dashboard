@@ -1,6 +1,7 @@
 import { ipcMain, dialog, BrowserWindow } from 'electron'
 import { CMD, SYNC } from '@common/ipc-channels'
-import type { EntityType, PlayerCharacter } from '@common/types'
+import type { EntityType, Location, PlayerCharacter } from '@common/types'
+import { reparentOnDelete } from '@common/location-tree'
 import { applySnapshots, type ImportedFile, type ImportResult } from '@common/character/character-import'
 import { generateId } from '@common/utils/id'
 import { dirname } from 'path'
@@ -68,6 +69,11 @@ export function registerCampaignHandlers(): void {
       authoringEntryDeleted(LIBRARY, entityId)
       await broadcastLibraryUpdate(entityType)
       return
+    }
+    // The places inside a deleted location move up into its parent.
+    if (entityType === 'location') {
+      const locations = await store.listEntities('location') as Location[]
+      for (const l of reparentOnDelete(locations, entityId)) await store.saveEntity('location', { ...l, updatedAt: new Date().toISOString() })
     }
     await store.deleteEntity(entityType, entityId)
     const campaign = store.getActiveCampaignId()

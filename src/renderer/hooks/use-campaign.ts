@@ -43,7 +43,7 @@ export function useCampaignActions() {
     return encounter
   }, [])
 
-  const createLocation = useCallback(async (name: string): Promise<Location> => {
+  const createLocation = useCallback(async (name: string, parentId?: string): Promise<Location> => {
     const now = new Date().toISOString()
     const location: Location = {
       id: generateId(),
@@ -52,6 +52,7 @@ export function useCampaignActions() {
       tags: [],
       createdAt: now,
       updatedAt: now,
+      ...(parentId && { parentId }),
     }
     await window.api.entity.save('location', location)
     return location
