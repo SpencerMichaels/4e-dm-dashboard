@@ -568,7 +568,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
           <div style={{ visibility: treasureMode && treasureMeter ? 'hidden' : undefined }}>
             {partyReady && difficulty ? (
               <DifficultyBar totalXP={totalXP} partySize={partySize!} partyLevel={partyLevel!}
-                difficulty={difficulty} targetXP={targetXP} targetDelta={targetDelta} onSetTarget={setTargetDelta} />
+                difficulty={difficulty} targetDelta={targetDelta} onSetTarget={setTargetDelta} />
             ) : (
               <div style={{ padding: '8px', color: 'var(--muted)', fontSize: 11, fontStyle: 'italic' }}>
                 Set party size and level to see difficulty.
@@ -1205,12 +1205,11 @@ function BackgroundImagePicker({ imageId, onChange }: { imageId?: string; onChan
   )
 }
 
-function DifficultyBar({ totalXP, partySize, partyLevel, difficulty, targetXP, targetDelta, onSetTarget }: {
+function DifficultyBar({ totalXP, partySize, partyLevel, difficulty, targetDelta, onSetTarget }: {
   totalXP: number
   partySize: number
   partyLevel: number
   difficulty: { encounterLevel: number; label: string; color: string }
-  targetXP?: number
   targetDelta: number
   onSetTarget: (delta: number) => void
 }) {
@@ -1231,7 +1230,6 @@ function DifficultyBar({ totalXP, partySize, partyLevel, difficulty, targetXP, t
   }
 
   const markerPos = totalXP > 0 ? xpToPos(totalXP) : 0
-  const targetPos = targetXP != null ? xpToPos(targetXP) : null
 
   // Group cells by label for category headers
   const categories: { label: string; color: string; count: number }[] = []
@@ -1255,52 +1253,34 @@ function DifficultyBar({ totalXP, partySize, partyLevel, difficulty, targetXP, t
         ))}
       </div>
 
-      {/* Level cells */}
+      {/* Level cells: the picked one (the target) in full color, the rest dimmed; a line marks where the encounter is */}
       <div style={{ position: 'relative', display: 'flex', height: 22, borderRadius: 'var(--radius-sm)', overflow: 'hidden' }}>
         {LEVEL_CELLS.map((cell) => {
           const isTarget = cell.delta === targetDelta
           return (
             <div key={cell.delta} onClick={() => onSetTarget(cell.delta)}
-              title={`PL${cell.delta >= 0 ? '+' : ''}${cell.delta}`}
+              className={isTarget ? 'difficulty-cell difficulty-target' : 'difficulty-cell'}
+              title={`PL${cell.delta >= 0 ? '+' : ''}${cell.delta}${isTarget ? ' (the target)' : ''}`}
               style={{
                 flex: 1, background: cell.color, display: 'flex',
                 alignItems: 'center', justifyContent: 'center',
                 fontSize: 8, color: withAlpha('var(--on-fill)', 0.8), cursor: 'pointer',
                 borderRight: `1px solid ${withAlpha('var(--text)', 0.15)}`,
-                // The picked cell: a ring in the page's text color (light in dark mode, dark in light) with a thin line
-                // of the on-fill color inside it, so one of the two stands out against both the fill and the page.
-                outline: isTarget ? '2px solid var(--text)' : 'none',
-                boxShadow: isTarget ? 'inset 0 0 0 3px var(--on-fill)' : undefined,
-                outlineOffset: -2,
-                zIndex: isTarget ? 1 : 0,
+                opacity: isTarget ? 1 : 0.45, fontWeight: isTarget ? 700 : undefined,
               }}>
               {cell.delta >= 0 ? '+' : ''}{cell.delta}
             </div>
           )
         })}
-        {/* Target line */}
-        {targetPos != null && (
-          <div style={{
-            position: 'absolute', left: `${targetPos}%`, top: 0, bottom: 0,
-            width: 2, background: 'var(--on-fill)', opacity: 0.8,
+        {/* The encounter's XP: a line like the rewards meter's mark, edged in the page's background so it shows on any cell */}
+        {totalXP > 0 && (
+          <div className="difficulty-marker" title={`This encounter: ${totalXP.toLocaleString()} XP (${difficulty.label})`} style={{
+            position: 'absolute', left: `${markerPos}%`, top: 0, bottom: 0,
+            width: 2, background: 'var(--text)', boxShadow: '0 0 0 1px var(--background)',
             transform: 'translateX(-1px)', pointerEvents: 'none',
           }} />
         )}
       </div>
-
-      {/* Marker */}
-      {totalXP > 0 && (
-        <div style={{ position: 'relative', height: 10 }}>
-          <div style={{
-            position: 'absolute', left: `${markerPos}%`, top: 0,
-            transform: 'translateX(-50%)',
-            width: 0, height: 0,
-            borderLeft: '6px solid transparent', borderRight: '6px solid transparent',
-            borderBottom: `8px solid ${difficulty.color}`,
-          }} />
-        </div>
-      )}
-
     </div>
   )
 }
