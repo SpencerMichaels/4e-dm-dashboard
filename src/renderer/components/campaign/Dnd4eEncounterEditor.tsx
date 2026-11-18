@@ -509,9 +509,11 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
       <div className="stat-block-4e" style={{ flex: '1 1 0', display: 'flex', flexDirection: 'column', minHeight: 0, fontSize: 12, lineHeight: 1.5 }}>
         {/* Header */}
         <div className="sb-header" style={{ gap: 6 }}>
+          {/* A location's encounter is named after it: renaming the location renames it. */}
           <input className="ghost sb-name" value={encounter.name}
-            onChange={e => save({ name: e.target.value })}
-            placeholder="Encounter Name"
+            onChange={e => save({ name: e.target.value })} readOnly={!!location}
+            title={location ? `Named after its location, ${location.name} (rename the location to rename it)` : undefined}
+            placeholder="Encounter Name" aria-label="Encounter name"
             style={{ color: 'inherit', width: 'auto', fieldSizing: 'content' as any }} />
           <span className="sb-header-actions">
             <button className="sb-icon-btn" onClick={() => setVariantFormOpen(o => !o)} aria-pressed={variantFormOpen} aria-label="New level variant"

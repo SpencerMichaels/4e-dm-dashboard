@@ -4,7 +4,7 @@
 // encounter has variants or the form is open (the header's variant button opens it).
 
 import { useState } from 'react'
-import type { Encounter, Location } from '@common/types'
+import type { Encounter } from '@common/types'
 import { makeVariant, variantLabel, variantsOf, type PartyNow } from '@common/rules/encounter-variants'
 import { encounterFrame, encounterPartySize } from '@common/rules/rewards'
 import { generateId } from '@common/utils/id'
@@ -23,7 +23,6 @@ export function EncounterVariants({ encounter, frame, party, formOpen, onCloseFo
   onSave: (patch: Partial<Encounter>) => void
 }) {
   const encounters = useCampaignStore(s => s.encounters)
-  const locations = useCampaignStore(s => s.locations)
   const setView = useUiStore(s => s.setView)
   const [level, setLevel] = useState('')
   const [size, setSize] = useState('')
@@ -42,11 +41,7 @@ export function EncounterVariants({ encounter, frame, party, formOpen, onCloseFo
     const { variant, original } = makeVariant(encounter, target, { level: frame.level!, size: frame.size }, generateId(), new Date().toISOString())
     onSave({ level: original.level, partySize: original.partySize, variantGroup: original.variantGroup })
     await window.api.entity.save('encounter', variant as unknown as Record<string, unknown>)
-    // A variant is linked to the same location as its original.
-    const location = locations.find(l => l.id === variant.locationId)
-    if (location && !(location.encounterIds ?? []).includes(variant.id)) {
-      await window.api.entity.save('location', { ...location, encounterIds: [...(location.encounterIds ?? []), variant.id], updatedAt: new Date().toISOString() } as Location as unknown as Record<string, unknown>)
-    }
+    // A variant keeps its original's location (`locationId`, copied).
     setLevel('')
     setSize('')
     onCloseForm()

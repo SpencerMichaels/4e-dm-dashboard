@@ -17,12 +17,12 @@ export interface TrapRef {
 export interface Location {
   id: string
   name: string
-  description: string      // TipTap JSON serialized as string (rich text notes)
+  description: string      // What the place is and notes about what is there (plain text)
   imageId?: string          // Reference to uploaded image
-  sceneImageId?: string     // Background for player screen
+  sceneImageId?: string     // Background for the player screen and the location page's banner
   parentId?: string         // Parent location for hierarchy
-  encounterIds?: string[]   // Encounters associated with this location
-  traps?: TrapRef[]         // Traps and hazards here, shown as stat blocks
+  traps?: TrapRef[]         // Traps and hazards here, the location's own
+  // Its encounter (at most one, with its level variants) is the one whose `locationId` is this location.
   tags: string[]
   createdAt: string
   updatedAt: string

@@ -1,26 +1,24 @@
-// A location's page, laid out like the encounter builder: on the left its card (the name and Show to players in the
-// stat block header, one list of what is here on the builder's rows: encounters, standalone skill challenges, traps;
-// the player-screen background in the footer) over selector tabs (Encounters, Traps, Skill challenges, Items) that
-// add to it; on the right a preview of what is picked, or the location's notes when nothing is. Items is treasure
-// mode: the list shows the location's treasure. Part planning, part the at-table reference: a standalone challenge
-// runs in its preview (its counter and Done), and an encounter's preview can start its combat.
+// A location's page: a place to read and run at the table, not a builder. A banner (its background image with the name
+// over it, or a plain name bar without one), its description, then what is here: its encounter (location-rows.tsx; at
+// most one, named after the location), its traps and its treasure. Edit (the pencil, or e) brings the selector tabs
+// under the page (Encounters, Traps, Skill challenges, Items) and the remove buttons; double click in a tab adds. The
+// map's location sidebar shows the same view, compact.
 
 import { useEffect, useRef, useState } from 'react'
-import type { Encounter, Location } from '@common/types'
+import type { Location } from '@common/types'
 import { generateId } from '@common/utils/id'
 import { useHotkeys } from '../../hooks/use-hotkeys'
-import { useCampaignActions } from '../../hooks/use-campaign'
+import { useImage } from '../../hooks/use-image'
 import { Icon } from '../shared/Icon'
-import { BackgroundImagePicker } from '../shared/BackgroundImagePicker'
 import { useRecordList } from '../compendium/RecordList'
 import { CHALLENGE_KIND, ITEM_KIND, TRAP_KIND } from '../compendium/record-kinds'
-import { createTreasure, deleteTreasure, useParty } from '../treasure/treasure-data'
-import { ItemPreview, RecordSelector, SelectorTabs, challengeRefOf, itemRefOf, trapRefOf, type SelectorPick, type SelectorTab } from './EncounterSelectors'
-import { TrapPreview, trapKey } from './EncounterTraps'
+import { createTreasure, useParty } from '../treasure/treasure-data'
+import { RecordSelector, SelectorTabs, challengeRefOf, itemRefOf, trapRefOf, type SelectorPick, type SelectorTab } from './EncounterSelectors'
+import { trapKey } from './EncounterTraps'
 import { TreasureList, usePlaceTreasure } from './EncounterTreasure'
-import { ChallengePreview, StandaloneChallenge, createChallenge, placeChallenge } from './SkillChallenges'
-import { LocationRows, linkEncounters, removeSelection, useLocationEncounters, type LocationSelection } from './location-rows'
-import { EncounterSelector, EncounterSummary } from './location-encounters'
+import { createChallenge } from './SkillChallenges'
+import { LocationTraps, addChallengeHere, attachEncounter, renameLocationEncounter } from './location-rows'
+import { EncounterSection, EncounterSelector } from './location-encounters'
 import '../creature/statblock.css'
 
 const TABS: { key: SelectorTab; label: string }[] = [
@@ -34,7 +32,7 @@ export function showLocation(location: Location) {
 
 export function LocationEditor({ locationId }: { locationId?: string }) {
   const [location, setLocation] = useState<Location | null>(null)
-  // The latest version, so a patch made after an await (linking a new encounter) lands on what the page shows now.
+  // The latest version, so a patch made after an await lands on what the page shows now.
   const latest = useRef<Location | null>(null)
   const show = (l: Location) => { latest.current = l; setLocation(l) }
   useEffect(() => {
@@ -50,147 +48,156 @@ export function LocationEditor({ locationId }: { locationId?: string }) {
     const next = { ...latest.current!, ...patch, updatedAt: new Date().toISOString() }
     show(next)
     window.api.entity.save('location', next)
+    // Its encounter is named after it.
+    if (patch.name !== undefined) void renameLocationEncounter(next.id, next.name)
   }
   return <LocationPage location={location} onLocation={save} />
 }
 
-/** What the preview shows: a row of the list, a treasure (treasure mode), or an entry picked in a selector tab. */
-type Pick = SelectorPick | { kind: 'encounter'; variants: Encounter[] }
-
 function LocationPage({ location, onLocation }: { location: Location; onLocation: (patch: Partial<Location>) => void }) {
-  const party = useParty()
-  const { createEncounter } = useCampaignActions()
-  const [tab, setTab] = useState<SelectorTab>('encounters')
-  const treasureMode = tab === 'items'
-  const [selection, setSelection] = useState<LocationSelection>(null)
-  const [treasureId, setTreasureId] = useState<string | null>(null)
-  const [pick, setPick] = useState<Pick | null>(null)
-  const treasure = usePlaceTreasure({ locationId: location.id }).find(t => t.id === treasureId)
-  const trapList = useRecordList(TRAP_KIND)
-  const itemList = useRecordList(ITEM_KIND)
-  const challengeList = useRecordList(CHALLENGE_KIND)
-
-  // One thing previews at a time: a row, a treasure, or a selector's pick.
-  const select = (s: LocationSelection) => { setSelection(s); if (s) setPick(null) }
-  const selectTreasure = (id: string | null) => { setTreasureId(id); if (id) setPick(null) }
-  const pickFromSelector = (p: Pick) => { setPick(p); setSelection(null); setTreasureId(null) }
-
-  const removeSelected = () => {
-    if (treasureMode) {
-      if (treasureId) { void deleteTreasure(treasureId); setTreasureId(null) }
-      return
-    }
-    removeSelection(location, selection, onLocation)
-    setSelection(null)
-  }
-  useHotkeys([
-    { key: 'Delete', handler: removeSelected },
-    { key: 'Backspace', handler: removeSelected },
-  ])
-
-  const addTrap = (ref: ReturnType<typeof trapRefOf>) => {
-    const traps = location.traps ?? []
-    if (!traps.some(t => trapKey(t) === trapKey(ref))) onLocation({ traps: [...traps, ref] })
-  }
-  const newEncounter = async () => {
-    const e = await createEncounter('New Encounter')
-    await linkEncounters(location, [e], onLocation)
-    select({ kind: 'encounter', id: e.id })
-  }
-  const addChallenge = async (ref: Parameters<typeof placeChallenge>[1], name: string) => {
-    const e = await placeChallenge(location, ref, name, onLocation)
-    select({ kind: 'challenge', id: e.id })
-  }
-
-  const preview = (() => {
-    if (pick) {
-      if (pick.kind === 'encounter') return <EncounterSummary key={pick.variants[0].id} variants={pick.variants} />
-      if (pick.kind === 'trap') return <TrapPreview row={pick.ref} />
-      if (pick.kind === 'challenge') return <ChallengePreview challenge={pick.ref} level={party.level} />
-      return <ItemPreview item={pick.ref} />
-    }
-    if (treasureMode) return treasure?.item ? <ItemPreview item={treasure.item} /> : <Notes location={location} onLocation={onLocation} />
-    return <LocationPreview location={location} onLocation={onLocation} selection={selection} />
-  })()
-
+  const [editing, setEditing] = useState(false)
+  useHotkeys([{ key: 'e', handler: () => setEditing(e => !e) }])
   return (
-    <div className="location-page" style={{ height: 'calc(100vh - var(--header-height) - 2 * var(--space-6))', display: 'flex', gap: 'var(--space-3)' }}>
-      {/* ─── Left column: the location (top) + the selectors (bottom), each half, so neither moves ─── */}
-      <div style={{ flex: '1 1 360px', minWidth: 280, display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', minHeight: 0 }}>
-        <div className="stat-block-4e location-card" style={{ flex: '1 1 0', display: 'flex', flexDirection: 'column', minHeight: 0, fontSize: 12, lineHeight: 1.5 }}>
-          <div className="sb-header" style={{ gap: 6 }}>
-            <input className="ghost sb-name" value={location.name} onChange={e => onLocation({ name: e.target.value })} placeholder="Location Name" aria-label="Location name"
-              style={{ color: 'inherit', width: 'auto', fieldSizing: 'content' } as React.CSSProperties} />
-            <span className="sb-header-actions">
-              <button className="sb-icon-btn" onClick={() => showLocation(location)} aria-label="Show to players"
-                title="Show this location on the Player window (its background and name)"><Icon name="eye" /></button>
-            </span>
-          </div>
-          <div className="location-body" style={{ flex: 1, minHeight: 0, overflowX: 'hidden', overflowY: 'auto' }}>
-            {treasureMode
-              ? <div className="location-treasure-list"><TreasureList place={{ locationId: location.id }} selectedId={treasureId} onSelect={selectTreasure} /></div>
-              : <LocationRows location={location} onLocation={onLocation} selection={selection} onSelect={select}
-                empty="Add encounters, traps, and skill challenges from the tabs below" />}
-          </div>
-          <div style={{
-            padding: '4px var(--space-2)', borderTop: '1px solid var(--sb-separator)',
-            display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexShrink: 0, fontSize: 'var(--font-size-xs)',
-          }}>
-            <BackgroundImagePicker imageId={location.sceneImageId} onChange={id => onLocation({ sceneImageId: id })} />
-          </div>
-        </div>
-
-        <div className="encounter-selectors location-selectors" style={{ flex: '1 1 0', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', minHeight: 0 }}>
-          <SelectorTabs tab={tab} onTab={setTab} tabs={TABS} label="Add to the location" />
-          {tab === 'encounters'
-            ? <EncounterSelector locationId={location.id} pickId={pick?.kind === 'encounter' ? pick.variants[0].id : null}
-                onPick={variants => pickFromSelector({ kind: 'encounter', variants })}
-                onAdd={variants => { void linkEncounters(location, variants, onLocation); setPick(null); select({ kind: 'encounter', id: variants[0].id }) }}
-                onNew={() => void newEncounter()} />
-            : tab === 'traps'
-              ? <RecordSelector kind="trap" list={trapList} pick={pick?.kind === 'encounter' ? null : pick} onPick={pickFromSelector} onAdd={r => addTrap(trapRefOf(r))} />
-            : tab === 'challenges'
-              ? <RecordSelector kind="challenge" list={challengeList} pick={pick?.kind === 'encounter' ? null : pick} onPick={pickFromSelector}
-                  onAdd={r => void addChallenge(challengeRefOf(r), r.name)}
-                  headerExtra={<button className="btn btn-sm" title="A new skill challenge in this campaign, standing on its own here (it follows the party's level; edit it in its preview)"
-                    onClick={async () => { const c = await createChallenge(); await addChallenge({ challengeId: c.challengeId }, c.content.name) }}>New</button>} />
-              // Items: treasure placed here, which the list above shows on this tab.
-              : <RecordSelector kind="item" list={itemList} pick={pick?.kind === 'encounter' ? null : pick} onPick={pickFromSelector}
-                  onAdd={r => void createTreasure(party.level ?? 1, { item: itemRefOf(r), locationId: location.id })}
-                  headerExtra={<button className="btn btn-sm" onClick={() => void createTreasure(party.level ?? 1, { money: { text: '', gp: 0 }, locationId: location.id })}
-                    title="Add coins, gems, or art objects (double-click its row to describe it)">+ Money</button>} />}
-        </div>
+    <div className="location-page" style={{ height: 'calc(100vh - var(--header-height) - 2 * var(--space-6))', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden' }}>
+        <LocationView location={location} onLocation={onLocation} editing={editing}
+          actions={<button className="sb-icon-btn location-edit" onClick={() => setEditing(e => !e)} aria-pressed={editing} aria-label="Edit"
+            title={editing ? 'Done editing (e)' : 'Edit: add encounters, traps, skill challenges and treasure (e)'}><Icon name="pencil" /></button>} />
       </div>
+      {editing && <LocationSelectors location={location} onLocation={onLocation} />}
+    </div>
+  )
+}
 
-      {/* ─── Right column: preview ─── */}
-      <div className="stat-block-4e location-preview" style={{ flex: '1 1 320px', minWidth: 280, overflow: 'auto', minHeight: 0, fontSize: 12, display: 'flex', flexDirection: 'column' }}>
-        {preview}
+/**
+ * The location as read at the table: banner, description, then its encounter, traps and treasure. `actions` go after
+ * the banner's own icons (the page's Edit; the sidebar's open and close). `compact`: the map sidebar's lower banner.
+ */
+export function LocationView({ location, onLocation, editing, actions, compact, renameOnOpen }: {
+  location: Location
+  onLocation: (patch: Partial<Location>) => void
+  editing: boolean
+  actions?: React.ReactNode
+  compact?: boolean
+  /** Start with the name being typed (a new map pin's location). */
+  renameOnOpen?: boolean
+}) {
+  const treasure = usePlaceTreasure({ locationId: location.id })
+  const [treasureId, setTreasureId] = useState<string | null>(null)
+  const hasTraps = !!location.traps?.length
+  return (
+    <div className="location-view" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+      <LocationBanner location={location} onLocation={onLocation} actions={actions} height={compact ? 120 : 180} renameOnOpen={renameOnOpen} />
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)', alignItems: 'flex-start' }}>
+        <Description location={location} onLocation={onLocation} />
+        <div style={{ flex: '1 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+          <EncounterSection location={location} editing={editing} />
+          {(hasTraps || editing) && (
+            <div className="stat-block-4e location-traps-section" style={{ fontSize: 12, lineHeight: 1.5 }}>
+              <div className="sb-header"><span className="sb-name">Traps</span></div>
+              {hasTraps ? <LocationTraps location={location} onLocation={onLocation} editing={editing} />
+                : <div className="sb-row" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>Add traps and hazards from the Traps tab below</div>}
+            </div>
+          )}
+          {(treasure.length > 0 || editing) && (
+            <div className="stat-block-4e location-treasure-list" style={{ fontSize: 12, lineHeight: 1.5 }}>
+              <div className="sb-header"><span className="sb-name">Treasure</span></div>
+              <TreasureList place={{ locationId: location.id }} selectedId={treasureId} onSelect={setTreasureId}
+                empty="Add items from the Items tab below, or + Money" />
+            </div>
+          )}
+        </div>
       </div>
     </div>
   )
 }
 
-/** The selected row's preview (an encounter's summary, a standalone challenge where it runs, a trap), or the notes. */
-export function LocationPreview({ location, onLocation, selection }: { location: Location; onLocation: (patch: Partial<Location>) => void; selection: LocationSelection }) {
-  const { groups, challenges } = useLocationEncounters(location)
-  if (selection?.kind === 'encounter') {
-    const group = groups.find(g => g.variants.some(v => v.id === selection.id))
-    if (group) return <EncounterSummary key={group.shown.id} variants={group.variants} />
-  } else if (selection?.kind === 'challenge') {
-    const e = challenges.find(x => x.id === selection.id)
-    if (e) return <StandaloneChallenge key={e.id} encounter={e} />
-  } else if (selection?.kind === 'trap') {
-    const ref = (location.traps ?? []).find(t => trapKey(t) === selection.key)
-    if (ref) return <TrapPreview row={ref} />
-  }
-  return <Notes location={location} onLocation={onLocation} />
+/**
+ * The banner: the background image (also the Player window's) about 180px tall with the name over a dark gradient at
+ * its bottom left, or a plain name bar without one. Double click the name to rename. Its icons, same size, in the
+ * corner: Show to players, set or replace the image, remove it, then `actions`.
+ */
+function LocationBanner({ location, onLocation, actions, height, renameOnOpen }: {
+  location: Location
+  onLocation: (patch: Partial<Location>) => void
+  actions?: React.ReactNode
+  height: number
+  renameOnOpen?: boolean
+}) {
+  const url = useImage(location.sceneImageId)
+  const [renaming, setRenaming] = useState<string | null>(renameOnOpen ? location.name : null)
+  const commit = () => { if (renaming !== null && renaming.trim() && renaming.trim() !== location.name) onLocation({ name: renaming.trim() }); setRenaming(null) }
+  const pickImage = async () => { const id = await window.api.image.importDialog(); if (id) onLocation({ sceneImageId: id }) }
+  const name = renaming !== null
+    ? <input autoFocus className="ghost sb-name" value={renaming} aria-label="Location name" onChange={e => setRenaming(e.target.value)} onBlur={commit}
+      onKeyDown={e => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setRenaming(null) }}
+      style={{ color: 'inherit', font: 'inherit', width: 'auto', fieldSizing: 'content', minWidth: '6ch' } as React.CSSProperties} />
+    : <span className="sb-name location-name" title="Double-click to rename" onDoubleClick={() => setRenaming(location.name)}>{location.name || 'Unnamed location'}</span>
+  const icons = (
+    <span className="sb-header-actions" style={url ? { margin: 0 } : undefined}>
+      <button className="sb-icon-btn" onClick={() => showLocation(location)} aria-label="Show to players"
+        title="Show this location on the Player window (its background and name)"><Icon name="eye" /></button>
+      <button className="sb-icon-btn" onClick={() => void pickImage()} aria-label={url ? 'Replace the image' : 'Set an image'}
+        title={url ? 'Replace the background image (the banner and the Player window\'s)' : 'Set a background image (the banner and the Player window\'s)'}><Icon name="image" /></button>
+      {location.sceneImageId && <button className="sb-icon-btn" onClick={() => onLocation({ sceneImageId: undefined })} aria-label="Remove the image"
+        title="Remove the background image"><Icon name="image-off" /></button>}
+      {actions}
+    </span>
+  )
+  if (!url) return (
+    <div className="stat-block-4e location-banner">
+      <div className="sb-header" style={{ gap: 6 }}>{name}{icons}</div>
+    </div>
+  )
+  return (
+    <div className="stat-block-4e location-banner" style={{ position: 'relative', height, overflow: 'hidden', background: `center / cover no-repeat url("${url}")` }}>
+      <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, transparent 40%, var(--overlay))', pointerEvents: 'none' }} />
+      <div style={{ position: 'absolute', top: 6, right: 6, color: 'var(--on-dark)', filter: 'drop-shadow(0 1px 2px var(--overlay))' }}>{icons}</div>
+      <div style={{ position: 'absolute', left: 12, right: 12, bottom: 8, color: 'var(--on-dark)', fontFamily: 'var(--font-display)', fontSize: 'var(--font-size-2xl)', fontWeight: 600, textShadow: '0 1px 3px var(--overlay)' }}>
+        {name}
+      </div>
+    </div>
+  )
 }
 
-/** The location's notes: the preview pane when nothing is picked. */
-export function Notes({ location, onLocation }: { location: Location; onLocation: (patch: Partial<Location>) => void }) {
+/** What the place is and notes about what is there: prose under the banner. */
+function Description({ location, onLocation }: { location: Location; onLocation: (patch: Partial<Location>) => void }) {
   return (
     <textarea className="ghost location-notes" value={location.description} onChange={e => onLocation({ description: e.target.value })}
-      placeholder="Notes about this location…" aria-label="Notes"
-      style={{ flex: 1, width: '100%', minHeight: 120, resize: 'none', padding: 'var(--space-2)', fontSize: 'var(--font-size-sm)', color: 'inherit' }} />
+      placeholder="Describe the place, and note what is here…" aria-label="Description"
+      style={{ flex: '1 1 360px', minWidth: 0, minHeight: '12em', resize: 'vertical', padding: 'var(--space-2)', fontSize: 'var(--font-size-md, 1rem)', lineHeight: 1.6, color: 'inherit', fieldSizing: 'content' } as React.CSSProperties} />
+  )
+}
+
+/** Edit mode's selector tabs: Encounters (the location's encounter), Traps, Skill challenges (into its encounter), Items (its treasure). */
+function LocationSelectors({ location, onLocation }: { location: Location; onLocation: (patch: Partial<Location>) => void }) {
+  const party = useParty()
+  const [tab, setTab] = useState<SelectorTab>('encounters')
+  const [pick, setPick] = useState<SelectorPick | null>(null)
+  const [encounterPick, setEncounterPick] = useState<string | null>(null)
+  const trapList = useRecordList(TRAP_KIND)
+  const itemList = useRecordList(ITEM_KIND)
+  const challengeList = useRecordList(CHALLENGE_KIND)
+  const addTrap = (ref: ReturnType<typeof trapRefOf>) => {
+    const traps = location.traps ?? []
+    if (!traps.some(t => trapKey(t) === trapKey(ref))) onLocation({ traps: [...traps, ref] })
+  }
+  return (
+    <div className="encounter-selectors location-selectors" style={{ flex: '0 0 45%', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', minHeight: 0 }}>
+      <SelectorTabs tab={tab} onTab={setTab} tabs={TABS} label="Add to the location" />
+      {tab === 'encounters'
+        ? <EncounterSelector locationId={location.id} pickId={encounterPick} onPick={g => setEncounterPick(g[0].id)} onAdd={g => void attachEncounter(location, g)} />
+        : tab === 'traps'
+          ? <RecordSelector kind="trap" list={trapList} pick={pick} onPick={setPick} onAdd={r => addTrap(trapRefOf(r))} />
+        : tab === 'challenges'
+          ? <RecordSelector kind="challenge" list={challengeList} pick={pick} onPick={setPick}
+              onAdd={r => void addChallengeHere(location, challengeRefOf(r))}
+              headerExtra={<button className="btn btn-sm" title="A new skill challenge in this campaign, in this location's encounter (it follows the party's level; edit it where it shows)"
+                onClick={async () => { const c = await createChallenge(); await addChallengeHere(location, { challengeId: c.challengeId }) }}>New</button>} />
+          : <RecordSelector kind="item" list={itemList} pick={pick} onPick={setPick}
+              onAdd={r => void createTreasure(party.level ?? 1, { item: itemRefOf(r), locationId: location.id })}
+              headerExtra={<button className="btn btn-sm" onClick={() => void createTreasure(party.level ?? 1, { money: { text: '', gp: 0 }, locationId: location.id })}
+                title="Add coins, gems, or art objects (double-click its row to describe it)">+ Money</button>} />}
+    </div>
   )
 }

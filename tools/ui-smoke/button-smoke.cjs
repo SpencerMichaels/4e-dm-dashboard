@@ -27,7 +27,7 @@ const encounter = {
   traps: [{ compendiumId: 'trap9001', count: 1 }, { compendiumId: 'trap41', count: 1, visible: true }],
 }
 const hero = { id: 'hero', name: 'Hero', playerName: 'Player', active: true, createdAt: now, updatedAt: now, conditions: [{ kind: 'disease', diseaseId: 'disease9001', stage: 'exposed', since: now }] }
-const vault = { id: 'vault', name: 'Smoke Vault', description: '', tags: [], createdAt: now, updatedAt: now, traps: [{ compendiumId: 'trap41' }], encounterIds: ['smoke-fight'] }
+const vault = { id: 'vault', name: 'Smoke Vault', description: '', tags: [], createdAt: now, updatedAt: now, traps: [{ compendiumId: 'trap41' }] }
 
 app.whenReady().then(async () => {
   try {
@@ -91,6 +91,9 @@ app.whenReady().then(async () => {
     await clickText('Smoke Vault')
     await until(() => !!document.querySelector('.location-trap-row'), 'the location page')
     await audit('location page')
+    await js(() => document.querySelector('.location-edit').click())
+    await until(() => !!document.querySelector('.location-selectors'), 'the location page in edit mode')
+    await audit('location page (editing)')
 
     await clickButton('Rewards')
     await until(() => !!document.querySelector('.rewards-level'), 'the Rewards page')

@@ -8,9 +8,8 @@ import { useUiStore } from '../../stores/ui-store'
 import { useImage } from '../../hooks/use-image'
 import { generateId } from '@common/utils/id'
 import { ConfirmDialog } from '../shared/ConfirmDialog'
-import { BackgroundImagePicker } from '../shared/BackgroundImagePicker'
-import { LocationPreview, showLocation } from './LocationEditor'
-import { LocationRows, type LocationSelection } from './location-rows'
+import { LocationView } from './LocationEditor'
+import { renameLocationEncounter } from './location-rows'
 
 interface Props {
   mapId?: string
@@ -24,7 +23,8 @@ export function MapEditor({ mapId }: Props) {
   const mapImageRef = useRef<HTMLDivElement>(null)
   const viewportRef = useRef<HTMLDivElement>(null)
   const nameInputRef = useRef<HTMLInputElement>(null)
-  const locationNameRef = useRef<HTMLInputElement>(null)
+  // The pin just made by double click: its location's name is typed first.
+  const [newPinId, setNewPinId] = useState<string | null>(null)
   // Pan/zoom state
   const [zoom, setZoom] = useState(1)
   const [pan, setPan] = useState({ x: 0, y: 0 })
@@ -55,8 +55,6 @@ export function MapEditor({ mapId }: Props) {
     if (!pin?.linkedEntityId) { setSelectedLocation(null); return }
     window.api.entity.get('location', pin.linkedEntityId).then((loc: Location | null) => {
       setSelectedLocation(loc)
-      // Focus name field when opening sidebar for a new pin
-      setTimeout(() => locationNameRef.current?.focus(), 50)
     })
   }, [selectedPinId, map])
 
@@ -158,6 +156,7 @@ export function MapEditor({ mapId }: Props) {
     }
     const updated = { ...map, pins: [...map.pins, pin] }
     await saveMap(updated)
+    setNewPinId(pin.id)
     setSelectedPinId(pin.id)
   }, [map, createLocation, saveMap, screenToMap])
 
@@ -341,7 +340,7 @@ export function MapEditor({ mapId }: Props) {
         }}>
           <LocationSidebar
             location={selectedLocation}
-            locationNameRef={locationNameRef}
+            renameOnOpen={selectedPinId === newPinId}
             onNameChange={handleLocationNameChange}
             onSave={saveLocation}
             onFullscreen={() => setView({ type: 'location', locationId: selectedLocation.id })}
@@ -371,57 +370,44 @@ export function MapEditor({ mapId }: Props) {
 // ─── Location Sidebar ───────────────────────────────────────────────────────
 
 /**
- * The selected pin's location, as the location page's card: the name with Show to players and Open the page in its
- * header, its list on the same rows (click previews below the list), and its background. Adding happens on the
- * location page (its selector tabs need the room), so the empty list points there.
+ * The selected pin's location as its page reads (LocationView, compact): banner, description, encounter, traps,
+ * treasure. Its banner adds Open the page (where editing happens) and close; Delete Pin & Location is at its foot.
+ * A new pin's location starts with its name being typed.
  */
-function LocationSidebar({ location, locationNameRef, onNameChange, onSave, onFullscreen, onDelete, onClose }: {
+function LocationSidebar({ location, renameOnOpen, onNameChange, onSave, onFullscreen, onDelete, onClose }: {
   location: Location
-  locationNameRef: React.RefObject<HTMLInputElement | null>
+  renameOnOpen: boolean
   onNameChange: (name: string) => void
   onSave: (loc: Location) => void
   onFullscreen: () => void
   onDelete: () => void
   onClose: () => void
 }) {
-  const [selection, setSelection] = useState<LocationSelection>(null)
   const latest = useRef(location)
   latest.current = location
-  const onLocation = (patch: Partial<Location>) => onSave({ ...latest.current, ...patch })
-
+  const onLocation = (patch: Partial<Location>) => {
+    if (patch.name !== undefined) { onNameChange(patch.name); void renameLocationEncounter(location.id, patch.name) }
+    else onSave({ ...latest.current, ...patch })
+  }
   return (
-    <div className="stat-block-4e location-sidebar" style={{
+    <div className="location-sidebar" style={{
       width: 520, height: '100%',
       display: 'flex', flexDirection: 'column',
       borderLeft: '1px solid var(--border)', background: 'var(--surface)',
-      overflow: 'hidden', fontSize: 12, lineHeight: 1.5,
+      overflow: 'hidden',
     }}>
-      <div className="sb-header" style={{ gap: 6, flexShrink: 0 }}>
-        <input ref={locationNameRef} className="ghost sb-name" value={location.name} onChange={e => onNameChange(e.target.value)}
-          placeholder="Location Name" aria-label="Location name"
-          style={{ color: 'inherit', width: 'auto', fieldSizing: 'content' } as React.CSSProperties} />
-        <span className="sb-header-actions">
-          <button className="sb-icon-btn" onClick={() => showLocation(location)} aria-label="Show to players"
-            title="Show this location on the Player window (its background and name)"><Icon name="eye" /></button>
-          <button className="sb-icon-btn" onClick={onFullscreen} aria-label="Open the location page"
-            title="Open the location page (to add encounters, traps, skill challenges and treasure)"><Icon name="square-arrow-up-right-exit" /></button>
-        </span>
-        <button onClick={onClose} aria-label="Close" title="Close"
-          style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', padding: 2, display: 'inline-flex' }}><Icon name="x" /></button>
-      </div>
-      <div style={{ flex: '0 1 auto', maxHeight: '45%', overflowX: 'hidden', overflowY: 'auto' }}>
-        <LocationRows location={location} onLocation={onLocation} selection={selection} onSelect={setSelection}
-          empty="Nothing here yet: open the location page to add encounters, traps, and skill challenges" />
-      </div>
-      <div className="location-preview" style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', borderTop: '1px solid var(--sb-separator)' }}>
-        <LocationPreview location={location} onLocation={onLocation} selection={selection} />
+      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden', padding: 'var(--space-2)' }}>
+        <LocationView key={location.id} location={location} onLocation={onLocation} editing={false} compact renameOnOpen={renameOnOpen}
+          actions={<>
+            <button className="sb-icon-btn" onClick={onFullscreen} aria-label="Open the location page"
+              title="Open the location page (to add encounters, traps, skill challenges and treasure)"><Icon name="square-arrow-up-right-exit" /></button>
+            <button className="sb-icon-btn" onClick={onClose} aria-label="Close" title="Close"><Icon name="x" /></button>
+          </>} />
       </div>
       <div style={{
         padding: '4px var(--space-2)', borderTop: '1px solid var(--sb-separator)',
-        display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexShrink: 0, fontSize: 'var(--font-size-xs)',
+        display: 'flex', justifyContent: 'flex-end', flexShrink: 0, fontSize: 'var(--font-size-xs)',
       }}>
-        <BackgroundImagePicker imageId={location.sceneImageId} onChange={id => onLocation({ sceneImageId: id })} />
-        <span style={{ flex: 1 }} />
         <button className="btn btn-sm btn-danger" onClick={onDelete}>Delete Pin & Location</button>
       </div>
     </div>

@@ -32,8 +32,10 @@ export function EncounterTreasureList({ encounterId, ...rest }: { encounterId: s
   return <TreasureList place={{ encounterId }} {...rest} />
 }
 
-export function TreasureList({ place, selectedId, onSelect }: {
+export function TreasureList({ place, selectedId, onSelect, empty = 'Add items from the list below, or + Money' }: {
   place: TreasurePlace
+  /** What the empty list says. */
+  empty?: string
   selectedId: string | null
   onSelect: (id: string | null) => void
 }) {
@@ -45,7 +47,7 @@ export function TreasureList({ place, selectedId, onSelect }: {
     {here.length > 0 && <ListHeader labels={['Name', 'Lvl', 'Kind', 'gp', atLocation ? 'For' : '', '']} />}
     <div className="striped-rows encounter-treasure-rows" style={{ borderTop: here.length ? 'none' : '1px solid var(--sb-separator)' }}>
       {here.length === 0 ? (
-        <div className="sb-row" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>Add items from the list below, or + Money</div>
+        <div className="sb-row" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>{empty}</div>
       ) : here.map(t => {
         const selected = selectedId === t.id
         const f = t.item ? facts(t.item) : undefined

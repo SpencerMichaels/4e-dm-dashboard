@@ -1,19 +1,18 @@
 // Skill challenges in encounters (RC p. 157: standing on their own as a noncombat encounter, or part of a combat
 // one), by reference to challenge entries (campaign, Shared, published). In the encounter builder each is one
 // line like a creature row (level here, complexity, XP), its statblock in the right pane; they're added from the
-// builder's Skill challenges tab. A standalone one sits on a location ("a skill challenge to cross the bridge in
-// B6") and is stored as an encounter holding only it, so it has a level, variants, treasure, XP on the Rewards
-// page and a done flag like any encounter. While one runs, ChallengeCounter counts its successes and failures: in
-// the location page's preview pane (the at-table reference) or in the combat strip. The builder only builds.
+// builder's Skill challenges tab. A standalone one is a location's encounter
+// holding only it ("a skill challenge to cross the bridge in B6"), so it has a level, variants, treasure, XP on the
+// Rewards page and a done flag like any encounter. While one runs, ChallengeCounter counts its successes and failures: in
+// its location's page (the at-table reference) or in the combat strip. The builder only builds.
 
 import { useState } from 'react'
 import type { SkillChallenge } from '@kit'
-import type { ChallengeRecord, Encounter, EncounterChallenge, Location } from '@common/types'
+import type { ChallengeRecord, Encounter, EncounterChallenge } from '@common/types'
 import { challengeLevel, challengeOutcome, challengeSuccesses, challengeXp, CHALLENGE_FAILURES, isSkillChallenge, recordChallengeCheck, type ChallengeProgress } from '@common/rules/rewards'
 import { newRecord } from '@common/campaign-records'
 import { scaffold } from '@common/authoring/core'
 import { generateId } from '@common/utils/id'
-import { isActivePc, partyLevel } from '@common/rules/party'
 import { useCampaignStore } from '../../stores/campaign-store'
 import { useUiStore } from '../../stores/ui-store'
 import { WarningIcon } from './level-warnings'
@@ -104,29 +103,11 @@ export function ChallengePreview({ challenge: ref, level }: { challenge: Encount
 }
 
 /**
- * A standalone skill challenge for a location ("a skill challenge to cross the bridge in B6"): a new encounter holding
- * only it, planned for the party's level now like any new encounter (one that follows the party runs at it), linked
- * to the location. Returns the encounter.
- */
-export async function placeChallenge(location: Location, ref: EncounterChallenge, name: string, onLocation: (patch: Partial<Location>) => void): Promise<Encounter> {
-  const e: Encounter = { id: generateId(), name, creatures: [], tags: [], challenges: [ref], locationId: location.id, createdAt: now(), updatedAt: now() }
-  const pcs = useCampaignStore.getState().playerCharacters
-  const level = partyLevel(pcs)
-  if (level != null) e.level = level
-  const active = pcs.filter(isActivePc).length
-  if (active) e.partySize = active
-  await window.api.entity.save('encounter', e as unknown as Record<string, unknown>)
-  onLocation({ encounterIds: [...(location.encounterIds ?? []), e.id] })
-  return e
-}
-
-/**
- * A location's standalone challenge in the preview pane, where it runs: its statblock at its level (the campaign's
- * own edited in place), Done, Open (the encounter builder: level, treasure, variants), and the running counter.
+ * A location's skill challenge standing on its own (its encounter holds only it), where it runs: its statblock at its
+ * level (the campaign's own edited in place), the running counter, and Done.
  */
 export function StandaloneChallenge({ encounter }: { encounter: Encounter }) {
   const [e, update] = useLiveRecord(encounter, 'encounter')
-  const setView = useUiStore(s => s.setView)
   const party = useParty()
   const row = e.challenges![0]
   const c = useChallenge(row)
@@ -139,7 +120,7 @@ export function StandaloneChallenge({ encounter }: { encounter: Encounter }) {
   return (
     <div className="location-challenge">
       {record && editing
-        ? <RecordEditor record={record} onName={name => { if (name && name !== e.name) update({ name }) }} />
+        ? <RecordEditor record={record} />
         : <ChallengeStatblock challenge={c} level={level} />}
       <ChallengeCounter complexity={c.complexity} progress={row}
         onChange={p => {
@@ -156,16 +137,15 @@ export function StandaloneChallenge({ encounter }: { encounter: Encounter }) {
         </label>
         <span style={{ flex: 1 }} />
         {record && <button className="btn btn-sm" aria-pressed={editing} onClick={() => setEditing(!editing)} title="Edit this campaign's skill challenge here">{editing ? 'Done editing' : 'Edit'}</button>}
-        <button className="btn btn-sm" onClick={() => setView({ type: 'encounter', encounterId: e.id })} title="Open it in the encounter builder (level, treasure, variants)">Open</button>
       </div>
     </div>
   )
 }
 
-/** The campaign's own challenge edited in place (its record saved as it changes); a standalone encounter takes its name. */
-function RecordEditor({ record, onName }: { record: ChallengeRecord; onName: (name: string) => void }) {
+/** The campaign's own challenge edited in place (its record saved as it changes). */
+function RecordEditor({ record }: { record: ChallengeRecord }) {
   const [r, update] = useLiveRecord(record, 'challenge')
-  return <ChallengeStatblock challenge={r.content} onChange={content => { update({ content }); onName(content.name) }} />
+  return <ChallengeStatblock challenge={r.content} onChange={content => { update({ content }) }} />
 }
 
 /**

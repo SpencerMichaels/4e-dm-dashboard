@@ -20,6 +20,7 @@ import { migrateLegacyCreatures } from './legacy-creatures'
 import { migratePartyLevel } from './legacy-party-level'
 import { migrateLegacyPcDiseases } from './legacy-pc-diseases'
 import { migrateLegacyEncounterChallenges } from './legacy-encounter-challenge'
+import { migrateLocationEncounters } from './legacy-location-encounters'
 import { RECORD_STORAGE, checkRecord, isLibrary, isRecordType } from '@common/campaign-records'
 import { monsterIndexRow } from '@common/compendium-index'
 
@@ -75,12 +76,14 @@ export async function openCampaign(campaignId: string): Promise<Campaign | null>
   // The campaign-wide party level became each PC's own level (2026-11-14).
   // PC diseases became one kind of lasting condition (2026-11-14).
   // An encounter's inline skill challenge became a challenge record and a row (2026-11-17).
+  // A location's list of encounters became at most one encounter, derived from Encounter.locationId (2026-11-17).
   await withWriteLock(getCampaignMetaPath(campaignId), async () => {
     await migrateLegacyItems(getEntityDir(campaignId, 'item'))
     await migrateLegacyCreatures(getEntityDir(campaignId, 'creature'))
     if (meta.partyLevel != null) await migratePartyLevel(getEntityDir(campaignId, 'player-character'), meta.partyLevel)
     await migrateLegacyPcDiseases(getEntityDir(campaignId, 'player-character'))
     await migrateLegacyEncounterChallenges(getEntityDir(campaignId, 'encounter'), getEntityDir(campaignId, 'challenge'))
+    await migrateLocationEncounters(getEntityDir(campaignId, 'location'), getEntityDir(campaignId, 'encounter'))
     delete meta.partyLevel
   })
 
