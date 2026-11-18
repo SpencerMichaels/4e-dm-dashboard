@@ -1267,7 +1267,10 @@ function DifficultyBar({ totalXP, partySize, partyLevel, difficulty, targetXP, t
                 alignItems: 'center', justifyContent: 'center',
                 fontSize: 8, color: withAlpha('var(--on-fill)', 0.8), cursor: 'pointer',
                 borderRight: `1px solid ${withAlpha('var(--text)', 0.15)}`,
-                outline: isTarget ? '2px solid var(--on-fill)' : 'none',
+                // The picked cell: a ring in the page's text color (light in dark mode, dark in light) with a thin line
+                // of the on-fill color inside it, so one of the two stands out against both the fill and the page.
+                outline: isTarget ? '2px solid var(--text)' : 'none',
+                boxShadow: isTarget ? 'inset 0 0 0 3px var(--on-fill)' : undefined,
                 outlineOffset: -2,
                 zIndex: isTarget ? 1 : 0,
               }}>
