@@ -3,8 +3,13 @@
 // Treasure bars split into found, placed, and only planned; each bar has a mark at its budget. In the encounter
 // builder's treasure mode, one encounter's part leads each bar in its own color, with a tick at its even share.
 
+import type { ReactNode } from 'react'
 import type { StageTally, TreasureTally } from '@common/rules/treasure'
 import { gp } from '../treasure/treasure-data'
+import { WarningIcon } from '../campaign/level-warnings'
+
+/** DMG p. 126: "Don't give out more than about three to five potions over the course of a level." */
+const POTION_GUIDE = 5
 
 const STAGES: { key: keyof StageTally; label: string; opacity: number }[] = [
   { key: 'found', label: 'found', opacity: 1 },
@@ -19,6 +24,8 @@ const xpText = (n: number) => `${num(n)} XP`
 export interface EncounterPart {
   items: number
   gp: number
+  /** Its potions (the DMG's potion guideline counts the whole level's). */
+  potions: number
   /** The fraction of the level its XP is (undefined at level 30, with no next level). */
   share: number | undefined
 }
@@ -39,7 +46,7 @@ export function RewardsMeter({ xp, tally, budget, budgetLabel, encounter }: {
       {xp && <Bar label="Experience" segments={[{ value: xp.earnedPerPc, opacity: 1, label: 'earned' }, { value: xp.perPc - xp.earnedPerPc, opacity: 0.3, label: 'planned' }]} target={xp.need} format={xpText} plain={num}
         title={`${xpText(xp.perPc)} per PC from this level's encounters and quests (${xpText(xp.earnedPerPc)} earned, from those done); the next level takes ${xpText(xp.need)} (PHB p. 29)`} />}
       <Bar label="Magic items" segments={withEncounter(stages(tally.items, String), encounter?.items, String)} target={budget.items} format={String} budgetLabel={budgetLabel} tick={tick(budget.items, n => `${Math.round(n * 10) / 10} items`)} />
-      <Bar label="Currency" segments={withEncounter(stages(tally.gp, gp), encounter?.gp, gp)} target={budget.gp} format={gp} plain={num} budgetLabel={budgetLabel} tick={tick(budget.gp, gp)} />
+      <Bar label="Currency" note={potionNote(tally.potions + (encounter?.potions ?? 0))} segments={withEncounter(stages(tally.gp, gp), encounter?.gp, gp)} target={budget.gp} format={gp} plain={num} budgetLabel={budgetLabel} tick={tick(budget.gp, gp)} />
     </div>
   )
 }
@@ -53,8 +60,15 @@ const stages = (s: StageTally, format: (n: number) => string): Segment[] =>
 const withEncounter = (segments: Segment[], value: number | undefined, format: (n: number) => string): Segment[] =>
   value === undefined ? segments : [{ value, opacity: 1, color: 'var(--success)', label: `${format(value)} in this encounter` }, ...segments.map(s => ({ ...s, label: `${s.label} elsewhere` }))]
 
-function Bar({ label, segments, target, format, plain = format, budgetLabel = 'budget', title, tick }: {
+/** A warning after the Currency label when the level holds more potions than the DMG suggests. */
+const potionNote = (n: number) => n > POTION_GUIDE
+  ? <WarningIcon icon="triangle-exclamation-point" text={`${n} potions at this level: the DMG suggests about three to five a level (p. 126)`} />
+  : undefined
+
+function Bar({ label, note, segments, target, format, plain = format, budgetLabel = 'budget', title, tick }: {
   label: string; segments: Segment[]; target: number; format: (n: number) => string; budgetLabel?: string; title?: string
+  /** After the label (a warning). */
+  note?: ReactNode
   /** The total without its unit, which the budget after it carries ("1,460 / 11,000 gp"). */
   plain?: (n: number) => string
   /** A guide mark (the encounter's even share), drawn apart from the budget mark. */
@@ -66,7 +80,7 @@ function Bar({ label, segments, target, format, plain = format, budgetLabel = 'b
   const color = total > target ? 'var(--danger)' : 'var(--accent)'
   const summary = segments.filter(s => s.value > 0).map(s => s.label).join(', ')
   return <>
-    <span style={{ fontWeight: 600 }}>{label}</span>
+    <span style={{ fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}>{label}{note}</span>
     <div className="rewards-bar" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={target} aria-valuenow={total}
       title={title ?? `${summary || 'None yet'}; ${budgetLabel} ${format(target)}${tick ? '\n' + tick.title : ''}`}
       style={{ position: 'relative', height: 14, background: 'var(--hover)', border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', overflow: 'hidden', display: 'flex' }}>

@@ -12,6 +12,7 @@
     }
   ],
   "subtype": "Consumable",
+  "itemType": "Potion",
   "properties": [],
   "powers": [
     {

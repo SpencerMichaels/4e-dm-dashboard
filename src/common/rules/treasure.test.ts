@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Treasure } from '../types/treasure'
-import { DMG_MONEY_PARCELS, DMG_MONEY_TOTAL, RC_TABLE, dmgSlots, parseRcLine, pickBand, rollRcLevel, rollRcTreasure, tallyTreasure, treasureBudget } from './treasure'
+import { DMG_MONEY_PARCELS, DMG_MONEY_TOTAL, RC_TABLE, dmgSlots, parseRcLine, pickBand, rollRcLevel, rollRcTreasure, tallyTreasure, treasureBudget, treasureShare } from './treasure'
 
 /** A fixed sequence of d20/die results as an rng: each value v of a die with `sides` faces needs rng() in [(v-1)/sides, v/sides). */
 function scripted(values: number[], sides: number[]) {
@@ -106,6 +106,31 @@ describe('tally', () => {
     expect(tallyTreasure(list, facts, x => !!(x.locationId || x.encounterId))).toEqual({
       items: { found: 0, placed: 1, planned: 0 },
       gp: { found: 200, placed: 50, planned: 50 },
+      potions: 0,
+    })
+  })
+})
+
+describe('item or currency', () => {
+  const t = (patch: Partial<Treasure>): Treasure => ({ id: Math.random().toString(), level: 6, createdAt: '', updatedAt: '', ...patch })
+  const facts = { lower: { name: 'Cloak', level: 3, consumable: false, priceGp: 680 }, same: { name: 'Belt', level: 6, consumable: false, priceGp: 1800 },
+    above: { name: 'Sword', level: 8, consumable: false, priceGp: 3400 }, potion: { name: 'Potion of Healing', level: 5, consumable: true, priceGp: 50, potion: true } }
+  const of = (x: Treasure) => facts[x.item!.compendiumId as keyof typeof facts]
+
+  it('counts a permanent item above the level as an item, and at or below it at its price toward currency', () => {
+    expect(treasureShare(t({}), facts.above, 6)).toEqual({ item: true, gp: 0 })
+    expect(treasureShare(t({}), facts.same, 6)).toEqual({ item: false, gp: 1800 })
+    expect(treasureShare(t({}), facts.lower, 6)).toEqual({ item: false, gp: 680 })
+    // Without a level frame every permanent item is an item.
+    expect(treasureShare(t({}), facts.lower)).toEqual({ item: true, gp: 0 })
+  })
+
+  it('tallies by each treasure\'s level frame, and counts potions', () => {
+    const list = ['lower', 'above', 'potion', 'potion'].map(id => t({ item: { compendiumId: id } }))
+    expect(tallyTreasure(list, of, () => false, () => 6)).toEqual({
+      items: { found: 0, placed: 0, planned: 1 },
+      gp: { found: 0, placed: 0, planned: 780 },
+      potions: 2,
     })
   })
 })

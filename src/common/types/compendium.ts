@@ -49,6 +49,8 @@ export interface ItemIndexEntry {
   priceGp: number | null
   /** Subtype Consumable or Ammunition, or a power with usage 'consumable'. */
   consumable: boolean
+  /** A potion (kit `itemType` "Potion"): the DMG caps them at about three to five a level (p. 126). */
+  potion?: true
   /** Kit Item.subtype: "Consumable", "Ammunition", "Divine Boon", "Artifact", ... */
   subtype?: string
   /** Tier-only items (artifacts, boons). */

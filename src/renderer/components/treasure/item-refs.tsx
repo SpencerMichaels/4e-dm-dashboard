@@ -44,7 +44,7 @@ export function itemFacts(choices: ItemChoice[], ref: ItemRef, itemLevel?: numbe
   if (!c) return null
   const versions = itemVersions(c.entry)
   const v = versions.find(x => x.level === itemLevel) ?? versions[0]
-  return { name: c.entry.name, level: v.level, consumable: c.entry.consumable, priceGp: v.gp, rarity: c.entry.rarity || undefined }
+  return { name: c.entry.name, level: v.level, consumable: c.entry.consumable, priceGp: v.gp, potion: c.entry.potion, rarity: c.entry.rarity || undefined }
 }
 
 /** `itemFacts` over the current sources, as a function of a treasure's item. */

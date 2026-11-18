@@ -240,13 +240,15 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
     const facts = (t: Treasure) => t.item ? itemFacts(t.item) : undefined
     const elsewhere = allTreasures.filter(t => t.encounterId !== encounter.id)
     const level = levelTreasure(partyLevel, levelPlans, elsewhere, rewardsParty.size, facts, t => !!placeOf(t), frameOf)
-    const mine = allTreasures.filter(t => t.encounterId === encounter.id).map(t => treasureShare(t, facts(t)))
+    const here = allTreasures.filter(t => t.encounterId === encounter.id)
+    const mine = here.map(t => treasureShare(t, facts(t), partyLevel))
     const need = xpToNextLevel(partyLevel)
     return {
       ...level,
       encounter: {
         items: mine.filter(s => s.item).length,
         gp: mine.reduce((sum, s) => sum + s.gp, 0),
+        potions: here.filter(t => facts(t)?.potion).length,
         share: need && partySize > 0 ? totalXP / partySize / need : undefined,
       },
     }

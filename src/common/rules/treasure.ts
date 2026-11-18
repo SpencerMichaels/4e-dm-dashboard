@@ -233,14 +233,21 @@ export function treasureBudget(mode: TreasureMode, partyLevel: number, partySize
   }
 }
 
-/** What an item treasure is, for the budget: a permanent magic item counts as an item; a consumable counts at its price (DMG p. 126). */
-export interface ItemFacts { name: string; level: number; consumable: boolean; priceGp: number | null; rarity?: string }
+/** What an item treasure is, for the budget (`treasureShare`); `potion` for the DMG's potion guideline. */
+export interface ItemFacts { name: string; level: number; consumable: boolean; priceGp: number | null; rarity?: string; potion?: boolean }
 
-/** A treasure's share of the budget: a permanent item, or its gp toward the monetary total. */
-export function treasureShare(t: Treasure, item?: ItemFacts | null): { item: boolean; gp: number } {
+/**
+ * A treasure's share of the budget of its level frame `level`: a permanent magic item above that level is one of the
+ * level's magic items (the DMG's item parcels are levels +1 to +4, pp. 125-126); money, a consumable (at its market
+ * price, DMG p. 126), and a permanent item at or below the level count their gp toward currency. That last is the
+ * app's reading, not a printed rule: the parcels' money is meant for items "of their level or lower" (DMG p. 125),
+ * and the Adventurer's Vault (p. 198) makes up a parcel's value with a lower-level item. Without `level`, every
+ * permanent item is an item.
+ */
+export function treasureShare(t: Treasure, item?: ItemFacts | null, level?: number): { item: boolean; gp: number } {
   if (t.money) return { item: false, gp: t.money.gp }
   if (!item) return { item: false, gp: 0 }
-  if (item.consumable) return { item: false, gp: item.priceGp ?? 0 }
+  if (item.consumable || (level !== undefined && item.level <= level)) return { item: false, gp: item.priceGp ?? 0 }
   return { item: true, gp: 0 }
 }
 
@@ -249,16 +256,23 @@ export type TreasureStage = 'found' | 'placed' | 'planned'
 export const treasureStage = (t: Treasure, placed: boolean): TreasureStage => t.found ? 'found' : placed ? 'placed' : 'planned'
 
 export interface StageTally { found: number; placed: number; planned: number }
-export interface TreasureTally { items: StageTally; gp: StageTally }
+/** A level's items and gp by stage, and its potions (all stages; DMG p. 126 suggests about three to five a level). */
+export interface TreasureTally { items: StageTally; gp: StageTally; potions: number }
 
-/** Items and gp of a level's treasures by stage. `placed` says whether a treasure's location or encounter exists. */
-export function tallyTreasure(treasures: Treasure[], itemFacts: (t: Treasure) => ItemFacts | null | undefined, placed: (t: Treasure) => boolean): TreasureTally {
-  const tally: TreasureTally = { items: { found: 0, placed: 0, planned: 0 }, gp: { found: 0, placed: 0, planned: 0 } }
+/**
+ * Items and gp of a level's treasures by stage. `placed` says whether a treasure's location or encounter exists;
+ * `level` is a treasure's level frame (for `treasureShare`).
+ */
+export function tallyTreasure(treasures: Treasure[], itemFacts: (t: Treasure) => ItemFacts | null | undefined, placed: (t: Treasure) => boolean,
+  level?: (t: Treasure) => number): TreasureTally {
+  const tally: TreasureTally = { items: { found: 0, placed: 0, planned: 0 }, gp: { found: 0, placed: 0, planned: 0 }, potions: 0 }
   for (const t of treasures) {
-    const share = treasureShare(t, itemFacts(t))
+    const facts = itemFacts(t)
+    const share = treasureShare(t, facts, level?.(t))
     const stage = treasureStage(t, placed(t))
     if (share.item) tally.items[stage]++
     tally.gp[stage] += share.gp
+    if (facts?.potion) tally.potions++
   }
   return tally
 }

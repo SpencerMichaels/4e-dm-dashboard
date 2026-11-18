@@ -49,6 +49,7 @@ export function itemIndexRow(i: Item): ItemIndexEntry {
     row.versions = [...i.levels].sort((a, b) => a.level - b.level).map(l => ({ level: l.level, gp: l.price }))
   }
   if (i.subtype) row.subtype = i.subtype
+  if (i.itemType === 'Potion') row.potion = true
   if (i.tier) row.tier = i.tier
   if (lowest?.enhancement !== undefined) row.enhancement = lowest.enhancement
   if (i.enhancementTargets) row.enhancementTargets = i.enhancementTargets

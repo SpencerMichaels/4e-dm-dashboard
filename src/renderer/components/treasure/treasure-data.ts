@@ -96,6 +96,6 @@ export function levelTreasure(level: number, plans: LevelPlan[], treasures: Trea
     plan, mode, treasures: here,
     slots: planSlots(mode, level, partySize, plan.treasure?.rolled),
     budget: treasureBudget(mode, level, partySize, plan.treasure?.rolled),
-    tally: tallyTreasure(here, facts, placed),
+    tally: tallyTreasure(here, facts, placed, frameOf),
   }
 }

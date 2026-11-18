@@ -190,7 +190,9 @@ app.whenReady().then(async () => {
     // DMG parcels for one PC (DMG p. 125): parcel 3 (a level 6 item) and parcels 6-10 (420 + 280 + 280 + 140 + 90 gp).
     if (await js(() => [...document.querySelectorAll('.treasure-slot')].map(s => s.dataset.slot).join()) !== 'dmg:3,dmg:6,dmg:7,dmg:8,dmg:9,dmg:10') throw new Error('The DMG slots for a party of one are wrong')
     const meter = () => js(() => [...document.querySelectorAll('.rewards-bar:not([aria-label="Experience"])')].map(b => `${b.getAttribute('aria-valuenow')}/${b.getAttribute('aria-valuemax')}`).join())
-    if (await meter() !== '1/1,250/1210') throw new Error('The treasure meter is wrong: ' + await meter())
+    // The Lantern of Paths (a level 4 item) at level 4 counts toward currency at its 840 gp, not as one of the level's magic
+    // items (those are above the party's level, DMG pp. 125-126); with the 250 gp idol, 1,090 gp.
+    if (await meter() !== '0/1,1090/1210') throw new Error('The treasure meter is wrong: ' + await meter())
     // The location's treasure shows here, placed in its location.
     if (!await js(() => [...document.querySelectorAll('.treasure-others .treasure-row')].some(r => r.textContent.includes('Lantern of Paths') && r.querySelector('select[aria-label="Placed in"]').selectedOptions[0].textContent === 'Smoke Vault'))) throw new Error('The location treasure is not on the Rewards page')
     // The level's encounters: Smoke Fight has no level of its own, so it counts at the party's level; the XP bar
@@ -222,11 +224,19 @@ app.whenReady().then(async () => {
       const files = readdirSync(dir).map(n => n + ' ' + readFileSync(join(dir, n), 'utf8').replace(/\s+/g, ' ').slice(0, 160))
       throw new Error(e.message.split('\n')[0] + '; files ' + JSON.stringify(files) + '; main has ' + JSON.stringify((await treasures()).map(t => t.slot ?? t.money?.text ?? t.item?.compendiumId)) + ', the page ' + JSON.stringify(await js(() => [...document.querySelectorAll('.treasure-slot')].map(s => s.dataset.slot + (s.querySelector('.treasure-row') ? '+' : '')))))
     }
-    if (await meter() !== '1/1,1460/1210') throw new Error('The meter does not count the suggested parcels: ' + await meter())
+    // The parcels' 1,210 gp, the idol's 250 and the Lantern's 840 (a level 4 item at level 4 counts as currency).
+    if (await meter() !== '0/1,2300/1210') throw new Error('The meter does not count the suggested parcels: ' + await meter())
     await js(() => document.querySelector('.treasure-others .treasure-row input[aria-label="Found"]').click())
     await until(() => document.querySelector('.treasure-others .treasure-row input[aria-label="Found"]').checked, 'the found mark')
     await sleep(300)
     await screenshot('out/treasure-dmg.png')
+    // More potions at a level than the DMG suggests (about three to five, p. 126) draws a warning after Currency.
+    if (await js(() => !!document.querySelector('.rewards-bar[aria-label="Currency"]')?.previousElementSibling?.querySelector('.level-warning'))) throw new Error('A potion warning with no potions')
+    const draughts = Array.from({ length: 6 }, (_, i) => ({ id: `draught${i}`, createdAt: now, updatedAt: now, level: 4, item: { compendiumId: 'item9001' } }))
+    for (const d of draughts) await js(r => window.api.entity.save('treasure', r), d)
+    await until(() => document.querySelector('.rewards-bar[aria-label="Currency"]')?.previousElementSibling?.querySelector('.level-warning')?.title.startsWith('6 potions at this level'), 'the potion warning')
+    for (const d of draughts) await js(id => window.api.entity.delete('treasure', id), d.id)
+    await until(() => !document.querySelector('.rewards-bar[aria-label="Currency"]')?.previousElementSibling?.querySelector('.level-warning'), 'the potion warning gone')
     // RC rolls: ten rolled treasures become the slots; the DMG-slotted treasure stays at the level, outside them.
     await setInput('.rewards-level select[aria-label="Budget"]', 'rc')
     await until(() => [...document.querySelectorAll('.rewards-level button')].some(b => b.textContent.trim() === 'Roll'), 'the Roll button')
@@ -312,14 +322,15 @@ app.whenReady().then(async () => {
     await until(() => document.querySelectorAll('.encounter-selector-items .record-row').length === 1, 'the item search')
     await dblclick('.encounter-selector-items .record-row')
     await until(() => document.querySelector('.encounter-treasure-list .treasure-row')?.textContent.includes('Lantern of Paths'), 'the item added as the encounter\'s treasure')
-    // The level's treasure meter covers the difficulty bar: magic items and monetary, this encounter's part apart, and
+    // The level's treasure meter covers the difficulty bar: magic items and currency, this encounter's part apart (its level 4
+    // Lantern counts as currency at level 4), and
     // the even-spread guide explained (not a rule) in the bar's tooltip.
     const treasureMeter = await js(() => {
       const m = document.querySelector('.encounter-treasure-meter')
-      return m && { bars: [...m.querySelectorAll('.rewards-bar')].map(b => b.getAttribute('aria-label')), title: m.querySelector('.rewards-bar').title, hidden: getComputedStyle(m.previousElementSibling).visibility }
+      return m && { bars: [...m.querySelectorAll('.rewards-bar')].map(b => b.getAttribute('aria-label')), title: m.querySelector('.rewards-bar[aria-label="Currency"]').title, hidden: getComputedStyle(m.previousElementSibling).visibility }
     })
     if (!treasureMeter || JSON.stringify(treasureMeter.bars) !== JSON.stringify(['Magic items', 'Currency']) || treasureMeter.hidden !== 'hidden') throw new Error('Treasure meter wrong: ' + JSON.stringify(treasureMeter))
-    if (!/1 in this encounter/.test(treasureMeter.title) || !/Even spread/.test(treasureMeter.title) || !/RC p\. 298/.test(treasureMeter.title)) throw new Error('Treasure meter tooltip wrong: ' + treasureMeter.title)
+    if (!/840 gp in this encounter/.test(treasureMeter.title) || !/Even spread/.test(treasureMeter.title) || !/RC p\. 298/.test(treasureMeter.title)) throw new Error('Treasure meter tooltip wrong: ' + treasureMeter.title)
     // Its rows have no found checkbox (it's granted when the encounter ends) and no place picker.
     if (await js(() => !!document.querySelector('.encounter-treasure-list .treasure-row input[aria-label="Found"]'))) throw new Error('The encounter\'s treasure rows have found checkboxes')
     if (await js(() => !!document.querySelector('.encounter-treasure-list select'))) throw new Error('The encounter\'s treasure rows offer a place')

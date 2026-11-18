@@ -142,7 +142,7 @@ function LevelPane({ summary: s, encounterXp, partySize, isPartyLevel, facts, on
   const filling = (slot: TreasureSlot) => s.treasures.find(t => t.slot === slot.key)
   const emptySlots = s.slots.filter(x => !filling(x))
   const others = s.treasures.filter(t => !t.slot || !slotKeys.has(t.slot))
-  const kindOf = (t: Treasure) => treasureShare(t, t.item ? facts(t.item) : undefined).item ? 'item' : 'money'
+  const kindOf = (t: Treasure) => treasureShare(t, t.item ? facts(t.item) : undefined, s.level).item ? 'item' : 'money'
   const need = xpToNextLevel(s.level)
 
   const setMode = (m: TreasureMode) => void saveLevelPlan({ ...s.plan, treasure: { ...s.plan.treasure, mode: m } })
