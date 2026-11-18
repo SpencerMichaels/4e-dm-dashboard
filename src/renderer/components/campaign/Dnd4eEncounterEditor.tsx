@@ -29,7 +29,6 @@ import { variantsOf } from '@common/rules/encounter-variants'
 import { useTraps } from '../trap/trap-refs'
 import { EncounterDiseases } from '../disease/disease-refs'
 import { contentText } from '@common/rules/diseases'
-import { BackgroundImagePicker } from '../shared/BackgroundImagePicker'
 import { CompendiumSearchPanel } from '../compendium/CompendiumSearchPanel'
 import { Dnd4eCreatureViewer, type TemplateChip } from '../creature/Dnd4eCreatureViewer'
 import { TemplateViewer } from '../creature/TemplateViewer'
@@ -520,6 +519,16 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
             title={location ? `Named after its location, ${location.name} (rename the location to rename it)` : undefined}
             placeholder="Encounter Name" aria-label="Encounter name"
             style={{ color: 'inherit', width: 'auto', fieldSizing: 'content' as any }} />
+          {/* Same-size icons after the name, as on the location's encounter: the player-screen background, Start Combat. */}
+          <span className="sb-header-actions">
+            <button className="sb-icon-btn encounter-background" onClick={async () => { const id = await window.api.image.importDialog(); if (id) save({ backgroundImageId: id }) }}
+              aria-pressed={!!encounter.backgroundImageId} aria-label={encounter.backgroundImageId ? 'Replace the background' : 'Set a background'}
+              title={encounter.backgroundImageId ? "The Player window's background in this combat (click to replace it)" : "Set the Player window's background for this combat"}><Icon name="image" /></button>
+            {encounter.backgroundImageId && <button className="sb-icon-btn" onClick={() => save({ backgroundImageId: undefined })} aria-label="Remove the background"
+              title="Remove the background"><Icon name="image-off" /></button>}
+            {(encounter.creatures.length > 0 || allTraps.length > 0) && <button className="sb-icon-btn encounter-start" onClick={() => void startCombat()} aria-label="Start combat"
+              title="Start combat with this encounter"><Icon name="play" /></button>}
+          </span>
           {actualEL != null && (
             <span style={{ whiteSpace: 'nowrap' }}>Level {actualEL}</span>
           )}
@@ -769,24 +778,6 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
 
         </div>{/* end encounter body */}
 
-        {/* Bottom toolbar: background image picker, start combat */}
-        <div style={{
-          padding: '4px var(--space-2)', borderTop: '1px solid var(--sb-separator)',
-          display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexShrink: 0,
-          fontSize: 'var(--font-size-xs)',
-        }}>
-          <BackgroundImagePicker
-            imageId={encounter.backgroundImageId}
-            onChange={id => save({ backgroundImageId: id || undefined })}
-          />
-          <span style={{ flex: 1 }} />
-          {(encounter.creatures.length > 0 || allTraps.length > 0) && (
-            <button onClick={startCombat}
-              title="Start combat with this encounter" className="btn btn-sm btn-primary">
-              Start Combat <Icon name="play" style={{ verticalAlign: '-0.125em' }} />
-            </button>
-          )}
-        </div>
       </div>{/* end encounter card */}
 
       {/* Bottom of left column: creature search OR template search. One box with the card's share of the height,

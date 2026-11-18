@@ -619,7 +619,10 @@ app.whenReady().then(async () => {
     await until(() => document.body.innerText.includes('Leg Breaker Trap') && document.body.innerText.includes('Countermeasures'), 'the trap preview')
 
     // ── Start combat: main adds the rows as kit combatants ──
-    await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.includes('Start Combat')).click())
+    // Start Combat is an icon after the encounter's name, beside the background's (no footer bar).
+    if (!(await js(() => !!document.querySelector('.stat-block-4e .sb-header .sb-header-actions .encounter-start.sb-icon-btn') && !!document.querySelector('.sb-header-actions .encounter-background')))) throw new Error('The builder header has no Start Combat and background icons')
+    if (await js(() => [...document.querySelectorAll('button')].some(b => /Start Combat|Add background/.test(b.textContent)))) throw new Error('The builder still has its footer buttons')
+    await js(() => document.querySelector('.encounter-start').click())
     let state
     // Eight from the encounter and its location, plus the active PC that initiative entry adds.
     for (let i = 0; i < 80 && !(state && Object.keys(state.combatants).length === 9); i++) { await sleep(100); state = await js(() => window.api.combat.setInitiativeFocus(null)).catch(() => null) }

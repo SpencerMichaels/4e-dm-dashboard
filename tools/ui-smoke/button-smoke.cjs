@@ -119,7 +119,7 @@ app.whenReady().then(async () => {
     await clickText('Moss Troll')
     await sleep(300)
     await audit('encounter editor with a preview')
-    await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.includes('Start Combat')).click())
+    await js(() => document.querySelector('.encounter-start').click())
     await sleep(800)
     await audit('initiative entry')
     let state
