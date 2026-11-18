@@ -59,14 +59,18 @@ export function TreasureRow({ treasure, facts, showLevel, showPlace = true, slot
 
 /** Where a treasure is: unplaced, a location, an encounter, or a quest's reward. */
 function PlacePicker({ treasure: t, onChange }: { treasure: Treasure; onChange: (patch: Partial<Treasure>) => void }) {
-  const { locations, encounters, quests, placeOf } = usePlaces()
+  const { locations, encounters, quests, placeOf, frameOf } = usePlaces()
   const place = placeOf(t)
   const value = place ? `${place.kind[0]}:${place.id}` : ''
   return (
     <select className="ghost" value={value} aria-label="Placed in" title="Where the party finds it (a quest: its reward)"
       onChange={e => {
         const [kind, id] = e.target.value.split(':')
-        onChange({ locationId: kind === 'l' ? id : undefined, encounterId: kind === 'e' ? id : undefined, questId: kind === 'q' ? id : undefined })
+        const moved = { ...t, locationId: kind === 'l' ? id : undefined, encounterId: kind === 'e' ? id : undefined, questId: kind === 'q' ? id : undefined }
+        // Its level is its place's now (treasureFrame); it keeps the level it had for a place without one, and a slot
+        // of another level's plan no longer applies.
+        const level = frameOf(t)
+        onChange({ ...moved, level, ...(frameOf(moved) !== level ? { slot: undefined } : {}) })
       }}
       style={{ ...small, maxWidth: 160, color: place ? 'inherit' : 'var(--muted)' }}>
       <option value="">Not placed</option>

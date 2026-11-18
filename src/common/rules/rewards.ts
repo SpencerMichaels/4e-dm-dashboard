@@ -3,7 +3,7 @@
 // Encounters are planned for a party level (their level frame, `Encounter.level`); one without its own
 // level counts at the party's level now, as the encounter editor budgets it.
 
-import type { Encounter, EncounterChallenge, QuestKind } from '../types'
+import type { Encounter, EncounterChallenge, Quest, QuestKind, Treasure } from '../types'
 import type { ChallengeSkill, SkillChallenge } from '@kit'
 import { dcTable } from './benchmarks'
 import { monsterXp } from '@kit'
@@ -23,6 +23,19 @@ export const encounterPartySize = (e: Pick<Encounter, 'partySize'>, partySize: n
 
 /** The level an encounter is planned for: its own, else the party's level now. */
 export const encounterFrame = (e: Pick<Encounter, 'level'>, partyLevel: number | undefined): number | undefined => e.level ?? partyLevel
+
+/**
+ * A treasure's level frame, the level whose budget it counts toward: an encounter's treasure has its encounter's
+ * (`encounterFrame`), a quest's reward its quest's; a location's or unplaced treasure keeps its own `level`. A place
+ * that no longer exists, or an encounter with no level while the party has none, leaves the treasure's own.
+ */
+export function treasureFrame(t: Pick<Treasure, 'level' | 'encounterId' | 'questId'>, encounters: Pick<Encounter, 'id' | 'level'>[],
+  quests: Pick<Quest, 'id' | 'level'>[], partyLevel: number | undefined): number {
+  const e = t.encounterId ? encounters.find(x => x.id === t.encounterId) : undefined
+  if (e) return encounterFrame(e, partyLevel) ?? t.level
+  const q = t.questId ? quests.find(x => x.id === t.questId) : undefined
+  return q?.level ?? t.level
+}
 
 export const QUEST_KIND_LABELS: Record<QuestKind, string> = { minor: 'Minor', moderate: 'Moderate', major: 'Major' }
 

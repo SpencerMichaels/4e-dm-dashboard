@@ -147,6 +147,8 @@ app.whenReady().then(async () => {
     await until(() => document.querySelectorAll('.treasure-section .treasure-row').length === 2, 'the added money treasure')
     await setInput('.treasure-section input[aria-label="Monetary treasure"]', 'a silver idol')
     await setInput('.treasure-section input[aria-label="Value in gp"]', '250')
+    // A location's treasure keeps its own level field (a location has no level).
+    if (!(await js(() => !!document.querySelector('.treasure-section .treasure-row input[aria-label="Planned for party level"]')))) throw new Error('A location\'s treasure has no level field')
     await sleep(300)
     let placed = await treasures()
     const lantern = placed.find(t => t.item?.compendiumId === 'wondrous9001')
@@ -207,6 +209,8 @@ app.whenReady().then(async () => {
     await js(() => [...document.querySelectorAll('.rewards-level .quest-row button')].find(b => b.textContent.trim().startsWith('Reward')).click())
     await js(() => [...document.querySelectorAll('.rewards-level .quest-row-wrap .treasure-section button')].find(b => b.textContent.trim() === '+ Money').click())
     await until(() => [...document.querySelectorAll('.rewards-level .quest-row button')].some(b => b.textContent.trim() === 'Reward (1)'), 'the quest reward')
+    // A quest's reward takes the quest's level, so its row has no level field.
+    if (await js(() => !!document.querySelector('.rewards-level .quest-row-wrap .treasure-row input[aria-label="Planned for party level"]'))) throw new Error('A quest reward has its own level field')
     const quest = (await js(() => window.api.entity.list('quest')))[0]
     if (quest?.name !== 'Find the idol' || quest.kind !== 'major' || quest.level !== 4 || !(await treasures()).some(t => t.questId === quest.id)) throw new Error('The quest or its reward was not saved: ' + JSON.stringify(quest))
     await js(() => [...document.querySelectorAll('.rewards-level .quest-row button')].find(b => b.textContent.trim().startsWith('Reward')).click())

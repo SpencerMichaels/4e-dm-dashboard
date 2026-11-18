@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChallengeProgress } from './rewards'
-import { ADVANCEMENT_XP, challengeDc, challengeLevel, challengeOutcome, challengeSuccesses, challengeXp, encounterFrame, isSkillChallenge, questXp, recordChallengeCheck, xpToNextLevel } from './rewards'
+import { ADVANCEMENT_XP, challengeDc, challengeLevel, challengeOutcome, challengeSuccesses, challengeXp, encounterFrame, isSkillChallenge, questXp, recordChallengeCheck, treasureFrame, xpToNextLevel } from './rewards'
 
 describe('experience by level', () => {
   it('takes the Character Advancement table\'s steps (PHB p. 29, RC p. 85)', () => {
@@ -74,5 +74,25 @@ describe('running a skill challenge', () => {
     expect(recordChallengeCheck<ChallengeProgress>(2, {}, 'failure', -1).failures).toBeUndefined()
     const failed = [1, 2, 3].reduce<ChallengeProgress>(x => recordChallengeCheck(5, x, 'failure', 1), {})
     expect(challengeOutcome(5, failed)).toBe('failure')
+  })
+})
+
+describe('treasure level frame', () => {
+  const encounters = [{ id: 'e6', level: 6 }, { id: 'e-party' }]
+  const quests = [{ id: 'q8', level: 8 }]
+
+  it("follows its encounter's level, or its quest's", () => {
+    expect(treasureFrame({ level: 4, encounterId: 'e6' }, encounters, quests, 5)).toBe(6)
+    expect(treasureFrame({ level: 4, questId: 'q8' }, encounters, quests, 5)).toBe(8)
+  })
+
+  it("takes the party's level for an encounter with none of its own", () => {
+    expect(treasureFrame({ level: 4, encounterId: 'e-party' }, encounters, quests, 5)).toBe(5)
+    expect(treasureFrame({ level: 4, encounterId: 'e-party' }, encounters, quests, undefined)).toBe(4)
+  })
+
+  it('keeps its own level on a location, unplaced, or when its place is gone', () => {
+    expect(treasureFrame({ level: 4 }, encounters, quests, 5)).toBe(4)
+    expect(treasureFrame({ level: 4, encounterId: 'deleted' }, encounters, quests, 5)).toBe(4)
   })
 })

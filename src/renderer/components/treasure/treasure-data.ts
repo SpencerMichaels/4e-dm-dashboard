@@ -6,6 +6,7 @@ import type { EntityType, LevelPlan, Quest, Treasure, TreasureMode } from '@comm
 import { generateId } from '@common/utils/id'
 import { BASE_PARTY_SIZE, planSlots, tallyTreasure, treasureBudget, type ItemFacts } from '@common/rules/treasure'
 import { isActivePc, partyLevel } from '@common/rules/party'
+import { treasureFrame } from '@common/rules/rewards'
 import { useCampaignStore } from '../../stores/campaign-store'
 
 const now = () => new Date().toISOString()
@@ -35,11 +36,15 @@ export function useParty(): { level: number | undefined; size: number } {
   }, [pcs])
 }
 
-/** Where a treasure is, resolved: its location, encounter, or quest, or null (unplaced, or the place was deleted). */
+/**
+ * Where a treasure is, resolved: its location, encounter, or quest, or null (unplaced, or the place was deleted);
+ * and its level frame (`treasureFrame`: its encounter's or quest's level, else its own).
+ */
 export function usePlaces() {
   const locations = useCampaignStore(s => s.locations)
   const encounters = useCampaignStore(s => s.encounters)
   const quests = useCampaignStore(s => s.quests)
+  const level = useParty().level
   return useMemo(() => {
     const placeOf = (t: Treasure): { kind: 'location' | 'encounter' | 'quest'; id: string; name: string } | null => {
       if (t.locationId) { const l = locations.find(x => x.id === t.locationId); if (l) return { kind: 'location', id: l.id, name: l.name } }
@@ -47,8 +52,9 @@ export function usePlaces() {
       if (t.questId) { const q = quests.find(x => x.id === t.questId); if (q) return { kind: 'quest', id: q.id, name: q.name } }
       return null
     }
-    return { locations, encounters, quests, placeOf }
-  }, [locations, encounters, quests])
+    const frameOf = (t: Treasure) => treasureFrame(t, encounters, quests, level)
+    return { locations, encounters, quests, placeOf, frameOf }
+  }, [locations, encounters, quests, level])
 }
 
 export const gp = (n: number) => `${Math.round(n).toLocaleString('en-US')} gp`
@@ -79,13 +85,13 @@ export function createQuest(patch: Partial<Quest> & { level: number }): Promise<
 
 /**
  * A level's treasure as the Rewards page meters it: its plan and mode, its treasures, its slots and budget (for the
- * active party's size), and their tally by stage. `placed` says whether a treasure's place exists.
+ * active party's size), and their tally by stage. `placed` says whether a treasure's place exists; `frameOf` is its level frame.
  */
 export function levelTreasure(level: number, plans: LevelPlan[], treasures: Treasure[], partySize: number,
-  facts: (t: Treasure) => ItemFacts | null | undefined, placed: (t: Treasure) => boolean) {
+  facts: (t: Treasure) => ItemFacts | null | undefined, placed: (t: Treasure) => boolean, frameOf: (t: Treasure) => number) {
   const plan = levelPlan(plans, level)
   const mode = planMode(plan)
-  const here = treasures.filter(t => t.level === level)
+  const here = treasures.filter(t => frameOf(t) === level)
   return {
     plan, mode, treasures: here,
     slots: planSlots(mode, level, partySize, plan.treasure?.rolled),

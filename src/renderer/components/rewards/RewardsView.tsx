@@ -65,16 +65,16 @@ export function RewardsView({ initialLevel }: { initialLevel?: number }) {
   const party = useParty()
   const facts = useItemFacts()
   const encounterXp = useEncounterXp()
-  const { placeOf } = usePlaces()
+  const { placeOf, frameOf: treasureFrameOf } = usePlaces()
   const [level, setLevel] = useState(initialLevel ?? party.level ?? 1)
 
   const summaries = useMemo(() => {
     const frameOf = (e: Encounter) => encounterFrame(e, party.level)
     const perPc = (e: Encounter) => (encounterXp[e.id] ?? 0) / encounterPartySize(e, party.size)
-    const levels = new Set<number>([...treasures.map(t => t.level), ...plans.map(p => p.level), ...encounters.flatMap(e => frameOf(e) ?? []), ...quests.map(q => q.level), level])
+    const levels = new Set<number>([...treasures.map(treasureFrameOf), ...plans.map(p => p.level), ...encounters.flatMap(e => frameOf(e) ?? []), ...quests.map(q => q.level), level])
     if (party.level != null) levels.add(party.level)
     return [...levels].sort((a, b) => a - b).map((l): LevelSummary => {
-      const { plan, treasures: here, slots, budget, tally } = levelTreasure(l, plans, treasures, party.size, t => t.item ? facts(t.item) : undefined, t => !!placeOf(t))
+      const { plan, treasures: here, slots, budget, tally } = levelTreasure(l, plans, treasures, party.size, t => t.item ? facts(t.item) : undefined, t => !!placeOf(t), treasureFrameOf)
       const fights = encounters.filter(e => frameOf(e) === l)
       return {
         level: l, plan, treasures: here, encounters: fights,
@@ -83,7 +83,7 @@ export function RewardsView({ initialLevel }: { initialLevel?: number }) {
         slots, budget, tally,
       }
     })
-  }, [treasures, plans, encounters, quests, encounterXp, party, facts, placeOf, level])
+  }, [treasures, plans, encounters, quests, encounterXp, party, facts, placeOf, treasureFrameOf, level])
   const current = summaries.find(s => s.level === level)!
 
   return (

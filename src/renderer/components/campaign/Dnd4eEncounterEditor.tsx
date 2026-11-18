@@ -247,13 +247,13 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
   const allTreasures = useCampaignStore(s => s.treasures)
   const levelPlans = useCampaignStore(s => s.levelPlans)
   const itemFacts = useItemFacts()
-  const { placeOf } = usePlaces()
+  const { placeOf, frameOf } = usePlaces()
   const rewardsParty = useParty()
   const treasureMeter = useMemo(() => {
     if (!treasureMode || partyLevel == null) return null
     const facts = (t: Treasure) => t.item ? itemFacts(t.item) : undefined
     const elsewhere = allTreasures.filter(t => t.encounterId !== encounter.id)
-    const level = levelTreasure(partyLevel, levelPlans, elsewhere, rewardsParty.size, facts, t => !!placeOf(t))
+    const level = levelTreasure(partyLevel, levelPlans, elsewhere, rewardsParty.size, facts, t => !!placeOf(t), frameOf)
     const mine = allTreasures.filter(t => t.encounterId === encounter.id).map(t => treasureShare(t, facts(t)))
     const need = xpToNextLevel(partyLevel)
     return {
@@ -264,7 +264,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
         share: need && partySize > 0 ? totalXP / partySize / need : undefined,
       },
     }
-  }, [treasureMode, partyLevel, allTreasures, levelPlans, rewardsParty.size, itemFacts, placeOf, encounter.id, totalXP, partySize])
+  }, [treasureMode, partyLevel, allTreasures, levelPlans, rewardsParty.size, itemFacts, placeOf, frameOf, encounter.id, totalXP, partySize])
 
   // Actual encounter level from creatures currently added
   const actualEL = partyReady && totalXP > 0 ? encounterLevel(totalXP, partySize!) : undefined
