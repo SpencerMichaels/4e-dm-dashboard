@@ -2,17 +2,26 @@ import { readFile, writeFile, rename, mkdir, readdir, unlink } from 'fs/promises
 import { existsSync } from 'fs'
 import { dirname, join } from 'path'
 
-// Atomic write: write to .tmp, then rename
-export async function atomicWriteJson(filePath: string, data: unknown): Promise<void> {
-  const dir = dirname(filePath)
-  if (!existsSync(dir)) {
-    await mkdir(dir, { recursive: true })
-  }
+/** Writes in progress or waiting, by path: the last one queued. */
+const writes = new Map<string, Promise<void>>()
 
-  const tmpPath = filePath + '.tmp'
+/**
+ * Atomic write: write to .tmp, then rename. Writes to one file run one after another in the order they were
+ * made, so overlapping saves of one entity (quick clicks) end with the last; they would otherwise share the
+ * .tmp file and one rename could fail or land out of order.
+ */
+export function atomicWriteJson(filePath: string, data: unknown): Promise<void> {
   const json = JSON.stringify(data, null, 2)
-  await writeFile(tmpPath, json, 'utf-8')
-  await rename(tmpPath, filePath)
+  const write = (writes.get(filePath) ?? Promise.resolve()).catch(() => {}).then(async () => {
+    const dir = dirname(filePath)
+    if (!existsSync(dir)) await mkdir(dir, { recursive: true })
+    const tmpPath = filePath + '.tmp'
+    await writeFile(tmpPath, json, 'utf-8')
+    await rename(tmpPath, filePath)
+  })
+  writes.set(filePath, write)
+  void write.finally(() => { if (writes.get(filePath) === write) writes.delete(filePath) }).catch(() => {})
+  return write
 }
 
 export async function readJson<T>(filePath: string): Promise<T | null> {
