@@ -65,7 +65,7 @@ export interface RecordKind<T extends { id: string; name: string }> {
 
 export function RecordCompendium<T extends { id: string; name: string }>({ kind, initialId, draftId }: {
   kind: RecordKind<T>
-  /** A campaign entry to select on open (from the command palette). */
+  /** An entry to select on open (the command palette, a note's link). */
   initialId?: string
   /** A Workshop draft to open (an agent's open_review, the command palette). */
   draftId?: string
@@ -96,9 +96,10 @@ export function RecordCompendium<T extends { id: string; name: string }>({ kind,
   const opened = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (!initialId || opened.current === initialId) return
-    const row = custom.find(r => r.id === initialId)
+    // A campaign or Shared entry, or a published one (a note's link to it).
+    const row = custom.find(r => r.id === initialId) ?? list.published?.find(r => r.id === initialId)
     if (row) { opened.current = initialId; void pane.select(row) }
-  }, [initialId, custom])
+  }, [initialId, custom, list.published])
   // The agent's current_entry: what the DM has open in the preview (only while the agent connection is on).
   const { current, edit, agent } = pane
   useEffect(() => {

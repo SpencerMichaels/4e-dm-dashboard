@@ -138,25 +138,44 @@ app.whenReady().then(async () => {
     if (!(await js(() => !!document.querySelector('.location-encounter .sb-header .location-encounter-open.sb-icon-btn') && !!document.querySelector('.location-encounter .sb-header .location-encounter-start.sb-icon-btn')))) throw new Error('The location encounter header has no edit and Start Combat icons')
     if (await js(() => [...document.querySelectorAll('.location-encounter button')].some(b => /Start Combat|Open in builder/.test(b.textContent)))) throw new Error('The location encounter still has text buttons for the builder or combat')
     if (await js(() => document.querySelector('.location-encounter .sb-name').textContent !== 'Encounter')) throw new Error('The location encounter shows a name of its own')
-    // Its text is edited only in edit mode: with no description, read mode shows none, and the name doesn't rename.
-    if (await js(() => !!document.querySelector('.location-notes'))) throw new Error('An empty description shows outside edit mode')
+    // Its text is edited only in edit mode: an empty description says so (keeping its column), and the name doesn't rename.
+    if (await js(() => document.querySelector('.location-notes-empty')?.textContent) !== 'This location has no description.') throw new Error('An empty description does not say so outside edit mode')
     await js(() => document.querySelector('.location-banner .location-name').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
     await sleep(100)
     if (await js(() => !!document.querySelector('.location-banner input[aria-label="Location name"]'))) throw new Error('The name renames outside edit mode')
     await js(() => document.querySelector('.location-edit').click())
-    await until(() => !!document.querySelector('.location-notes'), 'the description in edit mode')
-    // The description has no drag handle; it grows with its text. No spellcheck: fantasy names aren't misspellings.
-    if (await js(() => document.querySelector('.location-notes').spellcheck)) throw new Error('The description is spellchecked')
-    const notesHeight = () => js(() => document.querySelector('.location-notes').getBoundingClientRect().height)
+    const prose = '.location-notes .ProseMirror'
+    await until(s => document.querySelector(s)?.getAttribute('contenteditable') === 'true', 'the description editor in edit mode', prose)
+    // A formatted text editor storing Markdown: no box, no drag handle, no spellcheck (fantasy names aren't misspellings); it grows with its text.
+    if (await js(s => document.querySelector(s).getAttribute('spellcheck'), prose) !== 'false') throw new Error('The description is spellchecked')
+    if (await js(s => { const st = getComputedStyle(document.querySelector(s)); return [st.borderTopStyle, st.borderBottomStyle, st.outlineStyle, st.resize].some(v => v !== 'none') }, prose))
+      throw new Error('The description shows an outline, a line or a drag handle')
+    const notesHeight = () => js(s => document.querySelector(s).getBoundingClientRect().height, prose)
+    const typeNotes = text => js((s, t) => { document.querySelector(s).focus(); document.execCommand('insertText', false, t) }, prose, text)
+    const notesKey = key => js((s, k) => document.querySelector(s).dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })), prose, key)
+    const savedNotes = () => js(() => window.api.entity.get('location', 'vault')).then(l => l.description)
     const shortHeight = await notesHeight()
-    await setInput('.location-notes', Array.from({ length: 30 }, (_, i) => `Line ${i + 1}`).join('\n'))
+    for (let i = 0; i < 20; i++) { await js(s => { document.querySelector(s).focus(); document.execCommand('insertParagraph') }, prose); await typeNotes(`Line ${i + 1}`) }
     await sleep(100)
-    if (await js(() => getComputedStyle(document.querySelector('.location-notes')).resize) !== 'none' || await notesHeight() <= shortHeight)
-      throw new Error('The description does not grow with its text, or has a drag handle')
-    // No outline or line around it, focused or not: click and type.
-    await js(() => document.querySelector('.location-notes').focus())
-    if (await js(() => { const s = getComputedStyle(document.querySelector('.location-notes')); return [s.borderTopStyle, s.borderRightStyle, s.borderBottomStyle, s.borderLeftStyle, s.outlineStyle].some(v => v !== 'none') }))
-      throw new Error('The description shows an outline or a line')
+    if (await notesHeight() <= shortHeight) throw new Error('The description does not grow with its text')
+    await js(s => { document.querySelector(s).focus(); document.execCommand('selectAll') }, prose)
+    // Markdown typed as Markdown turns into formatting ("## " a heading), saved as Markdown.
+    await typeNotes('## The vault')
+    await js(s => { document.querySelector(s).focus(); document.execCommand('insertParagraph') }, prose)
+    await typeNotes('A vault of soot. The idol sits on a plinth, guarded by ')
+    // @ links an entity: the picker lists matches, Enter inserts the link (its Markdown is a plain link to kind:id).
+    await typeNotes('@Smoke Fi')
+    await until(() => [...document.querySelectorAll('.entity-suggest [role="option"]')].some(o => o.textContent.startsWith('Smoke Fight')), 'the @ picker')
+    await notesKey('Enter')
+    await until(s => document.querySelector(s)?.querySelector('.entity-link')?.textContent === 'Smoke Fight', 'the entity link', prose)
+    await typeNotes('in ')
+    await typeNotes('@Smoke Va')
+    await until(() => [...document.querySelectorAll('.entity-suggest [role="option"]')].some(o => o.textContent.startsWith('Smoke Vault')), 'the @ picker for a location')
+    await notesKey('Enter')
+    await until(s => document.querySelectorAll(`${s} .entity-link`).length === 2, 'the location link', prose)
+    for (let i = 0; i < 30 && !(await savedNotes()).includes('[Smoke Vault](location:vault)'); i++) await sleep(100)
+    const notes = await savedNotes()
+    if (!/^## The vault\n\nA vault of soot\. The idol sits on a plinth, guarded by \[Smoke Fight\]\(encounter:smoke-fight\) in \[Smoke Vault\]\(location:vault\)/.test(notes)) throw new Error('The description was not saved as Markdown: ' + JSON.stringify(notes))
     // The encounter's header shows its encounter level at the right, as the builder's does: 1,675 XP for one PC is
     // nearest a level 17 monster's 1,600 (DMG p. 57). After it, a pill names its difficulty for the party it's planned
     // for, level 4: 13 levels above is Deadly (DMG p. 56), in the builder's difficulty bar color for Deadly.
@@ -167,13 +186,19 @@ app.whenReady().then(async () => {
       return { text: document.querySelector('.location-encounter .location-encounter-level')?.textContent, label: pill?.textContent, colored: !!pill && getComputedStyle(pill).backgroundColor === deadly }
     })
     if (levelInfo.text !== 'Level 17Deadly' || levelInfo.label !== 'Deadly' || !levelInfo.colored) throw new Error('The location encounter does not show its level and difficulty: ' + JSON.stringify(levelInfo))
-    await setInput('.location-notes', 'A vault of soot. The idol sits on a plinth.')
-    await sleep(300)
-    if ((await js(() => window.api.entity.get('location', 'vault'))).description !== 'A vault of soot. The idol sits on a plinth.') throw new Error('The description was not saved')
-    // Out of edit mode it reads, but can't be typed in.
+    // Out of edit mode it reads formatted, and can't be typed in.
     await js(() => document.querySelector('.location-edit').click())
     await until(() => !document.querySelector('.location-selectors'), 'read mode again')
-    if (!(await js(() => document.querySelector('.location-notes')?.readOnly))) throw new Error('The description is editable outside edit mode')
+    if (await js(s => document.querySelector(s)?.getAttribute('contenteditable'), prose) !== 'false') throw new Error('The description is editable outside edit mode')
+    if (await js(() => document.querySelector('.location-notes h2')?.textContent) !== 'The vault') throw new Error('The description\'s Markdown is not shown formatted')
+    // Hovering a location link shows its card: its name and the start of its description.
+    const linkAt = await js(() => { const r = [...document.querySelectorAll('.location-notes .entity-link')].find(a => a.dataset.entityKind === 'location').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } })
+    wc.sendInputEvent({ type: 'mouseMove', x: linkAt.x, y: linkAt.y })
+    await until(() => { const c = document.querySelector('.entity-card'); return !!c && c.querySelector('.sb-name')?.textContent === 'Smoke Vault' && c.textContent.includes('A vault of soot. The idol sits on a plinth, guarded by Smoke Fight in Smoke Vault') && !c.textContent.includes('The vault') }, 'the location hover card')
+    await sleep(200)
+    await screenshot('out/location-link-card.png')
+    wc.sendInputEvent({ type: 'mouseMove', x: 5, y: 5 })
+    await until(() => !document.querySelector('.entity-card'), 'the hover card gone')
     // A trap row opens its stat block under it; click again closes it.
     await js(() => document.querySelector('.location-trap-row').click())
     await until(() => document.querySelector('.location-trap')?.innerText.includes('Countermeasures'), 'the trap stat block')
@@ -238,6 +263,9 @@ app.whenReady().then(async () => {
       throw new Error('Location treasure was not saved: ' + JSON.stringify(placed))
     await js(() => document.querySelector('.location-edit').click())
     await until(() => !document.querySelector('.location-selectors'), 'edit mode off')
+    // In read mode a click on a link opens what it links to.
+    await js(() => [...document.querySelectorAll('.location-notes .entity-link')].find(a => a.dataset.entityKind === 'encounter').click())
+    await until(() => document.querySelector('select.encounter-variant')?.value === 'smoke-fight', 'the linked encounter, opened from the description')
 
     // ── A location without an encounter: a skill challenge from its Skill challenges tab becomes its encounter (named
     // after the location), run on the page; renaming the location renames it ──
@@ -326,7 +354,7 @@ app.whenReady().then(async () => {
     const pinAt = await js(() => { const r = document.querySelector('[data-pin-id="vault-pin"]').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } })
     wc.sendInputEvent({ type: 'mouseDown', x: pinAt.x, y: pinAt.y, button: 'left', clickCount: 1 })
     wc.sendInputEvent({ type: 'mouseUp', x: pinAt.x, y: pinAt.y, button: 'left', clickCount: 1 })
-    await until(() => document.querySelector('.location-sidebar .location-encounter')?.innerText.includes('Smoke Captain') && document.querySelectorAll('.location-sidebar .location-trap-row').length === 3 && document.querySelector('.location-sidebar .location-notes')?.value.startsWith('A vault of soot'), 'the location sidebar')
+    await until(() => document.querySelector('.location-sidebar .location-encounter')?.innerText.includes('Smoke Captain') && document.querySelectorAll('.location-sidebar .location-trap-row').length === 3 && document.querySelector('.location-sidebar .location-notes')?.textContent.includes('A vault of soot'), 'the location sidebar')
     if (await js(() => !!document.querySelector('.location-sidebar .location-edit'))) throw new Error('The sidebar has Edit (editing is the page\'s)')
     await sleep(300)
     await screenshot('out/map-location.png')

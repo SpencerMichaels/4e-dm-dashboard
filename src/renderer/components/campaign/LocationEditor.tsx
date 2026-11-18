@@ -11,6 +11,7 @@ import { generateId } from '@common/utils/id'
 import { useHotkeys } from '../../hooks/use-hotkeys'
 import { useImage } from '../../hooks/use-image'
 import { Icon } from '../shared/Icon'
+import { NotesEditor } from '../entities/NotesEditor'
 import { useRecordList } from '../compendium/RecordList'
 import { CHALLENGE_KIND, ITEM_KIND, TRAP_KIND } from '../compendium/record-kinds'
 import { createTreasure, useParty } from '../treasure/treasure-data'
@@ -174,16 +175,19 @@ function LocationBanner({ location, onLocation, actions, height, renameOnOpen, t
 }
 
 /**
- * What the place is and notes about what is there: prose under the banner, growing with its text, with no outline or
- * line at all (click and type) and no drag handle. Edited only in edit mode (read only otherwise, and nothing at all
- * when empty), and not spellchecked: fantasy names aren't misspellings.
+ * What the place is and notes about what is there: prose under the banner (Markdown, shown formatted; `@` links an
+ * entity), growing with its text, with no outline at all (click and type). Edited only in edit mode; read only
+ * otherwise, where an empty one says so (and keeps its column, so what is here doesn't stretch across the page).
  */
 function Description({ location, onLocation, editing }: { location: Location; onLocation: (patch: Partial<Location>) => void; editing: boolean }) {
-  if (!editing && !location.description) return null
+  const column: React.CSSProperties = { flex: '1 1 360px', minWidth: 0, padding: 'var(--space-2)' }
+  if (!editing && !location.description.trim()) return (
+    <div className="location-notes location-notes-empty" style={{ ...column, color: 'var(--muted)', fontStyle: 'italic' }}>This location has no description.</div>
+  )
   return (
-    <textarea className="ghost location-notes" value={location.description} onChange={e => onLocation({ description: e.target.value })}
-      readOnly={!editing} spellCheck={false} placeholder="Describe the place, and note what is here…" aria-label="Description"
-      style={{ flex: '1 1 360px', minWidth: 0, minHeight: '12em', resize: 'none', border: 'none', padding: 'var(--space-2)', fontSize: 'var(--font-size-md, 1rem)', lineHeight: 1.6, color: 'inherit', fieldSizing: 'content' } as React.CSSProperties} />
+    <NotesEditor value={location.description} onChange={description => onLocation({ description })} editable={editing} label="Description"
+      placeholder="Describe the place, and note what is here. @ links a location, an encounter, a creature…"
+      className="location-notes" style={{ ...column, minHeight: editing ? '12em' : undefined }} />
   )
 }
 

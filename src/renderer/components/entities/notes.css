@@ -1,0 +1,39 @@
+/* A note's prose (NotesEditor): Markdown shown formatted, read or edited, with no box around it (click and type). */
+.notes-editor .notes-prose { outline: none; font-size: var(--font-size-base); line-height: 1.6; color: var(--text); min-height: inherit; }
+.notes-editor .notes-prose > :first-child { margin-top: 0; }
+.notes-editor .notes-prose > :last-child { margin-bottom: 0; }
+.notes-editor .notes-prose p { margin: 0 0 0.6em; }
+.notes-editor .notes-prose h1, .notes-editor .notes-prose h2, .notes-editor .notes-prose h3,
+.notes-editor .notes-prose h4, .notes-editor .notes-prose h5, .notes-editor .notes-prose h6 {
+  font-family: var(--font-display); line-height: 1.25; margin: 0.9em 0 0.35em;
+}
+.notes-editor .notes-prose h1 { font-size: 1.6em; }
+.notes-editor .notes-prose h2 { font-size: 1.35em; }
+.notes-editor .notes-prose h3 { font-size: 1.15em; }
+.notes-editor .notes-prose h4, .notes-editor .notes-prose h5, .notes-editor .notes-prose h6 { font-size: 1em; }
+.notes-editor .notes-prose ul, .notes-editor .notes-prose ol { margin: 0 0 0.6em; padding-left: 1.5em; }
+.notes-editor .notes-prose ul { list-style: disc; }
+.notes-editor .notes-prose ol { list-style: decimal; }
+.notes-editor .notes-prose li > p { margin: 0; }
+.notes-editor .notes-prose blockquote { margin: 0 0 0.6em; padding-left: 0.8em; border-left: 3px solid var(--border-strong); color: var(--text-secondary); }
+.notes-editor .notes-prose code { font-family: monospace; font-size: 0.9em; background: var(--hover); padding: 0 3px; border-radius: var(--radius-sm); }
+.notes-editor .notes-prose pre { background: var(--hover); padding: var(--space-2); overflow-x: auto; margin: 0 0 0.6em; }
+.notes-editor .notes-prose pre code { background: none; padding: 0; }
+.notes-editor .notes-prose hr { border: none; border-top: 1px solid var(--border); margin: 1em 0; }
+.notes-editor .notes-prose p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder); color: var(--muted); float: left; height: 0; pointer-events: none;
+}
+
+/* Entity links: the accent color, underlined on hover; a deleted one muted and struck through. */
+.entity-link { color: var(--accent); text-decoration: none; cursor: pointer; }
+.entity-link:hover { text-decoration: underline; }
+.entity-link.missing { color: var(--muted); text-decoration: line-through; cursor: default; }
+.ProseMirror-selectednode .entity-link { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+/* The hover card and the @ picker float over everything. */
+.entity-card { width: 320px; z-index: 1000; background: var(--surface); box-shadow: var(--shadow-md); font-size: 12px; line-height: 1.5; pointer-events: none; }
+.entity-card-excerpt { padding: var(--space-2); }
+.entity-suggest { width: 300px; max-height: 260px; overflow-y: auto; z-index: 1000; background: var(--surface); box-shadow: var(--shadow-md); font-size: 12px; }
+.entity-suggest-row { display: flex; justify-content: space-between; gap: var(--space-2); padding: 3px var(--space-2); cursor: pointer; }
+.entity-suggest-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entity-suggest-kind { color: var(--muted); white-space: nowrap; }
