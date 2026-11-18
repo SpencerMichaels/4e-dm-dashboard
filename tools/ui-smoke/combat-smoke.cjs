@@ -131,10 +131,12 @@ app.whenReady().then(async () => {
     const locTab = name => js(n => [...document.querySelectorAll('.location-selectors .encounter-selector-tabs button')].find(b => b.textContent === n).click(), name)
     const dbl = sel => js(s => document.querySelector(s).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })), sel)
     // ── A location reads at the table: its name bar (no image), its description, then its one encounter (no name of
-    // its own, its rows read only, Start Combat) and its own traps; no selectors or remove buttons until Edit ──
+    // its own, its rows read only) and its own traps; no selectors or remove buttons until Edit ──
     await until(() => document.querySelector('.location-banner .location-name')?.textContent === 'Smoke Vault' && document.querySelector('.location-encounter')?.innerText.includes('Smoke Captain') && document.querySelectorAll('.location-trap-row').length === 2, 'the location page')
     if (await js(() => !!document.querySelector('.location-selectors') || !!document.querySelector('.location-trap-row button[aria-label="Remove from this location"]'))) throw new Error('The location page shows editing controls before Edit')
-    if (!(await js(() => [...document.querySelectorAll('.location-encounter button')].some(b => b.textContent.includes('Start Combat'))))) throw new Error('The location encounter has no Start Combat')
+    // Its header has same-size icons after its title (edit it in the builder, Start Combat), no text buttons.
+    if (!(await js(() => !!document.querySelector('.location-encounter .sb-header .location-encounter-open.sb-icon-btn') && !!document.querySelector('.location-encounter .sb-header .location-encounter-start.sb-icon-btn')))) throw new Error('The location encounter header has no edit and Start Combat icons')
+    if (await js(() => [...document.querySelectorAll('.location-encounter button')].some(b => /Start Combat|Open in builder/.test(b.textContent)))) throw new Error('The location encounter still has text buttons for the builder or combat')
     if (await js(() => document.querySelector('.location-encounter .sb-name').textContent !== 'Encounter')) throw new Error('The location encounter shows a name of its own')
     // The description has no drag handle; it grows with its text.
     const notesHeight = () => js(() => document.querySelector('.location-notes').getBoundingClientRect().height)

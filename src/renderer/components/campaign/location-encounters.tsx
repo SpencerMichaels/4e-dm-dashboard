@@ -79,7 +79,8 @@ function useRowPreviews(rows: EncounterCreature[]): (EncounterRowPreview | null)
 /**
  * The location's encounter as a section of its page, with no name of its own (it follows the location's): its party and
  * XP, its level variants as tabs, then a skill challenge standing alone where it runs (statblock, counter, Done), or
- * what a fight holds as the builder's rows, read only; Open in builder and Start Combat. Without one: New encounter,
+ * what a fight holds as the builder's rows, read only. Its header has same-size icons after its title, like an
+ * entry's Edit: edit it in the builder, Start Combat, and (editing) unlink. Without one: New encounter,
  * which opens the builder.
  */
 export function EncounterSection({ location, editing }: { location: Location; editing: boolean }) {
@@ -121,10 +122,14 @@ export function EncounterSection({ location, editing }: { location: Location; ed
   const empty = !e.creatures.length && !(e.traps ?? []).length && !(e.challenges ?? []).length
   return (
     <div className="stat-block-4e location-encounter encounter-summary">
-      {header(alone ? 'Skill challenge' : 'Encounter', editing && (
+      {header(alone ? 'Skill challenge' : 'Encounter', (
         <span className="sb-header-actions">
-          <button className="sb-icon-btn" onClick={() => void detachEncounter(location.id)} aria-label="Unlink the encounter"
-            title="Unlink the encounter from this location (it stays in the campaign)"><Icon name="unlink" /></button>
+          <button className="sb-icon-btn location-encounter-open" onClick={() => setView({ type: 'encounter', encounterId: e.id })} aria-label="Edit in the encounter builder"
+            title="Edit it in the encounter builder (creatures, traps, skill challenges, treasure, variants)"><Icon name="pencil" /></button>
+          {(e.creatures.length > 0 || (e.traps ?? []).length > 0) && <button className="sb-icon-btn location-encounter-start" onClick={() => void start()} aria-label="Start combat"
+            title="Start combat with this encounter"><Icon name="play" /></button>}
+          {editing && <button className="sb-icon-btn" onClick={() => void detachEncounter(location.id)} aria-label="Unlink the encounter"
+            title="Unlink the encounter from this location (it stays in the campaign)"><Icon name="unlink" /></button>}
         </span>
       ), total > 0 ? encounterLevel(total, encounterPartySize(e, party.size)) : undefined)}
       <div className="sb-subheader" style={{ gap: 8 }}>
@@ -140,7 +145,7 @@ export function EncounterSection({ location, editing }: { location: Location; ed
       {alone ? <StandaloneChallenge key={e.id} encounter={e} /> : <>
         {!empty && <ListHeader labels={['Name', 'Lvl', 'Role', 'XP', '×', 'Total']} />}
         <div className="striped-rows" style={{ borderTop: empty ? '1px solid var(--sb-separator)' : 'none' }}>
-          {empty && <div className="sb-row" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>Nothing in it yet: Open in builder builds it</div>}
+          {empty && <div className="sb-row" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>Nothing in it yet: build it in the encounter builder (the pencil)</div>}
           {e.creatures.map((ec, i) => {
             const m = previews?.[i]?.monster
             return (
@@ -186,15 +191,6 @@ export function EncounterSection({ location, editing }: { location: Location; ed
           })}
         </div>
       </>}
-      <div className="sb-row" style={{ display: 'flex', gap: 6, alignItems: 'center', borderTop: '1px solid var(--sb-separator)' }}>
-        <span style={{ flex: 1 }} />
-        <button className="btn btn-sm" onClick={() => setView({ type: 'encounter', encounterId: e.id })} title="Edit it in the encounter builder (creatures, traps, skill challenges, treasure, variants)">Open in builder</button>
-        {(e.creatures.length > 0 || (e.traps ?? []).length > 0) && (
-          <button className="btn btn-sm btn-primary" onClick={() => void start()} title="Start combat with this encounter">
-            Start Combat <Icon name="play" style={{ verticalAlign: '-0.125em' }} />
-          </button>
-        )}
-      </div>
     </div>
   )
 }
