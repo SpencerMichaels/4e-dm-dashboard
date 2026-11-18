@@ -320,7 +320,7 @@ app.whenReady().then(async () => {
       const m = document.querySelector('.encounter-treasure-meter')
       return m && { bars: [...m.querySelectorAll('.rewards-bar')].map(b => b.getAttribute('aria-label')), title: m.querySelector('.rewards-bar').title, hidden: getComputedStyle(m.previousElementSibling).visibility }
     })
-    if (!treasureMeter || JSON.stringify(treasureMeter.bars) !== JSON.stringify(['Magic items', 'Monetary']) || treasureMeter.hidden !== 'hidden') throw new Error('Treasure meter wrong: ' + JSON.stringify(treasureMeter))
+    if (!treasureMeter || JSON.stringify(treasureMeter.bars) !== JSON.stringify(['Magic items', 'Currency']) || treasureMeter.hidden !== 'hidden') throw new Error('Treasure meter wrong: ' + JSON.stringify(treasureMeter))
     if (!/1 in this encounter/.test(treasureMeter.title) || !/Even spread/.test(treasureMeter.title) || !/RC p\. 298/.test(treasureMeter.title)) throw new Error('Treasure meter tooltip wrong: ' + treasureMeter.title)
     // Its rows have no found checkbox (it's granted when the encounter ends) and no place picker.
     if (await js(() => !!document.querySelector('.encounter-treasure-list .treasure-row input[aria-label="Found"]'))) throw new Error('The encounter\'s treasure rows have found checkboxes')
@@ -355,6 +355,8 @@ app.whenReady().then(async () => {
     await setInput('input[aria-label="Planned for party level"]', '6')
     await until(() => document.querySelector('.encounter-level-note')?.textContent === '(the party is level 4)', 'the party level note')
     if ((await js(() => window.api.entity.get('encounter', 'smoke-fight'))).level !== 6) throw new Error('The encounter level was not saved')
+    // A creature far below the encounter's level warns with a negative difference (the level 1 knifer at level 6).
+    await until(() => [...document.querySelectorAll('.encounter-creatures .row-name')].find(n => n.textContent.includes('Gutter Knifer'))?.querySelector('span[title]')?.title.startsWith('-5 levels'), 'a negative level warning')
     await setInput('input[aria-label="Planned for party level"]', '')
     await until(() => !document.querySelector('.encounter-level-note'), 'the encounter back at the party level')
     // The party size is part of the frame too ("6 level 8 PCs"): the budget is for six, and the note names the real party.

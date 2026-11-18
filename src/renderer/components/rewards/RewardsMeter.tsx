@@ -1,5 +1,5 @@
 // A level's rewards against its budget, like the encounter difficulty bar: experience per PC against
-// what the next level needs, magic items, and monetary treasure (money, and consumables at their price).
+// what the next level needs, magic items, and currency (money, and consumables at their price).
 // Treasure bars split into found, placed, and only planned; each bar has a mark at its budget. In the encounter
 // builder's treasure mode, one encounter's part leads each bar in its own color, with a tick at its even share.
 
@@ -12,7 +12,8 @@ const STAGES: { key: keyof StageTally; label: string; opacity: number }[] = [
   { key: 'planned', label: 'not placed', opacity: 0.3 },
 ]
 
-const xpText = (n: number) => `${Math.round(n).toLocaleString('en-US')} XP`
+const num = (n: number) => Math.round(n).toLocaleString('en-US')
+const xpText = (n: number) => `${num(n)} XP`
 
 /** One encounter's part of a level's treasure: its own items and gp (left out of the stage segments), and its even share. */
 export interface EncounterPart {
@@ -35,10 +36,10 @@ export function RewardsMeter({ xp, tally, budget, budgetLabel, encounter }: {
     : undefined
   return (
     <div className="rewards-meter" style={{ padding: '4px var(--space-2)', display: 'grid', gridTemplateColumns: 'max-content 1fr max-content', gap: '4px var(--space-2)', alignItems: 'center', fontSize: 'var(--font-size-xs)' }}>
-      {xp && <Bar label="Experience" segments={[{ value: xp.earnedPerPc, opacity: 1, label: 'earned' }, { value: xp.perPc - xp.earnedPerPc, opacity: 0.3, label: 'planned' }]} target={xp.need} format={xpText}
+      {xp && <Bar label="Experience" segments={[{ value: xp.earnedPerPc, opacity: 1, label: 'earned' }, { value: xp.perPc - xp.earnedPerPc, opacity: 0.3, label: 'planned' }]} target={xp.need} format={xpText} plain={num}
         title={`${xpText(xp.perPc)} per PC from this level's encounters and quests (${xpText(xp.earnedPerPc)} earned, from those done); the next level takes ${xpText(xp.need)} (PHB p. 29)`} />}
       <Bar label="Magic items" segments={withEncounter(stages(tally.items, String), encounter?.items, String)} target={budget.items} format={String} budgetLabel={budgetLabel} tick={tick(budget.items, n => `${Math.round(n * 10) / 10} items`)} />
-      <Bar label="Monetary" segments={withEncounter(stages(tally.gp, gp), encounter?.gp, gp)} target={budget.gp} format={gp} budgetLabel={budgetLabel} tick={tick(budget.gp, gp)} />
+      <Bar label="Currency" segments={withEncounter(stages(tally.gp, gp), encounter?.gp, gp)} target={budget.gp} format={gp} plain={num} budgetLabel={budgetLabel} tick={tick(budget.gp, gp)} />
     </div>
   )
 }
@@ -52,8 +53,10 @@ const stages = (s: StageTally, format: (n: number) => string): Segment[] =>
 const withEncounter = (segments: Segment[], value: number | undefined, format: (n: number) => string): Segment[] =>
   value === undefined ? segments : [{ value, opacity: 1, color: 'var(--success)', label: `${format(value)} in this encounter` }, ...segments.map(s => ({ ...s, label: `${s.label} elsewhere` }))]
 
-function Bar({ label, segments, target, format, budgetLabel = 'budget', title, tick }: {
+function Bar({ label, segments, target, format, plain = format, budgetLabel = 'budget', title, tick }: {
   label: string; segments: Segment[]; target: number; format: (n: number) => string; budgetLabel?: string; title?: string
+  /** The total without its unit, which the budget after it carries ("1,460 / 11,000 gp"). */
+  plain?: (n: number) => string
   /** A guide mark (the encounter's even share), drawn apart from the budget mark. */
   tick?: { value: number; title: string }
 }) {
@@ -71,6 +74,6 @@ function Bar({ label, segments, target, format, budgetLabel = 'budget', title, t
       {target > 0 && <div style={{ position: 'absolute', left: pct(target), top: 0, bottom: 0, width: 2, background: 'var(--text)', transform: 'translateX(-1px)' }} />}
       {tick && tick.value > 0 && <div className="rewards-share-tick" style={{ position: 'absolute', left: pct(tick.value), top: 0, bottom: 0, borderLeft: '2px dashed var(--text)', transform: 'translateX(-1px)', opacity: 0.7 }} />}
     </div>
-    <span style={{ whiteSpace: 'nowrap' }}>{format(total)} / {format(target)}</span>
+    <span style={{ whiteSpace: 'nowrap' }}>{plain(total)} / {format(target)}</span>
   </>
 }

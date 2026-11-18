@@ -96,7 +96,7 @@ export function RewardsView({ initialLevel }: { initialLevel?: number }) {
         <div className="sb-subheader" style={{ flexShrink: 0, minHeight: 18 }} aria-hidden />
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
           <div className="sb-columns" style={{ gridTemplateColumns: LIST_COLUMNS }}>
-            <span>Level</span><span title="XP per PC from the level's encounters and quests, of what the next level takes">XP per PC</span><span>Magic items</span><span>Monetary</span><span>Treasure</span>
+            <span>Level</span><span title="XP per PC from the level's encounters and quests, of what the next level takes">XP per PC</span><span>Magic items</span><span>Currency</span><span>Treasure</span>
           </div>
           <div className="striped-rows" role="list">
             {summaries.map(s => {

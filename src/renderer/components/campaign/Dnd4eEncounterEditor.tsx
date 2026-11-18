@@ -689,8 +689,9 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
               const modLbl = isMinion
                 ? ' (M)'
                 : effectiveModifier === 'elite' ? ' (E)' : effectiveModifier === 'solo' ? ' (S)' : ''
-              const levelDelta = partyLevel != null ? Math.abs(level - partyLevel) : 0
-              const outOfRange = partyLevel != null && levelDelta > 4
+              // Signed: negative below the party's level.
+              const levelDelta = partyLevel != null ? level - partyLevel : 0
+              const outOfRange = partyLevel != null && Math.abs(levelDelta) > 4
               const appliedNames = ec.monsterTemplates ?? []
               const availableTemplates = preview ? catalog.templates.filter(t => preview.eligible.includes(t.ref) && !appliedNames.includes(t.ref)) : []
               const maxTemplates = baseModifier === 'solo' ? 0 : baseModifier === 'elite' ? 1 : 2
@@ -715,7 +716,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
                   <RowCells>
                     <RowName name={info.name} original={ec.overrideName || info.name} renamed={!!ec.overrideName} selected={isRowSelected}
                       onRename={name => renameCreature(key, name)}
-                      warning={outOfRange && <span title={`${levelDelta} levels from party — DMG recommends ±4`} style={{ color: 'var(--danger)', marginRight: 2, display: 'inline-flex', verticalAlign: '-0.125em' }}><Icon name="triangle-exclamation-point" /></span>} />
+                      warning={outOfRange && <span title={`${levelDelta > 0 ? '+' : ''}${levelDelta} levels from party — DMG recommends ±4`} style={{ color: 'var(--danger)', marginRight: 2, display: 'inline-flex', verticalAlign: '-0.125em' }}><Icon name="triangle-exclamation-point" /></span>} />
                     <LevelStepper level={level} adjusted={adjust !== 0} canDown={adjust > -5} canUp={adjust < 5}
                       title={adjust ? `Base level ${level - adjust}, adjusted ${adjust > 0 ? '+' : ''}${adjust}` : undefined}
                       onStep={d => setLevelAdjust(key, Math.max(-5, Math.min(5, adjust + d)))} />
