@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react'
-import type { Encounter, Creature, CreatureRecord, CompendiumEntry, EncounterCreature, EncounterRowPreview, EncounterTrap, RecordArt } from '@common/types'
+import type { Encounter, Creature, CreatureRecord, CompendiumEntry, EncounterCreature, EncounterRowPreview, EncounterTrap, RecordArt, Treasure } from '@common/types'
 import { GhostNumberInput } from '@renderer/components/shared/GhostNumberInput'
 import { MultiSelectDropdown } from '@renderer/components/shared/MultiSelectDropdown'
 import { useImage } from '@renderer/hooks/use-image'
@@ -21,8 +21,11 @@ import { challengeKey, useChallengeFacts } from '../challenge/challenge-refs'
 import { ItemPreview, RecordSelector, SelectorTabs, challengeRefOf, itemRefOf, trapRefOf, type SelectorPick, type SelectorTab } from './EncounterSelectors'
 import { useRecordList } from '../compendium/RecordList'
 import { CHALLENGE_KIND, ITEM_KIND, TRAP_KIND } from '../compendium/record-kinds'
-import { createTreasure } from '../treasure/treasure-data'
-import { challengeLevel, challengeXp, isSkillChallenge } from '@common/rules/rewards'
+import { createTreasure, levelTreasure, useParty, usePlaces } from '../treasure/treasure-data'
+import { useItemFacts } from '../treasure/item-refs'
+import { treasureShare } from '@common/rules/treasure'
+import { RewardsMeter } from '../rewards/RewardsMeter'
+import { challengeLevel, challengeXp, isSkillChallenge, xpToNextLevel } from '@common/rules/rewards'
 import { useTrap, useTraps } from '../trap/trap-refs'
 import { EncounterDiseases } from '../disease/disease-refs'
 import { contentText } from '@common/rules/diseases'
@@ -235,6 +238,30 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
     for (const row of encounter.challenges ?? []) { const f = challengeFacts(row); if (f) xp += challengeXp(challengeLevel(row, f, partyLevel), f.complexity) }
     return xp
   }, [encounter.creatures, encounter.challenges, challengeFacts, partyLevel, allTraps, resolveInfo, trapRows])
+
+  // Treasure mode's meter: the level's treasure as the Rewards page meters it, with this encounter's apart and its
+  // even share (its XP per PC as a fraction of what the level takes).
+  const allTreasures = useCampaignStore(s => s.treasures)
+  const levelPlans = useCampaignStore(s => s.levelPlans)
+  const itemFacts = useItemFacts()
+  const { placeOf } = usePlaces()
+  const rewardsParty = useParty()
+  const treasureMeter = useMemo(() => {
+    if (!treasureMode || partyLevel == null) return null
+    const facts = (t: Treasure) => t.item ? itemFacts(t.item) : undefined
+    const elsewhere = allTreasures.filter(t => t.encounterId !== encounter.id)
+    const level = levelTreasure(partyLevel, levelPlans, elsewhere, rewardsParty.size, facts, t => !!placeOf(t))
+    const mine = allTreasures.filter(t => t.encounterId === encounter.id).map(t => treasureShare(t, facts(t)))
+    const need = xpToNextLevel(partyLevel)
+    return {
+      ...level,
+      encounter: {
+        items: mine.filter(s => s.item).length,
+        gp: mine.reduce((sum, s) => sum + s.gp, 0),
+        share: need && partySize > 0 ? totalXP / partySize / need : undefined,
+      },
+    }
+  }, [treasureMode, partyLevel, allTreasures, levelPlans, rewardsParty.size, itemFacts, placeOf, encounter.id, totalXP, partySize])
 
   // Actual encounter level from creatures currently added
   const actualEL = partyReady && totalXP > 0 ? encounterLevel(totalXP, partySize!) : undefined
@@ -531,15 +558,25 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
         <EncounterVariants encounter={encounter} frame={{ level: partyLevel, size: partySize }} party={{ level: currentPartyLevel, size: currentPartySize }} formOpen={variantFormOpen}
           onCloseForm={() => setVariantFormOpen(false)} onSave={save} />
 
-        {/* Difficulty bar */}
-        {partyReady && difficulty ? (
-          <DifficultyBar totalXP={totalXP} partySize={partySize!} partyLevel={partyLevel!}
-            difficulty={difficulty} targetXP={targetXP} targetDelta={targetDelta} onSetTarget={setTargetDelta} />
-        ) : (
-          <div style={{ padding: '8px', color: 'var(--muted)', fontSize: 11, fontStyle: 'italic' }}>
-            Set party size and level to see difficulty.
+        {/* Difficulty bar; in treasure mode the level's treasure meter covers it (it keeps its space, so nothing moves) */}
+        <div style={{ position: 'relative' }}>
+          <div style={{ visibility: treasureMode && treasureMeter ? 'hidden' : undefined }}>
+            {partyReady && difficulty ? (
+              <DifficultyBar totalXP={totalXP} partySize={partySize!} partyLevel={partyLevel!}
+                difficulty={difficulty} targetXP={targetXP} targetDelta={targetDelta} onSetTarget={setTargetDelta} />
+            ) : (
+              <div style={{ padding: '8px', color: 'var(--muted)', fontSize: 11, fontStyle: 'italic' }}>
+                Set party size and level to see difficulty.
+              </div>
+            )}
           </div>
-        )}
+          {treasureMode && treasureMeter && (
+            <div className="encounter-treasure-meter" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}
+              title={`Level ${partyLevel}'s treasure (Rewards page), with this encounter's in green`}>
+              <RewardsMeter tally={treasureMeter.tally} budget={treasureMeter.budget} budgetLabel={treasureMeter.mode === 'free' ? 'DMG budget' : 'budget'} encounter={treasureMeter.encounter} />
+            </div>
+          )}
+        </div>
 
         {/* Template + XP tally */}
         <div className="sb-row" style={{ borderTop: '1px solid var(--sb-separator)', justifyContent: 'space-between' }}>

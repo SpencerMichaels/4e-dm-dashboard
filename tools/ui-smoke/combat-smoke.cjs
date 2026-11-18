@@ -302,6 +302,14 @@ app.whenReady().then(async () => {
     await dblclick('.encounter-selector-items .record-row')
     await until(() => document.querySelector('.encounter-treasure-list .treasure-section')?.textContent.includes('Lantern of Paths'), 'the item added as the encounter\'s treasure')
     await until(() => document.querySelector('.encounter-treasure-button')?.textContent.includes('Treasure (1)'), 'the footer button counting the encounter\'s treasure')
+    // The level's treasure meter covers the difficulty bar: magic items and monetary, this encounter's part apart, and
+    // the even-spread guide explained (not a rule) in the bar's tooltip.
+    const treasureMeter = await js(() => {
+      const m = document.querySelector('.encounter-treasure-meter')
+      return m && { bars: [...m.querySelectorAll('.rewards-bar')].map(b => b.getAttribute('aria-label')), title: m.querySelector('.rewards-bar').title, hidden: getComputedStyle(m.previousElementSibling).visibility }
+    })
+    if (!treasureMeter || JSON.stringify(treasureMeter.bars) !== JSON.stringify(['Magic items', 'Monetary']) || treasureMeter.hidden !== 'hidden') throw new Error('Treasure meter wrong: ' + JSON.stringify(treasureMeter))
+    if (!/1 in this encounter/.test(treasureMeter.title) || !/Even spread/.test(treasureMeter.title) || !/RC p\. 298/.test(treasureMeter.title)) throw new Error('Treasure meter tooltip wrong: ' + treasureMeter.title)
     // Its rows have no found checkbox (it's granted when the encounter ends) and no place picker.
     if (await js(() => !!document.querySelector('.encounter-treasure-list .treasure-row input[aria-label="Found"]'))) throw new Error('The encounter\'s treasure rows have found checkboxes')
     if (await js(() => !!document.querySelector('.encounter-treasure-list .treasure-section select[aria-label="Placed in"]'))) throw new Error('The encounter\'s treasure rows offer a place')

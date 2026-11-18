@@ -4,7 +4,7 @@
 import { useMemo, useReducer, useRef } from 'react'
 import type { EntityType, LevelPlan, Quest, Treasure, TreasureMode } from '@common/types'
 import { generateId } from '@common/utils/id'
-import { BASE_PARTY_SIZE } from '@common/rules/treasure'
+import { BASE_PARTY_SIZE, planSlots, tallyTreasure, treasureBudget, type ItemFacts } from '@common/rules/treasure'
 import { isActivePc, partyLevel } from '@common/rules/party'
 import { useCampaignStore } from '../../stores/campaign-store'
 
@@ -75,4 +75,21 @@ export const useLiveTreasure = (t: Treasure) => useLiveRecord(t, 'treasure')
 export function createQuest(patch: Partial<Quest> & { level: number }): Promise<unknown> {
   const q: Quest = { id: generateId(), name: 'New quest', kind: 'minor', createdAt: now(), updatedAt: now(), ...patch }
   return window.api.entity.save('quest', q as unknown as Record<string, unknown>)
+}
+
+/**
+ * A level's treasure as the Rewards page meters it: its plan and mode, its treasures, its slots and budget (for the
+ * active party's size), and their tally by stage. `placed` says whether a treasure's place exists.
+ */
+export function levelTreasure(level: number, plans: LevelPlan[], treasures: Treasure[], partySize: number,
+  facts: (t: Treasure) => ItemFacts | null | undefined, placed: (t: Treasure) => boolean) {
+  const plan = levelPlan(plans, level)
+  const mode = planMode(plan)
+  const here = treasures.filter(t => t.level === level)
+  return {
+    plan, mode, treasures: here,
+    slots: planSlots(mode, level, partySize, plan.treasure?.rolled),
+    budget: treasureBudget(mode, level, partySize, plan.treasure?.rolled),
+    tally: tallyTreasure(here, facts, placed),
+  }
 }
