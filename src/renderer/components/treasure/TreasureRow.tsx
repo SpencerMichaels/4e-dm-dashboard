@@ -1,4 +1,4 @@
-// One treasure as a row: found, what it is (an item, or monetary treasure as text and gp), its value,
+// One treasure as a row: found (or, for an encounter's or quest's, granted), what it is (an item, or monetary treasure as text and gp), its value,
 // optionally its level frame, where it is placed, and remove. Shared by the Rewards page and the
 // location and encounter pages.
 
@@ -21,10 +21,16 @@ export function TreasureRow({ treasure, facts, showLevel, showPlace = true, slot
   slots?: TreasureSlot[]
 }) {
   const [t, update] = useLiveTreasure(treasure)
+  // An encounter's or quest's treasure is granted when it ends (grant.tsx), so it shows only whether it was;
+  // the Rewards page's list (where places show) keeps the checkbox, to correct a grant.
+  const granted = !!(t.encounterId || t.questId) && !showPlace
   return (
     <div className="treasure-row sb-row" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-      <input type="checkbox" checked={!!t.found} onChange={e => update({ found: e.target.checked || undefined })}
-        title="The party has found this" aria-label="Found" />
+      {granted
+        ? <span className="treasure-granted" title={t.found ? 'Granted to the party' : 'Granted when its encounter or quest ends'} style={{ ...muted, display: 'inline-flex', width: 13, justifyContent: 'center' }}>
+          {t.found && <Icon name="check" label="Granted" />}</span>
+        : <input type="checkbox" checked={!!t.found} onChange={e => update({ found: e.target.checked || undefined })}
+          title="The party has found this" aria-label="Found" />}
       {t.money ? <>
         <input className="ghost" value={t.money.text} placeholder="Coins, gems, art objects…" aria-label="Monetary treasure"
           onChange={e => update({ money: { ...t.money!, text: e.target.value } })} style={{ ...small, flex: 1, minWidth: 0 }} />

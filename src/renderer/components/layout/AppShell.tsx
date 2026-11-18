@@ -8,6 +8,7 @@ import { ContentArea } from './ContentArea'
 import { CommandPalette } from './CommandPalette'
 import { HotkeysModal, GLOBAL_HOTKEYS, COMBAT_HOTKEYS } from '../combat/HotkeysModal'
 import { SettingsModal } from './SettingsModal'
+import { GrantTreasureHost } from '../treasure/grant'
 import styles from './AppShell.module.css'
 import { useAuthoringStore } from '../../stores/authoring-store'
 import { recordTypeFor } from '@common/campaign-records'
@@ -81,6 +82,7 @@ export function AppShell() {
         />
       )}
       {showSettings && <SettingsModal onClose={() => setShowSettings(false)} />}
+      <GrantTreasureHost />
     </div>
   )
 }

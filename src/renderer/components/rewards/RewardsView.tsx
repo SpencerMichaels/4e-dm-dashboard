@@ -22,6 +22,7 @@ import { createTreasure, gp, levelPlan, planMode, saveLevelPlan, saveTreasure, u
 import { RewardsMeter } from './RewardsMeter'
 import { QuestSection } from './Quests'
 import '../creature/statblock.css'
+import { askGrant } from '../treasure/grant'
 
 const LIST_COLUMNS = 'max-content 1fr 1fr 1fr max-content'
 const small = { fontSize: 'var(--font-size-xs)' }
@@ -257,7 +258,12 @@ function LevelEncounters({ level, encounters, encounterXp, partySize }: { level:
           return (
             <div key={e.id} role="listitem" className="sb-list-row sb-row-link level-encounter-row" style={{ height: 22, display: 'flex', alignItems: 'center' }}>
               <input type="checkbox" checked={!!e.done} aria-label="Done" title="The party has overcome this encounter (set when its combat ends)" style={{ margin: '0 0 0 var(--space-2)' }}
-                onChange={ev => void window.api.entity.save('encounter', { ...e, done: ev.target.checked || undefined, updatedAt: new Date().toISOString() } as unknown as Record<string, unknown>)} />
+                onChange={async ev => {
+                  const done = ev.target.checked
+                  // Marking it done offers its treasure (Cancel leaves it as it was).
+                  if (done && await askGrant({ encounterId: e.id }, `Grant treasure: ${e.name || 'the encounter'}`) === 'cancel') return
+                  void window.api.entity.save('encounter', { ...e, done: done || undefined, updatedAt: new Date().toISOString() } as unknown as Record<string, unknown>)
+                }} />
               <button className="sb-row-button" onClick={() => setView({ type: 'encounter', encounterId: e.id })}
                 title={e.level == null ? 'No level of its own: counted at the party\'s level' : undefined}
                 style={{ display: 'flex', gap: 'var(--space-2)' }}>

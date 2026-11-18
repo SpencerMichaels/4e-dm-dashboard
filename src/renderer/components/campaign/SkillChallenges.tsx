@@ -23,6 +23,7 @@ import { kindCell, removeStyle, rowGrid } from './EncounterTraps'
 import { useLiveRecord, useParty } from '../treasure/treasure-data'
 import { ChallengeStatblock } from '../challenge/ChallengeStatblock'
 import { challengeKey, useChallenge, useChallengeFacts } from '../challenge/challenge-refs'
+import { askGrant } from '../treasure/grant'
 
 const small = { fontSize: 'var(--font-size-xs)' }
 const now = () => new Date().toISOString()
@@ -185,12 +186,14 @@ function LocationChallenge({ encounter, partyLevel, onRemove }: { encounter: Enc
   const [open, setOpen] = useState(true)
   const [editing, setEditing] = useState(false)
   const level = challengeLevel(row, c, e.level ?? partyLevel)
+  const grant = () => askGrant({ encounterId: e.id }, `Grant treasure: ${c?.name ?? e.name ?? 'the skill challenge'}`)
   return (
     <div className="location-challenge" style={{ marginBottom: 'var(--space-2)' }}>
       <div style={{ display: 'flex', gap: 6, alignItems: 'center', ...small }}>
         <button onClick={() => setOpen(!open)} aria-expanded={open} title={open ? 'Collapse' : 'Expand'} aria-label={open ? 'Collapse' : 'Expand'}
           style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', padding: '0 4px', display: 'inline-flex' }}><Icon name={open ? 'chevron-down' : 'chevron-right'} /></button>
-        <input type="checkbox" checked={!!e.done} onChange={ev => update({ done: ev.target.checked || undefined })} aria-label="Done" title="The party has completed this challenge (RC p. 158: XP either way)" />
+        <input type="checkbox" checked={!!e.done} onChange={async ev => { const done = ev.target.checked; if (done && await grant() === 'cancel') return; update({ done: done || undefined }) }}
+          aria-label="Done" title="The party has completed this challenge (RC p. 158: XP either way)" />
         <span style={{ flex: 1, fontWeight: 600 }}>{c === undefined ? 'Loading…' : c === null ? 'This skill challenge no longer exists' : open ? '' : c.name}</span>
         {record && <button className="btn btn-sm" aria-pressed={editing} onClick={() => setEditing(!editing)} title="Edit this campaign's skill challenge here">{editing ? 'Done editing' : 'Edit'}</button>}
         <button className="btn btn-sm" onClick={() => setView({ type: 'encounter', encounterId: e.id })} title="Open it in the encounter builder (level, treasure, variants)">Open</button>
@@ -201,7 +204,12 @@ function LocationChallenge({ encounter, partyLevel, onRemove }: { encounter: Enc
         ? <RecordEditor record={record} onName={name => { if (name && name !== e.name) update({ name }) }} />
         : <ChallengeStatblock challenge={c} level={level} />)}
       {c && <ChallengeCounter complexity={c.complexity} progress={row}
-        onChange={p => update({ challenges: [{ ...row, ...p }, ...e.challenges!.slice(1)], done: challengeDone(c.complexity, p, e.done) })} />}
+        onChange={p => {
+          const done = challengeDone(c.complexity, p, e.done)
+          update({ challenges: [{ ...row, ...p }, ...e.challenges!.slice(1)], done })
+          // Reaching its end offers its treasure (the count stands either way).
+          if (done && !e.done) void grant()
+        }} />}
     </div>
   )
 }

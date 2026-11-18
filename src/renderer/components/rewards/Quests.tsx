@@ -10,6 +10,7 @@ import { useCampaignStore } from '../../stores/campaign-store'
 import { Icon } from '../shared/Icon'
 import { TreasureSection } from '../treasure/TreasureSection'
 import { createQuest, useLiveRecord, useParty } from '../treasure/treasure-data'
+import { askGrant } from '../treasure/grant'
 
 const small = { fontSize: 'var(--font-size-xs)' }
 const KINDS = Object.keys(QUEST_KIND_LABELS) as QuestKind[]
@@ -49,7 +50,12 @@ function QuestRow({ quest, partySize, showLevel, showLocation }: { quest: Quest;
   return (
     <div className="quest-row-wrap">
       <div className="quest-row sb-row" style={{ display: 'flex', gap: 6, alignItems: 'center', ...small }}>
-        <input type="checkbox" checked={!!q.done} onChange={e => update({ done: e.target.checked || undefined })} title="The party has completed this quest" aria-label="Done" />
+        <input type="checkbox" checked={!!q.done} title="The party has completed this quest (offers its reward treasure)" aria-label="Done"
+          onChange={async e => {
+            const done = e.target.checked
+            if (done && await askGrant({ questId: q.id }, `Grant the reward: ${q.name || 'the quest'}`) === 'cancel') return
+            update({ done: done || undefined })
+          }} />
         <input className="ghost" value={q.name} onChange={e => update({ name: e.target.value })} placeholder="Quest" aria-label="Quest name" style={{ ...small, flex: 1, minWidth: 0, fontWeight: 600 }} />
         <select className="ghost" value={q.kind} onChange={e => update({ kind: e.target.value as QuestKind })} aria-label="Quest kind" title={kindTitle[q.kind]} style={small}>
           {KINDS.map(k => <option key={k} value={k} title={kindTitle[k]}>{QUEST_KIND_LABELS[k]} ({xpEach(k, q.level, partySize)} XP each)</option>)}

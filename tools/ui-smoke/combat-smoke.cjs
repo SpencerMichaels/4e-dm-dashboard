@@ -285,21 +285,28 @@ app.whenReady().then(async () => {
     if (!(await js(() => window.api.entity.get('encounter', 'smoke-fight'))).traps.some(t => t.compendiumId === 'trap9005')) throw new Error('The trap from the Traps tab was not saved')
     await js(() => [...document.querySelectorAll('.encounter-trap-row')].find(r => r.querySelector('input').value === 'Snare Line').querySelector('button[aria-label="Remove"]').click())
     await until(() => ![...document.querySelectorAll('.encounter-trap-row input[aria-label="Trap name"]')].some(i => i.value === 'Snare Line'), 'the removed trap row')
-    await tab('Items')
+    // Treasure mode: the footer's Treasure button (not a tab) puts the encounter's treasure and the items in place of the tabs.
+    if (await js(() => [...document.querySelectorAll('.encounter-selector-tabs button')].some(b => b.textContent === 'Items'))) throw new Error('Items is still a selector tab')
+    await js(() => document.querySelector('.encounter-treasure-button').click())
+    await until(() => !!document.querySelector('.encounter-treasure-panel .encounter-selector-items') && !document.querySelector('.encounter-selector-tabs'), 'treasure mode')
+    if (await js(() => document.querySelector('.encounter-treasure-button').getAttribute('aria-pressed') !== 'true')) throw new Error('The Treasure button is not pressed in treasure mode')
     await setInput('.encounter-selector-items input[aria-label="Search items"]', 'Lantern')
     await until(() => document.querySelectorAll('.encounter-selector-items .record-row').length === 1, 'the item search')
     await dblclick('.encounter-selector-items .record-row')
+    await until(() => document.querySelector('.encounter-treasure-panel .treasure-section')?.textContent.includes('Lantern of Paths'), 'the item added as the encounter\'s treasure')
     await until(() => document.querySelector('.encounter-treasure-button')?.textContent.includes('Treasure (1)'), 'the footer button counting the encounter\'s treasure')
-    await js(() => document.querySelector('.encounter-treasure-button').click())
-    await until(() => document.querySelector('.dialog-shell .treasure-section')?.textContent.includes('Lantern of Paths'), 'the item in the encounter\'s treasure dialog')
-    if (await js(() => !!document.querySelector('.dialog .treasure-section select[aria-label="Placed in"]'))) throw new Error('The encounter\'s treasure rows offer a place')
+    // Its rows have no found checkbox (it's granted when the encounter ends) and no place picker.
+    if (await js(() => !!document.querySelector('.encounter-treasure-panel .treasure-row input[aria-label="Found"]'))) throw new Error('The encounter\'s treasure rows have found checkboxes')
+    if (await js(() => !!document.querySelector('.encounter-treasure-panel .treasure-section select[aria-label="Placed in"]'))) throw new Error('The encounter\'s treasure rows offer a place')
     await sleep(300)
     await screenshot('out/combat-encounter-treasure.png')
-    await js(() => [...document.querySelectorAll('.dialog-shell button')].find(b => b.textContent.trim() === 'Done').click())
-    await until(() => !document.querySelector('.dialog-shell .treasure-section'), 'the closed treasure dialog')
     const encTreasure = (await treasures()).find(t => t.encounterId === 'smoke-fight' && t.item?.compendiumId === 'wondrous9001')
-    if (!encTreasure || encTreasure.level !== 4) throw new Error('The item from the Items tab was not saved as the encounter\'s treasure')
+    if (!encTreasure || encTreasure.level !== 4) throw new Error('The item from treasure mode was not saved as the encounter\'s treasure')
     await js(id => window.api.entity.delete('treasure', id), encTreasure.id)
+    // Esc leaves treasure mode for the tab it came from.
+    await js(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
+    await until(() => !!document.querySelector('.encounter-selector-tabs') && !document.querySelector('.encounter-treasure-panel'), 'the tabs again')
+    await tab('Traps')
     await sleep(300)
     await screenshot('out/encounter-selectors.png')
     await tab('Monsters')
@@ -541,9 +548,26 @@ app.whenReady().then(async () => {
 
     // Ending the combat marks its encounter done: its XP counts as earned on the Rewards page.
     if ((await js(() => window.api.entity.get('encounter', 'smoke-fight'))).done) throw new Error('The encounter was done before its combat ended')
-    await js(() => window.api.combat.end())
+    // End Combat offers the encounter's treasure: granting the ticked rows marks them found.
+    const loot = { id: 'smoke-loot', createdAt: now, updatedAt: now, level: 4, money: { text: 'a pouch of smoky quartz', gp: 120 }, encounterId: 'smoke-fight' }
+    const idol = { id: 'smoke-idol', createdAt: now, updatedAt: now, level: 4, money: { text: 'a soot idol', gp: 40 }, encounterId: 'smoke-fight' }
+    for (const t of [loot, idol]) await js(r => window.api.entity.save('treasure', r), t)
+    await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Home')).click())
+    await until(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Resume'), 'the Resume button')
+    await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Resume').click())
+    await until(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'End Combat'), 'the combat view')
+    await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'End Combat').click())
+    await until(() => document.querySelectorAll('.grant-treasure-row').length === 2, 'the grant treasure dialog')
+    if (await js(() => [...document.querySelectorAll('.grant-treasure-row input')].some(i => !i.checked))) throw new Error('Grant rows should start ticked')
+    // The party missed the idol.
+    await js(() => [...document.querySelectorAll('.grant-treasure-row')].find(r => r.textContent.includes('soot idol')).querySelector('input').click())
+    await sleep(300)
+    await screenshot('out/combat-grant-treasure.png')
+    await js(() => [...document.querySelectorAll('.dialog-shell button')].find(b => b.textContent.trim() === 'Grant treasure').click())
     for (let i = 0; i < 30 && !(await js(() => window.api.entity.get('encounter', 'smoke-fight'))).done; i++) await sleep(100)
     if (!(await js(() => window.api.entity.get('encounter', 'smoke-fight'))).done) throw new Error('Ending the combat did not mark its encounter done')
+    const granted = await treasures()
+    if (!granted.find(t => t.id === 'smoke-loot')?.found || granted.find(t => t.id === 'smoke-idol')?.found) throw new Error('Granting marked the wrong treasure found: ' + JSON.stringify(granted.filter(t => t.encounterId === 'smoke-fight').map(t => [t.id, t.found])))
     await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Rewards')).click())
     await until(() => [...document.querySelectorAll('.level-encounter-row')].find(r => r.textContent.includes('Smoke Fight'))?.querySelector('input[aria-label="Done"]').checked, 'the done encounter on the Rewards page')
     await sleep(500) // let the page paint before the frame is taken

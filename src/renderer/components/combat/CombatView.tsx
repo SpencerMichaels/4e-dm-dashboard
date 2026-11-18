@@ -25,6 +25,8 @@ import { CombatChallenge } from './CombatChallenge'
 import { checksText, type CountermeasureUse } from './TrapCountermeasures'
 import { recordCheck, STOPS_TRAP } from '@common/combat/countermeasures'
 import { Icon } from '../shared/Icon'
+import { askGrant } from '../treasure/grant'
+import { useCampaignStore } from '../../stores/campaign-store'
 import { withAlpha } from '../../utils/color'
 
 export interface AttackMode {
@@ -272,9 +274,15 @@ export function CombatView() {
   }, [combat, addNotificationsToLog])
 
   const handleEndCombat = useCallback(async () => {
+    // Ending an encounter's combat offers its treasure (Cancel keeps the combat going).
+    const encounterId = combat?.encounterId
+    if (encounterId) {
+      const name = useCampaignStore.getState().encounters.find(e => e.id === encounterId)?.name
+      if (await askGrant({ encounterId }, `Grant treasure: ${name || 'the encounter'}`, 'End without granting') === 'cancel') return
+    }
     await window.api.combat.end()
     setView({ type: 'home' })
-  }, [setView])
+  }, [setView, combat?.encounterId])
 
   const handleDamage = useCallback(async (combatantId: string, amount: number, wasHit: boolean = true) => {
     const name = combat?.combatants[combatantId]?.name ?? 'Creature'
