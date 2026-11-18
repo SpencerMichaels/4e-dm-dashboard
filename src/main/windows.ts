@@ -22,8 +22,8 @@ export function getPlayerWindow(): BrowserWindow | null {
 // Automated UI tests set this so their windows never appear on (or take focus from) the desktop.
 const hiddenWindows = process.env.FOUR_E_HIDDEN_WINDOWS === '1'
 
-/** A link the system browser may open: http(s) and mail, never file: or javascript:. */
-const isWebLink = (url: string) => /^(https?|mailto):/i.test(url)
+/** A link the system browser may open: a web page (http or https), never mail, file: or javascript:. */
+const isWebLink = (url: string) => /^https?:\/\//i.test(url)
 const sameOrigin = (a: string, b: string) => {
   try { return new URL(a).origin === new URL(b).origin } catch { return false }
 }

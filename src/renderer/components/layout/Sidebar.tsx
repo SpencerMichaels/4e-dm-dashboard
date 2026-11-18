@@ -147,7 +147,7 @@ export function Sidebar({ onShowHotkeys, onShowSettings }: SidebarProps) {
 
       <div className={styles.actionRow}>
         <button className={styles.iconBtn} onClick={() => window.api.playerWindow.show()} title="Show player window">👁</button>
-        <button className={styles.iconBtn} onClick={() => setCommandPaletteOpen(true)} title="Command palette (Ctrl+K)">/</button>
+        <button className={styles.iconBtn} onClick={() => setCommandPaletteOpen(true)} title="Command palette (Ctrl+P)">/</button>
         <button className={styles.iconBtn} onClick={toggleTheme} title={`Theme: ${THEME_PREFERENCE_LABELS[themePreference]} (click to cycle)`}>◐</button>
         <button className={styles.iconBtn} onClick={onShowSettings} title="Settings">⚙</button>
         <button className={styles.iconBtn} onClick={onShowHotkeys} title="Keyboard shortcuts (?)">?</button>

@@ -183,6 +183,32 @@ app.whenReady().then(async () => {
     await keyNotes('[4e wiki](https://example.org/4e)')
     await until(s => document.querySelector(`${s} a.web-link`)?.textContent === '4e wiki', 'the web link', prose)
     for (let i = 0; i < 30 && !(await savedNotes()).includes('[4e wiki](https://example.org/4e)'); i++) await sleep(100)
+    // Ctrl+K links the selection: its box starts with a web address on the clipboard (the clipboard is stubbed in the
+    // page, so the desktop's is never touched), and Enter applies it.
+    const stubClipboard = text => js(t => { navigator.clipboard.readText = async () => t }, text)
+    await stubClipboard('https://example.org/crown')
+    await typeNotes(' and the Crown')
+    for (let i = 0; i < 5; i++) await notesKey('Left', ['shift'])
+    await notesKey('K', ['control'])
+    await until(() => document.querySelector('.link-box input')?.value === 'https://example.org/crown', 'the link box with the clipboard\'s address')
+    if (await js(() => !!document.querySelector('input[placeholder="Type a command or search..."]'))) throw new Error('Ctrl+K in a note opened the command palette')
+    await screenshot('out/location-link-box.png')
+    wc.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' }); wc.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' })
+    await until(s => [...document.querySelectorAll(`${s} a.web-link`)].some(a => a.textContent === 'Crown' && a.getAttribute('href') === 'https://example.org/crown'), 'the selection linked', prose)
+    // With nothing selected, an address is inserted as its own link; a mail address on the clipboard is not offered
+    // (web pages only), and a typed address gets https://.
+    await notesKey('End')
+    await typeNotes(' ')
+    await stubClipboard('mailto:dm@example.org')
+    await notesKey('K', ['control'])
+    await until(() => !!document.querySelector('.link-box input'), 'the link box again')
+    await sleep(200)
+    if (await js(() => document.querySelector('.link-box input').value) !== '') throw new Error('The link box offered a mail address')
+    await wc.insertText('example.org/map')
+    wc.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' }); wc.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' })
+    await until(s => [...document.querySelectorAll(`${s} a.web-link`)].some(a => a.getAttribute('href') === 'https://example.org/map'), 'the inserted link', prose)
+    for (let i = 0; i < 30 && !(await savedNotes()).includes('[https://example.org/map](https://example.org/map)'); i++) await sleep(100)
+    if (!(await savedNotes()).includes('the [Crown](https://example.org/crown) [https://example.org/map](https://example.org/map)')) throw new Error('Ctrl+K links were not saved: ' + JSON.stringify(await savedNotes()))
     // Entity links have no tooltip (it would cover their hover card).
     if (await js(() => !!document.querySelector('.entity-link[title]'))) throw new Error('An entity link has a tooltip')
     const notes = await savedNotes()
@@ -284,6 +310,12 @@ app.whenReady().then(async () => {
     await until(() => !!document.querySelector('.location-notes a.web-link'), 'the web link in read mode')
     const opened = await js(() => { const urls = []; const open = window.open; window.open = u => { urls.push(String(u)); return null }; document.querySelector('.location-notes a.web-link').click(); window.open = open; return urls })
     if (JSON.stringify(opened) !== JSON.stringify(['https://example.org/4e']) || await js(() => !!document.querySelector('.location-page')) !== true) throw new Error('The web link did not open in the browser: ' + JSON.stringify(opened))
+    // The command palette is Ctrl+P (Ctrl+K is a note's link).
+    await js(() => document.activeElement?.blur())
+    wc.sendInputEvent({ type: 'keyDown', keyCode: 'P', modifiers: ['control'] }); wc.sendInputEvent({ type: 'keyUp', keyCode: 'P', modifiers: ['control'] })
+    await until(() => !!document.querySelector('input[placeholder="Type a command or search..."]'), 'the command palette on Ctrl+P')
+    wc.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' }); wc.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' })
+    await until(() => !document.querySelector('input[placeholder="Type a command or search..."]'), 'the command palette closed')
 
     // ── A location without an encounter: a skill challenge from its Skill challenges tab becomes its encounter (named
     // after the location), run on the page; renaming the location renames it ──

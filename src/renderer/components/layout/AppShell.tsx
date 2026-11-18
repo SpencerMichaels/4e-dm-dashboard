@@ -41,7 +41,7 @@ export function AppShell() {
     // Universal (work even in inputs)
     { key: 'Escape', handler: () => setCommandPaletteOpen(false) },
     // Ctrl chords for use inside text fields
-    { key: 'k', ctrl: true, handler: () => setCommandPaletteOpen(!commandPaletteOpen) },
+    { key: 'p', ctrl: true, handler: () => setCommandPaletteOpen(!commandPaletteOpen) },
     { key: 'b', ctrl: true, handler: () => toggleSidebar() },
 
     // Vim-style modal keys (only when NOT in an input — useHotkeys filters these)
