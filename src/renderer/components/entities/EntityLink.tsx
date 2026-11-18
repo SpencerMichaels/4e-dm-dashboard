@@ -46,11 +46,12 @@ export const EntityLink = Node.create({
   },
 
   markdownTokenName: 'link',
-  parseMarkdown: (token) => {
+  parseMarkdown: (token, helpers) => {
     const m = TARGET.exec(token.href ?? '')
-    // Not ours (another kind of link): the next handler, or plain text.
-    if (!m || !entityKind(m[1])) return null as never
-    return { type: 'entityLink', attrs: { kind: m[1], id: decodeURIComponent(m[2]), label: token.text ?? '' } }
+    if (m && entityKind(m[1])) return { type: 'entityLink', attrs: { kind: m[1], id: decodeURIComponent(m[2]), label: token.text ?? '' } }
+    // Any other link is a web link (the Link mark, as its own handler would make it): inline links get only the first
+    // handler for their token, which is this one.
+    return helpers.applyMark('link', helpers.parseInline(token.tokens || []), { href: token.href, title: token.title || null })
   },
   // Saved under its name now, when known (so the file reads right after a rename).
   renderMarkdown: (node) => {
@@ -87,7 +88,6 @@ function EntityChip({ kind, id, label, editable }: { kind: EntityKind; id: strin
   const hide = () => { window.clearTimeout(timer.current); setCard(null) }
   return <>
     <a ref={ref} className={`entity-link${missing ? ' missing' : ''}`} href={`${kind.key}:${id}`} data-entity-kind={kind.key} data-entity-id={id}
-      title={missing ? `${label} (no longer exists)` : `${name} (click to open; Ctrl+click while editing)`}
       onMouseEnter={show} onMouseLeave={hide}
       onClick={e => {
         e.preventDefault()

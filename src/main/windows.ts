@@ -22,6 +22,12 @@ export function getPlayerWindow(): BrowserWindow | null {
 // Automated UI tests set this so their windows never appear on (or take focus from) the desktop.
 const hiddenWindows = process.env.FOUR_E_HIDDEN_WINDOWS === '1'
 
+/** A link the system browser may open: http(s) and mail, never file: or javascript:. */
+const isWebLink = (url: string) => /^(https?|mailto):/i.test(url)
+const sameOrigin = (a: string, b: string) => {
+  try { return new URL(a).origin === new URL(b).origin } catch { return false }
+}
+
 export function createDmWindow(): BrowserWindow {
   dmWindow = new BrowserWindow({
     width: 1400,
@@ -52,8 +58,15 @@ export function createDmWindow(): BrowserWindow {
         },
       }
     }
-    shell.openExternal(url)
+    // A web link (a note's link to the 4e wiki): the system browser, never a window of the app's.
+    if (isWebLink(url)) void shell.openExternal(url)
     return { action: 'deny' }
+  })
+  // A link followed in place would replace the app with the page: open web links in the browser instead.
+  dmWindow.webContents.on('will-navigate', (event, url) => {
+    if (sameOrigin(url, dmWindow!.webContents.getURL())) return
+    event.preventDefault()
+    if (isWebLink(url)) void shell.openExternal(url)
   })
 
   if (isDev && process.env['ELECTRON_RENDERER_URL']) {

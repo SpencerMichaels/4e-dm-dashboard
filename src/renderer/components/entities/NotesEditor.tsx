@@ -1,7 +1,6 @@
 // A note edited as formatted text and stored as Markdown (TipTap): headings, bold, italics, lists, quotes, code, and
-// entity links (`@` to link a location, an encounter, a creature…; EntityLink). Read only, it is how the note shows,
-// so a note has one renderer either way. Not spellchecked: fantasy names aren't misspellings. Web links are not
-// supported (a `[text](https://…)` reads as its text).
+// entity links (`@` to link a location, an encounter, a creature…; EntityLink) and web links. Read only, it is how the
+// note shows, so a note has one renderer either way. Not spellchecked: fantasy names aren't misspellings.
 
 import { useEffect, useRef } from 'react'
 import { EditorContent, useEditor } from '@tiptap/react'
@@ -28,8 +27,12 @@ export function NotesEditor({ value, onChange, editable, placeholder, label, cla
   onChangeRef.current = onChange
   const editor = useEditor({
     extensions: [
-      // No web links (a click would leave the app) and no underline (Markdown has none).
-      StarterKit.configure({ link: false, underline: false }),
+      // Web links (the 4e wiki) open in the system browser (main sends them there); typing [text](https://…) makes one,
+      // as do typing or pasting a URL. No underline: Markdown has none.
+      StarterKit.configure({
+        underline: false,
+        link: { openOnClick: false, markdownLinks: true, autolink: true, linkOnPaste: true, defaultProtocol: 'https', HTMLAttributes: { target: '_blank', rel: 'noopener noreferrer', class: 'web-link' } },
+      }),
       Placeholder.configure({ placeholder: placeholder ?? '' }),
       Markdown,
       EntityLink,
@@ -38,7 +41,19 @@ export function NotesEditor({ value, onChange, editable, placeholder, label, cla
     content: value,
     contentType: 'markdown',
     editable,
-    editorProps: { attributes: { class: 'notes-prose', spellcheck: 'false', 'aria-label': label, role: 'textbox', 'aria-multiline': 'true' } },
+    editorProps: {
+      attributes: { class: 'notes-prose', spellcheck: 'false', 'aria-label': label, role: 'textbox', 'aria-multiline': 'true' },
+      handleDOMEvents: {
+        // A web link opens on click while reading, on Ctrl or Cmd click while editing (a click there places the caret).
+        click: (view, event) => {
+          const a = (event.target as HTMLElement).closest?.('a.web-link[href]') as HTMLAnchorElement | null
+          if (!a) return false
+          event.preventDefault()
+          if (!view.editable || event.ctrlKey || event.metaKey) window.open(a.href, '_blank')
+          return true
+        },
+      },
+    },
     onUpdate: ({ editor }) => {
       const markdown = editor.getMarkdown()
       lastSaved.current = markdown

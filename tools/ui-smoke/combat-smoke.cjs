@@ -151,17 +151,22 @@ app.whenReady().then(async () => {
     if (await js(s => { const st = getComputedStyle(document.querySelector(s)); return [st.borderTopStyle, st.borderBottomStyle, st.outlineStyle, st.resize].some(v => v !== 'none') }, prose))
       throw new Error('The description shows an outline, a line or a drag handle')
     const notesHeight = () => js(s => document.querySelector(s).getBoundingClientRect().height, prose)
-    const typeNotes = text => js((s, t) => { document.querySelector(s).focus(); document.execCommand('insertText', false, t) }, prose, text)
-    const notesKey = key => js((s, k) => document.querySelector(s).dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })), prose, key)
+    // Typed through Electron's own input (as a keyboard would), one step at a time so the editor takes each in turn.
+    const focusNotes = () => js(s => document.querySelector(s).focus(), prose)
+    const typeNotes = async text => { await focusNotes(); await wc.insertText(text); await sleep(60) }
+    // Key by key, for what turns into formatting as it is typed ("## " a heading, [text](url) a link).
+    const keyNotes = async text => { await focusNotes(); for (const ch of text) wc.sendInputEvent({ type: 'char', keyCode: ch }); await sleep(120) }
+    const notesKey = async (keyCode, modifiers = []) => { await focusNotes(); wc.sendInputEvent({ type: 'keyDown', keyCode, modifiers }); wc.sendInputEvent({ type: 'keyUp', keyCode, modifiers }); await sleep(60) }
     const savedNotes = () => js(() => window.api.entity.get('location', 'vault')).then(l => l.description)
     const shortHeight = await notesHeight()
-    for (let i = 0; i < 20; i++) { await js(s => { document.querySelector(s).focus(); document.execCommand('insertParagraph') }, prose); await typeNotes(`Line ${i + 1}`) }
+    for (let i = 0; i < 20; i++) { await notesKey('Enter'); await typeNotes(`Line ${i + 1}`) }
     await sleep(100)
     if (await notesHeight() <= shortHeight) throw new Error('The description does not grow with its text')
-    await js(s => { document.querySelector(s).focus(); document.execCommand('selectAll') }, prose)
+    await notesKey('A', ['control'])
     // Markdown typed as Markdown turns into formatting ("## " a heading), saved as Markdown.
-    await typeNotes('## The vault')
-    await js(s => { document.querySelector(s).focus(); document.execCommand('insertParagraph') }, prose)
+    await keyNotes('## The vault')
+    await until(s => document.querySelector(s)?.querySelector('h2')?.textContent === 'The vault', 'the heading typed as Markdown', prose)
+    await notesKey('Enter')
     await typeNotes('A vault of soot. The idol sits on a plinth, guarded by ')
     // @ links an entity: the picker lists matches, Enter inserts the link (its Markdown is a plain link to kind:id).
     await typeNotes('@Smoke Fi')
@@ -173,9 +178,15 @@ app.whenReady().then(async () => {
     await until(() => [...document.querySelectorAll('.entity-suggest [role="option"]')].some(o => o.textContent.startsWith('Smoke Vault')), 'the @ picker for a location')
     await notesKey('Enter')
     await until(s => document.querySelectorAll(`${s} .entity-link`).length === 2, 'the location link', prose)
-    for (let i = 0; i < 30 && !(await savedNotes()).includes('[Smoke Vault](location:vault)'); i++) await sleep(100)
+    // A web link, typed as Markdown: it becomes a link (saved as the same Markdown).
+    await typeNotes('(see the ')
+    await keyNotes('[4e wiki](https://example.org/4e)')
+    await until(s => document.querySelector(`${s} a.web-link`)?.textContent === '4e wiki', 'the web link', prose)
+    for (let i = 0; i < 30 && !(await savedNotes()).includes('[4e wiki](https://example.org/4e)'); i++) await sleep(100)
+    // Entity links have no tooltip (it would cover their hover card).
+    if (await js(() => !!document.querySelector('.entity-link[title]'))) throw new Error('An entity link has a tooltip')
     const notes = await savedNotes()
-    if (!/^## The vault\n\nA vault of soot\. The idol sits on a plinth, guarded by \[Smoke Fight\]\(encounter:smoke-fight\) in \[Smoke Vault\]\(location:vault\)/.test(notes)) throw new Error('The description was not saved as Markdown: ' + JSON.stringify(notes))
+    if (!/^## The vault\n\nA vault of soot\. The idol sits on a plinth, guarded by \[Smoke Fight\]\(encounter:smoke-fight\) in \[Smoke Vault\]\(location:vault\) \(see the \[4e wiki\]\(https:\/\/example\.org\/4e\)/.test(notes)) throw new Error('The description was not saved as Markdown: ' + JSON.stringify(notes))
     // The encounter's header shows its encounter level at the right, as the builder's does: 1,675 XP for one PC is
     // nearest a level 17 monster's 1,600 (DMG p. 57). After it, a pill names its difficulty for the party it's planned
     // for, level 4: 13 levels above is Deadly (DMG p. 56), in the builder's difficulty bar color for Deadly.
@@ -266,6 +277,13 @@ app.whenReady().then(async () => {
     // In read mode a click on a link opens what it links to.
     await js(() => [...document.querySelectorAll('.location-notes .entity-link')].find(a => a.dataset.entityKind === 'encounter').click())
     await until(() => document.querySelector('select.encounter-variant')?.value === 'smoke-fight', 'the linked encounter, opened from the description')
+    // A web link opens in the system browser (main sends window.open there; stubbed here so no browser starts).
+    await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Locations')).click())
+    await until(() => [...document.querySelectorAll('*')].some(el => el.children.length === 0 && el.textContent.trim() === 'Smoke Vault'), 'the location list')
+    await js(() => [...document.querySelectorAll('*')].find(el => el.children.length === 0 && el.textContent.trim() === 'Smoke Vault').click())
+    await until(() => !!document.querySelector('.location-notes a.web-link'), 'the web link in read mode')
+    const opened = await js(() => { const urls = []; const open = window.open; window.open = u => { urls.push(String(u)); return null }; document.querySelector('.location-notes a.web-link').click(); window.open = open; return urls })
+    if (JSON.stringify(opened) !== JSON.stringify(['https://example.org/4e']) || await js(() => !!document.querySelector('.location-page')) !== true) throw new Error('The web link did not open in the browser: ' + JSON.stringify(opened))
 
     // ── A location without an encounter: a skill challenge from its Skill challenges tab becomes its encounter (named
     // after the location), run on the page; renaming the location renames it ──
