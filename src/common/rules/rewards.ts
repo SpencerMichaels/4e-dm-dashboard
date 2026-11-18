@@ -25,14 +25,10 @@ export const encounterPartySize = (e: Pick<Encounter, 'partySize'>, partySize: n
 export const encounterFrame = (e: Pick<Encounter, 'level'>, partyLevel: number | undefined): number | undefined => e.level ?? partyLevel
 
 /**
- * A treasure's level frame, the level whose budget it counts toward: an encounter's treasure has its encounter's
- * (`encounterFrame`), a quest's reward its quest's; a location's or unplaced treasure keeps its own `level`. A place
- * that no longer exists, or an encounter with no level while the party has none, leaves the treasure's own.
+ * A treasure's level frame, the level whose budget it counts toward: a quest's reward has its quest's; a place's or
+ * unplaced treasure keeps its own `level` (as does a reward whose quest no longer exists).
  */
-export function treasureFrame(t: Pick<Treasure, 'level' | 'encounterId' | 'questId'>, encounters: Pick<Encounter, 'id' | 'level'>[],
-  quests: Pick<Quest, 'id' | 'level'>[], partyLevel: number | undefined): number {
-  const e = t.encounterId ? encounters.find(x => x.id === t.encounterId) : undefined
-  if (e) return encounterFrame(e, partyLevel) ?? t.level
+export function treasureFrame(t: Pick<Treasure, 'level' | 'questId'>, quests: Pick<Quest, 'id' | 'level'>[]): number {
   const q = t.questId ? quests.find(x => x.id === t.questId) : undefined
   return q?.level ?? t.level
 }

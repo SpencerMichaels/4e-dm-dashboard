@@ -24,7 +24,7 @@ import { treasureShare } from '@common/rules/treasure'
 import { useCampaignStore } from '../../stores/campaign-store'
 import { ItemPreview, RecordSelector, SelectorTabs, challengeRefOf, itemRefOf, recordPick, trapRefOf, type SelectorPick, type SelectorTab } from './EncounterSelectors'
 import { TrapPreview, trapKey } from './EncounterTraps'
-import { TreasureList, usePlaceTreasure } from './EncounterTreasure'
+import { TreasureList, usePlaceTreasure } from './LocationTreasure'
 import { ChallengePreview, createChallenge } from './SkillChallenges'
 import { LocationTraps, SectionHeader, addChallengeHere, attachEncounter, type LocationDetail } from './location-rows'
 import { EncounterPickPreview, EncounterSection, EncounterSelector, useUnplacedEncounters } from './location-encounters'
@@ -78,7 +78,7 @@ function LocationPage({ location, onLocation }: { location: Location; onLocation
 }
 
 const COLLAPSED_KEY = 'location-sections-collapsed'
-type Section = 'encounter' | 'traps' | 'treasure' | 'places'
+type Section = 'encounter' | 'traps' | 'treasure' | 'places' | 'events'
 
 /** Which of the page's sections are collapsed (from their headers); remembered in this window, a convenience. */
 function useCollapsedSections(): [Section[], (s: Section) => void] {
@@ -116,8 +116,8 @@ export function LocationView({ location, onLocation, editing, actions, compact, 
   const [treasureId, setTreasureId] = useState<string | null>(null)
   const [detail, setDetail] = useState<LocationDetail | null>(null)
   const [collapsed, toggle] = useCollapsedSections()
-  // A place just made from the add row: its name is typed first.
-  const [newPlaceId, setNewPlaceId] = useState<string | null>(null)
+  // A place or event just made from the add row: its name is typed first.
+  const [newId, setNewId] = useState<string | null>(null)
   // Another location shows nothing selected; leaving edit mode drops what a tab picked.
   useEffect(() => setDetail(null), [location.id])
   useEffect(() => { if (!editing) setDetail(d => d && (d.kind === 'pick' || d.kind === 'encounter') ? null : d) }, [editing])
@@ -136,8 +136,9 @@ export function LocationView({ location, onLocation, editing, actions, compact, 
       <div className="location-content" style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)', alignItems: 'flex-start' }}>
         <Description location={location} onLocation={onLocation} editing={editing} />
         <div style={{ flex: '1 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-          <LocationPlaces location={location} editing={editing} newPlaceId={newPlaceId} />
-          <LocationAdds location={location} onNewPlace={setNewPlaceId} />
+          <LocationPlaces location={location} editing={editing} newId={newId} />
+          <LocationPlaces location={location} kind="event" editing={editing} newId={newId} />
+          <LocationAdds location={location} onNew={setNewId} />
           <EncounterSection location={location} editing={editing} />
           {hasTraps && (
             <div className="stat-block-4e location-traps-section" style={{ fontSize: 12, lineHeight: 1.5 }}>
@@ -168,8 +169,9 @@ export function LocationView({ location, onLocation, editing, actions, compact, 
           {/* Room for its scrollbar always, so a growing list doesn't shift it. */}
           <div className="location-content" style={{ flex: '1 1 0', minHeight: 0, overflowY: 'auto', scrollbarGutter: 'stable', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
             <Description location={location} onLocation={onLocation} editing={editing} page />
-            <LocationPlaces location={location} editing={editing} collapsed={collapsed.includes('places')} onToggle={() => toggle('places')} newPlaceId={newPlaceId} />
-            <LocationAdds location={location} onNewPlace={setNewPlaceId} />
+            <LocationPlaces location={location} editing={editing} collapsed={collapsed.includes('places')} onToggle={() => toggle('places')} newId={newId} />
+            <LocationPlaces location={location} kind="event" editing={editing} collapsed={collapsed.includes('events')} onToggle={() => toggle('events')} newId={newId} />
+            <LocationAdds location={location} onNew={setNewId} />
             <EncounterSection location={location} editing={editing} collapsed={collapsed.includes('encounter')} onToggle={() => toggle('encounter')}
               selectedKey={detail?.key} onSelect={selectHere} />
             {/* Only once it has a trap, even while editing (traps are added from the Traps tab). */}
@@ -289,6 +291,8 @@ function LocationBanner({ location, onLocation, actions, height, renameOnOpen, t
       onKeyDown={e => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setRenaming(null) }}
       style={{ color: 'inherit', font: 'inherit', width: 'auto', fieldSizing: 'content', minWidth: '6ch' } as React.CSSProperties} />
     : <span className="sb-name location-name" title={editing ? 'Double-click to rename' : undefined} onDoubleClick={editing ? () => setRenaming(location.name) : undefined}>{location.name || 'Unnamed location'}</span>
+  // An event says so before its name.
+  const eventMark = location.event && <span className="location-event-mark" title="An event: something that happens in the place holding it" style={{ display: 'inline-flex', flexShrink: 0 }}><Icon name="zap" label="Event" /></span>
   const icons = (
     <span className="sb-header-actions" style={url ? { margin: 0 } : undefined}>
       <button className="sb-icon-btn" onClick={() => showLocation(location)} aria-label="Show to players"
@@ -302,7 +306,7 @@ function LocationBanner({ location, onLocation, actions, height, renameOnOpen, t
   )
   if (!url) return (
     <div className="stat-block-4e location-banner" style={{ flexShrink: 0 }}>
-      <div className="sb-header" style={{ gap: 6 }}><LocationPath location={location} style={{ opacity: 0.75 }} />{name}{icons}</div>
+      <div className="sb-header" style={{ gap: 6 }}><LocationPath location={location} style={{ opacity: 0.75 }} />{eventMark}{name}{icons}</div>
     </div>
   )
   return (
@@ -311,7 +315,7 @@ function LocationBanner({ location, onLocation, actions, height, renameOnOpen, t
       <div style={{ position: 'absolute', top: 6, right: 6, color: 'var(--on-dark)', filter: 'drop-shadow(0 1px 2px var(--overlay))' }}>{icons}</div>
       <div style={{ position: 'absolute', left: 12, right: thin ? 140 : 12, bottom: thin ? 0 : 8, top: thin ? 0 : undefined, display: 'flex', alignItems: thin ? 'center' : 'flex-start', color: 'var(--on-dark)', fontFamily: 'var(--font-display)', fontSize: thin ? 'var(--font-size-lg)' : 'var(--font-size-2xl)', fontWeight: 600, textShadow: '0 1px 3px var(--overlay)', whiteSpace: 'nowrap', overflow: 'hidden', flexDirection: thin ? 'row' : 'column', gap: thin ? 6 : 0, justifyContent: thin ? undefined : 'flex-end' }}>
         <LocationPath location={location} style={{ flexWrap: 'nowrap' }} />
-        {name}
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>{eventMark}{name}</span>
       </div>
     </div>
   )

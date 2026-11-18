@@ -24,7 +24,13 @@ export interface Location {
   description: string      // What the place is and notes about what is there (plain text)
   imageId?: string          // Reference to uploaded image
   sceneImageId?: string     // Background for the player screen and the location page's banner
-  parentId?: string         // Parent location for hierarchy
+  parentId?: string         // The place holding it (a town's building, a crypt's room); none at the top level
+  /**
+   * An event, not a place: something that happens in the place holding it (an ambush anywhere in town), listed with
+   * places as the books list events. Like a place it has a description, at most one encounter, traps and treasure; it
+   * never holds places and is never on a map. A place where it may happen can @-mention it.
+   */
+  event?: boolean
   traps?: TrapRef[]         // Traps and hazards here, the location's own
   // Its encounter (at most one) is the one whose `locationId` is this location.
   tags: string[]

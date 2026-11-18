@@ -78,21 +78,14 @@ describe('running a skill challenge', () => {
 })
 
 describe('treasure level frame', () => {
-  const encounters = [{ id: 'e6', level: 6 }, { id: 'e-party' }]
   const quests = [{ id: 'q8', level: 8 }]
 
-  it("follows its encounter's level, or its quest's", () => {
-    expect(treasureFrame({ level: 4, encounterId: 'e6' }, encounters, quests, 5)).toBe(6)
-    expect(treasureFrame({ level: 4, questId: 'q8' }, encounters, quests, 5)).toBe(8)
+  it("follows its quest's level", () => {
+    expect(treasureFrame({ level: 4, questId: 'q8' }, quests)).toBe(8)
   })
 
-  it("takes the party's level for an encounter with none of its own", () => {
-    expect(treasureFrame({ level: 4, encounterId: 'e-party' }, encounters, quests, 5)).toBe(5)
-    expect(treasureFrame({ level: 4, encounterId: 'e-party' }, encounters, quests, undefined)).toBe(4)
-  })
-
-  it('keeps its own level on a location, unplaced, or when its place is gone', () => {
-    expect(treasureFrame({ level: 4 }, encounters, quests, 5)).toBe(4)
-    expect(treasureFrame({ level: 4, encounterId: 'deleted' }, encounters, quests, 5)).toBe(4)
+  it('keeps its own level in a place, unplaced, or when its quest is gone', () => {
+    expect(treasureFrame({ level: 4 }, quests)).toBe(4)
+    expect(treasureFrame({ level: 4, questId: 'deleted' }, quests)).toBe(4)
   })
 })

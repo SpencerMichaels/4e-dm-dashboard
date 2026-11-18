@@ -1,5 +1,5 @@
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react'
-import type { Encounter, Creature, CreatureRecord, CompendiumEntry, EncounterCreature, EncounterRowPreview, EncounterTrap, RecordArt, Treasure } from '@common/types'
+import type { Encounter, Creature, CreatureRecord, CompendiumEntry, EncounterCreature, EncounterRowPreview, EncounterTrap, RecordArt } from '@common/types'
 import { MultiSelectDropdown } from '@renderer/components/shared/MultiSelectDropdown'
 import { useHotkeys } from '@renderer/hooks/use-hotkeys'
 import { useCompendium } from '../compendium/use-compendium'
@@ -15,15 +15,10 @@ import { EncounterTraps, TrapPreview, trapKey, useTrapRows, withTrap } from './E
 import { CountStepper, ListHeader, ListRow, LevelStepper, RemoveButton, RowCells, RowName, mutedCell } from './encounter-rows'
 import { ChallengePreview, EncounterChallenges, createChallenge, withChallenge } from './SkillChallenges'
 import { challengeKey, useChallengeFacts } from '../challenge/challenge-refs'
-import { ItemPreview, RecordSelector, SelectorTabs, challengeRefOf, itemRefOf, trapRefOf, type SelectorPick, type SelectorTab } from './EncounterSelectors'
+import { RecordSelector, SelectorTabs, challengeRefOf, trapRefOf, type SelectorPick, type SelectorTab } from './EncounterSelectors'
 import { useRecordList } from '../compendium/RecordList'
-import { CHALLENGE_KIND, ITEM_KIND, TRAP_KIND } from '../compendium/record-kinds'
-import { createTreasure, deleteTreasure, levelTreasure, useParty, usePlaces } from '../treasure/treasure-data'
-import { EncounterTreasureList, useEncounterTreasure } from './EncounterTreasure'
-import { useItemFacts } from '../treasure/item-refs'
-import { treasureShare } from '@common/rules/treasure'
-import { RewardsMeter } from '../rewards/RewardsMeter'
-import { challengeLevel, challengeXp, encounterFrame, encounterPartySize, isSkillChallenge, xpToNextLevel } from '@common/rules/rewards'
+import { CHALLENGE_KIND, TRAP_KIND } from '../compendium/record-kinds'
+import { challengeLevel, challengeXp, encounterFrame, encounterPartySize, isSkillChallenge } from '@common/rules/rewards'
 import { useTraps } from '../trap/trap-refs'
 import { EncounterDiseases } from '../disease/disease-refs'
 import { contentText } from '@common/rules/diseases'
@@ -171,24 +166,17 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
   const [selectedTrapKey, setSelectedTrapKey] = useState<string | null>(null)
   // The encounter's skill challenge row shown in the right pane.
   const [selectedChallengeKey, setSelectedChallengeKey] = useState<string | null>(null)
-  // The treasure row (treasure mode) shown in the right pane, when it's an item.
-  const [selectedTreasureId, setSelectedTreasureId] = useState<string | null>(null)
-  const selectedTreasure = useEncounterTreasure(encounter.id).find(t => t.id === selectedTreasureId)
   const challengeFacts = useChallengeFacts()
-  // The selectors under the encounter (Monsters, Traps, Skill challenges; Items in treasure mode) and what a list has picked to preview.
+  // The selectors under the encounter (Monsters, Traps, Skill challenges) and what a list has picked to preview.
   const [selectorTab, setSelectorTab] = useState<SelectorTab>('monsters')
   const trapList = useRecordList(TRAP_KIND)
-  const itemList = useRecordList(ITEM_KIND)
   const challengeList = useRecordList(CHALLENGE_KIND)
   const [selectorPick, setSelectorPick] = useState<SelectorPick | null>(null)
-  const pickFromSelector = (p: SelectorPick) => { setSelectorPick(p); setSelectedTrapKey(null); setSelectedRowKey(null); setSelectedChallengeKey(null); setSelectedTreasureId(null) }
-  const selectTreasure = (id: string | null) => { setSelectedTreasureId(id); if (id) setSelectorPick(null) }
-  const selectChallenge = (key: string | null) => { setSelectedChallengeKey(key); if (key) { setSelectedRowKey(null); setSelectedTrapKey(null); setPreviewId(null); setPreviewCreature(null); setSelectorPick(null); setSelectedTreasureId(null) } }
+  const pickFromSelector = (p: SelectorPick) => { setSelectorPick(p); setSelectedTrapKey(null); setSelectedRowKey(null); setSelectedChallengeKey(null) }
+  const selectChallenge = (key: string | null) => { setSelectedChallengeKey(key); if (key) { setSelectedRowKey(null); setSelectedTrapKey(null); setPreviewId(null); setPreviewCreature(null); setSelectorPick(null) } }
   // Picking anything else (a row, a trap row, a monster) previews that instead.
-  useEffect(() => { if (selectedRowKey || selectedTrapKey || previewId) { setSelectorPick(null); setSelectedChallengeKey(null); setSelectedTreasureId(null) } }, [selectedRowKey, selectedTrapKey, previewId])
+  useEffect(() => { if (selectedRowKey || selectedTrapKey || previewId) { setSelectorPick(null); setSelectedChallengeKey(null) } }, [selectedRowKey, selectedTrapKey, previewId])
   const pick = !templateModeKey && selectorTab !== 'monsters' ? selectorPick : null
-  // Treasure mode is the Items tab: the encounter's treasure (and its level's treasure meter) in place of its list.
-  const treasureMode = selectorTab === 'items' && !templateModeKey
 
   // Calculate total XP: 1 template = elite (2×), 2 templates = solo (5×), minion = standard / 4
   const totalXP = useMemo(() => {
@@ -216,31 +204,6 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
     return xp
   }, [encounter.creatures, encounter.challenges, challengeFacts, partyLevel, allTraps, resolveInfo, trapRows])
 
-  // Treasure mode's meter: the level's treasure as the Rewards page meters it, with this encounter's apart and its
-  // even share (its XP per PC as a fraction of what the level takes).
-  const allTreasures = useCampaignStore(s => s.treasures)
-  const levelPlans = useCampaignStore(s => s.levelPlans)
-  const itemFacts = useItemFacts()
-  const { placeOf, frameOf } = usePlaces()
-  const rewardsParty = useParty()
-  const treasureMeter = useMemo(() => {
-    if (!treasureMode || partyLevel == null) return null
-    const facts = (t: Treasure) => t.item ? itemFacts(t.item) : undefined
-    const elsewhere = allTreasures.filter(t => t.encounterId !== encounter.id)
-    const level = levelTreasure(partyLevel, levelPlans, elsewhere, rewardsParty.size, facts, t => !!placeOf(t), frameOf)
-    const here = allTreasures.filter(t => t.encounterId === encounter.id)
-    const mine = here.map(t => treasureShare(t, facts(t), partyLevel))
-    const need = xpToNextLevel(partyLevel)
-    return {
-      ...level,
-      encounter: {
-        items: mine.filter(s => s.item).length,
-        gp: mine.reduce((sum, s) => sum + s.gp, 0),
-        potions: here.filter(t => facts(t)?.potion).length,
-        share: need && partySize > 0 ? totalXP / partySize / need : undefined,
-      },
-    }
-  }, [treasureMode, partyLevel, allTreasures, levelPlans, rewardsParty.size, itemFacts, placeOf, frameOf, encounter.id, totalXP, partySize])
 
   // Actual encounter level from creatures currently added
   const actualEL = partyReady && totalXP > 0 ? encounterLevel(totalXP, partySize!) : undefined
@@ -343,10 +306,6 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
 
   // Delete/Backspace removes the selected row, whatever its kind (a location's trap isn't the encounter's to remove).
   const removeSelected = () => {
-    if (treasureMode) {
-      if (selectedTreasureId) { void deleteTreasure(selectedTreasureId); setSelectedTreasureId(null) }
-      return
-    }
     if (selectedRowKey) { removeCreature(selectedRowKey); setSelectedRowKey(null) }
     else if (selectedTrapKey && (encounter.traps ?? []).some(t => trapKey(t) === selectedTrapKey)) {
       const traps = (encounter.traps ?? []).filter(t => trapKey(t) !== selectedTrapKey)
@@ -550,35 +509,19 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
           )}
         </div>
 
-        {/* Difficulty bar; in treasure mode the level's treasure meter covers it (it keeps its space, so nothing moves) */}
-        <div style={{ position: 'relative' }}>
-          <div style={{ visibility: treasureMode && treasureMeter ? 'hidden' : undefined }}>
-            {partyReady && difficulty ? (
-              <DifficultyBar totalXP={totalXP} partySize={partySize!} partyLevel={partyLevel!}
-                difficulty={difficulty} targetDelta={targetDelta} onSetTarget={setTargetDelta} />
-            ) : (
-              <div style={{ padding: '8px', color: 'var(--muted)', fontSize: 11, fontStyle: 'italic' }}>
-                Set party size and level to see difficulty.
-              </div>
-            )}
+        {/* Difficulty bar */}
+        {partyReady && difficulty ? (
+          <DifficultyBar totalXP={totalXP} partySize={partySize!} partyLevel={partyLevel!}
+            difficulty={difficulty} targetDelta={targetDelta} onSetTarget={setTargetDelta} />
+        ) : (
+          <div style={{ padding: '8px', color: 'var(--muted)', fontSize: 11, fontStyle: 'italic' }}>
+            Set party size and level to see difficulty.
           </div>
-          {treasureMode && treasureMeter && (
-            <div className="encounter-treasure-meter" style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}
-              title={`Level ${partyLevel}'s treasure (Rewards page), with this encounter's in green`}>
-              <RewardsMeter tally={treasureMeter.tally} budget={treasureMeter.budget} budgetLabel={treasureMeter.mode === 'free' ? 'DMG budget' : 'budget'} encounter={treasureMeter.encounter} />
-            </div>
-          )}
-        </div>
+        )}
 
 
-        {/* What the encounter holds, in one scrolling body: creatures, traps, its skill challenge, treasure, diseases. */}
+        {/* What the encounter holds, in one scrolling body: creatures, traps, its skill challenges, diseases. */}
         <div className="encounter-body" style={{ flex: 1, minHeight: 0, overflowX: 'hidden', overflowY: 'auto' }}>
-        {/* Treasure mode shows the encounter's treasure in place of its list, for the Items table below to add to. */}
-        {treasureMode ? (
-          <div className="encounter-treasure-list">
-            <EncounterTreasureList encounterId={encounter.id} selectedId={selectedTreasureId} onSelect={selectTreasure} />
-          </div>
-        ) : <>
         {/* The encounter's list (creatures, then traps, then skill challenges) — column headers */}
         {hasRows && <ListHeader labels={['Name', 'Lvl', 'Role', 'XP', '×', 'Total']} />}
 
@@ -753,14 +696,13 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
         </div>
 
         <EncounterDiseases sources={diseaseSources} />
-        </>}
 
         </div>{/* end encounter body */}
 
       </div>{/* end encounter card */}
 
       {/* Bottom of left column: creature search OR template search. One box with the card's share of the height,
-          whatever it holds (the tabs and a list, or treasure mode's Items list alone), so the card never resizes. */}
+          whatever it holds (the tabs and a list), so the card never resizes. */}
       <div className="encounter-selectors" style={{ flex: '1 1 0', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', minHeight: 0 }}>
       {templateModeKey ? (() => {
         const targetEc = encounter.creatures.find(c => ecMatches(c, templateModeKey))
@@ -830,14 +772,8 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
                   onAdd={r => save({ challenges: withChallenge(encounter.challenges ?? [], challengeRefOf(r)) })}
                   headerExtra={<button className="btn btn-sm" title="A new skill challenge in this campaign, added to the encounter (it follows the party's level; edit it on the Skill Challenges page)"
                     onClick={async () => { const c = await createChallenge(); save({ challenges: withChallenge(encounter.challenges ?? [], { challengeId: c.challengeId }) }); selectChallenge(challengeKey({ challengeId: c.challengeId })) }}>New</button>} />
-            : selectorTab === 'traps'
-              ? <RecordSelector kind="trap" list={trapList} pick={selectorPick} onPick={pickFromSelector}
-                  onAdd={r => save({ traps: withTrap(encounter.traps ?? [], trapRefOf(r)) })} />
-              // Items: treasure placed in this encounter, whose treasure the list above shows on this tab.
-              : <RecordSelector kind="item" list={itemList} pick={selectorPick} onPick={pickFromSelector}
-                  onAdd={r => void createTreasure(partyLevel ?? 1, { item: itemRefOf(r), encounterId: encounter.id })}
-                  headerExtra={<button className="btn btn-sm" onClick={() => void createTreasure(partyLevel ?? 1, { money: { text: '', gp: 0 }, encounterId: encounter.id })}
-                    title="Add coins, gems, or art objects (double-click its row to describe it)">+ Currency</button>} />}
+            : <RecordSelector kind="trap" list={trapList} pick={selectorPick} onPick={pickFromSelector}
+                  onAdd={r => save({ traps: withTrap(encounter.traps ?? [], trapRefOf(r)) })} />}
         </>
       )}
       </div>{/* end selectors */}
@@ -845,11 +781,10 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
 
       {/* ─── Right column: preview ─── */}
       <div ref={previewRef} className="stat-block-4e" style={{ flex: '1 1 320px', minWidth: 280, overflow: 'auto', minHeight: 0, fontSize: 12 }}>
-        {pick ? (pick.kind === 'trap' ? <TrapPreview row={{ ...pick.ref, count: 1 }} /> : pick.kind === 'challenge' ? <ChallengePreview challenge={pick.ref} /> : <ItemPreview item={pick.ref} />)
+        {pick ? (pick.kind === 'trap' ? <TrapPreview row={{ ...pick.ref, count: 1 }} /> : pick.kind === 'challenge' ? <ChallengePreview challenge={pick.ref} /> : null)
           : selectedChallengeKey && !templateModeKey ? (() => { const row = (encounter.challenges ?? []).find(r => challengeKey(r) === selectedChallengeKey); return row ? <ChallengePreview challenge={row} level={challengeLevel(row, challengeFacts(row), partyLevel)} /> : null })()
-          : selectedTrapKey && !templateModeKey ? <TrapPreview row={allTraps.find(t => trapKey(t) === selectedTrapKey)} />
-          : selectedTreasure?.item && treasureMode ? <ItemPreview item={selectedTreasure.item} /> : null}
-        {pick || ((selectedTrapKey || selectedChallengeKey) && !templateModeKey) || (selectedTreasure && treasureMode) ? null : (() => {
+          : selectedTrapKey && !templateModeKey ? <TrapPreview row={allTraps.find(t => trapKey(t) === selectedTrapKey)} /> : null}
+        {pick || ((selectedTrapKey || selectedChallengeKey) && !templateModeKey) ? null : (() => {
           // Template mode: live merged preview of the target row + (optional) hovered template
           if (templateModeKey) {
             const targetEc = templateTarget

@@ -7,7 +7,6 @@ import type { ItemFacts } from '@common/rules/treasure'
 import { Icon } from '../shared/Icon'
 import { missingName } from '../shared/missing'
 import { deleteTreasure, gp, useLiveTreasure, usePlaces } from './treasure-data'
-import { encounterName } from '../campaign/encounter-name'
 
 const small = { fontSize: 'var(--font-size-xs)' }
 const muted = { ...small, color: 'var(--muted)', whiteSpace: 'nowrap' as const }
@@ -23,13 +22,13 @@ export function TreasureRow({ treasure, facts, showLevel, showPlace = true, slot
   slots?: TreasureSlot[]
 }) {
   const [t, update] = useLiveTreasure(treasure)
-  // An encounter's or quest's treasure is granted when it ends (grant.tsx), so it shows only whether it was;
-  // the Rewards page's list (where places show) keeps the checkbox, to correct a grant.
-  const granted = !!(t.encounterId || t.questId) && !showPlace
+  // A quest's reward is granted when it's done (grant.tsx), so it shows only whether it was; the Rewards page's list
+  // (where places show) keeps the checkbox, to correct a grant.
+  const granted = !!t.questId && !showPlace
   return (
     <div className="treasure-row sb-row" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
       {granted
-        ? <span className="treasure-granted" title={t.found ? 'Granted to the party' : 'Granted when its encounter or quest ends'} style={{ ...muted, display: 'inline-flex', width: 13, justifyContent: 'center' }}>
+        ? <span className="treasure-granted" title={t.found ? 'Granted to the party' : 'Granted when its quest is done'} style={{ ...muted, display: 'inline-flex', width: 13, justifyContent: 'center' }}>
           {t.found && <Icon name="check" label="Granted" />}</span>
         : <input type="checkbox" checked={!!t.found} onChange={e => update({ found: e.target.checked || undefined })}
           title="The party has found this" aria-label="Found" />}
@@ -59,16 +58,19 @@ export function TreasureRow({ treasure, facts, showLevel, showPlace = true, slot
   )
 }
 
-/** Where a treasure is: unplaced, a location, an encounter, or a quest's reward. */
+/** Where a treasure is: unplaced, a place (a location or an event), or a quest's reward. */
 function PlacePicker({ treasure: t, onChange }: { treasure: Treasure; onChange: (patch: Partial<Treasure>) => void }) {
-  const { locations, encounters, quests, placeOf, frameOf } = usePlaces()
+  const { locations, quests, placeOf, frameOf } = usePlaces()
   const place = placeOf(t)
+  const byName = [...locations].sort((a, b) => a.name.localeCompare(b.name))
+  const places = byName.filter(l => !l.event)
+  const events = byName.filter(l => l.event)
   const value = place ? `${place.kind[0]}:${place.id}` : ''
   return (
     <select className="ghost" value={value} aria-label="Placed in" title="Where the party finds it (a quest: its reward)"
       onChange={e => {
         const [kind, id] = e.target.value.split(':')
-        const moved = { ...t, locationId: kind === 'l' ? id : undefined, encounterId: kind === 'e' ? id : undefined, questId: kind === 'q' ? id : undefined }
+        const moved = { ...t, locationId: kind === 'l' ? id : undefined, questId: kind === 'q' ? id : undefined }
         // Its level is its place's now (treasureFrame); it keeps the level it had for a place without one, and a slot
         // of another level's plan no longer applies.
         const level = frameOf(t)
@@ -76,8 +78,8 @@ function PlacePicker({ treasure: t, onChange }: { treasure: Treasure; onChange: 
       }}
       style={{ ...small, maxWidth: 160, color: place ? 'inherit' : 'var(--muted)' }}>
       <option value="">Not placed</option>
-      {locations.length > 0 && <optgroup label="Locations">{locations.map(l => <option key={l.id} value={`l:${l.id}`}>{l.name}</option>)}</optgroup>}
-      {encounters.length > 0 && <optgroup label="Encounters">{encounters.map(e => <option key={e.id} value={`e:${e.id}`}>{encounterName(e, locations)}</option>)}</optgroup>}
+      {places.length > 0 && <optgroup label="Locations">{places.map(l => <option key={l.id} value={`l:${l.id}`}>{l.name}</option>)}</optgroup>}
+      {events.length > 0 && <optgroup label="Events">{events.map(l => <option key={l.id} value={`l:${l.id}`}>{l.name}</option>)}</optgroup>}
       {quests.length > 0 && <optgroup label="Quest rewards">{quests.map(q => <option key={q.id} value={`q:${q.id}`}>{q.name}</option>)}</optgroup>}
     </select>
   )

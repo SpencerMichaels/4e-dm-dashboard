@@ -1,10 +1,11 @@
 // The Locations page: the campaign's places as a tree (a room in a crypt in a town, by `Location.parentId`), laid out
 // like a compendium page: the tree with its columns (its encounter's level and difficulty, its traps, its treasure not
 // yet found) beside the selected place as its page reads, compact (LocationView). Click selects, double click renames,
-// Enter or the banner's open icon opens its page. Drag a row onto another to move it inside, or onto the headings to
+// Enter or the banner's open icon opens its page. Events (`Location.event`) are rows too, after the places beside them,
+// marked with a bolt; they hold nothing. Drag a row onto another to move it inside, or onto the headings to
 // move it to the top level. Keys, with the list focused: j/k or the arrows move, h/l collapse and expand (h on a
-// collapsed place goes to its parent), Enter opens, r renames, Delete deletes; n makes a place inside the selected one,
-// N one beside it.
+// collapsed place goes to its parent), Enter opens, r renames, Delete deletes; n makes a place inside the selected one
+// (beside an event), N one beside it.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Location } from '@common/types'
@@ -76,15 +77,19 @@ export function LocationsView() {
   }, [selected?.id])
   useEffect(() => { listRef.current?.focus() }, [])
 
-  const create = async (parentId: string | undefined) => {
-    const l = await createLocation('New Location', parentId)
+  const create = async (parentId: string | undefined, event?: boolean) => {
+    const l = await createLocation(event ? 'New Event' : 'New Location', parentId, event)
     if (parentId) setCollapsed(parentId, false)
     setSearch('')
     setSelectedId(l.id)
     setRenamingId(l.id)
   }
-  const createInside = () => void create(selected?.id)
+  // An event holds nothing: inside one means beside it.
+  const holder = selected && (selected.event ? parentOf(locations, selected) : selected.id)
+  const createInside = () => void create(holder)
   const createBeside = () => void create(selected ? parentOf(locations, selected) : undefined)
+  const createEvent = () => void create(holder, true)
+  const holderName = holder ? locations.find(l => l.id === holder)?.name : undefined
   useHotkeys([{ key: 'n', handler: createInside }, { key: 'N', shift: true, handler: createBeside }])
 
   const open = (l: Location) => setView({ type: 'location', locationId: l.id })
@@ -152,7 +157,9 @@ export function LocationsView() {
             <button className="sb-icon-btn locations-new-beside" onClick={createBeside} aria-label="New location beside the selected one"
               title={`New location beside ${selected ? `"${selected.name}"` : 'the others'} (Shift+N)`}><Icon name="list-plus" /></button>
             <button className="sb-icon-btn locations-new" onClick={createInside} aria-label="New location inside the selected one"
-              title={selected ? `New location inside "${selected.name}" (N)` : 'New location (N)'}><Icon name="plus" /></button>
+              title={holderName ? `New location inside "${holderName}" (N)` : 'New location (N)'}><Icon name="plus" /></button>
+            <button className="sb-icon-btn locations-new-event" onClick={createEvent} aria-label="New event in the selected place"
+              title={holderName ? `New event in "${holderName}": something that happens there, with its own encounter and treasure` : 'New event: something that happens, with its own encounter and treasure'}><Icon name="zap" /></button>
           </span>
         </div>
         {/* Empty: the band under the title bar, as on the compendium pages (their filters). */}
@@ -260,7 +267,10 @@ function LocationRow({ row, xp, party, selected, expanded, dropping, renaming, o
               onClick={e => e.stopPropagation()} onBlur={() => onRenamed(name.trim())}
               onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') onRenamed(name.trim()); if (e.key === 'Escape') onRenamed('') }}
               onFocus={e => e.target.select()} style={{ color: 'inherit', font: 'inherit', flex: 1, minWidth: 0 }} />
-          : <span className="location-tree-name" title={l.name} onDoubleClick={onRename} style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.name || <span style={{ color: 'var(--muted)' }}>Unnamed location</span>}</span>}
+          : <>
+              {l.event && <span title="An event" style={{ display: 'inline-flex', flexShrink: 0 }}><Icon name="zap" label="Event" /></span>}
+              <span className="location-tree-name" title={l.name} onDoubleClick={onRename} style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.name || <span style={{ color: 'var(--muted)' }}>{l.event ? 'Unnamed event' : 'Unnamed location'}</span>}</span>
+            </>}
       </span>
       <EncounterCell locationId={l.id} xp={xp} party={party} />
       <span style={{ ...FITS, color: traps ? undefined : 'var(--muted)' }}>{traps || '–'}</span>

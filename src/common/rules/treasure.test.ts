@@ -99,11 +99,11 @@ describe('tally', () => {
       t({ money: { text: '200 gp', gp: 200 }, found: true }),
       t({ money: { text: '50 gp', gp: 50 }, locationId: 'loc' }),
       t({ item: { compendiumId: 'potion' } }),
-      t({ item: { compendiumId: 'sword' }, encounterId: 'enc' }),
+      t({ item: { compendiumId: 'sword' }, questId: 'quest' }),
       t({ item: { compendiumId: 'gone' } }),
     ]
     const facts = (x: Treasure) => x.item?.compendiumId === 'potion' ? potion : x.item?.compendiumId === 'sword' ? sword : null
-    expect(tallyTreasure(list, facts, x => !!(x.locationId || x.encounterId))).toEqual({
+    expect(tallyTreasure(list, facts, x => !!(x.locationId || x.questId))).toEqual({
       items: { found: 0, placed: 1, planned: 0 },
       gp: { found: 200, placed: 50, planned: 50 },
       potions: 0,

@@ -1,6 +1,6 @@
-// The treasure placed in a location, an encounter, or a quest (its reward): its rows, and adding an item or monetary
-// treasure here. The same records the Rewards page budgets. A location's treasure has a level field (the party level it's
-// planned for); an encounter's or quest's takes that level from its place (`treasureFrame`), so it has none.
+// The treasure placed in a location or a quest (its reward): its rows, and adding an item or monetary treasure here.
+// The same records the Rewards page budgets. A location's treasure has a level field (the party level it's planned
+// for); a quest's takes that level from its quest (`treasureFrame`), so it has none.
 
 import type { Treasure } from '@common/types'
 import { useCampaignStore } from '../../stores/campaign-store'
@@ -10,11 +10,11 @@ import { ItemSearch, useItemFacts } from './item-refs'
 import { TreasureRow } from './TreasureRow'
 import { createTreasure, useParty, usePlaces } from './treasure-data'
 
-type Place = { locationId: string } | { encounterId: string } | { questId: string }
+type Place = { locationId: string } | { questId: string }
 
 /**
- * `level`: the level frame new treasure here is planned for (an encounter's own level); default the party's level now.
- * `search`: an item search here (the encounter builder adds items from its Items tab instead). Rows have no place
+ * `level`: the level frame new treasure here is planned for (a quest's level); default the party's level now.
+ * `search`: an item search here. Rows have no place
  * picker: the place is this one (moving treasure elsewhere is the Rewards page's).
  */
 export function TreasureSection({ place, label, encounterStyle, level: frame, search = true }: { place: Place; label?: React.ReactNode; encounterStyle?: boolean; level?: number; search?: boolean }) {
@@ -24,7 +24,7 @@ export function TreasureSection({ place, label, encounterStyle, level: frame, se
   const setView = useUiStore(s => s.setView)
   const { frameOf } = usePlaces()
   const here = treasures
-    .filter(t => 'locationId' in place ? t.locationId === place.locationId : 'encounterId' in place ? t.encounterId === place.encounterId : t.questId === place.questId)
+    .filter(t => 'locationId' in place ? t.locationId === place.locationId : t.questId === place.questId)
     .sort((a, b) => frameOf(a) - frameOf(b) || a.createdAt.localeCompare(b.createdAt))
   const level = frame ?? party.level ?? 1
   const add = (patch: Partial<Treasure>) => void createTreasure(level, { ...patch, ...place })

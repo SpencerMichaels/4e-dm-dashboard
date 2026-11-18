@@ -1,11 +1,10 @@
-// The treasure of an encounter or a location in treasure mode, as a list like the encounter's creature list
-// (encounter-rows.tsx): a column header, striped rows on the same columns, click selects (an item previews on the
-// right), x or Delete removes. An item shows its level, rarity (or Consumable) and price; money shows its description
-// (double click to rename, like a creature) and its gp (an input, like a creature's count). An encounter's treasure is
-// granted when the encounter ends (treasure/grant.tsx): a granted one shows a check. Items are added from the Items
-// list below; currency (`money`) from + Currency. A location's treasure has whether it was found (a toggle like a trap's eye, since
-// nothing ends there to grant it); its level frame (`treasureFrame`, its own since a location has no level) is set on the
-// Rewards page, not here.
+// A place's treasure (a location's or an event's), as a list like the encounter's creature list (encounter-rows.tsx):
+// a column header, striped rows on the same columns, click selects (an item previews on the right), x or Delete
+// removes. An item shows its level, rarity (or Consumable) and price; money shows its description (double click to
+// rename, like a creature) and its gp (an input, like a creature's count). Each has whether it was found, a toggle like
+// a trap's eye (End Combat and a Done mark grant its encounter's place's treasure, treasure/grant.tsx). Items are added
+// from the page's Items tab, currency (`money`) from + Currency. Its level frame (`treasureFrame`: its own) is set on
+// the Rewards page, not here.
 
 import type { Treasure } from '@common/types'
 import { useCampaignStore } from '../../stores/campaign-store'
@@ -18,19 +17,14 @@ import { ListHeader, ListRow, PlainNumber, RemoveButton, RowCells, RowName, cont
 
 const cap = (s: string) => s ? s[0].toUpperCase() + s.slice(1) : s
 
-export type TreasurePlace = { encounterId: string } | { locationId: string }
+export type TreasurePlace = { locationId: string }
 
-/** The treasure placed in an encounter or a location, oldest first. */
+/** The treasure placed in a location or an event, oldest first. */
 export const usePlaceTreasure = (place: TreasurePlace) => {
   const treasures = useCampaignStore(s => s.treasures)
   return treasures
-    .filter(t => 'encounterId' in place ? t.encounterId === place.encounterId : t.locationId === place.locationId)
+    .filter(t => t.locationId === place.locationId)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-}
-export const useEncounterTreasure = (encounterId: string) => usePlaceTreasure({ encounterId })
-
-export function EncounterTreasureList({ encounterId, ...rest }: { encounterId: string; selectedId: string | null; onSelect: (id: string | null) => void }) {
-  return <TreasureList place={{ encounterId }} {...rest} />
 }
 
 export function TreasureList({ place, selectedId, onSelect, empty = 'Add items from the list below, or + Currency' }: {
@@ -41,7 +35,6 @@ export function TreasureList({ place, selectedId, onSelect, empty = 'Add items f
   onSelect: (id: string | null) => void
 }) {
   const here = usePlaceTreasure(place)
-  const atLocation = 'locationId' in place
   const facts = useItemFacts()
   const xs = { fontSize: 'var(--font-size-xs)' }
   return <>
@@ -69,13 +62,11 @@ export function TreasureList({ place, selectedId, onSelect, empty = 'Add items f
               <span />
               <span />
               <span style={controlsCell} onClick={e => e.stopPropagation()}>
-                {atLocation
-                  ? <button aria-pressed={!!t.found} aria-label={t.found ? 'Found' : 'Not found'}
+                <button aria-pressed={!!t.found} aria-label={t.found ? 'Found' : 'Not found'}
                     title={t.found ? 'The party has found this (click to undo)' : 'Not found yet (click when the party finds it)'}
                     onClick={() => update({ found: !t.found || undefined })}
                     style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, display: 'inline-flex', color: 'var(--text)', opacity: t.found ? 0.8 : 0.4 }}>
                     <Icon name={t.found ? 'circle-check' : 'circle'} /></button>
-                  : t.found && <span className="treasure-granted" title="Granted to the party" style={{ color: 'var(--muted)', display: 'inline-flex' }}><Icon name="check" label="Granted" /></span>}
                 <RemoveButton label="Remove this treasure" onClick={() => { void deleteTreasure(t.id); if (selected) onSelect(null) }} />
               </span>
             </RowCells>

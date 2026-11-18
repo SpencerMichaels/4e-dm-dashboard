@@ -20,7 +20,7 @@ import { ListRow, LevelStepper, PlainNumber, RemoveButton, RowCells, RowName, co
 import { useLiveRecord, useParty } from '../treasure/treasure-data'
 import { ChallengeStatblock } from '../challenge/ChallengeStatblock'
 import { challengeKey, useChallenge, useChallengeFacts } from '../challenge/challenge-refs'
-import { askGrant } from '../treasure/grant'
+import { askGrantEncounter } from '../treasure/grant'
 import { missingName } from '../shared/missing'
 import { useEncounterName } from './encounter-name'
 
@@ -117,7 +117,7 @@ export function StandaloneChallenge({ encounter }: { encounter: Encounter }) {
   const [editing, setEditing] = useState(false)
   const level = challengeLevel(row, c, e.level ?? party.level)
   const nameOf = useEncounterName()
-  const grant = () => askGrant({ encounterId: e.id }, `Grant treasure: ${c?.name ?? nameOf(e) ?? 'the skill challenge'}`)
+  const grant = () => askGrantEncounter(e, `Grant treasure: ${c?.name ?? nameOf(e) ?? 'the skill challenge'}`)
   if (c === undefined) return null
   if (c === null) return <div className="sb-row" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>{missingName('skill challenge', row)}</div>
   return (

@@ -21,9 +21,11 @@ export interface Treasure {
   money?: { text: string; gp: number }
   /** The level plan's slot this treasure fills (a TreasureSlot key). */
   slot?: string
-  /** Where it is placed: a location, an encounter, or a quest's reward (unplaced with none). */
+  /**
+   * Where it is placed: a place (a location or an event) or a quest's reward (unplaced with neither). An encounter's
+   * treasure is its place's (encounters held treasure until 2026-11-18, legacy-encounter-treasure.ts).
+   */
   locationId?: string
-  encounterId?: string
   questId?: string
   /** The party has found it. */
   found?: boolean

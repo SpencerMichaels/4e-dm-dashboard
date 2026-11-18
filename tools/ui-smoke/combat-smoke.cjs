@@ -167,11 +167,14 @@ app.whenReady().then(async () => {
     await js(ls => Promise.all(ls.map(l => window.api.entity.save('location', l))), [
       { id: 'smoke-hall', name: 'Smoke Hall', parentId: 'vault', description: '', tags: [], createdAt: now, updatedAt: now },
       { id: 'smoke-cell', name: 'Smoke Cell', parentId: 'smoke-hall', description: '', tags: [], createdAt: now, updatedAt: now },
+      // An event, listed after the places beside it, holding none.
+      { id: 'smoke-ambush', name: 'Smoke Ambush', parentId: 'smoke-hall', event: true, description: '', tags: [], createdAt: now, updatedAt: now },
     ])
     await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Locations')).click())
     await until(() => document.querySelector('.locations-tree [data-id="smoke-cell"]')?.getAttribute('aria-level') === '3', 'the tree of places')
     const treeOrder = await js(() => [...document.querySelectorAll('.locations-tree [role="treeitem"]')].map(r => r.getAttribute('aria-level') + ' ' + r.querySelector('.location-tree-name').textContent).join(', '))
-    if (!treeOrder.includes('1 Smoke Vault, 2 Smoke Hall, 3 Smoke Cell')) throw new Error('The tree does not nest the places: ' + treeOrder)
+    if (!treeOrder.includes('1 Smoke Vault, 2 Smoke Hall, 3 Smoke Cell, 3 Smoke Ambush')) throw new Error('The tree does not nest the places: ' + treeOrder)
+    if (!await js(() => !!document.querySelector('.locations-tree [data-id="smoke-ambush"] [aria-label="Event"]'))) throw new Error('The event is not marked as one')
     // h collapses the selected place (the list's own keys), l expands it again.
     await js(() => document.querySelector('.locations-tree [data-id="smoke-hall"]').click())
     await js(() => document.querySelector('.locations-tree').dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true })))
@@ -186,13 +189,14 @@ app.whenReady().then(async () => {
     const path = await js(() => [...document.querySelectorAll('.location-page .location-path-link')].map(a => a.textContent).join(' > '))
     if (path !== 'Smoke Vault > Smoke Hall') throw new Error('The page does not show the places holding it: ' + path)
     await js(() => [...document.querySelectorAll('.location-path-link')].find(a => a.textContent === 'Smoke Hall').click())
-    await until(() => document.querySelector('.location-page .location-banner .location-name')?.textContent === 'Smoke Hall' && [...document.querySelectorAll('.location-place-row')].some(r => r.textContent.includes('Smoke Cell')), 'the place holding it, listing it under Places')
+    await until(() => document.querySelector('.location-page .location-banner .location-name')?.textContent === 'Smoke Hall' && [...document.querySelectorAll('.location-places.location-places .location-place-row')].some(r => r.textContent.includes('Smoke Cell')) && [...document.querySelectorAll('.location-events .location-place-row')].some(r => r.textContent.includes('Smoke Ambush')), 'the place holding it, listing it under Places and the event under Events')
     await sleep(500)
     await screenshot('out/location-places.png')
     await js(() => window.api.entity.delete('location', 'smoke-hall'))
     const moved = await js(() => window.api.entity.get('location', 'smoke-cell'))
     if (moved?.parentId !== 'vault') throw new Error('Deleting a place did not move the places inside it up: ' + JSON.stringify(moved))
     await js(() => window.api.entity.delete('location', 'smoke-cell'))
+    await js(() => window.api.entity.delete('location', 'smoke-ambush'))
     await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Locations')).click())
     await until(() => !!document.querySelector('.locations-tree [data-id="vault"]'), 'the location list')
     await js(() => document.querySelector('.locations-tree [data-id="vault"]').click())
@@ -626,8 +630,9 @@ app.whenReady().then(async () => {
     const preview = await js(() => document.body.innerText)
     for (const text of ['Drillmaster', 'Sweeping Cut', 'Level 6']) if (!preview.includes(text)) throw new Error(`Row preview is missing "${text}"`)
     await screenshot('out/combat-encounter-preview.png')
-    // Treasure isn't in the encounter's list: the Items tab shows it in the list's place (treasure mode).
-    if (await js(() => !!document.querySelector('.encounter-body .treasure-section'))) throw new Error('The encounter body still lists treasure')
+    // An encounter holds no treasure (its place does): no treasure in its list, and no Items tab.
+    if (await js(() => !!document.querySelector('.encounter-body .treasure-section') || !!document.querySelector('.encounter-body .treasure-row'))) throw new Error('The encounter body lists treasure')
+    if (await js(() => [...document.querySelectorAll('.encounter-selector-tabs button')].some(b => b.textContent === 'Items'))) throw new Error('The builder still has an Items tab')
     if (await js(() => !!document.querySelector('.encounter-treasure-button'))) throw new Error('The footer still has a Treasure button')
     // A skill challenge in the fight, from the Skill challenges tab: one line like a creature row, its statblock on the
     // right. At complexity 3 mid-combat it draws a warning (DMG2, In-Combat Challenges); at 1 it doesn't.
@@ -648,7 +653,7 @@ app.whenReady().then(async () => {
     await js(() => [...document.querySelectorAll('.encounter-selector-tabs button')].find(b => b.textContent === 'Monsters').click())
     // The builder only builds: no success/failure counter and no Done box here.
     if (await js(() => !!document.querySelector('.encounter-challenge .challenge-counter') || !!document.querySelector('.encounter-done'))) throw new Error('The encounter builder shows running state')
-    // Traps and items come from the selector tabs under the encounter: click previews, double click adds.
+    // Traps come from the selector tabs under the encounter: click previews, double click adds.
     const tab = name => js(n => [...document.querySelectorAll('.encounter-selector-tabs button')].find(b => b.textContent === n).click(), name)
     const dblclick = sel => js(s => document.querySelector(s).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })), sel)
     await tab('Traps')
@@ -670,55 +675,7 @@ app.whenReady().then(async () => {
     await js(() => [...document.querySelectorAll('.encounter-trap-row')].find(r => r.querySelector('.row-name').textContent.trim() === 'Tripwire').click())
     await js(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true })))
     await until(() => ![...document.querySelectorAll('.encounter-trap-row .row-name')].some(n => n.textContent.trim() === 'Tripwire'), 'the trap row removed with Delete')
-    // Treasure mode is the Items tab: the encounter's treasure in place of its list, the Items table in the tabs' list's place.
-    if (!(await js(() => [...document.querySelectorAll('.encounter-selector-tabs button')].some(b => b.textContent === 'Items')))) throw new Error('Items is not a selector tab')
-    const cardHeight = () => js(() => Math.round(document.querySelector('.encounter-body').closest('.stat-block-4e').getBoundingClientRect().height))
-    const listModeHeight = await cardHeight()
-    const listTableTop = await js(() => Math.round(document.querySelector('.encounter-selectors > :last-child').getBoundingClientRect().top))
-    await tab('Items')
-    // The encounter's treasure takes its list's place; the Items table takes the tabs' place, at their full height.
-    const tableTop = () => js(() => Math.round(document.querySelector('.encounter-selectors > :last-child').getBoundingClientRect().top))
-    await until(() => !!document.querySelector('.encounter-body .encounter-treasure-list') && !document.querySelector('.encounter-creatures') && !!document.querySelector('.encounter-selector-items') && document.querySelector('.encounter-selector-tabs [aria-selected="true"]')?.textContent === 'Items', 'treasure mode on the Items tab')
-    if (await cardHeight() !== listModeHeight) throw new Error('The encounter card resized in treasure mode: ' + listModeHeight + ' -> ' + await cardHeight())
-    if (await tableTop() !== listTableTop) throw new Error('The table below moved in treasure mode: ' + listTableTop + ' -> ' + await tableTop())
-    await setInput('.encounter-selector-items input[aria-label="Search items"]', 'Lantern')
-    await until(() => document.querySelectorAll('.encounter-selector-items .record-row').length === 1, 'the item search')
-    await dblclick('.encounter-selector-items .record-row')
-    await until(() => document.querySelector('.encounter-treasure-list .treasure-row')?.textContent.includes('Lantern of Paths'), 'the item added as the encounter\'s treasure')
-    // The level's treasure meter covers the difficulty bar: magic items and currency, this encounter's part apart (its level 4
-    // Lantern counts as currency at level 4), and
-    // the even-spread guide explained (not a rule) in the bar's tooltip.
-    const treasureMeter = await js(() => {
-      const m = document.querySelector('.encounter-treasure-meter')
-      return m && { bars: [...m.querySelectorAll('.rewards-bar')].map(b => b.getAttribute('aria-label')), title: m.querySelector('.rewards-bar[aria-label="Currency"]').title, hidden: getComputedStyle(m.previousElementSibling).visibility }
-    })
-    if (!treasureMeter || JSON.stringify(treasureMeter.bars) !== JSON.stringify(['Magic items', 'Currency']) || treasureMeter.hidden !== 'hidden') throw new Error('Treasure meter wrong: ' + JSON.stringify(treasureMeter))
-    if (!/840 gp in this encounter/.test(treasureMeter.title) || !/Even spread/.test(treasureMeter.title) || !/RC p\. 298/.test(treasureMeter.title)) throw new Error('Treasure meter tooltip wrong: ' + treasureMeter.title)
-    // Its rows have no found checkbox (it's granted when the encounter ends) and no place picker.
-    if (await js(() => !!document.querySelector('.encounter-treasure-list .treasure-row input[aria-label="Found"]'))) throw new Error('The encounter\'s treasure rows have found checkboxes')
-    if (await js(() => !!document.querySelector('.encounter-treasure-list select'))) throw new Error('The encounter\'s treasure rows offer a place')
-    // The treasure list is the creature list's table: a column header, striped rows, no heading of its own. + Currency
-    // (beside Done) adds a money row, described by double click like a creature's rename.
-    const tlist = await js(() => ({ header: [...document.querySelectorAll('.encounter-treasure-list > div:first-child span')].map(s => s.textContent).filter(Boolean), striped: !!document.querySelector('.encounter-treasure-list .striped-rows .treasure-row'), heading: !!document.querySelector('.encounter-treasure-list .sb-label') }))
-    if (JSON.stringify(tlist.header) !== JSON.stringify(['Name', 'Lvl', 'Kind', 'gp']) || !tlist.striped || tlist.heading) throw new Error('Treasure list is not the creature list\'s table: ' + JSON.stringify(tlist))
-    await js(() => [...document.querySelectorAll('.encounter-selector-items button')].find(b => b.textContent.trim() === '+ Currency').click())
-    await until(() => document.querySelectorAll('.encounter-treasure-list .treasure-row').length === 2, 'the money row')
-    await js(() => [...document.querySelectorAll('.encounter-treasure-list .treasure-row .row-name')].find(n => n.textContent.trim() === 'Currency').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
-    await until(() => !!document.querySelector('.encounter-treasure-list .row-name input'), 'the money rename field')
-    await js(() => { const i = document.querySelector('.encounter-treasure-list .row-name input'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'a jade frog'); i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
-    for (let i = 0; i < 30 && !(await treasures()).some(t => t.encounterId === 'smoke-fight' && t.money?.text === 'a jade frog'); i++) await sleep(100)
-    const frog = (await treasures()).find(t => t.encounterId === 'smoke-fight' && t.money?.text === 'a jade frog')
-    if (!frog) throw new Error('Describing the money row did not save')
-    await js(id => window.api.entity.delete('treasure', id), frog.id)
-    await until(() => document.querySelectorAll('.encounter-treasure-list .treasure-row').length === 1, 'the money row gone')
-    await sleep(300)
-    await screenshot('out/combat-encounter-treasure.png')
-    const encTreasure = (await treasures()).find(t => t.encounterId === 'smoke-fight' && t.item?.compendiumId === 'wondrous9001')
-    if (!encTreasure || encTreasure.level !== 4) throw new Error('The item from treasure mode was not saved as the encounter\'s treasure')
-    await js(id => window.api.entity.delete('treasure', id), encTreasure.id)
-    // Another tab leaves treasure mode: the encounter's list is back.
     await tab('Traps')
-    await until(() => !document.querySelector('.encounter-treasure-list') && !!document.querySelector('.encounter-creatures'), 'the encounter list again')
     await sleep(300)
     await screenshot('out/encounter-selectors.png')
     await tab('Monsters')
@@ -990,16 +947,16 @@ app.whenReady().then(async () => {
 
     // Ending the combat marks its encounter done: its XP counts as earned on the Rewards page.
     if ((await js(() => window.api.entity.get('encounter', 'smoke-fight'))).done) throw new Error('The encounter was done before its combat ended')
-    // End Combat offers the encounter's treasure: granting the ticked rows marks them found.
-    const loot = { id: 'smoke-loot', createdAt: now, updatedAt: now, level: 4, money: { text: 'a pouch of smoky quartz', gp: 120 }, encounterId: 'smoke-fight' }
-    const idol = { id: 'smoke-idol', createdAt: now, updatedAt: now, level: 4, money: { text: 'a soot idol', gp: 40 }, encounterId: 'smoke-fight' }
+    // End Combat offers the treasure of the encounter's place (the vault) not yet found: granting the ticked rows marks them found.
+    const loot = { id: 'smoke-loot', createdAt: now, updatedAt: now, level: 4, money: { text: 'a pouch of smoky quartz', gp: 120 }, locationId: 'vault' }
+    const idol = { id: 'smoke-idol', createdAt: now, updatedAt: now, level: 4, money: { text: 'a soot idol', gp: 40 }, locationId: 'vault' }
     for (const t of [loot, idol]) await js(r => window.api.entity.save('treasure', r), t)
     await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Home')).click())
     await until(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Resume'), 'the Resume button')
     await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Resume').click())
     await until(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'End Combat'), 'the combat view')
     await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'End Combat').click())
-    await until(() => document.querySelectorAll('.grant-treasure-row').length === 2, 'the grant treasure dialog')
+    await until(() => ['smoky quartz', 'soot idol'].every(n => [...document.querySelectorAll('.grant-treasure-row')].some(r => r.textContent.includes(n))), 'the grant treasure dialog')
     if (await js(() => [...document.querySelectorAll('.grant-treasure-row input')].some(i => !i.checked))) throw new Error('Grant rows should start ticked')
     // The party missed the idol.
     await js(() => [...document.querySelectorAll('.grant-treasure-row')].find(r => r.textContent.includes('soot idol')).querySelector('input').click())
@@ -1009,7 +966,7 @@ app.whenReady().then(async () => {
     for (let i = 0; i < 30 && !(await js(() => window.api.entity.get('encounter', 'smoke-fight'))).done; i++) await sleep(100)
     if (!(await js(() => window.api.entity.get('encounter', 'smoke-fight'))).done) throw new Error('Ending the combat did not mark its encounter done')
     const granted = await treasures()
-    if (!granted.find(t => t.id === 'smoke-loot')?.found || granted.find(t => t.id === 'smoke-idol')?.found) throw new Error('Granting marked the wrong treasure found: ' + JSON.stringify(granted.filter(t => t.encounterId === 'smoke-fight').map(t => [t.id, t.found])))
+    if (!granted.find(t => t.id === 'smoke-loot')?.found || granted.find(t => t.id === 'smoke-idol')?.found) throw new Error('Granting marked the wrong treasure found: ' + JSON.stringify(granted.filter(t => t.locationId === 'vault').map(t => [t.id, t.found])))
     await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Rewards')).click())
     await until(() => [...document.querySelectorAll('.level-encounter-row')].find(r => r.textContent.includes('Smoke Vault'))?.querySelector('input[aria-label="Done"]').checked, 'the done encounter on the Rewards page')
     await sleep(500) // let the page paint before the frame is taken

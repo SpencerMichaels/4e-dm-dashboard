@@ -25,7 +25,7 @@ import { CombatChallenge } from './CombatChallenge'
 import { checksText, type CountermeasureUse } from './TrapCountermeasures'
 import { recordCheck, STOPS_TRAP } from '@common/combat/countermeasures'
 import { Icon } from '../shared/Icon'
-import { askGrant } from '../treasure/grant'
+import { askGrantEncounter } from '../treasure/grant'
 import { useCampaignStore } from '../../stores/campaign-store'
 import { encounterName } from '../campaign/encounter-name'
 import { withAlpha } from '../../utils/color'
@@ -281,7 +281,7 @@ export function CombatView() {
       const { encounters, locations } = useCampaignStore.getState()
       const found = encounters.find(e => e.id === encounterId)
       const name = found && encounterName(found, locations)
-      if (await askGrant({ encounterId }, `Grant treasure: ${name || 'the encounter'}`, 'End without granting') === 'cancel') return
+      if (found && await askGrantEncounter(found, `Grant treasure: ${name || 'the encounter'}`, 'End without granting') === 'cancel') return
     }
     await window.api.combat.end()
     setView({ type: 'home' })

@@ -1,5 +1,5 @@
 // The encounter builder's list rows: one look and one behavior for every kind of row (creatures, traps, skill
-// challenges, and treasure in treasure mode). A row is a striped grid on shared columns; click selects it (and
+// challenges; and a location's treasure, LocationTreasure.tsx). A row is a striped grid on shared columns; click selects it (and
 // previews it on the right), click again deselects; double click on the name renames; chevrons step the level;
 // x (or Delete with the row selected) removes it. A kind leaves out what it doesn't have rather than doing it
 // differently (a trap has no templates; an item can't be renamed, since a treasure has no name of its own).

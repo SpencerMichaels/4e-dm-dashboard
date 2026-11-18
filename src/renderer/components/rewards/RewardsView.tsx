@@ -22,7 +22,7 @@ import { RewardsMeter } from './RewardsMeter'
 import { useEncounterXp } from './encounter-xp'
 import { QuestSection } from './Quests'
 import '../creature/statblock.css'
-import { askGrant } from '../treasure/grant'
+import { askGrantEncounter } from '../treasure/grant'
 import { encounterName } from '../campaign/encounter-name'
 
 const LIST_COLUMNS = 'max-content 1fr 1fr 1fr max-content'
@@ -241,7 +241,7 @@ function LevelEncounters({ level, encounters, encounterXp, partySize }: { level:
                 onChange={async ev => {
                   const done = ev.target.checked
                   // Marking it done offers its treasure (Cancel leaves it as it was).
-                  if (done && await askGrant({ encounterId: e.id }, `Grant treasure: ${encounterName(e, locations) || 'the encounter'}`) === 'cancel') return
+                  if (done && await askGrantEncounter(e, `Grant treasure: ${encounterName(e, locations) || 'the encounter'}`) === 'cancel') return
                   void window.api.entity.save('encounter', { ...e, done: done || undefined, updatedAt: new Date().toISOString() } as unknown as Record<string, unknown>)
                 }} />
               <button className="sb-row-button" onClick={() => setView({ type: 'encounter', encounterId: e.id })}
