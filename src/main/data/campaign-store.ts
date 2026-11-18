@@ -21,6 +21,7 @@ import { migratePartyLevel } from './legacy-party-level'
 import { migrateLegacyPcDiseases } from './legacy-pc-diseases'
 import { migrateLegacyEncounterChallenges } from './legacy-encounter-challenge'
 import { migrateLocationEncounters } from './legacy-location-encounters'
+import { migrateEncounterVariants } from './legacy-encounter-variants'
 import { RECORD_STORAGE, checkRecord, isLibrary, isRecordType } from '@common/campaign-records'
 import { monsterIndexRow } from '@common/compendium-index'
 
@@ -84,6 +85,7 @@ export async function openCampaign(campaignId: string): Promise<Campaign | null>
     await migrateLegacyPcDiseases(getEntityDir(campaignId, 'player-character'))
     await migrateLegacyEncounterChallenges(getEntityDir(campaignId, 'encounter'), getEntityDir(campaignId, 'challenge'))
     await migrateLocationEncounters(getEntityDir(campaignId, 'location'), getEntityDir(campaignId, 'encounter'))
+    await migrateEncounterVariants(getEntityDir(campaignId, 'encounter'))
     delete meta.partyLevel
   })
 

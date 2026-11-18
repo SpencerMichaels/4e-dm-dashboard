@@ -78,14 +78,18 @@ export function useRecordList<T extends { id: string; name: string }>(kind: Reco
 
 export type RecordListState = ReturnType<typeof useRecordList<any>>
 
-/** The list: search and level (and `headerExtra`, the compendium page's New), filters, column headings, rows, count. */
-export function RecordListPanel({ list, isActive, onSelect, onActivate, onContextMenu, headerExtra, className = 'compendium-list', style }: {
+/**
+ * The list: search and level (and `headerExtra`, the compendium page's New), filters, column headings, rows, count (and
+ * `footer` at the right of its line: the location page's selector tabs).
+ */
+export function RecordListPanel({ list, isActive, onSelect, onActivate, onContextMenu, headerExtra, footer, className = 'compendium-list', style }: {
   list: RecordListState
   isActive: (r: RecordRow) => boolean
   onSelect: (r: RecordRow) => void
   onActivate: (r: RecordRow) => void
   onContextMenu?: (r: RecordRow, e: React.MouseEvent) => void
   headerExtra?: React.ReactNode
+  footer?: React.ReactNode
   className?: string
   style?: React.CSSProperties
 }) {
@@ -137,7 +141,18 @@ export function RecordListPanel({ list, isActive, onSelect, onActivate, onContex
             {!kind.levelless && <span>{r.level > 0 ? r.level : ''}</span>}
           </div>
         )} />}
-      <div className="record-count">{published === null ? ' ' : `${rows.length.toLocaleString()} of ${(published.length + custom.length).toLocaleString()}`}</div>
+      <RecordCount footer={footer}>{published === null ? ' ' : `${rows.length.toLocaleString()} of ${(published.length + custom.length).toLocaleString()}`}</RecordCount>
+    </div>
+  )
+}
+
+/** A list's count line, with `footer` at its right when there is one. */
+export function RecordCount({ footer, children }: { footer?: React.ReactNode; children: React.ReactNode }) {
+  if (!footer) return <div className="record-count">{children}</div>
+  return (
+    <div className="record-count" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <span className="record-count-text">{children}</span>
+      <span style={{ marginLeft: 'auto' }}>{footer}</span>
     </div>
   )
 }

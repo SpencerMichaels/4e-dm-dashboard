@@ -9,7 +9,6 @@ import { useImage } from '../../hooks/use-image'
 import { generateId } from '@common/utils/id'
 import { ConfirmDialog } from '../shared/ConfirmDialog'
 import { LocationView } from './LocationEditor'
-import { renameLocationEncounter } from './location-rows'
 
 interface Props {
   mapId?: string
@@ -386,7 +385,7 @@ function LocationSidebar({ location, renameOnOpen, onNameChange, onSave, onFulls
   const latest = useRef(location)
   latest.current = location
   const onLocation = (patch: Partial<Location>) => {
-    if (patch.name !== undefined) { onNameChange(patch.name); void renameLocationEncounter(location.id, patch.name) }
+    if (patch.name !== undefined) onNameChange(patch.name)
     else onSave({ ...latest.current, ...patch })
   }
   return (

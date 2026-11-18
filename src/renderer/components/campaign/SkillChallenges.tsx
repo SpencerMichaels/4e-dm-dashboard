@@ -2,7 +2,7 @@
 // one), by reference to challenge entries (campaign, Shared, published). In the encounter builder each is one
 // line like a creature row (level here, complexity, XP), its statblock in the right pane; they're added from the
 // builder's Skill challenges tab. A standalone one is a location's encounter
-// holding only it ("a skill challenge to cross the bridge in B6"), so it has a level, variants, treasure, XP on the
+// holding only it ("a skill challenge to cross the bridge in B6"), so it has a level, treasure, XP on the
 // Rewards page and a done flag like any encounter. While one runs, ChallengeCounter counts its successes and failures: in
 // its location's page (the at-table reference) or in the combat strip. The builder only builds.
 
@@ -22,6 +22,7 @@ import { ChallengeStatblock } from '../challenge/ChallengeStatblock'
 import { challengeKey, useChallenge, useChallengeFacts } from '../challenge/challenge-refs'
 import { askGrant } from '../treasure/grant'
 import { missingName } from '../shared/missing'
+import { useEncounterName } from './encounter-name'
 
 const small = { fontSize: 'var(--font-size-xs)' }
 const now = () => new Date().toISOString()
@@ -115,7 +116,8 @@ export function StandaloneChallenge({ encounter }: { encounter: Encounter }) {
   const record = useCampaignStore(s => row.challengeId ? s.challenges.find(r => r.id === row.challengeId) : undefined)
   const [editing, setEditing] = useState(false)
   const level = challengeLevel(row, c, e.level ?? party.level)
-  const grant = () => askGrant({ encounterId: e.id }, `Grant treasure: ${c?.name ?? e.name ?? 'the skill challenge'}`)
+  const nameOf = useEncounterName()
+  const grant = () => askGrant({ encounterId: e.id }, `Grant treasure: ${c?.name ?? nameOf(e) ?? 'the skill challenge'}`)
   if (c === undefined) return null
   if (c === null) return <div className="sb-row" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>{missingName('skill challenge', row)}</div>
   return (

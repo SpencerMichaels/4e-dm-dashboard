@@ -23,6 +23,7 @@ import { useEncounterXp } from './encounter-xp'
 import { QuestSection } from './Quests'
 import '../creature/statblock.css'
 import { askGrant } from '../treasure/grant'
+import { encounterName } from '../campaign/encounter-name'
 
 const LIST_COLUMNS = 'max-content 1fr 1fr 1fr max-content'
 const small = { fontSize: 'var(--font-size-xs)' }
@@ -208,7 +209,7 @@ function LevelPane({ summary: s, encounterXp, partySize, isPartyLevel, facts, on
           <b className="sb-label">{s.slots.length ? 'Other treasure' : 'Treasure'}</b>
           <span style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, justifyContent: 'flex-end' }}>
             <ItemSearch level={s.level} onAdd={item => void createTreasure(s.level, { item })} style={{ flex: 1, maxWidth: 220 }} />
-            <button className="btn btn-sm" onClick={() => void createTreasure(s.level, { money: { text: '', gp: 0 } })} title="Add coins, gems, or art objects">+ Money</button>
+            <button className="btn btn-sm" onClick={() => void createTreasure(s.level, { money: { text: '', gp: 0 } })} title="Add coins, gems, or art objects">+ Currency</button>
           </span>
         </div>
         {others.map(t => <TreasureRow key={t.id} treasure={t} facts={t.item ? facts(t.item) : undefined} slots={emptySlots.filter(x => x.kind === kindOf(t))} />)}
@@ -240,13 +241,13 @@ function LevelEncounters({ level, encounters, encounterXp, partySize }: { level:
                 onChange={async ev => {
                   const done = ev.target.checked
                   // Marking it done offers its treasure (Cancel leaves it as it was).
-                  if (done && await askGrant({ encounterId: e.id }, `Grant treasure: ${e.name || 'the encounter'}`) === 'cancel') return
+                  if (done && await askGrant({ encounterId: e.id }, `Grant treasure: ${encounterName(e, locations) || 'the encounter'}`) === 'cancel') return
                   void window.api.entity.save('encounter', { ...e, done: done || undefined, updatedAt: new Date().toISOString() } as unknown as Record<string, unknown>)
                 }} />
               <button className="sb-row-button" onClick={() => setView({ type: 'encounter', encounterId: e.id })}
                 title={e.level == null ? 'No level of its own: counted at the party\'s level' : undefined}
                 style={{ display: 'flex', gap: 'var(--space-2)' }}>
-                <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{e.name || 'Untitled'}{isSkillChallenge(e) ? ' (skill challenge)' : ''}{e.level == null ? ' (party level)' : ''}</span>
+                <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{encounterName(e, locations) || 'Untitled'}{isSkillChallenge(e) ? ' (skill challenge)' : ''}{e.level == null ? ' (party level)' : ''}</span>
                 {location && <span style={{ color: 'var(--muted)' }}>{location.name}</span>}
                 <span style={{ color: 'var(--muted)', whiteSpace: 'nowrap' }}>{xp != null ? `${xp.toLocaleString('en-US')} XP (${Math.round(xp / encounterPartySize(e, partySize)).toLocaleString('en-US')} each for ${encounterPartySize(e, partySize)} ${encounterPartySize(e, partySize) === 1 ? 'PC' : 'PCs'})` : ''}</span>
               </button>

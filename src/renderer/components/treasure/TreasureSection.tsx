@@ -32,7 +32,7 @@ export function TreasureSection({ place, label, encounterStyle, level: frame, se
   const controls = (
     <span style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, justifyContent: 'flex-end' }}>
       {search && <ItemSearch onAdd={item => add({ item })} level={level} style={{ flex: 1, maxWidth: 220 }} />}
-      <button className="btn btn-sm" onClick={() => add({ money: { text: '', gp: 0 } })} title="Add coins, gems, or art objects">+ Money</button>
+      <button className="btn btn-sm" onClick={() => add({ money: { text: '', gp: 0 } })} title="Add coins, gems, or art objects">+ Currency</button>
       <button className="sb-icon-btn" onClick={toPage} title="Open the Rewards page at this level" aria-label="Open the Rewards page"><Icon name="coins" /></button>
     </span>
   )

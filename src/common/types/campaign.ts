@@ -4,6 +4,10 @@ export interface Campaign {
   systemId: string
   createdAt: string       // ISO 8601
   lastOpenedAt: string
+  /** A thematic image for the Home board's banner, decoration only (never shown to players). */
+  bannerImageId?: string
+  /** The campaign's description on the Home board: a note (Markdown, with entity links), like a location's. */
+  description?: string
 }
 
 /** A trap by reference: a campaign trap record, a Library one, or a published trap. */
@@ -22,7 +26,7 @@ export interface Location {
   sceneImageId?: string     // Background for the player screen and the location page's banner
   parentId?: string         // Parent location for hierarchy
   traps?: TrapRef[]         // Traps and hazards here, the location's own
-  // Its encounter (at most one, with its level variants) is the one whose `locationId` is this location.
+  // Its encounter (at most one) is the one whose `locationId` is this location.
   tags: string[]
   createdAt: string
   updatedAt: string

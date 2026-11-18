@@ -7,6 +7,7 @@ import type { ItemFacts } from '@common/rules/treasure'
 import { Icon } from '../shared/Icon'
 import { missingName } from '../shared/missing'
 import { deleteTreasure, gp, useLiveTreasure, usePlaces } from './treasure-data'
+import { encounterName } from '../campaign/encounter-name'
 
 const small = { fontSize: 'var(--font-size-xs)' }
 const muted = { ...small, color: 'var(--muted)', whiteSpace: 'nowrap' as const }
@@ -76,7 +77,7 @@ function PlacePicker({ treasure: t, onChange }: { treasure: Treasure; onChange: 
       style={{ ...small, maxWidth: 160, color: place ? 'inherit' : 'var(--muted)' }}>
       <option value="">Not placed</option>
       {locations.length > 0 && <optgroup label="Locations">{locations.map(l => <option key={l.id} value={`l:${l.id}`}>{l.name}</option>)}</optgroup>}
-      {encounters.length > 0 && <optgroup label="Encounters">{encounters.map(e => <option key={e.id} value={`e:${e.id}`}>{e.name}</option>)}</optgroup>}
+      {encounters.length > 0 && <optgroup label="Encounters">{encounters.map(e => <option key={e.id} value={`e:${e.id}`}>{encounterName(e, locations)}</option>)}</optgroup>}
       {quests.length > 0 && <optgroup label="Quest rewards">{quests.map(q => <option key={q.id} value={`q:${q.id}`}>{q.name}</option>)}</optgroup>}
     </select>
   )

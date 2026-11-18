@@ -111,9 +111,10 @@ app.whenReady().then(async () => {
     await audit('PCs')
 
     await clickButton('Encounters')
-    await until(() => document.body.innerText.includes('Smoke Fight'), 'the encounter list')
+    // The vault's encounter is shown with the vault's name.
+    await until(() => [...document.querySelectorAll('.entity-name')].some(n => n.textContent === 'Smoke Vault'), 'the encounter list')
     await audit('encounter list')
-    await clickText('Smoke Fight')
+    await js(() => [...document.querySelectorAll('.entity-name')].find(n => n.textContent === 'Smoke Vault').click())
     await until(() => document.body.innerText.includes('Moss Troll'), 'the encounter editor')
     await audit('encounter editor')
     await clickText('Moss Troll')

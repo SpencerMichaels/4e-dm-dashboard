@@ -8,6 +8,7 @@ import { BASE_PARTY_SIZE, planSlots, tallyTreasure, treasureBudget, type ItemFac
 import { isActivePc, partyLevel } from '@common/rules/party'
 import { treasureFrame } from '@common/rules/rewards'
 import { useCampaignStore } from '../../stores/campaign-store'
+import { encounterName } from '../campaign/encounter-name'
 
 const now = () => new Date().toISOString()
 
@@ -48,7 +49,7 @@ export function usePlaces() {
   return useMemo(() => {
     const placeOf = (t: Treasure): { kind: 'location' | 'encounter' | 'quest'; id: string; name: string } | null => {
       if (t.locationId) { const l = locations.find(x => x.id === t.locationId); if (l) return { kind: 'location', id: l.id, name: l.name } }
-      if (t.encounterId) { const e = encounters.find(x => x.id === t.encounterId); if (e) return { kind: 'encounter', id: e.id, name: e.name } }
+      if (t.encounterId) { const e = encounters.find(x => x.id === t.encounterId); if (e) return { kind: 'encounter', id: e.id, name: encounterName(e, locations) } }
       if (t.questId) { const q = quests.find(x => x.id === t.questId); if (q) return { kind: 'quest', id: q.id, name: q.name } }
       return null
     }

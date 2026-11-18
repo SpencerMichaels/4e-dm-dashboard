@@ -59,7 +59,7 @@ function GrantDialog({ pending }: { pending: Pending }) {
     return () => window.removeEventListener('keydown', key)
   })
   const name = (t: Treasure) => {
-    if (t.money) return `${t.money.text || 'Money'} (${gp(t.money.gp)})`
+    if (t.money) return `${t.money.text || 'Currency'} (${gp(t.money.gp)})`
     const f = t.item ? facts(t.item) : undefined
     return f === undefined ? 'Loading…' : f === null ? missingName('item', t.item!) : f.name
   }

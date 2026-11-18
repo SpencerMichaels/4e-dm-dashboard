@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useMemo } from 'react'
 import { THEME_PREFERENCES, THEME_PREFERENCE_LABELS } from '@kit/theme'
 import { useUiStore } from '../../stores/ui-store'
 import { useCampaignStore } from '../../stores/campaign-store'
+import { encounterName } from '../campaign/encounter-name'
 import { useLibraryStore } from '../../stores/library-store'
 import { useCampaignActions } from '../../hooks/use-campaign'
 import { Glyph } from '../shared/Icon'
@@ -47,7 +48,7 @@ export function CommandPalette() {
 
       // Entity jump-to
       ...creatures.map(c => ({ id: `creature-${c.id}`, icon: '👹', label: c.content.name, hint: 'Creature', action: () => nav({ type: 'compendium', kind: 'creature', id: c.id }) })),
-      ...encounters.map(e => ({ id: `encounter-${e.id}`, icon: '⚔️', label: e.name, hint: 'Encounter', action: () => nav({ type: 'encounter', encounterId: e.id }) })),
+      ...encounters.map(e => ({ id: `encounter-${e.id}`, icon: '⚔️', label: encounterName(e, locations), hint: 'Encounter', action: () => nav({ type: 'encounter', encounterId: e.id }) })),
       ...locations.map(l => ({ id: `location-${l.id}`, icon: '📍', label: l.name, hint: 'Location', action: () => nav({ type: 'location', locationId: l.id }) })),
       ...items.map(i => ({ id: `item-${i.id}`, icon: '🎒', label: i.content.name, hint: 'Item', action: () => nav({ type: 'compendium', kind: 'item', id: i.id }) })),
       // The Library's entries, shared by every campaign

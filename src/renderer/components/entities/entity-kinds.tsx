@@ -4,7 +4,7 @@
 // then work in every note.
 
 import { useEffect, useState, type ReactNode } from 'react'
-import type { CampaignRecord } from '@common/types'
+import type { CampaignRecord, Encounter } from '@common/types'
 import { markdownExcerpt } from '@common/utils/markdown-excerpt'
 import { RECORD_STORAGE, type RecordType } from '@common/campaign-records'
 import { useCampaignStore } from '../../stores/campaign-store'
@@ -14,6 +14,7 @@ import { useUiStore } from '../../stores/ui-store'
 import { RECORD_KINDS } from '../compendium/record-kinds'
 import type { RecordRow } from '../compendium/RecordCompendium'
 import { useImage } from '../../hooks/use-image'
+import { encounterName } from '../campaign/encounter-name'
 
 /** An entry the @ picker offers. */
 export interface EntityHit { kind: string; id: string; name: string; detail?: string }
@@ -40,16 +41,16 @@ const setView = (...args: Parameters<ReturnType<typeof useUiStore.getState>['set
 
 /** A kind kept in the campaign store (locations, encounters, PCs, maps). */
 function campaignKind<T extends { id: string; name: string }>(key: string, label: string, storeKey: 'locations' | 'encounters' | 'playerCharacters' | 'maps',
-  info: (e: T) => EntityInfo, open: (id: string) => void, Card?: EntityKind['Card']): EntityKind {
+  info: (e: T) => EntityInfo, open: (id: string) => void, Card?: EntityKind['Card'], nameOf: (e: T) => string = e => e.name): EntityKind {
   const all = () => (useCampaignStore.getState() as unknown as Record<string, T[]>)[storeKey] ?? []
   return {
     key, label, open, Card,
-    search: async q => all().filter(e => matches(e.name, q)).map(e => ({ kind: key, id: e.id, name: e.name })),
+    search: async q => all().filter(e => matches(nameOf(e), q)).map(e => ({ kind: key, id: e.id, name: nameOf(e) })),
     useInfo: id => {
       const e = useCampaignStore(s => ((s as unknown as Record<string, T[]>)[storeKey] ?? []).find(x => x.id === id))
       return e ? info(e) : null
     },
-    nameNow: id => all().find(e => e.id === id)?.name,
+    nameNow: id => { const e = all().find(x => x.id === id); return e && nameOf(e) },
   }
 }
 
@@ -100,7 +101,9 @@ function LocationCard({ info }: { info: EntityInfo }) {
 export const ENTITY_KINDS: EntityKind[] = [
   campaignKind<{ id: string; name: string; sceneImageId?: string; description: string }>('location', 'location', 'locations',
     l => ({ name: l.name, imageId: l.sceneImageId, excerpt: markdownExcerpt(l.description) }), id => setView({ type: 'location', locationId: id }), LocationCard),
-  campaignKind('encounter', 'encounter', 'encounters', e => ({ name: e.name }), id => setView({ type: 'encounter', encounterId: id })),
+  // A location's encounter is named after its location (encounter-name.ts).
+  campaignKind<Encounter>('encounter', 'encounter', 'encounters', e => ({ name: encounterName(e, useCampaignStore.getState().locations) }), id => setView({ type: 'encounter', encounterId: id }),
+    undefined, e => encounterName(e, useCampaignStore.getState().locations)),
   // The PCs page has no per-PC address yet: a PC link opens the page.
   campaignKind('pc', 'PC', 'playerCharacters', p => ({ name: p.name }), () => setView({ type: 'entity-list', entityType: 'player-character' })),
   campaignKind('map', 'map', 'maps', m => ({ name: m.name }), id => setView({ type: 'map', mapId: id })),

@@ -1,12 +1,13 @@
 // A location's page: a place to read and run at the table, not a builder. A banner (its background image with the name
-// over it, or a plain name bar without one), its description, then what is here: its encounter (location-rows.tsx; at
-// most one, named after the location), its traps and its treasure. Edit (the pencil, or e) brings the selector tabs in
-// a column beside the page (Encounters, Traps, Skill challenges, Items) and the remove buttons, and makes its text
-// editable (the description, and the name by double click); double click in a tab adds. The map's location sidebar
-// shows the same view, compact.
+// over it, or a plain name bar without one), then under it, like the encounter builder: at the left its description and
+// what is here (its encounter, location-rows.tsx, at most one and named after the location; its traps; its treasure),
+// at the right the detail pane, the stat block of the selected row. Edit (the pencil, or e) brings the selector tabs
+// under the detail pane (Encounters, Traps, Skill challenges, Items) and the remove buttons, and makes its text editable
+// (the description, and the name by double click); double click in a tab adds. The map's location sidebar shows the
+// same view, compact, in one column.
 
 import { useEffect, useRef, useState } from 'react'
-import type { Location } from '@common/types'
+import type { Location, Treasure } from '@common/types'
 import { generateId } from '@common/utils/id'
 import { useHotkeys } from '../../hooks/use-hotkeys'
 import { useImage } from '../../hooks/use-image'
@@ -14,13 +15,19 @@ import { Icon } from '../shared/Icon'
 import { NotesEditor } from '../entities/NotesEditor'
 import { useRecordList } from '../compendium/RecordList'
 import { CHALLENGE_KIND, ITEM_KIND, TRAP_KIND } from '../compendium/record-kinds'
-import { createTreasure, useParty } from '../treasure/treasure-data'
-import { RecordSelector, SelectorTabs, challengeRefOf, itemRefOf, trapRefOf, type SelectorPick, type SelectorTab } from './EncounterSelectors'
-import { trapKey } from './EncounterTraps'
+import { useGlossary } from '../compendium/use-glossary'
+import { Dnd4eCreatureViewer } from '../creature/Dnd4eCreatureViewer'
+import { kitViewCreature } from '../creature/kit-view'
+import { createTreasure, gp, levelTreasure, useParty, usePlaces } from '../treasure/treasure-data'
+import { useItemFacts } from '../treasure/item-refs'
+import { treasureShare } from '@common/rules/treasure'
+import { useCampaignStore } from '../../stores/campaign-store'
+import { ItemPreview, RecordSelector, SelectorTabs, challengeRefOf, itemRefOf, recordPick, trapRefOf, type SelectorPick, type SelectorTab } from './EncounterSelectors'
+import { TrapPreview, trapKey } from './EncounterTraps'
 import { TreasureList, usePlaceTreasure } from './EncounterTreasure'
-import { createChallenge } from './SkillChallenges'
-import { LocationTraps, addChallengeHere, attachEncounter, renameLocationEncounter } from './location-rows'
-import { EncounterSection, EncounterSelector } from './location-encounters'
+import { ChallengePreview, createChallenge } from './SkillChallenges'
+import { LocationTraps, SectionHeader, addChallengeHere, attachEncounter, type LocationDetail } from './location-rows'
+import { EncounterPickPreview, EncounterSection, EncounterSelector, useUnplacedEncounters } from './location-encounters'
 import '../creature/statblock.css'
 
 const TABS: { key: SelectorTab; label: string }[] = [
@@ -50,8 +57,6 @@ export function LocationEditor({ locationId }: { locationId?: string }) {
     const next = { ...latest.current!, ...patch, updatedAt: new Date().toISOString() }
     show(next)
     window.api.entity.save('location', next)
-    // Its encounter is named after it.
-    if (patch.name !== undefined) void renameLocationEncounter(next.id, next.name)
   }
   return <LocationPage location={location} onLocation={save} />
 }
@@ -60,23 +65,42 @@ function LocationPage({ location, onLocation }: { location: Location; onLocation
   const [editing, setEditing] = useState(false)
   useHotkeys([{ key: 'e', handler: () => setEditing(e => !e) }])
   return (
-    // The page scrolls in the main area like any other. Editing never moves the banner (or the Edit button just
-    // clicked): an image banner shrinks to a thin bar, and the selectors come in as a column beside what is under it.
-    <div className="location-page">
-      <LocationView location={location} onLocation={onLocation} editing={editing}
-        side={editing && <LocationSelectors location={location} onLocation={onLocation} />}
+    // The banner stays put, reaching the window's edges (the main area neither pads nor scrolls this page,
+    // AppShell.module.css); what is under it scrolls. Editing never moves the banner (or the Edit button just clicked)
+    // or anything under it: an image banner shrinks to a thin bar, and the selector tabs come in under the detail pane.
+    <div className="location-page" style={{ height: '100%', padding: 'var(--space-6) var(--space-6) 0', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      <LocationView location={location} onLocation={onLocation} editing={editing} page
           actions={<button className="sb-icon-btn location-edit" onClick={() => setEditing(e => !e)} aria-pressed={editing} aria-label="Edit"
             title={editing ? 'Done editing (e)' : 'Edit: add encounters, traps, skill challenges and treasure (e)'}><Icon name="pencil" /></button>} />
     </div>
   )
 }
 
+const COLLAPSED_KEY = 'location-sections-collapsed'
+type Section = 'encounter' | 'traps' | 'treasure'
+
+/** Which of the page's sections are collapsed (from their headers); remembered in this window, a convenience. */
+function useCollapsedSections(): [Section[], (s: Section) => void] {
+  const [collapsed, setCollapsed] = useState<Section[]>(() => {
+    try { const v = JSON.parse(localStorage.getItem(COLLAPSED_KEY) ?? '[]'); return Array.isArray(v) ? v : [] } catch { return [] }
+  })
+  const toggle = (s: Section) => setCollapsed(c => {
+    const next = c.includes(s) ? c.filter(x => x !== s) : [...c, s]
+    try { localStorage.setItem(COLLAPSED_KEY, JSON.stringify(next)) } catch { /* not remembered */ }
+    return next
+  })
+  return [collapsed, toggle]
+}
+
 /**
  * The location as read at the table: banner, description, then its encounter, traps and treasure. `actions` go after
  * the banner's own icons (the page's Edit; the sidebar's open and close). `compact`: the map sidebar's lower banner.
- * `side`: a column beside everything under the banner (the page's selectors while editing); the banner keeps its width.
+ * `page`: the location page, laid out like the encounter builder: at the left the description and what is here (each
+ * section collapsible from its header), scrolling under the banner; at
+ * the right the detail pane, the stat block of the selected row, and while editing the selector tabs under it, their
+ * picks shown in it too. Nothing at the left moves when editing.
  */
-export function LocationView({ location, onLocation, editing, actions, compact, renameOnOpen, side }: {
+export function LocationView({ location, onLocation, editing, actions, compact, renameOnOpen, page }: {
   location: Location
   onLocation: (patch: Partial<Location>) => void
   editing: boolean
@@ -84,41 +108,152 @@ export function LocationView({ location, onLocation, editing, actions, compact, 
   compact?: boolean
   /** Start with the name being typed (a new map pin's location). */
   renameOnOpen?: boolean
-  side?: React.ReactNode
+  page?: boolean
 }) {
   const treasure = usePlaceTreasure({ locationId: location.id })
+  const party = useParty()
   const [treasureId, setTreasureId] = useState<string | null>(null)
+  const [detail, setDetail] = useState<LocationDetail | null>(null)
+  const [collapsed, toggle] = useCollapsedSections()
+  // Another location shows nothing selected; leaving edit mode drops what a tab picked.
+  useEffect(() => setDetail(null), [location.id])
+  useEffect(() => { if (!editing) setDetail(d => d && (d.kind === 'pick' || d.kind === 'encounter') ? null : d) }, [editing])
+  // While editing, the selector list under the detail pane (its tab); a row selected at the left closes it, so its stat
+  // block has the whole column, and a tab opens it again (editing again opens the last one).
+  const [tab, setTab] = useState<SelectorTab | null>('encounters')
+  const lastTab = useRef<SelectorTab>('encounters')
+  const openTab = (t: SelectorTab) => { lastTab.current = t; setTab(t) }
+  useEffect(() => { if (editing) setTab(lastTab.current) }, [editing])
+  const selectHere = (d: LocationDetail | null) => { setDetail(d); if (d) setTab(null) }
   const hasTraps = !!location.traps?.length
-  return (
+  const banner = <LocationBanner location={location} onLocation={onLocation} actions={actions} height={compact ? 120 : 180} bleed={compact ? 'var(--space-2)' : 'var(--space-6)'} editing={editing} thin={editing} renameOnOpen={renameOnOpen} />
+  if (!page) return (
     <div className="location-view" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-      <LocationBanner location={location} onLocation={onLocation} actions={actions} height={compact ? 120 : 180} bleed={compact ? 'var(--space-2)' : 'var(--space-6)'} editing={editing} thin={editing} renameOnOpen={renameOnOpen} />
-      <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'flex-start' }}>
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)', alignItems: 'flex-start' }}>
+      {banner}
+      <div className="location-content" style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)', alignItems: 'flex-start' }}>
         <Description location={location} onLocation={onLocation} editing={editing} />
         <div style={{ flex: '1 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
           <EncounterSection location={location} editing={editing} />
-          {(hasTraps || editing) && (
+          {hasTraps && (
             <div className="stat-block-4e location-traps-section" style={{ fontSize: 12, lineHeight: 1.5 }}>
-              <div className="sb-header"><span className="sb-name">Traps</span></div>
-              {hasTraps ? <LocationTraps location={location} onLocation={onLocation} editing={editing} />
-                : <div className="sb-row" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>Add traps and hazards from the Traps tab</div>}
+              <SectionHeader title="Traps" />
+              <LocationTraps location={location} onLocation={onLocation} editing={editing} />
             </div>
           )}
-          {(treasure.length > 0 || editing) && (
+          {treasure.length > 0 && (
             <div className="stat-block-4e location-treasure-list" style={{ fontSize: 12, lineHeight: 1.5 }}>
-              <div className="sb-header"><span className="sb-name">Treasure</span></div>
-              <TreasureList place={{ locationId: location.id }} selectedId={treasureId} onSelect={setTreasureId}
-                empty="Add items from the Items tab, or + Money" />
+              <SectionHeader title="Treasure" />
+              <TreasureList place={{ locationId: location.id }} selectedId={treasureId} onSelect={setTreasureId} />
             </div>
           )}
         </div>
       </div>
-      {side}
+    </div>
+  )
+  const selectTreasure = (id: string | null) => {
+    const t = id ? treasure.find(x => x.id === id) : undefined
+    selectHere(t ? (t.item ? { key: `treasure:${t.id}`, kind: 'item', ref: t.item } : { key: `treasure:${t.id}`, kind: 'money' }) : null)
+  }
+  const selectedTreasure = detail?.key.startsWith('treasure:') ? detail.key.slice('treasure:'.length) : null
+  return (
+    <div className="location-view" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', flex: 1, minHeight: 0 }}>
+      {banner}
+      <div className="location-body" style={{ flex: 1, minHeight: 0, display: 'flex', gap: 'var(--space-3)', paddingBottom: 'var(--space-6)' }}>
+        <div className="location-main" style={{ flex: '1 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+          {/* Room for its scrollbar always, so a growing list doesn't shift it. */}
+          <div className="location-content" style={{ flex: '1 1 0', minHeight: 0, overflowY: 'auto', scrollbarGutter: 'stable', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+            <Description location={location} onLocation={onLocation} editing={editing} page />
+            <EncounterSection location={location} editing={editing} collapsed={collapsed.includes('encounter')} onToggle={() => toggle('encounter')}
+              selectedKey={detail?.key} onSelect={selectHere} />
+            {/* Only once it has a trap, even while editing (traps are added from the Traps tab). */}
+            {hasTraps && (
+              <div className="stat-block-4e location-traps-section" style={{ fontSize: 12, lineHeight: 1.5, flexShrink: 0 }}>
+                <SectionHeader title="Traps" collapsed={collapsed.includes('traps')} onToggle={() => toggle('traps')} />
+                {!collapsed.includes('traps') && <LocationTraps location={location} onLocation={onLocation} editing={editing} selectedKey={detail?.key} onSelect={selectHere} />}
+              </div>
+            )}
+            {(treasure.length > 0 || editing) && (
+              <div className="stat-block-4e location-treasure-list" style={{ fontSize: 12, lineHeight: 1.5, flexShrink: 0 }}>
+                <SectionHeader title="Treasure" collapsed={collapsed.includes('treasure')} onToggle={() => toggle('treasure')}>
+                  {/* While editing, currency is added here (items come from the Items tab). */}
+                  {editing && <button className="btn btn-sm location-add-currency" onClick={e => { e.stopPropagation(); void createTreasure(party.level ?? 1, { money: { text: '', gp: 0 }, locationId: location.id }) }}
+                    title="Add coins, gems, or art objects (double-click its row to describe it)">+ Currency</button>}
+                </SectionHeader>
+                <TreasureSummary locationId={location.id} />
+                {!collapsed.includes('treasure') && <TreasureList place={{ locationId: location.id }} selectedId={selectedTreasure} onSelect={selectTreasure}
+                  empty="Add items from the Items tab, or + Currency" />}
+              </div>
+            )}
+          </div>
+        </div>
+        {/* While editing, the selector list (as tall as it is, up to half) and its tabs go under the detail pane. */}
+        <div className="location-side" style={{ flex: '1 1 360px', minWidth: 280, display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+          <div className="stat-block-4e location-detail" style={{ flex: '1 1 0', minHeight: 0, overflow: 'auto', fontSize: 12 }}>
+            <DetailPane detail={detail} />
+          </div>
+          {editing && <LocationSelectors location={location} onLocation={onLocation} detail={detail} onDetail={setDetail} tab={tab} onTab={openTab} />}
+        </div>
       </div>
     </div>
   )
 }
 
+/**
+ * The Treasure section's subheader (kept when it is collapsed, like the encounter's): the treasure budget of the party's
+ * level, as the Rewards page counts it (its plan: DMG parcels, RC rolls, or the DMG budget when free), and this
+ * location's part of it: its treasure planned for that level, magic items and currency as `treasureShare` counts them
+ * (consumables and items at or below the level count as currency, at their price). Treasure here planned for other
+ * levels is left out, and counted after.
+ */
+function TreasureSummary({ locationId }: { locationId: string }) {
+  const party = useParty()
+  const treasures = useCampaignStore(s => s.treasures)
+  const levelPlans = useCampaignStore(s => s.levelPlans)
+  const itemFacts = useItemFacts()
+  const { placeOf, frameOf } = usePlaces()
+  const level = party.level
+  if (level == null) return null
+  const facts = (t: Treasure) => t.item ? itemFacts(t.item) : undefined
+  const { budget } = levelTreasure(level, levelPlans, treasures, party.size, facts, t => !!placeOf(t), frameOf)
+  const here = treasures.filter(t => t.locationId === locationId)
+  const atLevel = here.filter(t => frameOf(t) === level)
+  const shares = atLevel.map(t => treasureShare(t, facts(t), level))
+  const items = shares.filter(x => x.item).length
+  const gold = shares.reduce((sum, x) => sum + x.gp, 0)
+  const pct = (n: number, of: number) => of > 0 ? ` (${Math.round(n / of * 100)}%)` : ''
+  const others = here.length - atLevel.length
+  return (
+    <div className="sb-subheader location-treasure-summary" style={{ gap: 8 }}>
+      <span>Level {level}: {budget.items} magic {budget.items === 1 ? 'item' : 'items'}, {gp(budget.gp)}</span>
+      <span style={{ whiteSpace: 'nowrap' }}>
+        Here: {items} magic {items === 1 ? 'item' : 'items'}{pct(items, budget.items)}, {gp(gold)}{pct(gold, budget.gp)}
+        {others > 0 && ` · +${others} for other levels`}
+      </span>
+    </div>
+  )
+}
+
+/** The page's detail pane: the selected row's stat block, or a quiet line when there is none (or it is money). */
+function DetailPane({ detail }: { detail: LocationDetail | null }) {
+  const { tooltip } = useGlossary()
+  if (!detail || detail.kind === 'money') return (
+    <div className="location-detail-empty" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: 'var(--muted)', fontStyle: 'italic', padding: 'var(--space-4)', textAlign: 'center' }}>
+      Select a row to see it here
+    </div>
+  )
+  switch (detail.kind) {
+    case 'trap': return <TrapPreview row={detail.ref} />
+    case 'creature': return <Dnd4eCreatureViewer creature={kitViewCreature(detail.preview.monster, detail.preview.attribution, { id: 'selected', name: detail.name })}
+      tooltip={tooltip} compendiumId={detail.compendiumId} />
+    case 'challenge': return <ChallengePreview challenge={detail.ref} level={detail.level} />
+    case 'item': return <ItemPreview item={detail.ref} />
+    case 'encounter': return <EncounterPickPreview encounter={detail.encounter} />
+    case 'pick': {
+      const p = detail.pick
+      return p.kind === 'trap' ? <TrapPreview row={p.ref} /> : p.kind === 'challenge' ? <ChallengePreview challenge={p.ref} /> : <ItemPreview item={p.ref} />
+    }
+  }
+}
 /**
  * The banner: the background image (also the Player window's) about 180px tall with the name over a dark gradient at
  * its bottom left, or a plain name bar without one. Double click the name to rename. Its icons, same size, in the
@@ -159,12 +294,12 @@ function LocationBanner({ location, onLocation, actions, height, renameOnOpen, t
     </span>
   )
   if (!url) return (
-    <div className="stat-block-4e location-banner">
+    <div className="stat-block-4e location-banner" style={{ flexShrink: 0 }}>
       <div className="sb-header" style={{ gap: 6 }}>{name}{icons}</div>
     </div>
   )
   return (
-    <div className="stat-block-4e location-banner" style={{ position: 'relative', height: thin ? 32 : height, overflow: 'hidden', margin: `calc(-1 * ${bleed}) calc(-1 * ${bleed}) 0`, border: 'none', borderRadius: 0, background: `center / cover no-repeat url("${url}")`, transition: 'height 150ms ease' }}>
+    <div className="stat-block-4e location-banner" style={{ position: 'relative', flexShrink: 0, height: thin ? 32 : height, overflow: 'hidden', margin: `calc(-1 * ${bleed}) calc(-1 * ${bleed}) 0`, border: 'none', borderRadius: 0, background: `center / cover no-repeat url("${url}")`, transition: 'height 150ms ease' }}>
       <div style={{ position: 'absolute', inset: 0, background: thin ? 'var(--overlay)' : 'linear-gradient(to bottom, transparent 40%, var(--overlay))', pointerEvents: 'none' }} />
       <div style={{ position: 'absolute', top: 6, right: 6, color: 'var(--on-dark)', filter: 'drop-shadow(0 1px 2px var(--overlay))' }}>{icons}</div>
       <div style={{ position: 'absolute', left: 12, right: thin ? 140 : 12, bottom: thin ? 0 : 8, top: thin ? 0 : undefined, display: 'flex', alignItems: thin ? 'center' : undefined, color: 'var(--on-dark)', fontFamily: 'var(--font-display)', fontSize: thin ? 'var(--font-size-lg)' : 'var(--font-size-2xl)', fontWeight: 600, textShadow: '0 1px 3px var(--overlay)', whiteSpace: 'nowrap', overflow: 'hidden' }}>
@@ -177,26 +312,42 @@ function LocationBanner({ location, onLocation, actions, height, renameOnOpen, t
 /**
  * What the place is and notes about what is there: prose under the banner (Markdown, shown formatted; `@` links an
  * entity), growing with its text, with no outline at all (click and type). Edited only in edit mode; read only
- * otherwise, where an empty one says so (and keeps its column, so what is here doesn't stretch across the page).
+ * otherwise, where an empty one says so (and keeps its column, so what is here doesn't stretch across the page). On the
+ * page it sits over what is here, and while read only stops at about a dozen lines, scrolling inside, so a long
+ * description doesn't push the encounter out of view.
  */
-function Description({ location, onLocation, editing }: { location: Location; onLocation: (patch: Partial<Location>) => void; editing: boolean }) {
-  const column: React.CSSProperties = { flex: '1 1 360px', minWidth: 0, padding: 'var(--space-2)' }
+function Description({ location, onLocation, editing, page }: { location: Location; onLocation: (patch: Partial<Location>) => void; editing: boolean; page?: boolean }) {
+  const column: React.CSSProperties = page
+    ? { flexShrink: 0, padding: 'var(--space-2)', ...(!editing && { maxHeight: '16em', overflowY: 'auto' }) }
+    : { flex: '1 1 360px', minWidth: 0, padding: 'var(--space-2)' }
   if (!editing && !location.description.trim()) return (
     <div className="location-notes location-notes-empty" style={{ ...column, color: 'var(--muted)', fontStyle: 'italic' }}>This location has no description.</div>
   )
   return (
     <NotesEditor value={location.description} onChange={description => onLocation({ description })} editable={editing} label="Description"
       placeholder="Describe the place, and note what is here. @ links a location, an encounter, a creature…"
-      className="location-notes" style={{ ...column, minHeight: editing ? '12em' : undefined }} />
+      className="location-notes" style={column} />
   )
 }
 
-/** Edit mode's selector tabs: Encounters (the location's encounter), Traps, Skill challenges (into its encounter), Items (its treasure). */
-function LocationSelectors({ location, onLocation }: { location: Location; onLocation: (patch: Partial<Location>) => void }) {
+/**
+ * Edit mode's selector lists, under the detail pane: as tall as the list, up to 40% of the column (it scrolls past).
+ * Its tabs sit at the right of the list's count line: Encounters (the location's encounter), Traps, Skill challenges
+ * (into its encounter), Items (its treasure); a tab clicked shows its first row in the detail pane. Click shows a row
+ * there; double click adds it. Closed (a row at the left selected), only the tabs show, and none is selected.
+ */
+function LocationSelectors({ location, onLocation, detail, onDetail, tab, onTab }: {
+  location: Location
+  onLocation: (patch: Partial<Location>) => void
+  detail: LocationDetail | null
+  onDetail: (d: LocationDetail | null) => void
+  /** The open list's tab, or null (closed: only the tabs show). */
+  tab: SelectorTab | null
+  onTab: (t: SelectorTab) => void
+}) {
   const party = useParty()
-  const [tab, setTab] = useState<SelectorTab>('encounters')
-  const [pick, setPick] = useState<SelectorPick | null>(null)
-  const [encounterPick, setEncounterPick] = useState<string | null>(null)
+  const pick = detail?.kind === 'pick' ? detail.pick : null
+  const onPick = (p: SelectorPick) => onDetail({ key: `pick:${p.key}`, kind: 'pick', pick: p })
   const trapList = useRecordList(TRAP_KIND)
   const itemList = useRecordList(ITEM_KIND)
   const challengeList = useRecordList(CHALLENGE_KIND)
@@ -204,25 +355,40 @@ function LocationSelectors({ location, onLocation }: { location: Location; onLoc
     const traps = location.traps ?? []
     if (!traps.some(t => trapKey(t) === trapKey(ref))) onLocation({ traps: [...traps, ref] })
   }
+  // A tab clicked shows its list's first row in the detail pane (once the list has its rows), or nothing for an empty list.
+  const unplaced = useUnplacedEncounters()
+  const [pickFirst, setPickFirst] = useState(false)
+  useEffect(() => {
+    if (!pickFirst || !tab) return
+    if (tab === 'encounters') {
+      const g = unplaced[0]
+      onDetail(g ? { key: `pick-encounter:${g.id}`, kind: 'encounter', encounter: g } : null)
+    } else {
+      const [kind, list] = tab === 'traps' ? ['trap' as const, trapList] : tab === 'challenges' ? ['challenge' as const, challengeList] : ['item' as const, itemList]
+      if (list.published === null) return
+      if (list.rows[0]) onPick(recordPick(kind, list.rows[0])); else onDetail(null)
+    }
+    setPickFirst(false)
+  }, [pickFirst, tab, unplaced, trapList, challengeList, itemList])
+  const tabs = <SelectorTabs tab={tab} onTab={t => { onTab(t); setPickFirst(true) }} tabs={TABS} label="Add to the location" style={{ marginBottom: 0 }} />
+  if (!tab) return (
+    <div className="encounter-selectors location-selectors" style={{ flexShrink: 0, display: 'flex', justifyContent: 'flex-end' }}>{tabs}</div>
+  )
+  const list: React.CSSProperties = { flex: '0 1 auto' }
   return (
-    <div className="encounter-selectors location-selectors" style={{
-      flex: '0 0 540px', position: 'sticky', top: 0, height: 'calc(100vh - var(--header-height) - 2 * var(--space-6))',
-      display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', minHeight: 0,
-    }}>
-      <SelectorTabs tab={tab} onTab={setTab} tabs={TABS} label="Add to the location" />
+    <div className="encounter-selectors location-selectors" style={{ flex: '0 1 auto', maxHeight: '40%', minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       {tab === 'encounters'
-        ? <EncounterSelector locationId={location.id} pickId={encounterPick} onPick={g => setEncounterPick(g[0].id)} onAdd={g => void attachEncounter(location, g)} />
+        ? <EncounterSelector pickId={detail?.kind === 'encounter' ? detail.encounter.id : null} footer={tabs} style={list}
+            onPick={e => onDetail({ key: `pick-encounter:${e.id}`, kind: 'encounter', encounter: e })} onAdd={e => void attachEncounter(location, e)} />
         : tab === 'traps'
-          ? <RecordSelector kind="trap" list={trapList} pick={pick} onPick={setPick} onAdd={r => addTrap(trapRefOf(r))} />
+          ? <RecordSelector kind="trap" list={trapList} pick={pick} onPick={onPick} onAdd={r => addTrap(trapRefOf(r))} footer={tabs} style={list} />
         : tab === 'challenges'
-          ? <RecordSelector kind="challenge" list={challengeList} pick={pick} onPick={setPick}
+          ? <RecordSelector kind="challenge" list={challengeList} pick={pick} onPick={onPick} footer={tabs} style={list}
               onAdd={r => void addChallengeHere(location, challengeRefOf(r))}
               headerExtra={<button className="btn btn-sm" title="A new skill challenge in this campaign, in this location's encounter (it follows the party's level; edit it where it shows)"
                 onClick={async () => { const c = await createChallenge(); await addChallengeHere(location, { challengeId: c.challengeId }) }}>New</button>} />
-          : <RecordSelector kind="item" list={itemList} pick={pick} onPick={setPick}
-              onAdd={r => void createTreasure(party.level ?? 1, { item: itemRefOf(r), locationId: location.id })}
-              headerExtra={<button className="btn btn-sm" onClick={() => void createTreasure(party.level ?? 1, { money: { text: '', gp: 0 }, locationId: location.id })}
-                title="Add coins, gems, or art objects (double-click its row to describe it)">+ Money</button>} />}
+          : <RecordSelector kind="item" list={itemList} pick={pick} onPick={onPick} footer={tabs} style={list}
+              onAdd={r => void createTreasure(party.level ?? 1, { item: itemRefOf(r), locationId: location.id })} />}
     </div>
   )
 }

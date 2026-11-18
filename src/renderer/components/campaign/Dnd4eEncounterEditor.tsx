@@ -13,7 +13,6 @@ import { findByRef, useTemplateCatalog } from '../creature/template-catalog'
 import { kitViewCreature } from '../creature/kit-view'
 import { EncounterTraps, TrapPreview, trapKey, useTrapRows, withTrap } from './EncounterTraps'
 import { CountStepper, ListHeader, ListRow, LevelStepper, RemoveButton, RowCells, RowName, mutedCell } from './encounter-rows'
-import { EncounterVariants } from './EncounterVariants'
 import { ChallengePreview, EncounterChallenges, createChallenge, withChallenge } from './SkillChallenges'
 import { challengeKey, useChallengeFacts } from '../challenge/challenge-refs'
 import { ItemPreview, RecordSelector, SelectorTabs, challengeRefOf, itemRefOf, trapRefOf, type SelectorPick, type SelectorTab } from './EncounterSelectors'
@@ -25,7 +24,6 @@ import { useItemFacts } from '../treasure/item-refs'
 import { treasureShare } from '@common/rules/treasure'
 import { RewardsMeter } from '../rewards/RewardsMeter'
 import { challengeLevel, challengeXp, encounterFrame, encounterPartySize, isSkillChallenge, xpToNextLevel } from '@common/rules/rewards'
-import { variantsOf } from '@common/rules/encounter-variants'
 import { useTraps } from '../trap/trap-refs'
 import { EncounterDiseases } from '../disease/disease-refs'
 import { contentText } from '@common/rules/diseases'
@@ -40,10 +38,6 @@ import { useLibraryStore } from '@renderer/stores/library-store'
 import { capitalize } from '@common/utils/format'
 import { isActivePc, partyLevel as derivePartyLevel } from '@common/rules/party'
 import '../creature/statblock.css'
-
-/** The party dropdown's last option, which opens the Add variant form. */
-const ADD_VARIANT = '__add-variant'
-
 
 /** Get a unique key for an encounter creature entry */
 function ecKey(ec: EncounterCreature): string {
@@ -124,8 +118,6 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
   // Inline rename state
   // Encounter row selection (click a row in the encounter list to preview it on the right)
   const [selectedRowKey, setSelectedRowKey] = useState<string | null>(null)
-  // The header's variant button opens the form for a level variant
-  const [variantFormOpen, setVariantFormOpen] = useState(false)
 
   // The Library's creatures (shared by every campaign): rows use them by libraryId, live.
   const libraryCreatures = useLibraryStore(s => s.creatures)
@@ -513,8 +505,8 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
       <div className="stat-block-4e" style={{ flex: '1 1 0', display: 'flex', flexDirection: 'column', minHeight: 0, fontSize: 12, lineHeight: 1.5 }}>
         {/* Header */}
         <div className="sb-header" style={{ gap: 6 }}>
-          {/* A location's encounter is named after it: renaming the location renames it. */}
-          <input className="ghost sb-name" value={encounter.name}
+          {/* A location's encounter is named after it, live (encounter-name.ts): its own name is kept for when it's unlinked. */}
+          <input className="ghost sb-name" value={location ? location.name : encounter.name}
             onChange={e => save({ name: e.target.value })} readOnly={!!location}
             title={location ? `Named after its location, ${location.name} (rename the location to rename it)` : undefined}
             placeholder="Encounter Name" aria-label="Encounter name"
@@ -537,20 +529,10 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
         {/* Subheader: party info + XP */}
         <div className="sb-subheader" style={{ gap: 8 }}>
           <span style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
-            {/* The party it's built for ("Party of 6 at level 8"), as the location page shows it: an underlined dropdown of
-                its level variants (picking one opens it), then Add variant…, which opens the form for another party. */}
-            <select className="ghost encounter-variant" value={encounter.id} aria-label="Level variant"
-              title="The party this encounter is planned for (its budget and difficulty use it): pick a level variant, or add one"
-              onChange={e => {
-                if (e.target.value === ADD_VARIANT) setVariantFormOpen(true)
-                else if (e.target.value !== encounter.id) setView({ type: 'encounter', encounterId: e.target.value })
-              }} style={{ color: 'inherit', font: 'inherit' }}>
-              {variantsOf(encounter, encounters, { level: currentPartyLevel, size: currentPartySize }).map(v => {
-                const level = encounterFrame(v, currentPartyLevel), size = encounterPartySize(v, currentPartySize)
-                return <option key={v.id} value={v.id}>Party of {size} at level {level ?? '–'}</option>
-              })}
-              <option value={ADD_VARIANT}>Add variant…</option>
-            </select>
+            {/* The party it's built for ("Party of 6 at level 8"), as the location page shows it: set when it was made. */}
+            <span className="encounter-frame" title="The party this encounter is planned for (its budget and difficulty use it)">
+              Party of {encounterPartySize(encounter, currentPartySize)} at level {encounterFrame(encounter, currentPartyLevel) ?? '–'}
+            </span>
             {(() => {
               const sizeOff = encounter.partySize != null && currentPartySize > 0 && encounter.partySize !== currentPartySize
               const levelOff = encounter.level != null && currentPartyLevel != null && encounter.level !== currentPartyLevel
@@ -567,9 +549,6 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
             </span>
           )}
         </div>
-
-        <EncounterVariants encounter={encounter} frame={{ level: partyLevel, size: partySize }} party={{ level: currentPartyLevel, size: currentPartySize }} formOpen={variantFormOpen}
-          onCloseForm={() => setVariantFormOpen(false)} onSave={save} />
 
         {/* Difficulty bar; in treasure mode the level's treasure meter covers it (it keeps its space, so nothing moves) */}
         <div style={{ position: 'relative' }}>
@@ -858,7 +837,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
               : <RecordSelector kind="item" list={itemList} pick={selectorPick} onPick={pickFromSelector}
                   onAdd={r => void createTreasure(partyLevel ?? 1, { item: itemRefOf(r), encounterId: encounter.id })}
                   headerExtra={<button className="btn btn-sm" onClick={() => void createTreasure(partyLevel ?? 1, { money: { text: '', gp: 0 }, encounterId: encounter.id })}
-                    title="Add coins, gems, or art objects (double-click its row to describe it)">+ Money</button>} />}
+                    title="Add coins, gems, or art objects (double-click its row to describe it)">+ Currency</button>} />}
         </>
       )}
       </div>{/* end selectors */}

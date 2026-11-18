@@ -1,42 +1,69 @@
 // A location's encounter and traps. By the books' convention a location has at most one encounter (a fight, a skill
-// challenge, or both, with its level variants): the one whose `locationId` is the location (derived, not listed on the
-// location). It is named after the location, and renaming the location renames it. Its traps are its own, apart from
-// the encounter's (its encounters take them into combat, hidden). Used by the location page and the map's sidebar.
+// challenge, or both): the one whose `locationId` is the location (derived, not listed on the
+// location). It shows the location's name (encounter-name.ts) and keeps its own, never overwritten. Its traps are its
+// own, apart from the encounter's (its encounters take them into combat, hidden). Used by the location page and the
+// map's sidebar.
 
 import { useState } from 'react'
-import type { Encounter, EncounterChallenge, Location, TrapRef } from '@common/types'
-import { groupVariants } from '@common/rules/encounter-variants'
+import type { Encounter, EncounterChallenge, EncounterRowPreview, EncounterTrap, ItemRef, Location, TrapRef } from '@common/types'
 import { isActivePc, partyLevel } from '@common/rules/party'
 import { generateId } from '@common/utils/id'
 import { useCampaignStore } from '../../stores/campaign-store'
-import { useParty } from '../treasure/treasure-data'
 import { TrapPreview, useTrapRows, trapKey } from './EncounterTraps'
 import { useTrapMissing } from '../trap/trap-refs'
 import { missingName } from '../shared/missing'
+import { Icon } from '../shared/Icon'
 import { withChallenge } from './SkillChallenges'
+import type { SelectorPick } from './EncounterSelectors'
 import { ListHeader, ListRow, PlainNumber, RemoveButton, RowCells, RowName, controlsCell, kindCell, mutedCell } from './encounter-rows'
 
 const now = () => new Date().toISOString()
 
-/** The location's encounter: its variant for the party's level and all its variants, or null. */
-export function useLocationEncounter(locationId: string): { shown: Encounter; variants: Encounter[] } | null {
-  const encounters = useCampaignStore(s => s.encounters)
-  const party = useParty()
-  return groupVariants(encounters.filter(e => e.locationId === locationId), party)[0] ?? null
+/**
+ * What the location page's detail pane (at its right) shows: a row of what is here (a creature, trap or skill challenge
+ * of its encounter, one of its traps, its treasure), or what a selector tab has picked. `key` marks the selected row.
+ */
+export type LocationDetail = { key: string } & (
+  | { kind: 'trap'; ref: TrapRef | EncounterTrap }
+  | { kind: 'creature'; preview: EncounterRowPreview; name: string; compendiumId?: string }
+  | { kind: 'challenge'; ref: EncounterChallenge; level?: number }
+  | { kind: 'item'; ref: ItemRef }
+  | { kind: 'money' }
+  | { kind: 'pick'; pick: SelectorPick }
+  | { kind: 'encounter'; encounter: Encounter }
+)
+
+/**
+ * A section's header on the location page (its encounter, traps, treasure): its title, then `children` (icons, its
+ * level); with `onToggle`, a click anywhere on it (but its icons) collapses or expands the section, a chevron first.
+ */
+export function SectionHeader({ title, collapsed, onToggle, children }: {
+  title: string
+  collapsed?: boolean
+  onToggle?: () => void
+  children?: React.ReactNode
+}) {
+  return (
+    <div className="sb-header location-section-header" onClick={onToggle} style={{ gap: 6, ...(onToggle && { cursor: 'pointer', userSelect: 'none' }) }}>
+      {/* No handler of its own: its click (or Enter) reaches the header's. */}
+      {onToggle && <button className="sb-icon-btn location-section-toggle" aria-expanded={!collapsed} aria-label={collapsed ? `Expand ${title}` : `Collapse ${title}`}><Icon name={collapsed ? 'chevron-right' : 'chevron-down'} /></button>}
+      <span className="sb-name">{title}</span>
+      {children}
+    </div>
+  )
+}
+
+/** The location's encounter, or null. */
+export function useLocationEncounter(locationId: string): Encounter | null {
+  return useCampaignStore(s => s.encounters.find(e => e.locationId === locationId)) ?? null
 }
 
 const encountersAt = (locationId: string) => useCampaignStore.getState().encounters.filter(e => e.locationId === locationId)
 
-/** Renames the location's encounter (all its variants) after the location. */
-export async function renameLocationEncounter(locationId: string, name: string) {
-  for (const e of encountersAt(locationId)) if (e.name !== name) await window.api.entity.save('encounter', { ...e, name, updatedAt: now() })
-}
-
-/** Makes `group` the location's encounter (named after it), taking it from where it was; the one it replaces stays in the campaign. */
-export async function attachEncounter(location: Location, group: Encounter[]) {
-  const ids = new Set(group.map(e => e.id))
-  for (const e of encountersAt(location.id)) if (!ids.has(e.id)) await window.api.entity.save('encounter', { ...e, locationId: undefined, updatedAt: now() })
-  for (const e of group) await window.api.entity.save('encounter', { ...e, locationId: location.id, name: location.name, updatedAt: now() })
+/** Makes `encounter` the location's encounter (shown with its name; the encounter keeps its own); the one it replaces stays in the campaign, unlinked. */
+export async function attachEncounter(location: Location, encounter: Encounter) {
+  for (const e of encountersAt(location.id)) if (e.id !== encounter.id) await window.api.entity.save('encounter', { ...e, locationId: undefined, updatedAt: now() })
+  await window.api.entity.save('encounter', { ...encounter, locationId: location.id, updatedAt: now() })
 }
 
 /** Unlinks the location's encounter (it stays in the campaign). */
@@ -56,7 +83,7 @@ export async function createLocationEncounter(location: Location, patch: Partial
   return e
 }
 
-/** Adds a skill challenge to the location's encounter (each of its variants), or makes an encounter of it. */
+/** Adds a skill challenge to the location's encounter, or makes an encounter of it. */
 export async function addChallengeHere(location: Location, ref: EncounterChallenge) {
   const here = encountersAt(location.id)
   if (!here.length) { await createLocationEncounter(location, { challenges: [ref] }); return }
@@ -64,14 +91,16 @@ export async function addChallengeHere(location: Location, ref: EncounterChallen
 }
 
 /**
- * The location's traps on the encounter builder's rows (name, level, kind, XP): click opens its stat block under it,
- * click again closes it; while editing, x removes it. A trap here has no count or name of its own (its encounters take
- * it as it is).
+ * The location's traps on the encounter builder's rows (name, level, kind, XP): click selects it for the page's detail
+ * pane (`onSelect`; without one, as in the map's sidebar, its stat block opens under it), click again deselects; while
+ * editing, x removes it. A trap here has no count or name of its own (its encounters take it as it is).
  */
-export function LocationTraps({ location, onLocation, editing }: {
+export function LocationTraps({ location, onLocation, editing, selectedKey, onSelect }: {
   location: Location
   onLocation: (patch: Partial<Location>) => void
   editing: boolean
+  selectedKey?: string | null
+  onSelect?: (detail: LocationDetail | null) => void
 }) {
   const traps = location.traps ?? []
   const rows = useTrapRows(traps.map(r => ({ ...r, count: 1 })))
@@ -84,10 +113,12 @@ export function LocationTraps({ location, onLocation, editing }: {
       {traps.map((ref: TrapRef) => {
         const key = trapKey(ref)
         const info = rows.find(r => r.key === key)
-        const selected = open === key
+        const detailKey = `here:trap:${key}`
+        const selected = onSelect ? selectedKey === detailKey : open === key
+        const select = () => onSelect ? onSelect(selected ? null : { key: detailKey, kind: 'trap', ref }) : setOpen(selected ? null : key)
         return (
           <div key={key}>
-            <ListRow className="location-trap-row" selected={selected} onSelect={() => setOpen(selected ? null : key)}
+            <ListRow className="location-trap-row" selected={selected} onSelect={select}
               title="Its encounter here takes it into combat, hidden">
               <RowCells>
                 <RowName name={info?.name ?? (missing(ref) ? missingName('trap', ref) : 'Loading…')} />
@@ -100,11 +131,12 @@ export function LocationTraps({ location, onLocation, editing }: {
                   {editing && <RemoveButton label="Remove from this location" onClick={() => {
                     const rest = traps.filter(t => trapKey(t) !== key)
                     onLocation({ traps: rest.length ? rest : undefined })
+                    if (selected) onSelect?.(null)
                   }} />}
                 </span>
               </RowCells>
             </ListRow>
-            {selected && <div className="location-trap" onClick={e => e.stopPropagation()}><TrapPreview row={ref} /></div>}
+            {selected && !onSelect && <div className="location-trap" onClick={e => e.stopPropagation()}><TrapPreview row={ref} /></div>}
           </div>
         )
       })}

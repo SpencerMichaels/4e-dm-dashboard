@@ -26,29 +26,36 @@ export const challengeRefOf = (r: RecordRow): EncounterChallenge => r.custom ? (
 /** An item row as treasure: its lowest version. */
 export const itemRefOf = (r: RecordRow): ItemRef & { itemLevel: number } => ({ ...(r.custom ? (r.library ? { libraryId: r.id } : { itemId: r.id }) : { compendiumId: r.id }), itemLevel: r.level })
 
-export function SelectorTabs({ tab, onTab, tabs = BUILDER_TABS, label = 'Add to the encounter' }: { tab: SelectorTab; onTab: (t: SelectorTab) => void; tabs?: { key: SelectorTab; label: string }[]; label?: string }) {
+/** The tabs, above the lists in the builder (`style` places them elsewhere: the location page's, on a list's count line, where none is selected while its list is closed). */
+export function SelectorTabs({ tab, onTab, tabs = BUILDER_TABS, label = 'Add to the encounter', style }: { tab: SelectorTab | null; onTab: (t: SelectorTab) => void; tabs?: { key: SelectorTab; label: string }[]; label?: string; style?: React.CSSProperties }) {
   return (
-    <div className="encounter-selector-tabs" role="tablist" aria-label={label} style={{ display: 'flex', gap: 4, flexShrink: 0, marginBottom: -8 }}>
+    <div className="encounter-selector-tabs" role="tablist" aria-label={label} style={{ display: 'flex', gap: 4, flexShrink: 0, marginBottom: -8, ...style }}>
       {tabs.map(t => <button key={t.key} role="tab" aria-selected={tab === t.key} className={`btn btn-sm${tab === t.key ? ' btn-primary' : ''}`} onClick={() => onTab(t.key)}>{t.label}</button>)}
     </div>
   )
 }
 
-/** A Traps, Skill challenges or Items list: click picks it for the preview, double click adds it. */
-export function RecordSelector({ list, pick, onPick, onAdd, kind, headerExtra }: {
+/** A row of a Traps, Skill challenges or Items list as what it previews. */
+export const recordPick = (kind: 'trap' | 'challenge' | 'item', r: RecordRow): SelectorPick =>
+  kind === 'trap' ? { kind, ref: trapRefOf(r), key: rowKey(r) } : kind === 'challenge' ? { kind, ref: challengeRefOf(r), key: rowKey(r) } : { kind, ref: itemRefOf(r), key: rowKey(r) }
+
+/** A Traps, Skill challenges or Items list: click picks it for the preview, double click adds it. `footer`, `style`: as `RecordListPanel`'s. */
+export function RecordSelector({ list, pick, onPick, onAdd, kind, headerExtra, footer, style }: {
   list: RecordListState
   pick: SelectorPick | null
   onPick: (p: SelectorPick) => void
   onAdd: (r: RecordRow) => void
   kind: 'trap' | 'challenge' | 'item'
   headerExtra?: React.ReactNode
+  footer?: React.ReactNode
+  style?: React.CSSProperties
 }) {
-  const toPick = (r: RecordRow): SelectorPick => kind === 'trap' ? { kind, ref: trapRefOf(r), key: rowKey(r) } : kind === 'challenge' ? { kind, ref: challengeRefOf(r), key: rowKey(r) } : { kind, ref: itemRefOf(r), key: rowKey(r) }
+  const toPick = (r: RecordRow) => recordPick(kind, r)
   return (
     <RecordListPanel list={list} className={`stat-block-4e record-compendium encounter-selector encounter-selector-${kind}s`}
-      style={{ flex: '1 1 0', display: 'flex', flexDirection: 'column', minHeight: 0, fontSize: 12 }}
+      style={{ flex: '1 1 0', display: 'flex', flexDirection: 'column', minHeight: 0, fontSize: 12, ...style }}
       isActive={r => pick?.kind === kind && pick.key === rowKey(r)}
-      onSelect={r => onPick(toPick(r))} onActivate={r => onAdd(r)} headerExtra={headerExtra} />
+      onSelect={r => onPick(toPick(r))} onActivate={r => onAdd(r)} headerExtra={headerExtra} footer={footer} />
   )
 }
 

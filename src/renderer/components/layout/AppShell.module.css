@@ -32,9 +32,18 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  /* Room for the scrollbar always, so a page that grows past the window (the location page in edit mode) doesn't shift. */
+  /* Room for the scrollbar always, so a page that grows past the window doesn't shift. */
   scrollbar-gutter: stable;
   padding: var(--space-6);
   container-type: inline-size;
   container-name: main-content;
+}
+
+/* Pages with a banner image reaching the window's edges lay themselves out: the main area neither pads nor scrolls
+   them (its scrollbar's room would stop the banner short of the right edge). Home never scrolls; a location scrolls
+   what is under its banner. */
+.main:has(> :global(.home-board)), .main:has(> :global(.location-page)) {
+  padding: 0;
+  overflow: hidden;
+  scrollbar-gutter: auto;
 }

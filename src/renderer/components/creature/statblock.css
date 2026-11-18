@@ -33,6 +33,9 @@
 .stat-block-4e .sb-header-home { display: inline-flex; align-items: center; box-sizing: border-box; height: var(--sb-control); margin-right: 4px; padding: 0 6px; border-radius: var(--radius-sm); background: color-mix(in srgb, currentColor 18%, transparent); font-size: 10px; font-weight: 600; }
 .stat-block-4e .sb-header-actions .sb-icon-btn { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: var(--sb-control); height: var(--sb-control); padding: 0; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: inherit; font-size: 13px; }
 .stat-block-4e .sb-header-actions .sb-icon-btn:hover { background: color-mix(in srgb, currentColor 18%, transparent); box-shadow: none; }
+/* A collapsible section's chevron (the location page's sections), before its name: the same icon button. */
+.stat-block-4e .sb-header .location-section-toggle { display: inline-flex; align-items: center; justify-content: center; align-self: center; width: 20px; height: 20px; margin-left: -4px; padding: 0; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: inherit; font-size: 13px; }
+.stat-block-4e .sb-header .location-section-toggle:hover { background: color-mix(in srgb, currentColor 18%, transparent); box-shadow: none; }
 /* Edit stays pressed while editing; pressing it again is done. */
 .stat-block-4e .sb-header-actions .sb-icon-btn[aria-pressed="true"] { background: color-mix(in srgb, currentColor 28%, transparent); border-color: currentColor; }
 

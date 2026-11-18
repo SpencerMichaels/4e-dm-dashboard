@@ -10,9 +10,13 @@ import { formatConditionName } from '../../utils/combat-utils'
 import dnd4e from '@common/rules/dnd4e'
 import { conditionName, pcConditionKey } from '@common/rules/pc-conditions'
 import { CombatToken } from '../combat/CombatToken'
+import { useImage } from '../../hooks/use-image'
+import { useHotkeys } from '../../hooks/use-hotkeys'
+import { NotesEditor } from '../entities/NotesEditor'
 import { isActivePc, partyLevel, pcLevel } from '@common/rules/party'
 import { PcLevelWarning } from './level-warnings'
 import { PcConditionsDialog } from './PcConditions'
+import { encounterName } from './encounter-name'
 import { RECORD_STORAGE, RECORD_TYPES, type RecordType } from '@common/campaign-records'
 import type { Campaign, CampaignRecord, PcCondition, PcDisease } from '@common/types'
 
@@ -169,18 +173,119 @@ export function HomeView() {
   )
 }
 
-// The session board: a one-page reference for running the campaign. It never scrolls and has no
-// editable fields; its rows link to the pages where things are edited, and a few controls open
-// dialogs that edit (a PC's diseases). Its panels are stat block panels with striped lists, like
-// the compendium's.
+// The session board: a one-page reference for running the campaign. It never scrolls; its rows
+// link to the pages where things are edited, and a few controls open dialogs that edit (a PC's
+// diseases). Its panels are stat block panels with striped lists, like the compendium's. The
+// campaign's banner image, like a location's, gives up its height first so the rest always fits.
+// Its one field, the description, is edited like a location's: Edit (the pencil, or `e`).
 function CampaignHome() {
-  const campaignName = useCampaignStore((s) => s.campaign?.name)
+  const campaign = useCampaignStore((s) => s.campaign)
+  const [editing, setEditing] = useState(false)
+  useHotkeys([{ key: 'e', handler: () => setEditing(e => !e) }])
+  const edit = (style: string) => (
+    <button className={style} onClick={() => setEditing(e => !e)} aria-pressed={editing} aria-label="Edit"
+      title={editing ? 'Done editing (e)' : 'Edit the campaign\'s description (e)'}><Icon name="pencil" /></button>
+  )
+  // The main area doesn't pad the board (AppShell.module.css), so the banner reaches the window's edges; overflow clips
+  // at the padding box, so the banner's bleed over the board's own padding still shows.
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      <h1 style={{ fontSize: 'var(--font-size-2xl)', marginBottom: 'var(--space-4)' }}>{campaignName}</h1>
+    <div className="home-board" style={{
+      height: '100%', padding: '0 var(--space-6) var(--space-6)',
+      display: 'flex', flexDirection: 'column', overflow: 'hidden',
+    }}>
+      {campaign && <CampaignBanner name={campaign.name} imageId={campaign.bannerImageId} thin={editing} edit={edit} />}
       <CombatInProgress />
-      <Party />
+      {/* The description in the space left of the party: as tall as the party panel (it scrolls inside if longer). */}
+      <div style={{ ...panel, display: 'flex', gap: 'var(--space-6)' }}>
+        {campaign && <CampaignDescription description={campaign.description ?? ''} editing={editing} />}
+        <Party />
+      </div>
       <RecentlyChanged />
+    </div>
+  )
+}
+
+/**
+ * The campaign's description, a note like a location's (Markdown shown formatted; `@` links an entity). It never sets
+ * the height of its row (size containment), so the board still fits; while editing it takes at least 12em.
+ */
+function CampaignDescription({ description, editing }: { description: string; editing: boolean }) {
+  // Typing shows at once; the campaign is saved after a pause (each save rebroadcasts the whole campaign).
+  const [text, setText] = useState(description)
+  const sent = useRef(description)
+  const timer = useRef<ReturnType<typeof setTimeout>>()
+  useEffect(() => { if (description !== sent.current) { sent.current = description; setText(description) } }, [description])
+  const flush = () => { clearTimeout(timer.current); if (text !== sent.current) { sent.current = text; void window.api.campaign.update({ description: text }) } }
+  const latestFlush = useRef(flush)
+  latestFlush.current = flush
+  useEffect(() => () => latestFlush.current(), [])
+  useEffect(() => { if (!editing) flush() }, [editing])
+  const change = (markdown: string) => {
+    setText(markdown)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => latestFlush.current(), 500)
+  }
+  const column: React.CSSProperties = { flex: '1 1 0', minWidth: 0, contain: 'size', overflowY: 'auto', minHeight: editing ? '12em' : undefined }
+  if (!editing && !text.trim()) return (
+    <div className="home-description home-description-empty" style={{ ...column, color: 'var(--muted)', fontStyle: 'italic' }}>This campaign has no description.</div>
+  )
+  return (
+    <NotesEditor value={text} onChange={change} editable={editing} label="Description"
+      placeholder="Describe the campaign: its premise, its threads, what the party is after. @ links a location, an encounter, a creature…"
+      className="home-description" style={column} />
+  )
+}
+
+const pickBanner = async () => { const id = await window.api.image.importDialog(); if (id) await window.api.campaign.update({ bannerImageId: id }) }
+
+// Below this height the banner is a bar: a dark overlay with the name beside its icons, as a location's while editing.
+const BANNER_BAR = 64
+
+/**
+ * The campaign's name over its banner image (decoration only, never shown to players), up to 180px tall with the name
+ * over a dark gradient at its foot; the first thing to shrink, down to a 32px bar, when the board needs the room, and
+ * a bar while editing. Its icons in the corner: set or replace the image, remove it, Edit. Without an image, the name
+ * as a heading with the same icons after it.
+ */
+function CampaignBanner({ name, imageId, thin, edit }: { name: string; imageId?: string; thin: boolean; edit: (className: string) => React.ReactNode }) {
+  const url = useImage(imageId)
+  const ref = useRef<HTMLDivElement>(null)
+  const [short, setShort] = useState(false)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => setShort(el.clientHeight < BANNER_BAR)
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [!!url])
+  const bar = thin || short
+  const setTitle = url ? 'Replace the campaign\'s banner image' : 'Set a banner image for the campaign (decoration on this page)'
+  if (!url) return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexShrink: 0, paddingTop: 'var(--space-6)', marginBottom: 'var(--space-4)' }}>
+      <h1 style={{ fontSize: 'var(--font-size-2xl)', margin: 0 }}>{name}</h1>
+      <button className="btn btn-icon btn-sm" onClick={() => void pickBanner()} aria-label="Set a banner image" title={setTitle}><Icon name="image" /></button>
+      {edit('btn btn-icon btn-sm')}
+    </div>
+  )
+  return (
+    <div ref={ref} className="stat-block-4e home-banner" style={{
+      position: 'relative', flex: thin ? '0 0 32px' : '0 1 180px', minHeight: 32, overflow: 'hidden', margin: '0 calc(-1 * var(--space-6)) var(--space-4)',
+      border: 'none', borderRadius: 0, background: `center / cover no-repeat url("${url}")`,
+    }}>
+      <div style={{ position: 'absolute', inset: 0, background: bar ? 'var(--overlay)' : 'linear-gradient(to bottom, transparent 40%, var(--overlay))', pointerEvents: 'none' }} />
+      <div style={{ position: 'absolute', top: 6, right: 6, color: 'var(--on-dark)', filter: 'drop-shadow(0 1px 2px var(--overlay))' }}>
+        <span className="sb-header-actions" style={{ margin: 0 }}>
+          <button className="sb-icon-btn" onClick={() => void pickBanner()} aria-label="Replace the image" title={setTitle}><Icon name="image" /></button>
+          <button className="sb-icon-btn" onClick={() => void window.api.campaign.update({ bannerImageId: undefined })} aria-label="Remove the image"
+            title="Remove the banner image"><Icon name="image-off" /></button>
+          {edit('sb-icon-btn')}
+        </span>
+      </div>
+      <h1 style={{ position: 'absolute', left: 'var(--space-6)', right: bar ? 110 : 'var(--space-6)', bottom: bar ? 0 : 8, top: bar ? 0 : undefined, margin: 0, display: 'flex', alignItems: bar ? 'center' : undefined, color: 'var(--on-dark)', fontFamily: 'var(--font-display)', fontSize: bar ? 'var(--font-size-lg)' : 'var(--font-size-2xl)', fontWeight: 600, textShadow: '0 1px 3px var(--overlay)', whiteSpace: 'nowrap', overflow: 'hidden' }}>
+        {name}
+      </h1>
     </div>
   )
 }
@@ -190,9 +295,11 @@ const panel = { flexShrink: 0, marginBottom: 'var(--space-4)' }
 function CombatInProgress() {
   const combat = useCombatStore((s) => s.combat)
   const encounters = useCampaignStore((s) => s.encounters)
+  const locations = useCampaignStore((s) => s.locations)
   const setView = useUiStore((s) => s.setView)
   if (!combat) return null
-  const name = encounters.find(e => e.id === combat.encounterId)?.name ?? 'Combat'
+  const found = encounters.find(e => e.id === combat.encounterId)
+  const name = found ? encounterName(found, locations) : 'Combat'
   const where = combat.phase === 'initiative-entry' ? 'Rolling initiative' : combat.phase === 'ended' ? 'Ended' : `Round ${combat.round}`
   return (
     <div className="stat-block-4e home-combat" style={{ ...panel, alignSelf: 'flex-start', minWidth: 560 }}>
@@ -221,7 +328,7 @@ function Party() {
   const num = (n: number | undefined) => <span>{n ?? <span style={{ color: 'var(--muted)' }}>–</span>}</span>
 
   return (
-    <div className="stat-block-4e home-party" style={{ ...panel, alignSelf: 'flex-start', minWidth: 560 }}>
+    <div className="stat-block-4e home-party" style={{ flexShrink: 0, marginLeft: 'auto', alignSelf: 'flex-start', minWidth: 560 }}>
       <div className="sb-header" style={{ alignItems: 'center', gap: 'var(--space-2)' }}>
         <span className="sb-name" style={{ flex: 1 }}>Party{level != null && ` (Level ${level})`}</span>
         <span>{active.length} {active.length === 1 ? 'Player' : 'Players'}</span>
@@ -306,6 +413,10 @@ function LastingDisease({ carried, chip }: { carried: PcDisease; chip: (classNam
 const RECORD_LABELS: Record<RecordType, string> = { creature: 'Creatures', item: 'Items', trap: 'Traps', disease: 'Diseases', template: 'Templates', theme: 'Themes', challenge: 'Skill Challenges' }
 // Every row has this height, so the rows that fit the remaining height can be counted.
 const ROW_HEIGHT = 24
+// The rows Recently changed keeps room for (fewer if no kind has that many) before it gives the banner any height,
+// and the height of its heading and panel title bars above them.
+const RECENT_MIN_ROWS = 5
+const RECENT_HEADINGS = 72
 
 interface RecentRow { key: string; name: string; updatedAt: string; view: ViewMode }
 interface RecentColumn { label: string; rows: RecentRow[] }
@@ -318,7 +429,7 @@ function RecentlyChanged() {
   const setView = useUiStore((s) => s.setView)
   const columns = useMemo(() => {
     const all: RecentColumn[] = [
-      { label: 'Encounters', rows: state.encounters.map(e => ({ key: e.id, name: e.name, updatedAt: e.updatedAt, view: { type: 'encounter', encounterId: e.id } })) },
+      { label: 'Encounters', rows: state.encounters.map(e => ({ key: e.id, name: encounterName(e, state.locations), updatedAt: e.updatedAt, view: { type: 'encounter', encounterId: e.id } })) },
       { label: 'Locations', rows: state.locations.map(l => ({ key: l.id, name: l.name, updatedAt: l.updatedAt, view: { type: 'location', locationId: l.id } })) },
       { label: 'Maps', rows: state.maps.map(m => ({ key: m.id, name: m.name, updatedAt: m.updatedAt, view: { type: 'map', mapId: m.id } })) },
       ...RECORD_TYPES.map((type): RecentColumn => ({
@@ -344,9 +455,10 @@ function RecentlyChanged() {
   }, [columns.length > 0])
 
   if (columns.length === 0) return null
+  const minRows = Math.min(RECENT_MIN_ROWS, Math.max(...columns.map(c => c.rows.length)))
   // A panel per kind, side by side: each its own list, so rows across panels don't read as one row.
   return (
-    <nav className="home-recent" aria-label="Recently changed" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+    <nav className="home-recent" aria-label="Recently changed" style={{ flex: `1 0 ${RECENT_HEADINGS + minRows * ROW_HEIGHT}px`, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       <h2 style={{ fontSize: 'var(--font-size-lg)', marginBottom: 'var(--space-2)' }}>Recently changed</h2>
       <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: `repeat(${columns.length}, minmax(0, 220px))`, gridTemplateRows: 'minmax(0, 1fr)', gap: 'var(--space-3)' }}>
         {columns.map((c, i) => (
