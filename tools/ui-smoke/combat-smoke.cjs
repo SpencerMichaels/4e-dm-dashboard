@@ -288,16 +288,17 @@ app.whenReady().then(async () => {
     // Treasure mode: the footer's Treasure button (not a tab) puts the encounter's treasure and the items in place of the tabs.
     if (await js(() => [...document.querySelectorAll('.encounter-selector-tabs button')].some(b => b.textContent === 'Items'))) throw new Error('Items is still a selector tab')
     await js(() => document.querySelector('.encounter-treasure-button').click())
-    await until(() => !!document.querySelector('.encounter-treasure-panel .encounter-selector-items') && !document.querySelector('.encounter-selector-tabs'), 'treasure mode')
+    // The encounter's treasure takes its list's place; the Items table takes the tabs' place, at their full height.
+    await until(() => !!document.querySelector('.encounter-body .encounter-treasure-list') && !document.querySelector('.encounter-creatures') && !!document.querySelector('.encounter-selector-items') && !document.querySelector('.encounter-selector-tabs'), 'treasure mode')
     if (await js(() => document.querySelector('.encounter-treasure-button').getAttribute('aria-pressed') !== 'true')) throw new Error('The Treasure button is not pressed in treasure mode')
     await setInput('.encounter-selector-items input[aria-label="Search items"]', 'Lantern')
     await until(() => document.querySelectorAll('.encounter-selector-items .record-row').length === 1, 'the item search')
     await dblclick('.encounter-selector-items .record-row')
-    await until(() => document.querySelector('.encounter-treasure-panel .treasure-section')?.textContent.includes('Lantern of Paths'), 'the item added as the encounter\'s treasure')
+    await until(() => document.querySelector('.encounter-treasure-list .treasure-section')?.textContent.includes('Lantern of Paths'), 'the item added as the encounter\'s treasure')
     await until(() => document.querySelector('.encounter-treasure-button')?.textContent.includes('Treasure (1)'), 'the footer button counting the encounter\'s treasure')
     // Its rows have no found checkbox (it's granted when the encounter ends) and no place picker.
-    if (await js(() => !!document.querySelector('.encounter-treasure-panel .treasure-row input[aria-label="Found"]'))) throw new Error('The encounter\'s treasure rows have found checkboxes')
-    if (await js(() => !!document.querySelector('.encounter-treasure-panel .treasure-section select[aria-label="Placed in"]'))) throw new Error('The encounter\'s treasure rows offer a place')
+    if (await js(() => !!document.querySelector('.encounter-treasure-list .treasure-row input[aria-label="Found"]'))) throw new Error('The encounter\'s treasure rows have found checkboxes')
+    if (await js(() => !!document.querySelector('.encounter-treasure-list .treasure-section select[aria-label="Placed in"]'))) throw new Error('The encounter\'s treasure rows offer a place')
     await sleep(300)
     await screenshot('out/combat-encounter-treasure.png')
     const encTreasure = (await treasures()).find(t => t.encounterId === 'smoke-fight' && t.item?.compendiumId === 'wondrous9001')
@@ -305,7 +306,7 @@ app.whenReady().then(async () => {
     await js(id => window.api.entity.delete('treasure', id), encTreasure.id)
     // Esc leaves treasure mode for the tab it came from.
     await js(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })))
-    await until(() => !!document.querySelector('.encounter-selector-tabs') && !document.querySelector('.encounter-treasure-panel'), 'the tabs again')
+    await until(() => !!document.querySelector('.encounter-selector-tabs') && !document.querySelector('.encounter-treasure-list') && !!document.querySelector('.encounter-creatures'), 'the list and tabs again')
     await tab('Traps')
     await sleep(300)
     await screenshot('out/encounter-selectors.png')

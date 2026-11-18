@@ -192,8 +192,10 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
   // Picking anything else (a row, a trap row, a monster) previews that instead.
   useEffect(() => { if (selectedRowKey || selectedTrapKey || previewId) { setSelectorPick(null); setSelectedChallengeKey(null) } }, [selectedRowKey, selectedTrapKey, previewId])
   const pick = !templateModeKey && selectorTab !== 'monsters' ? selectorPick : null
-  // Treasure mode (the `items` selector) replaces the tabs until the footer button, Done, or Esc leaves it for the tab it left.
+  // Treasure mode (the `items` selector): the encounter's treasure in place of its list, and the Items table in place of the tabs,
+  // until the footer button, Done, or Esc goes back to the tab it left.
   const [tabBeforeTreasure, setTabBeforeTreasure] = useState<SelectorTab>('monsters')
+  const treasureMode = selectorTab === 'items' && !templateModeKey
   const leaveTreasure = () => { setSelectorTab(tabBeforeTreasure); setSelectorPick(null) }
   const toggleTreasure = () => {
     if (selectorTab === 'items') return leaveTreasure()
@@ -592,6 +594,12 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
 
         {/* What the encounter holds, in one scrolling body: creatures, traps, its skill challenge, treasure, diseases. */}
         <div className="encounter-body" style={{ flex: 1, minHeight: 0, overflowX: 'hidden', overflowY: 'auto' }}>
+        {/* Treasure mode shows the encounter's treasure in place of its list, for the Items table below to add to. */}
+        {treasureMode ? (
+          <div className="encounter-treasure-list">
+            <TreasureSection place={{ encounterId: encounter.id }} level={partyLevel} encounterStyle search={false} />
+          </div>
+        ) : <>
         {/* The encounter's list (creatures, then traps, then skill challenges) — column headers */}
         {hasRows && (
           <div style={{
@@ -830,6 +838,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
         </div>
 
         <EncounterDiseases sources={diseaseSources} />
+        </>}
 
         </div>{/* end encounter body */}
 
@@ -843,7 +852,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
             imageId={encounter.backgroundImageId}
             onChange={id => save({ backgroundImageId: id || undefined })}
           />
-          <EncounterTreasureButton encounter={encounter} active={selectorTab === 'items' && !templateModeKey} onClick={toggleTreasure} />
+          <EncounterTreasureButton encounter={encounter} active={treasureMode} onClick={toggleTreasure} />
           <span style={{ flex: 1 }} />
           {(encounter.creatures.length > 0 || allTraps.length > 0) && (
             <button onClick={startCombat}
@@ -871,16 +880,11 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
           />
         )
       })() : (
-        selectorTab === 'items' ? (
-          // Treasure mode (the footer's Treasure button): the encounter's treasure over the items to add to it.
-          <div className="encounter-treasure-panel" style={{ flex: '1 1 0', display: 'flex', flexDirection: 'column', minHeight: 0 }}>
-            <div className="stat-block-4e" style={{ flexShrink: 0, maxHeight: '40%', overflowY: 'auto', fontSize: 12 }}>
-              <TreasureSection place={{ encounterId: encounter.id }} level={partyLevel} encounterStyle search={false} />
-            </div>
-            <RecordSelector kind="item" list={itemList} pick={selectorPick} onPick={pickFromSelector}
-              onAdd={r => void createTreasure(partyLevel ?? 1, { item: itemRefOf(r), encounterId: encounter.id })}
-              headerExtra={<button className="btn btn-sm" onClick={leaveTreasure} title="Back to the Monsters, Traps and Skill challenges tabs (Esc)">Done</button>} />
-          </div>
+        treasureMode ? (
+          // Treasure mode (the footer's Treasure button): the items to place in the encounter, whose treasure shows above.
+          <RecordSelector kind="item" list={itemList} pick={selectorPick} onPick={pickFromSelector}
+            onAdd={r => void createTreasure(partyLevel ?? 1, { item: itemRefOf(r), encounterId: encounter.id })}
+            headerExtra={<button className="btn btn-sm" onClick={leaveTreasure} title="Back to the encounter's list and the Monsters, Traps and Skill challenges tabs (Esc)">Done</button>} />
         ) : <>
           <SelectorTabs tab={selectorTab} onTab={setSelectorTab} />
           {selectorTab === 'monsters'
