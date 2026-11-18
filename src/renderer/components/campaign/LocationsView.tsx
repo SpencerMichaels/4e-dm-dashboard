@@ -155,12 +155,11 @@ export function LocationsView() {
               title={selected ? `New location inside "${selected.name}" (N)` : 'New location (N)'}><Icon name="plus" /></button>
           </span>
         </div>
-        <div className="sb-subheader" style={{ flexShrink: 0 }}>
-          <span>Drag a place onto another to put it inside; onto the headings for the top level</span>
-        </div>
+        {/* Empty: the band under the title bar, as on the compendium pages (their filters). */}
+        <div className="sb-subheader" style={{ flexShrink: 0, minHeight: 18 }} aria-hidden />
         <div ref={listRef} tabIndex={0} className="locations-tree" onKeyDown={onKeyDown} aria-label="Locations" role="tree"
           style={{ flex: 1, minHeight: 0, overflowY: 'auto', display: 'grid', gridTemplateColumns: COLUMNS, columnGap: 'var(--space-2)', alignContent: 'start', outline: 'none' }}>
-          <div className="sb-columns locations-top-drop" {...dropProps(undefined, ':top')}
+          <div className="sb-columns locations-top-drop" {...dropProps(undefined, ':top')} title="Drop a place here to move it to the top level"
             style={{ ...SUBGRID, position: 'sticky', top: 0, zIndex: 1, background: dropTarget === ':top' ? 'var(--active)' : 'var(--background)' }}>
             <span>Location</span>
             <span>Encounter</span>

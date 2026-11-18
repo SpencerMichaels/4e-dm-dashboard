@@ -2,7 +2,7 @@
 // banner, and the places inside it, a section of its page (Places) and rows of the Locations page. A place's encounter
 // shows at a glance in both (EncounterCell).
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Location } from '@common/types'
 import { ancestorsOf, childrenOf } from '@common/location-tree'
 import { encounterFrame, encounterPartySize, isSkillChallenge } from '@common/rules/rewards'
@@ -14,7 +14,7 @@ import { useParty } from '../treasure/treasure-data'
 import { encounterDifficulty, encounterLevel } from '../creature/dnd4e-utils'
 import { Icon } from '../shared/Icon'
 import { DifficultyPill } from './location-encounters'
-import { SectionHeader } from './location-rows'
+import { SectionHeader, createLocationEncounter, useLocationEncounter } from './location-rows'
 
 const FITS = { overflow: 'visible' } as const
 
@@ -58,9 +58,10 @@ export function LocationPath({ location, style }: { location: Location; style?: 
 
 /**
  * The places inside this one (the rooms of a crypt, the buildings of a town), each a link to its page with its
- * encounter at a glance. Shown once it has one; while editing, + Place makes one inside it (named by typing).
+ * encounter at a glance. Shown once it has one (before that, + Place is in the add row, LocationAdds); while editing,
+ * + Place in its header makes another. A new place's name is typed first (`newPlaceId`: one made from the add row).
  */
-export function LocationPlaces({ location, editing, collapsed, onToggle }: { location: Location; editing: boolean; collapsed?: boolean; onToggle?: () => void }) {
+export function LocationPlaces({ location, editing, collapsed, onToggle, newPlaceId }: { location: Location; editing: boolean; collapsed?: boolean; onToggle?: () => void; newPlaceId?: string | null }) {
   const locations = useCampaignStore(s => s.locations)
   const setView = useUiStore(s => s.setView)
   const { createLocation } = useCampaignActions()
@@ -68,7 +69,9 @@ export function LocationPlaces({ location, editing, collapsed, onToggle }: { loc
   const party = useParty()
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null)
   const places = childrenOf(locations, location.id)
-  if (!places.length && !editing) return null
+  const made = newPlaceId ? places.find(l => l.id === newPlaceId) : undefined
+  useEffect(() => { if (made) setRenaming({ id: made.id, name: made.name }) }, [made?.id])
+  if (!places.length) return null
   const rename = () => {
     const l = renaming && locations.find(x => x.id === renaming.id)
     if (l && renaming.name.trim() && renaming.name.trim() !== l.name) void window.api.entity.save('location', { ...l, name: renaming.name.trim(), updatedAt: new Date().toISOString() })
@@ -80,9 +83,8 @@ export function LocationPlaces({ location, editing, collapsed, onToggle }: { loc
         {editing && <button className="btn btn-sm location-add-place" title="A new place inside this one (type its name)"
           onClick={async e => { e.stopPropagation(); const l = await createLocation('New Location', location.id); setRenaming({ id: l.id, name: l.name }) }}>+ Place</button>}
       </SectionHeader>
-      {!collapsed && (places.length === 0
-        ? <div className="sb-row" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>No places inside this one</div>
-        : <div className="striped-rows" role="list">
+      {!collapsed && (
+          <div className="striped-rows" role="list">
             {places.map(l => renaming?.id === l.id
               ? <div key={l.id} role="listitem" className="sb-list-row" style={{ height: 22, display: 'flex', alignItems: 'center' }}>
                   <input autoFocus className="ghost" value={renaming.name} aria-label="Location name" onFocus={e => e.target.select()}
@@ -97,6 +99,27 @@ export function LocationPlaces({ location, editing, collapsed, onToggle }: { loc
                   </button>
                 </div>)}
           </div>)}
+    </div>
+  )
+}
+
+/**
+ * Quiet buttons for what the location doesn't have yet, read or editing alike (so Edit moves nothing): + Place (a
+ * place inside it, named by typing) and + Encounter (a fight or a skill challenge here, opened in the builder). Once it
+ * has one, its section shows instead.
+ */
+export function LocationAdds({ location, onNewPlace }: { location: Location; onNewPlace: (id: string) => void }) {
+  const hasPlaces = useCampaignStore(s => s.locations.some(l => l.parentId === location.id))
+  const encounter = useLocationEncounter(location.id)
+  const setView = useUiStore(s => s.setView)
+  const { createLocation } = useCampaignActions()
+  if (hasPlaces && encounter) return null
+  return (
+    <div className="location-adds" style={{ flexShrink: 0, display: 'flex', gap: 'var(--space-2)' }}>
+      {!hasPlaces && <button className="btn btn-sm location-add-place" title="A place inside this one: a room, a building (type its name)"
+        onClick={async () => { const l = await createLocation('New Location', location.id); onNewPlace(l.id) }}>+ Place</button>}
+      {!encounter && <button className="btn btn-sm location-add-encounter" title="A fight or a skill challenge here, named after the location (build it in the encounter builder; or attach one from the Encounters tab while editing)"
+        onClick={async () => { const n = await createLocationEncounter(location); setView({ type: 'encounter', encounterId: n.id }) }}>+ Encounter</button>}
     </div>
   )
 }

@@ -1,7 +1,7 @@
 // A location's page: a place to read and run at the table, not a builder. A banner (its background image with the name
 // over it, or a plain name bar without one), then under it, like the encounter builder: at the left its description and
-// what is here (its encounter, location-rows.tsx, at most one and named after the location; its traps; its treasure;
-// the places inside it, location-places.tsx, whose path of places holding it shows in the banner), at the right the detail pane, the stat block of the selected row. Edit (the pencil, or e) brings the selector tabs
+// what is here (the places inside it, location-places.tsx, whose path of places holding it shows in the banner; its
+// encounter, location-rows.tsx, at most one and named after the location; its traps; its treasure), at the right the detail pane, the stat block of the selected row. Edit (the pencil, or e) brings the selector tabs
 // under the detail pane (Encounters, Traps, Skill challenges, Items) and the remove buttons, and makes its text editable
 // (the description, and the name by double click); double click in a tab adds. The map's location sidebar shows the
 // same view, compact, in one column.
@@ -28,7 +28,7 @@ import { TreasureList, usePlaceTreasure } from './EncounterTreasure'
 import { ChallengePreview, createChallenge } from './SkillChallenges'
 import { LocationTraps, SectionHeader, addChallengeHere, attachEncounter, type LocationDetail } from './location-rows'
 import { EncounterPickPreview, EncounterSection, EncounterSelector, useUnplacedEncounters } from './location-encounters'
-import { LocationPath, LocationPlaces } from './location-places'
+import { LocationAdds, LocationPath, LocationPlaces } from './location-places'
 import '../creature/statblock.css'
 
 const TABS: { key: SelectorTab; label: string }[] = [
@@ -116,6 +116,8 @@ export function LocationView({ location, onLocation, editing, actions, compact, 
   const [treasureId, setTreasureId] = useState<string | null>(null)
   const [detail, setDetail] = useState<LocationDetail | null>(null)
   const [collapsed, toggle] = useCollapsedSections()
+  // A place just made from the add row: its name is typed first.
+  const [newPlaceId, setNewPlaceId] = useState<string | null>(null)
   // Another location shows nothing selected; leaving edit mode drops what a tab picked.
   useEffect(() => setDetail(null), [location.id])
   useEffect(() => { if (!editing) setDetail(d => d && (d.kind === 'pick' || d.kind === 'encounter') ? null : d) }, [editing])
@@ -134,6 +136,8 @@ export function LocationView({ location, onLocation, editing, actions, compact, 
       <div className="location-content" style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-3)', alignItems: 'flex-start' }}>
         <Description location={location} onLocation={onLocation} editing={editing} />
         <div style={{ flex: '1 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+          <LocationPlaces location={location} editing={editing} newPlaceId={newPlaceId} />
+          <LocationAdds location={location} onNewPlace={setNewPlaceId} />
           <EncounterSection location={location} editing={editing} />
           {hasTraps && (
             <div className="stat-block-4e location-traps-section" style={{ fontSize: 12, lineHeight: 1.5 }}>
@@ -147,7 +151,6 @@ export function LocationView({ location, onLocation, editing, actions, compact, 
               <TreasureList place={{ locationId: location.id }} selectedId={treasureId} onSelect={setTreasureId} />
             </div>
           )}
-          <LocationPlaces location={location} editing={editing} />
         </div>
       </div>
     </div>
@@ -165,6 +168,8 @@ export function LocationView({ location, onLocation, editing, actions, compact, 
           {/* Room for its scrollbar always, so a growing list doesn't shift it. */}
           <div className="location-content" style={{ flex: '1 1 0', minHeight: 0, overflowY: 'auto', scrollbarGutter: 'stable', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
             <Description location={location} onLocation={onLocation} editing={editing} page />
+            <LocationPlaces location={location} editing={editing} collapsed={collapsed.includes('places')} onToggle={() => toggle('places')} newPlaceId={newPlaceId} />
+            <LocationAdds location={location} onNewPlace={setNewPlaceId} />
             <EncounterSection location={location} editing={editing} collapsed={collapsed.includes('encounter')} onToggle={() => toggle('encounter')}
               selectedKey={detail?.key} onSelect={selectHere} />
             {/* Only once it has a trap, even while editing (traps are added from the Traps tab). */}
@@ -186,7 +191,6 @@ export function LocationView({ location, onLocation, editing, actions, compact, 
                   empty="Add items from the Items tab, or + Currency" />}
               </div>
             )}
-            <LocationPlaces location={location} editing={editing} collapsed={collapsed.includes('places')} onToggle={() => toggle('places')} />
           </div>
         </div>
         {/* While editing, the selector list (as tall as it is, up to half) and its tabs go under the detail pane. */}

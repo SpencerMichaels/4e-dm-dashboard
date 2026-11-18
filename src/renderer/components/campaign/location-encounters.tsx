@@ -18,7 +18,7 @@ import { useTrapRows } from './EncounterTraps'
 import { useTrapMissing } from '../trap/trap-refs'
 import { missingName } from '../shared/missing'
 import { StandaloneChallenge } from './SkillChallenges'
-import { SectionHeader, createLocationEncounter, detachEncounter, useLocationEncounter, type LocationDetail } from './location-rows'
+import { SectionHeader, detachEncounter, useLocationEncounter, type LocationDetail } from './location-rows'
 import { encounterDifficulty, encounterLevel } from '../creature/dnd4e-utils'
 import { ListHeader, ListRow, PlainNumber, RowCells, RowName, kindCell, mutedCell, totalCell } from './encounter-rows'
 
@@ -91,8 +91,8 @@ function useRowPreviews(rows: EncounterCreature[]): (EncounterRowPreview | null)
  * The location's encounter as a section of its page, with no name of its own (it follows the location's): the party it's
  * planned for and its XP, then a skill challenge standing alone where it runs (statblock, counter, Done), or
  * what a fight holds as the builder's rows, read only. Its header has same-size icons after its title, like an
- * entry's Edit: edit it in the builder, Start Combat, and (editing) unlink. Without one: New encounter,
- * which opens the builder. On the page, `onToggle` collapses it from its header, and its rows select for the detail pane.
+ * entry's Edit: edit it in the builder, Start Combat, and (editing) unlink. Without one there is no section (the
+ * location's add row has + Encounter, which makes one and opens the builder). On the page, `onToggle` collapses it from its header, and its rows select for the detail pane.
  */
 export function EncounterSection({ location, editing, collapsed, onToggle, selectedKey, onSelect }: {
   location: Location
@@ -117,16 +117,8 @@ export function EncounterSection({ location, editing, collapsed, onToggle, selec
       </span>}
     </SectionHeader>
   )
-  if (!e) return (
-    <div className="stat-block-4e location-encounter">
-      {header('Encounter')}
-      {!collapsed && <div className="sb-row" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-        <span style={{ flex: 1, color: 'var(--muted)', fontStyle: 'italic' }}>No encounter here{editing ? ' (or attach one from the Encounters tab)' : ''}</span>
-        <button className="btn btn-sm" title="A fight or a skill challenge here, named after the location (build it in the encounter builder)"
-          onClick={async () => { const n = await createLocationEncounter(location); setView({ type: 'encounter', encounterId: n.id }) }}>New encounter</button>
-      </div>}
-    </div>
-  )
+  // No section without an encounter (its + Encounter is in the location's add row, location-places.tsx).
+  if (!e) return null
   const frame = encounterFrame(e, party.level)
   const start = async () => {
     await window.api.combat.init(e.id)

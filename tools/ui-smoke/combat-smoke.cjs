@@ -461,7 +461,7 @@ app.whenReady().then(async () => {
     await js(() => document.querySelector('.locations-tree [data-id="bridge"]').click())
     await js(() => document.querySelector('.locations-open').click())
     await until(() => !!document.querySelector('.location-page'), 'the location page')
-    await until(() => [...document.querySelectorAll('.location-encounter button')].some(b => b.textContent.trim() === 'New encounter'), 'the empty encounter section')
+    await until(() => !!document.querySelector('.location-page .location-add-encounter') && !document.querySelector('.location-page .location-encounter .sb-header'), 'no encounter section, only + Encounter')
     await until(() => { const b = document.querySelector('.location-banner'); return !!b && getComputedStyle(b).backgroundImage.startsWith('url(') && b.getBoundingClientRect().height === 180 && b.querySelector('.location-name')?.textContent === 'Smoke Bridge' }, 'the image banner')
     await sleep(300)
     await screenshot('out/location-banner.png')
@@ -524,7 +524,7 @@ app.whenReady().then(async () => {
     // The one replaced is offered again under its own name.
     await until(() => [...document.querySelectorAll('.encounter-selector-encounters .record-row')].some(r => r.textContent.includes('Smoke Bridge')), 'the replaced encounter under its own name')
     await js(() => document.querySelector('.location-encounter button[aria-label="Unlink the encounter"]').click())
-    await until(() => [...document.querySelectorAll('.location-encounter button')].some(b => b.textContent.trim() === 'New encounter'), 'the unlinked encounter')
+    await until(() => !!document.querySelector('.location-page .location-add-encounter'), 'the unlinked encounter')
     await sleep(300)
     if ((await js(() => window.api.entity.get('encounter', 'spare-fight'))).locationId) throw new Error('Unlink did not clear the encounter\'s location')
     await js(() => window.api.entity.delete('encounter', 'spare-fight'))
