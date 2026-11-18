@@ -32,6 +32,8 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
+  /* Room for the scrollbar always, so a page that grows past the window (the location page in edit mode) doesn't shift. */
+  scrollbar-gutter: stable;
   padding: var(--space-6);
   container-type: inline-size;
   container-name: main-content;

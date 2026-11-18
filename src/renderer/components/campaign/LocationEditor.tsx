@@ -1,8 +1,8 @@
 // A location's page: a place to read and run at the table, not a builder. A banner (its background image with the name
 // over it, or a plain name bar without one), its description, then what is here: its encounter (location-rows.tsx; at
-// most one, named after the location), its traps and its treasure. Edit (the pencil, or e) brings the selector tabs
-// under the page (Encounters, Traps, Skill challenges, Items) and the remove buttons; double click in a tab adds. The
-// map's location sidebar shows the same view, compact.
+// most one, named after the location), its traps and its treasure. Edit (the pencil, or e) brings the selector tabs in
+// a column beside the page (Encounters, Traps, Skill challenges, Items) and the remove buttons; double click in a tab
+// adds. The map's location sidebar shows the same view, compact.
 
 import { useEffect, useRef, useState } from 'react'
 import type { Location } from '@common/types'
@@ -58,8 +58,9 @@ function LocationPage({ location, onLocation }: { location: Location; onLocation
   const [editing, setEditing] = useState(false)
   useHotkeys([{ key: 'e', handler: () => setEditing(e => !e) }])
   return (
-    <div className="location-page" style={{ height: 'calc(100vh - var(--header-height) - 2 * var(--space-6))', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden' }}>
+    // The page scrolls in the main area like any other; editing adds the selectors as a column at its side, held in view.
+    <div className="location-page" style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'flex-start' }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
         <LocationView location={location} onLocation={onLocation} editing={editing}
           actions={<button className="sb-icon-btn location-edit" onClick={() => setEditing(e => !e)} aria-pressed={editing} aria-label="Edit"
             title={editing ? 'Done editing (e)' : 'Edit: add encounters, traps, skill challenges and treasure (e)'}><Icon name="pencil" /></button>} />
@@ -96,14 +97,14 @@ export function LocationView({ location, onLocation, editing, actions, compact, 
             <div className="stat-block-4e location-traps-section" style={{ fontSize: 12, lineHeight: 1.5 }}>
               <div className="sb-header"><span className="sb-name">Traps</span></div>
               {hasTraps ? <LocationTraps location={location} onLocation={onLocation} editing={editing} />
-                : <div className="sb-row" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>Add traps and hazards from the Traps tab below</div>}
+                : <div className="sb-row" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>Add traps and hazards from the Traps tab</div>}
             </div>
           )}
           {(treasure.length > 0 || editing) && (
             <div className="stat-block-4e location-treasure-list" style={{ fontSize: 12, lineHeight: 1.5 }}>
               <div className="sb-header"><span className="sb-name">Treasure</span></div>
               <TreasureList place={{ locationId: location.id }} selectedId={treasureId} onSelect={setTreasureId}
-                empty="Add items from the Items tab below, or + Money" />
+                empty="Add items from the Items tab, or + Money" />
             </div>
           )}
         </div>
@@ -183,7 +184,10 @@ function LocationSelectors({ location, onLocation }: { location: Location; onLoc
     if (!traps.some(t => trapKey(t) === trapKey(ref))) onLocation({ traps: [...traps, ref] })
   }
   return (
-    <div className="encounter-selectors location-selectors" style={{ flex: '0 0 45%', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', minHeight: 0 }}>
+    <div className="encounter-selectors location-selectors" style={{
+      flex: '0 0 540px', position: 'sticky', top: 0, height: 'calc(100vh - var(--header-height) - 2 * var(--space-6))',
+      display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', minHeight: 0,
+    }}>
       <SelectorTabs tab={tab} onTab={setTab} tabs={TABS} label="Add to the location" />
       {tab === 'encounters'
         ? <EncounterSelector locationId={location.id} pickId={encounterPick} onPick={g => setEncounterPick(g[0].id)} onAdd={g => void attachEncounter(location, g)} />

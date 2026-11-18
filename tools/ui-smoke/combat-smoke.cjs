@@ -147,8 +147,16 @@ app.whenReady().then(async () => {
     await js(() => document.querySelector('.location-trap-row').click())
     await until(() => !document.querySelector('.location-trap'), 'the trap stat block closed')
     // Edit brings the selector tabs; the Traps tab adds a trap by double click, x removes it.
+    // The page scrolls in the main area, not a container of its own, and Edit moves nothing: the selectors are a
+    // column at its side, and the main area keeps its width (its scrollbar's room is kept whether it scrolls or not).
+    const pageBox = () => js(() => { const main = document.querySelector('.location-page').parentElement; const b = document.querySelector('.location-banner').getBoundingClientRect(); return `${main.clientWidth},${Math.round(b.left)},${Math.round(b.top)}` })
+    const pageBefore = await pageBox()
     await js(() => document.querySelector('.location-edit').click())
     await until(() => !!document.querySelector('.location-selectors'), 'edit mode')
+    if (await pageBox() !== pageBefore) throw new Error('Edit shifted the page: ' + pageBefore + ' -> ' + await pageBox())
+    if (await js(() => [document.querySelector('.location-page'), ...document.querySelectorAll('.location-page > div:first-child, .location-view')].some(el => /auto|scroll/.test(getComputedStyle(el).overflowY))))
+      throw new Error('Part of the location page scrolls on its own')
+    if (await js(() => Math.round(document.querySelector('.location-selectors').getBoundingClientRect().width)) !== 540) throw new Error('The selectors are not a side column')
     await locTab('Traps')
     await until(() => document.querySelectorAll('.encounter-selector-traps .record-row').length > 0, 'the Traps tab')
     await setInput('.encounter-selector-traps input[aria-label="Search traps"]', 'Spark')

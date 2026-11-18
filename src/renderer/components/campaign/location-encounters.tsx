@@ -101,7 +101,7 @@ export function EncounterSection({ location, editing }: { location: Location; ed
     <div className="stat-block-4e location-encounter">
       {header('Encounter')}
       <div className="sb-row" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-        <span style={{ flex: 1, color: 'var(--muted)', fontStyle: 'italic' }}>No encounter here{editing ? ' (or attach one from the Encounters tab below)' : ''}</span>
+        <span style={{ flex: 1, color: 'var(--muted)', fontStyle: 'italic' }}>No encounter here{editing ? ' (or attach one from the Encounters tab)' : ''}</span>
         <button className="btn btn-sm" title="A fight or a skill challenge here, named after the location (build it in the encounter builder)"
           onClick={async () => { const n = await createLocationEncounter(location); setView({ type: 'encounter', encounterId: n.id }) }}>New encounter</button>
       </div>
