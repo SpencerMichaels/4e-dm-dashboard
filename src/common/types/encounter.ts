@@ -39,6 +39,8 @@ export interface EncounterChallenge {
   compendiumId?: string
   /** Its level here: default the challenge's own, or for one that follows the party's, the encounter's. */
   level?: number
+  /** Its name in this encounter (a rename, like a creature or trap row's). */
+  overrideName?: string
   /** Progress while it runs: checks that succeeded and failed so far. */
   successes?: number
   failures?: number

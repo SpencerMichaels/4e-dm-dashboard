@@ -6,22 +6,23 @@ import { useImage } from '@renderer/hooks/use-image'
 import { useHotkeys } from '@renderer/hooks/use-hotkeys'
 import { useCompendium } from '../compendium/use-compendium'
 import { useGlossary } from '../compendium/use-glossary'
-import { XP_BY_LEVEL, xpForCreature, encounterBudget, encounterLevel, encounterDifficulty, ENCOUNTER_TEMPLATES, type EncounterTemplate, DIFFICULTY_COLORS, THEME_COLOR, LEVEL_ADJUST_COLOR, templateColor } from '../creature/dnd4e-utils'
+import { XP_BY_LEVEL, xpForCreature, encounterBudget, encounterLevel, encounterDifficulty, ENCOUNTER_TEMPLATES, type EncounterTemplate, DIFFICULTY_COLORS, THEME_COLOR, templateColor } from '../creature/dnd4e-utils'
 import { Icon } from '../shared/Icon'
 import { withAlpha } from '../../utils/color'
 import type { MonsterTemplate } from '../creature/template-types'
 import { parseSkillModifications, type MonsterTheme, type ThemePower } from '../creature/template-types'
 import { findByRef, useTemplateCatalog } from '../creature/template-catalog'
 import { kitViewCreature } from '../creature/kit-view'
-import { ENC_ROW_COLS, EncounterTraps, trapKey, useTrapRows, withTrap } from './EncounterTraps'
-import { TreasureSection } from '../treasure/TreasureSection'
+import { EncounterTraps, trapKey, useTrapRows, withTrap } from './EncounterTraps'
+import { ListHeader, ListRow, LevelStepper, RemoveButton, RowCells, RowName, mutedCell } from './encounter-rows'
 import { EncounterVariants } from './EncounterVariants'
 import { ChallengePreview, EncounterChallenges, createChallenge, withChallenge } from './SkillChallenges'
 import { challengeKey, useChallengeFacts } from '../challenge/challenge-refs'
 import { ItemPreview, RecordSelector, SelectorTabs, challengeRefOf, itemRefOf, trapRefOf, type SelectorPick, type SelectorTab } from './EncounterSelectors'
 import { useRecordList } from '../compendium/RecordList'
 import { CHALLENGE_KIND, ITEM_KIND, TRAP_KIND } from '../compendium/record-kinds'
-import { createTreasure, levelTreasure, useParty, usePlaces } from '../treasure/treasure-data'
+import { createTreasure, deleteTreasure, levelTreasure, useParty, usePlaces } from '../treasure/treasure-data'
+import { EncounterTreasureList, useEncounterTreasure } from './EncounterTreasure'
 import { useItemFacts } from '../treasure/item-refs'
 import { treasureShare } from '@common/rules/treasure'
 import { RewardsMeter } from '../rewards/RewardsMeter'
@@ -125,8 +126,6 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
   // Live preview of in-progress theme selections (before "Apply" is clicked)
   const [pendingTheme, setPendingTheme] = useState<{ name: string; attackPower: string; utilityPower: string; skillChoice?: number } | null>(null)
   // Inline rename state
-  const [renamingKey, setRenamingKey] = useState<string | null>(null)
-  const [renameValue, setRenameValue] = useState('')
   // Encounter row selection (click a row in the encounter list to preview it on the right)
   const [selectedRowKey, setSelectedRowKey] = useState<string | null>(null)
   // The header's variant button opens the form for a level variant
@@ -183,6 +182,9 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
   const [selectedTrapKey, setSelectedTrapKey] = useState<string | null>(null)
   // The encounter's skill challenge row shown in the right pane.
   const [selectedChallengeKey, setSelectedChallengeKey] = useState<string | null>(null)
+  // The treasure row (treasure mode) shown in the right pane, when it's an item.
+  const [selectedTreasureId, setSelectedTreasureId] = useState<string | null>(null)
+  const selectedTreasure = useEncounterTreasure(encounter.id).find(t => t.id === selectedTreasureId)
   const challengeFacts = useChallengeFacts()
   // The selectors under the encounter (Monsters, Traps, Skill challenges; Items in treasure mode) and what a list has picked to preview.
   const [selectorTab, setSelectorTab] = useState<SelectorTab>('monsters')
@@ -190,10 +192,11 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
   const itemList = useRecordList(ITEM_KIND)
   const challengeList = useRecordList(CHALLENGE_KIND)
   const [selectorPick, setSelectorPick] = useState<SelectorPick | null>(null)
-  const pickFromSelector = (p: SelectorPick) => { setSelectorPick(p); setSelectedTrapKey(null); setSelectedRowKey(null); setSelectedChallengeKey(null) }
-  const selectChallenge = (key: string | null) => { setSelectedChallengeKey(key); if (key) { setSelectedRowKey(null); setSelectedTrapKey(null); setPreviewId(null); setPreviewCreature(null); setSelectorPick(null) } }
+  const pickFromSelector = (p: SelectorPick) => { setSelectorPick(p); setSelectedTrapKey(null); setSelectedRowKey(null); setSelectedChallengeKey(null); setSelectedTreasureId(null) }
+  const selectTreasure = (id: string | null) => { setSelectedTreasureId(id); if (id) setSelectorPick(null) }
+  const selectChallenge = (key: string | null) => { setSelectedChallengeKey(key); if (key) { setSelectedRowKey(null); setSelectedTrapKey(null); setPreviewId(null); setPreviewCreature(null); setSelectorPick(null); setSelectedTreasureId(null) } }
   // Picking anything else (a row, a trap row, a monster) previews that instead.
-  useEffect(() => { if (selectedRowKey || selectedTrapKey || previewId) { setSelectorPick(null); setSelectedChallengeKey(null) } }, [selectedRowKey, selectedTrapKey, previewId])
+  useEffect(() => { if (selectedRowKey || selectedTrapKey || previewId) { setSelectorPick(null); setSelectedChallengeKey(null); setSelectedTreasureId(null) } }, [selectedRowKey, selectedTrapKey, previewId])
   const pick = !templateModeKey && selectorTab !== 'monsters' ? selectorPick : null
   // Treasure mode (the `items` selector): the encounter's treasure in place of its list, and the Items table in place of the tabs,
   // until the footer button, Done, or Esc goes back to the tab it left.
@@ -362,10 +365,25 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
     })
   }
 
-  // Delete/Backspace removes the selected encounter row
+  // Delete/Backspace removes the selected row, whatever its kind (a location's trap isn't the encounter's to remove).
+  const removeSelected = () => {
+    if (treasureMode) {
+      if (selectedTreasureId) { void deleteTreasure(selectedTreasureId); setSelectedTreasureId(null) }
+      return
+    }
+    if (selectedRowKey) { removeCreature(selectedRowKey); setSelectedRowKey(null) }
+    else if (selectedTrapKey && (encounter.traps ?? []).some(t => trapKey(t) === selectedTrapKey)) {
+      const traps = (encounter.traps ?? []).filter(t => trapKey(t) !== selectedTrapKey)
+      save({ traps: traps.length ? traps : undefined })
+      setSelectedTrapKey(null)
+    } else if (selectedChallengeKey) {
+      save({ challenges: (encounter.challenges ?? []).filter(r => challengeKey(r) !== selectedChallengeKey) })
+      setSelectedChallengeKey(null)
+    }
+  }
   useHotkeys([
-    { key: 'Delete', handler: () => { if (selectedRowKey) { removeCreature(selectedRowKey); setSelectedRowKey(null) } } },
-    { key: 'Backspace', handler: () => { if (selectedRowKey) { removeCreature(selectedRowKey); setSelectedRowKey(null) } } },
+    { key: 'Delete', handler: removeSelected },
+    { key: 'Backspace', handler: removeSelected },
   ])
 
   const selectRow = (key: string) => {
@@ -634,28 +652,11 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
         {/* Treasure mode shows the encounter's treasure in place of its list, for the Items table below to add to. */}
         {treasureMode ? (
           <div className="encounter-treasure-list">
-            <TreasureSection place={{ encounterId: encounter.id }} level={partyLevel} encounterStyle search={false} />
+            <EncounterTreasureList encounterId={encounter.id} selectedId={selectedTreasureId} onSelect={selectTreasure} />
           </div>
         ) : <>
         {/* The encounter's list (creatures, then traps, then skill challenges) — column headers */}
-        {hasRows && (
-          <div style={{
-            display: 'grid', gridTemplateColumns: ENC_ROW_COLS,
-            gap: 'var(--space-2)', padding: '2px var(--space-2)',
-            borderTop: '1px solid var(--sb-separator)',
-            borderBottom: '1px solid var(--sb-separator, var(--border))',
-            flexShrink: 0, color: 'var(--muted)', fontWeight: 600,
-            fontSize: 'var(--font-size-xs)', userSelect: 'none',
-          }}>
-            <span>Name</span>
-            <span>Lvl</span>
-            <span>Role</span>
-            <span>XP</span>
-            <span>×</span>
-            <span>Total</span>
-            <span></span>
-          </div>
-        )}
+        {hasRows && <ListHeader labels={['Name', 'Lvl', 'Role', 'XP', '×', 'Total']} />}
 
         {/* The list: creature rows, then trap and skill challenge rows on the same columns */}
         <div className="striped-rows encounter-creatures" style={{ borderTop: hasRows ? 'none' : '1px solid var(--sb-separator)' }}>
@@ -708,58 +709,16 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
 
               const isRowSelected = selectedRowKey === key
               const xsStyle = { fontSize: 'var(--font-size-xs)' }
-              const mutedCell: React.CSSProperties = { ...xsStyle, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: 'var(--muted)' }
+              const adjust = ec.levelAdjust ?? 0
               return (
-                <div key={key}
-                  onClick={() => selectRow(key)}
-                  style={{
-                    background: isRowSelected ? 'var(--active)' : undefined,
-                    cursor: 'pointer', userSelect: 'none',
-                  }}
-                >
-                  <div style={{
-                    display: 'grid', gridTemplateColumns: ENC_ROW_COLS,
-                    gap: 'var(--space-2)', alignItems: 'center',
-                    padding: '4px var(--space-2)',
-                    minHeight: 28,
-                  }}>
-                    <span style={{ ...xsStyle, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: isRowSelected ? 600 : 400, minWidth: 0 }}
-                      onDoubleClick={(e) => { e.stopPropagation(); setRenamingKey(key); setRenameValue(ec.overrideName || info.name) }}>
-                      {outOfRange && <span title={`${levelDelta} levels from party — DMG recommends ±4`} style={{ color: 'var(--danger)', marginRight: 2, display: 'inline-flex', verticalAlign: '-0.125em' }}><Icon name="triangle-exclamation-point" /></span>}
-                      {renamingKey === key ? (
-                        <input
-                          autoFocus
-                          value={renameValue}
-                          onChange={e => setRenameValue(e.target.value)}
-                          onBlur={() => { renameCreature(key, renameValue); setRenamingKey(null) }}
-                          onKeyDown={e => {
-                            if (e.key === 'Enter') { renameCreature(key, renameValue); setRenamingKey(null) }
-                            if (e.key === 'Escape') setRenamingKey(null)
-                          }}
-                          onClick={e => e.stopPropagation()}
-                          style={{ width: '100%', ...xsStyle, padding: '0 2px', border: '1px solid var(--border)', borderRadius: 2, background: 'var(--background)', color: 'var(--text)' }}
-                        />
-                      ) : (
-                        <span title="Double-click to rename" style={{ color: ec.overrideName ? 'var(--accent)' : undefined }}>
-                          {info.name}
-                        </span>
-                      )}
-                    </span>
-                    <span style={{ ...mutedCell, display: 'inline-flex', alignItems: 'center', gap: 1 }}
-                      onClick={e => e.stopPropagation()}>
-                      <button onClick={() => setLevelAdjust(key, Math.max(-5, (ec.levelAdjust ?? 0) - 1))}
-                        disabled={(ec.levelAdjust ?? 0) <= -5} title="Lower level" aria-label="Lower level"
-                        style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, display: 'inline-flex', color: 'var(--muted)', lineHeight: 1, opacity: (ec.levelAdjust ?? 0) <= -5 ? 0.3 : 1 }}>
-                        <Icon name="chevron-down" size={10} /></button>
-                      <span title={ec.levelAdjust ? `Base level ${level - (ec.levelAdjust ?? 0)}, adjusted ${ec.levelAdjust > 0 ? '+' : ''}${ec.levelAdjust}` : undefined}
-                        style={{ color: ec.levelAdjust ? LEVEL_ADJUST_COLOR : undefined, fontWeight: ec.levelAdjust ? 600 : undefined, minWidth: 14, textAlign: 'center' }}>
-                        {level}
-                      </span>
-                      <button onClick={() => setLevelAdjust(key, Math.min(5, (ec.levelAdjust ?? 0) + 1))}
-                        disabled={(ec.levelAdjust ?? 0) >= 5} title="Raise level" aria-label="Raise level"
-                        style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, display: 'inline-flex', color: 'var(--muted)', lineHeight: 1, opacity: (ec.levelAdjust ?? 0) >= 5 ? 0.3 : 1 }}>
-                        <Icon name="chevron-up" size={10} /></button>
-                    </span>
+                <ListRow key={key} selected={isRowSelected} onSelect={() => selectRow(key)}>
+                  <RowCells>
+                    <RowName name={info.name} original={ec.overrideName || info.name} renamed={!!ec.overrideName} selected={isRowSelected}
+                      onRename={name => renameCreature(key, name)}
+                      warning={outOfRange && <span title={`${levelDelta} levels from party — DMG recommends ±4`} style={{ color: 'var(--danger)', marginRight: 2, display: 'inline-flex', verticalAlign: '-0.125em' }}><Icon name="triangle-exclamation-point" /></span>} />
+                    <LevelStepper level={level} adjusted={adjust !== 0} canDown={adjust > -5} canUp={adjust < 5}
+                      title={adjust ? `Base level ${level - adjust}, adjusted ${adjust > 0 ? '+' : ''}${adjust}` : undefined}
+                      onStep={d => setLevelAdjust(key, Math.max(-5, Math.min(5, adjust + d)))} />
                     <span style={mutedCell}>{effectiveRole}{modLbl}</span>
                     <span style={mutedCell}>{creatureXP.toLocaleString()}</span>
                     <span onClick={e => e.stopPropagation()}>
@@ -820,11 +779,9 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
                           border: '1px solid var(--border)', lineHeight: 1.2,
                         }}
                       >Th</button>
-                      <button onClick={() => removeCreature(key)}
-                        title="Remove from encounter" aria-label="Remove from encounter"
-                        style={{ color: 'var(--muted)', padding: '0 4px', lineHeight: 1, cursor: 'pointer', background: 'transparent', border: 'none', display: 'inline-flex' }}><Icon name="x" /></button>
+                      <RemoveButton onClick={() => removeCreature(key)} />
                     </span>
-                  </div>
+                  </RowCells>
                   {/* Template + theme chips */}
                   {(hasTemplates || ec.monsterTheme) && (
                   <div style={{ display: 'flex', gap: 4, alignItems: 'center', padding: '0 var(--space-2) 4px var(--space-4)', flexWrap: 'wrap', ...xsStyle }}
@@ -863,7 +820,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
                       onPreview={setPendingTheme}
                     />
                   )}
-                </div>
+                </ListRow>
               )
             })
           )}
@@ -924,7 +881,10 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
           <SelectorTabs tab={selectorTab} onTab={t => { setSelectorTab(t); setSelectorPick(null) }} />
           <RecordSelector kind="item" list={itemList} pick={selectorPick} onPick={pickFromSelector}
             onAdd={r => void createTreasure(partyLevel ?? 1, { item: itemRefOf(r), encounterId: encounter.id })}
-            headerExtra={<button className="btn btn-sm" onClick={leaveTreasure} title="Back to the encounter's list and the Monsters, Traps and Skill challenges tabs (Esc)">Done</button>} />
+            headerExtra={<>
+              <button className="btn btn-sm" onClick={() => void createTreasure(partyLevel ?? 1, { money: { text: '', gp: 0 }, encounterId: encounter.id })} title="Add coins, gems, or art objects (double-click its row to describe it)">+ Money</button>
+              <button className="btn btn-sm" onClick={leaveTreasure} title="Back to the encounter's list and the Monsters, Traps and Skill challenges tabs (Esc)">Done</button>
+            </>} />
         </> : <>
           <SelectorTabs tab={selectorTab} onTab={setSelectorTab} />
           {selectorTab === 'monsters'
@@ -946,8 +906,9 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
       <div ref={previewRef} className="stat-block-4e" style={{ flex: '1 1 320px', minWidth: 280, overflow: 'auto', minHeight: 0, fontSize: 12 }}>
         {pick ? (pick.kind === 'trap' ? <TrapPreview row={{ ...pick.ref, count: 1 }} /> : pick.kind === 'challenge' ? <ChallengePreview challenge={pick.ref} /> : <ItemPreview item={pick.ref} />)
           : selectedChallengeKey && !templateModeKey ? (() => { const row = (encounter.challenges ?? []).find(r => challengeKey(r) === selectedChallengeKey); return row ? <ChallengePreview challenge={row} level={challengeLevel(row, challengeFacts(row), partyLevel)} /> : null })()
-          : selectedTrapKey && !templateModeKey ? <TrapPreview row={allTraps.find(t => trapKey(t) === selectedTrapKey)} /> : null}
-        {pick || ((selectedTrapKey || selectedChallengeKey) && !templateModeKey) ? null : (() => {
+          : selectedTrapKey && !templateModeKey ? <TrapPreview row={allTraps.find(t => trapKey(t) === selectedTrapKey)} />
+          : selectedTreasure?.item && treasureMode ? <ItemPreview item={selectedTreasure.item} /> : null}
+        {pick || ((selectedTrapKey || selectedChallengeKey) && !templateModeKey) || (selectedTreasure && treasureMode) ? null : (() => {
           // Template mode: live merged preview of the target row + (optional) hovered template
           if (templateModeKey) {
             const targetEc = templateTarget

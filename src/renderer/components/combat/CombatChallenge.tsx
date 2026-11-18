@@ -33,10 +33,10 @@ function Strip({ encounter, addEvent }: { encounter: Encounter; addEvent: AddEve
         const key = challengeKey(row)
         return <div key={key} className="combat-challenge-row">
           <div style={{ fontSize: 'var(--font-size-xs)' }}>
-            <b>{f.name}</b> <span style={{ color: 'var(--muted)' }}>(level {challengeLevel(row, f, e.level ?? party)}, complexity {f.complexity})</span>
+            <b>{row.overrideName || f.name}</b> <span style={{ color: 'var(--muted)' }}>(level {challengeLevel(row, f, e.level ?? party)}, complexity {f.complexity})</span>
           </div>
           <ChallengeCounter complexity={f.complexity} progress={row} onChange={p => setRow(key, { successes: p.successes, failures: p.failures })}
-            onCheck={(outcome, count, result) => addEvent('skill-challenge-check', key, f.name, { outcome, count, result })} />
+            onCheck={(outcome, count, result) => addEvent('skill-challenge-check', key, row.overrideName || f.name, { outcome, count, result })} />
         </div>
       })}
     </div>
