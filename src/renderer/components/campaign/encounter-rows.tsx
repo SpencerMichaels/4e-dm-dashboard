@@ -9,7 +9,7 @@ import { Icon } from '../shared/Icon'
 import { LEVEL_ADJUST_COLOR } from '../creature/dnd4e-utils'
 
 /** The columns (name, level, role, XP, count, total, controls). A fixed controls column keeps every row aligned with the header. */
-export const ENC_ROW_COLS = 'minmax(0, 1fr) 40px 60px 46px 28px 46px 92px'
+export const ENC_ROW_COLS = 'minmax(0, 1fr) 40px 60px 46px 40px 46px 92px'
 
 const xs: CSSProperties = { fontSize: 'var(--font-size-xs)' }
 /** A plain muted cell (level, role, XP). */
@@ -98,7 +98,31 @@ export function RowName({ name, original, renamed, selected, warning, onRename, 
   )
 }
 
-/** The level cell: the level between down and up chevrons, colored when it differs from its base (`title` says how). */
+/** A number between down and up chevrons (the level and count cells). `labels` name the chevrons. */
+function Stepper({ value, onStep, canDown, canUp, labels, title, style }: {
+  value: number
+  onStep: (delta: -1 | 1) => void
+  canDown: boolean
+  canUp: boolean
+  labels: [string, string]
+  title?: string
+  style?: CSSProperties
+}) {
+  const chevron = (delta: -1 | 1, enabled: boolean) => (
+    <button onClick={() => onStep(delta)} disabled={!enabled} title={labels[delta < 0 ? 0 : 1]} aria-label={labels[delta < 0 ? 0 : 1]}
+      style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, display: 'inline-flex', color: 'var(--muted)', lineHeight: 1, opacity: enabled ? 1 : 0.3 }}>
+      <Icon name={delta < 0 ? 'chevron-down' : 'chevron-up'} size={10} /></button>
+  )
+  return (
+    <span style={{ ...mutedCell, display: 'inline-flex', alignItems: 'center', gap: 1 }} onClick={e => e.stopPropagation()}>
+      {chevron(-1, canDown)}
+      <span title={title} style={{ minWidth: 14, textAlign: 'center', ...style }}>{value}</span>
+      {chevron(1, canUp)}
+    </span>
+  )
+}
+
+/** The level cell: the level between chevrons, colored when it differs from its base (`title` says how). */
 export function LevelStepper({ level, adjusted, title, onStep, canDown = true, canUp = true }: {
   level: number
   adjusted: boolean
@@ -107,23 +131,19 @@ export function LevelStepper({ level, adjusted, title, onStep, canDown = true, c
   canDown?: boolean
   canUp?: boolean
 }) {
-  const chevron = (delta: -1 | 1, enabled: boolean) => (
-    <button onClick={() => onStep(delta)} disabled={!enabled} title={delta < 0 ? 'Lower level' : 'Raise level'} aria-label={delta < 0 ? 'Lower level' : 'Raise level'}
-      style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, display: 'inline-flex', color: 'var(--muted)', lineHeight: 1, opacity: enabled ? 1 : 0.3 }}>
-      <Icon name={delta < 0 ? 'chevron-down' : 'chevron-up'} size={10} /></button>
-  )
-  return (
-    <span style={{ ...mutedCell, display: 'inline-flex', alignItems: 'center', gap: 1 }} onClick={e => e.stopPropagation()}>
-      {chevron(-1, canDown)}
-      <span title={title} style={{ color: adjusted ? LEVEL_ADJUST_COLOR : undefined, fontWeight: adjusted ? 600 : undefined, minWidth: 14, textAlign: 'center' }}>{level}</span>
-      {chevron(1, canUp)}
-    </span>
-  )
+  return <Stepper value={level} onStep={onStep} canDown={canDown} canUp={canUp} labels={['Lower level', 'Raise level']} title={title}
+    style={adjusted ? { color: LEVEL_ADJUST_COLOR, fontWeight: 600 } : undefined} />
 }
 
-/** A level that can't change (a published trap's, an item's), centered where the stepper's number sits. */
-export function PlainLevel({ level }: { level: number | undefined }) {
-  return <span style={{ ...mutedCell, textAlign: 'center' }}>{level}</span>
+/** The count cell: how many of this row, between chevrons (at least 1). */
+export function CountStepper({ count, onChange }: { count: number; onChange: (count: number) => void }) {
+  return <Stepper value={count} onStep={d => onChange(Math.max(1, count + d))} canDown={count > 1} canUp labels={['One fewer', 'One more']}
+    style={{ color: 'var(--text)' }} />
+}
+
+/** A number that can't change (a trap's or an item's level, a challenge's complexity as its count), centered where a stepper's sits. */
+export function PlainNumber({ value, title }: { value: number | undefined; title?: string }) {
+  return <span title={title} style={{ ...mutedCell, textAlign: 'center' }}>{value}</span>
 }
 
 /** The row's remove button. */

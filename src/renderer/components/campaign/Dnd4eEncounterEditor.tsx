@@ -1,6 +1,5 @@
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react'
 import type { Encounter, Creature, CreatureRecord, CompendiumEntry, EncounterCreature, EncounterRowPreview, EncounterTrap, RecordArt, Treasure } from '@common/types'
-import { GhostNumberInput } from '@renderer/components/shared/GhostNumberInput'
 import { MultiSelectDropdown } from '@renderer/components/shared/MultiSelectDropdown'
 import { useImage } from '@renderer/hooks/use-image'
 import { useHotkeys } from '@renderer/hooks/use-hotkeys'
@@ -14,7 +13,7 @@ import { parseSkillModifications, type MonsterTheme, type ThemePower } from '../
 import { findByRef, useTemplateCatalog } from '../creature/template-catalog'
 import { kitViewCreature } from '../creature/kit-view'
 import { EncounterTraps, trapKey, useTrapRows, withTrap } from './EncounterTraps'
-import { ListHeader, ListRow, LevelStepper, RemoveButton, RowCells, RowName, mutedCell } from './encounter-rows'
+import { CountStepper, ListHeader, ListRow, LevelStepper, RemoveButton, RowCells, RowName, mutedCell } from './encounter-rows'
 import { EncounterVariants } from './EncounterVariants'
 import { ChallengePreview, EncounterChallenges, createChallenge, withChallenge } from './SkillChallenges'
 import { challengeKey, useChallengeFacts } from '../challenge/challenge-refs'
@@ -659,11 +658,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
                       onStep={d => setLevelAdjust(key, Math.max(-5, Math.min(5, adjust + d)))} />
                     <span style={mutedCell}>{effectiveRole}{modLbl}</span>
                     <span style={mutedCell}>{creatureXP.toLocaleString()}</span>
-                    <span onClick={e => e.stopPropagation()}>
-                      <GhostNumberInput value={ec.count || undefined} min={1}
-                        onChange={v => updateCount(key, v ?? 1)}
-                        style={{ width: 24, textAlign: 'left', ...xsStyle }} />
-                    </span>
+                    <CountStepper count={ec.count || 1} onChange={c => updateCount(key, c)} />
                     <span style={{ ...xsStyle, color: 'var(--text-secondary)', fontWeight: 600 }}>
                       {(creatureXP * ec.count).toLocaleString()}
                     </span>

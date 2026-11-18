@@ -10,7 +10,7 @@ import { Icon } from '../shared/Icon'
 import { GhostNumberInput } from '../shared/GhostNumberInput'
 import { useItemFacts } from '../treasure/item-refs'
 import { deleteTreasure, saveTreasure } from '../treasure/treasure-data'
-import { ListHeader, ListRow, PlainLevel, RemoveButton, RowCells, RowName, controlsCell, kindCell, mutedCell } from './encounter-rows'
+import { ListHeader, ListRow, PlainNumber, RemoveButton, RowCells, RowName, controlsCell, kindCell, mutedCell } from './encounter-rows'
 
 const cap = (s: string) => s ? s[0].toUpperCase() + s.slice(1) : s
 
@@ -43,7 +43,7 @@ export function EncounterTreasureList({ encounterId, selectedId, onSelect }: {
               {t.money
                 ? <RowName name={t.money.text} placeholder="Money" selected={selected} onRename={text => update({ money: { ...t.money!, text: text ?? '' } })} />
                 : <RowName name={f === undefined ? 'Loading…' : f === null ? 'This item no longer exists' : f.name} selected={selected} />}
-              {t.money ? <span /> : <PlainLevel level={f?.level} />}
+              {t.money ? <span /> : <PlainNumber value={f?.level} />}
               {(() => { const kind = t.money ? 'Money' : f ? (f.consumable ? 'Consumable' : cap(f.rarity ?? '')) : ''; return <span style={kindCell} title={kind}>{kind}</span> })()}
               {t.money
                 ? <span onClick={e => e.stopPropagation()}>

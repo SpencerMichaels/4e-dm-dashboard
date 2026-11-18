@@ -19,7 +19,7 @@ import { useLibraryStore } from '../../stores/library-store'
 import { useUiStore } from '../../stores/ui-store'
 import { Icon } from '../shared/Icon'
 import { WarningIcon } from './level-warnings'
-import { ListRow, LevelStepper, RemoveButton, RowCells, RowName, controlsCell, kindCell, mutedCell, totalCell } from './encounter-rows'
+import { ListRow, LevelStepper, PlainNumber, RemoveButton, RowCells, RowName, controlsCell, kindCell, mutedCell, totalCell } from './encounter-rows'
 import { useLiveRecord, useParty } from '../treasure/treasure-data'
 import { ChallengeStatblock } from '../challenge/ChallengeStatblock'
 import { challengeKey, useChallenge, useChallengeFacts } from '../challenge/challenge-refs'
@@ -80,7 +80,7 @@ export function EncounterChallenges({ encounter, frame, save, selectedKey, onSel
               onStep={d => { const next = Math.max(1, Math.min(30, level + d)); update(key, { level: next === base ? undefined : next }) }} />
             <span style={kindCell} title="Skill challenge">Challenge</span>
             <span style={mutedCell}>{f ? challengeXp(level, 1).toLocaleString('en-US') : ''}</span>
-            <span style={mutedCell} title={f ? `Complexity ${f.complexity}: worth ${f.complexity} monsters of its level` : undefined}>{f?.complexity}</span>
+            <PlainNumber value={f?.complexity} title={f ? `Complexity ${f.complexity}: worth ${f.complexity} monsters of its level` : undefined} />
             <span style={totalCell}>{f ? challengeXp(level, f.complexity).toLocaleString('en-US') : ''}</span>
             <span style={controlsCell}>
               <RemoveButton onClick={() => { save({ challenges: rows.filter(r => challengeKey(r) !== key) }); if (selected) onSelect(null) }} />

@@ -4,8 +4,7 @@
 import { useMemo } from 'react'
 import type { EncounterTrap, TrapRef } from '@common/types'
 import { Icon } from '../shared/Icon'
-import { GhostNumberInput } from '../shared/GhostNumberInput'
-import { ListRow, PlainLevel, RemoveButton, RowCells, RowName, controlsCell, kindCell, mutedCell, totalCell } from './encounter-rows'
+import { CountStepper, ListRow, PlainNumber, RemoveButton, RowCells, RowName, controlsCell, kindCell, mutedCell, totalCell } from './encounter-rows'
 import { customTrap, trapKey, useTrapSources } from '../trap/trap-refs'
 
 export interface TrapRowInfo { key: string; name: string; level: number; role: string; kind: string; xp: number }
@@ -45,7 +44,6 @@ export function EncounterTraps({ traps, onChange, selectedKey, onSelect, locatio
   const rows = useTrapRows([...traps, ...fromLocation])
   const update = (key: string, patch: Partial<EncounterTrap>) => onChange(traps.map(t => trapKey(t) === key ? { ...t, ...patch } : t))
   const select = (key: string) => onSelect(selectedKey === key ? null : key)
-  const xs = { fontSize: 'var(--font-size-xs)' }
   // The role cell shows the kind (trap or hazard); its title adds the role.
   const kindTitle = (info: TrapRowInfo | undefined) => info ? `${info.kind}${info.role ? ' (' + info.role.toLowerCase() + ')' : ''}` : ''
 
@@ -59,12 +57,10 @@ export function EncounterTraps({ traps, onChange, selectedKey, onSelect, locatio
           <RowCells>
             <RowName name={info?.name ?? 'Loading…'} original={et.overrideName ?? info?.name} renamed={!!et.overrideName} selected={selected}
               onRename={name => update(key, { overrideName: name })} />
-            <PlainLevel level={info?.level} />
+            <PlainNumber value={info?.level} />
             <span style={kindCell} title={kindTitle(info)}>{info?.kind}</span>
             <span style={mutedCell}>{info?.xp.toLocaleString()}</span>
-            <span onClick={e => e.stopPropagation()}>
-              <GhostNumberInput value={et.count || undefined} min={1} onChange={v => update(key, { count: v ?? 1 })} style={{ width: 24, textAlign: 'left', ...xs }} />
-            </span>
+            <CountStepper count={et.count || 1} onChange={c => update(key, { count: c })} />
             <span style={totalCell}>{info ? (info.xp * et.count).toLocaleString() : ''}</span>
             <span style={controlsCell} onClick={e => e.stopPropagation()}>
               <button aria-pressed={!!et.visible} aria-label={et.visible ? 'Visible to players' : 'Hidden from players'}
@@ -87,10 +83,10 @@ export function EncounterTraps({ traps, onChange, selectedKey, onSelect, locatio
           title={`Noted on ${location!.name}: it joins this encounter's combat, hidden (edit it on the location's page)`}>
           <RowCells>
             <RowName name={info?.name ?? 'Loading…'} selected={selected} suffix={`· from ${location!.name}`} />
-            <PlainLevel level={info?.level} />
+            <PlainNumber value={info?.level} />
             <span style={kindCell} title={kindTitle(info)}>{info?.kind}</span>
             <span style={mutedCell}>{info?.xp.toLocaleString()}</span>
-            <span style={mutedCell}>1</span>
+            <PlainNumber value={1} />
             <span style={totalCell}>{info?.xp.toLocaleString()}</span>
             <span />
           </RowCells>

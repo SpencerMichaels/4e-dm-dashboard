@@ -361,6 +361,16 @@ app.whenReady().then(async () => {
     // A creature's level warning comes after its name, and renaming a warned creature gives a usable field.
     const warningAfter = await js(() => { const n = [...document.querySelectorAll('.encounter-creatures .row-name')].find(n => n.textContent.includes('Moss Troll')); const w = n?.querySelector('span[title*="levels from party"]'); return n && w && w.getBoundingClientRect().left >= n.firstElementChild.getBoundingClientRect().right - 1 })
     if (!warningAfter) throw new Error('The level warning is not after the name')
+    // The count is a stepper like the level (no number field): the knifers go 2 -> 3 -> 2.
+    if (await js(() => !!document.querySelector('.encounter-creatures input[type="number"]'))) throw new Error('The encounter list still has a number field')
+    const knifers = () => js(() => window.api.entity.get('encounter', 'smoke-fight')).then(e => e.creatures.find(c => c.compendiumId === 'monster9002')?.count)
+    const stepKnifers = label => js(l => [...document.querySelectorAll('.encounter-creatures .row-name')].find(n => n.textContent.includes('Gutter Knifer')).parentElement.parentElement.querySelector(`button[aria-label="${l}"]`).click(), label)
+    await stepKnifers('One more')
+    for (let i = 0; i < 30 && (await knifers()) !== 3; i++) await sleep(100)
+    if ((await knifers()) !== 3) throw new Error('One more did not raise the count')
+    await stepKnifers('One fewer')
+    for (let i = 0; i < 30 && (await knifers()) !== 2; i++) await sleep(100)
+    if ((await knifers()) !== 2) throw new Error('One fewer did not lower the count')
     await js(() => [...document.querySelectorAll('.encounter-creatures .row-name')].find(n => n.textContent.includes('Moss Troll')).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
     await until(() => (document.querySelector('.encounter-creatures .row-name input')?.getBoundingClientRect().width ?? 0) > 60, 'a usable rename field on a warned creature')
     await js(() => document.querySelector('.encounter-creatures .row-name input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
