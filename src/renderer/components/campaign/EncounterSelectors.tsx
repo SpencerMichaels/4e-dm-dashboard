@@ -13,8 +13,9 @@ import { RecordListPanel, type RecordListState } from '../compendium/RecordList'
 import type { RecordRow } from '../compendium/RecordCompendium'
 
 /** The selectors; on `items` the builder is in treasure mode (the encounter's treasure in place of its list). */
-export type SelectorTab = 'monsters' | 'traps' | 'items' | 'challenges'
-const TABS: { key: SelectorTab; label: string }[] = [{ key: 'monsters', label: 'Monsters' }, { key: 'traps', label: 'Traps' }, { key: 'challenges', label: 'Skill challenges' }, { key: 'items', label: 'Items' }]
+export type SelectorTab = 'monsters' | 'encounters' | 'traps' | 'items' | 'challenges'
+/** The builder's tabs; the location page's have Encounters in place of Monsters. */
+export const BUILDER_TABS: { key: SelectorTab; label: string }[] = [{ key: 'monsters', label: 'Monsters' }, { key: 'traps', label: 'Traps' }, { key: 'challenges', label: 'Skill challenges' }, { key: 'items', label: 'Items' }]
 
 /** What the builder previews from a selector: a trap, a skill challenge or an item, by reference (`key` identifies the row). */
 export type SelectorPick = { kind: 'trap'; ref: TrapRef; key: string } | { kind: 'challenge'; ref: EncounterChallenge; key: string } | { kind: 'item'; ref: ItemRef & { itemLevel: number }; key: string }
@@ -25,10 +26,10 @@ export const challengeRefOf = (r: RecordRow): EncounterChallenge => r.custom ? (
 /** An item row as treasure: its lowest version. */
 export const itemRefOf = (r: RecordRow): ItemRef & { itemLevel: number } => ({ ...(r.custom ? (r.library ? { libraryId: r.id } : { itemId: r.id }) : { compendiumId: r.id }), itemLevel: r.level })
 
-export function SelectorTabs({ tab, onTab }: { tab: SelectorTab; onTab: (t: SelectorTab) => void }) {
+export function SelectorTabs({ tab, onTab, tabs = BUILDER_TABS, label = 'Add to the encounter' }: { tab: SelectorTab; onTab: (t: SelectorTab) => void; tabs?: { key: SelectorTab; label: string }[]; label?: string }) {
   return (
-    <div className="encounter-selector-tabs" role="tablist" aria-label="Add to the encounter" style={{ display: 'flex', gap: 4, flexShrink: 0, marginBottom: -8 }}>
-      {TABS.map(t => <button key={t.key} role="tab" aria-selected={tab === t.key} className={`btn btn-sm${tab === t.key ? ' btn-primary' : ''}`} onClick={() => onTab(t.key)}>{t.label}</button>)}
+    <div className="encounter-selector-tabs" role="tablist" aria-label={label} style={{ display: 'flex', gap: 4, flexShrink: 0, marginBottom: -8 }}>
+      {tabs.map(t => <button key={t.key} role="tab" aria-selected={tab === t.key} className={`btn btn-sm${tab === t.key ? ' btn-primary' : ''}`} onClick={() => onTab(t.key)}>{t.label}</button>)}
     </div>
   )
 }

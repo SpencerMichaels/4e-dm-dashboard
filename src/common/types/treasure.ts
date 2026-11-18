@@ -73,8 +73,6 @@ export interface Quest {
   kind: QuestKind
   /** The quest's level, which is also its level frame (the party level it is planned for). */
   level: number
-  /** Where it is set, if anywhere. */
-  locationId?: string
   /** The party has completed it. */
   done?: boolean
   notes?: string

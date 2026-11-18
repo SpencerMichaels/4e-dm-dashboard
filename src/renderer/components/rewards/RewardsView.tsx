@@ -7,12 +7,11 @@
 // guide). Suggest fills the empty slots: money as rolled or printed, items at random from those of the
 // slot's level.
 
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import type { Encounter, LevelPlan, Treasure, TreasureMode, TreasureSlot } from '@common/types'
 import { MODE_LABELS, rollRcLevel, treasureShare, type ItemFacts, type TreasureTally } from '@common/rules/treasure'
 import { encounterFrame, encounterPartySize, isSkillChallenge, questXp, xpToNextLevel } from '@common/rules/rewards'
 import { useCampaignStore } from '../../stores/campaign-store'
-import { useLibraryStore } from '../../stores/library-store'
 import { useUiStore } from '../../stores/ui-store'
 import { useCampaignActions } from '../../hooks/use-campaign'
 import { Icon } from '../shared/Icon'
@@ -20,6 +19,7 @@ import { ItemSearch, randomItem, useItemChoices, useItemFacts } from '../treasur
 import { TreasureRow } from '../treasure/TreasureRow'
 import { createTreasure, gp, levelTreasure, planMode, saveLevelPlan, saveTreasure, useParty, usePlaces } from '../treasure/treasure-data'
 import { RewardsMeter } from './RewardsMeter'
+import { useEncounterXp } from './encounter-xp'
 import { QuestSection } from './Quests'
 import '../creature/statblock.css'
 import { askGrant } from '../treasure/grant'
@@ -38,23 +38,6 @@ interface LevelSummary {
   budget: { items: number; gp: number }
   tally: TreasureTally
   treasures: Treasure[]
-}
-
-/** Every encounter's XP (main resolves each row as combat would), refreshed when what it depends on changes. */
-function useEncounterXp(): Record<string, number> {
-  const encounters = useCampaignStore(s => s.encounters)
-  const locations = useCampaignStore(s => s.locations)
-  const creatures = useCampaignStore(s => s.creatures)
-  const traps = useCampaignStore(s => s.traps)
-  const templates = useCampaignStore(s => s.templates)
-  const library = useLibraryStore(s => s.creatures)
-  const [xp, setXp] = useState<Record<string, number>>({})
-  useEffect(() => {
-    let cancelled = false
-    void window.api.combat.encounterXp().then(r => { if (!cancelled) setXp(r) })
-    return () => { cancelled = true }
-  }, [encounters, locations, creatures, traps, templates, library])
-  return xp
 }
 
 export function RewardsView({ initialLevel }: { initialLevel?: number }) {

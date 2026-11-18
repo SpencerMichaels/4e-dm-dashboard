@@ -1,0 +1,170 @@
+// Encounters on the location page. The Encounters selector tab lists the campaign's encounters not linked here (a group
+// of level variants once, as its variant for the party's level) like the compendium lists the other tabs show: click
+// previews, double click links it here, New plans one here. An encounter's preview is a summary of what it holds, read
+// only on the builder's rows (it is built in the builder: Open), with its level variants as tabs and Start Combat, since
+// the location page is the at-table reference where its fights start.
+
+import { useEffect, useMemo, useState } from 'react'
+import type { Encounter, EncounterCreature, EncounterRowPreview } from '@common/types'
+import { challengeLevel, challengeXp, encounterFrame, encounterPartySize, isSkillChallenge } from '@common/rules/rewards'
+import { groupVariants, variantLabel } from '@common/rules/encounter-variants'
+import { useCampaignStore } from '../../stores/campaign-store'
+import { useUiStore } from '../../stores/ui-store'
+import { Icon } from '../shared/Icon'
+import { VirtualizedList } from '../shared/VirtualizedList'
+import { useParty } from '../treasure/treasure-data'
+import { useEncounterXp } from '../rewards/encounter-xp'
+import { useChallengeFacts } from '../challenge/challenge-refs'
+import { useTrapRows } from './EncounterTraps'
+import { ListHeader, PlainNumber, RowCells, RowName, kindCell, mutedCell, totalCell } from './encounter-rows'
+
+const cap = (s: string) => s ? s[0].toUpperCase() + s.slice(1) : s
+
+/** The campaign's encounter groups not linked to `locationId` (standalone skill challenges are the Skill challenges tab's). */
+export function EncounterSelector({ locationId, pickId, onPick, onAdd, onNew }: {
+  locationId: string
+  pickId: string | null
+  onPick: (group: Encounter[]) => void
+  onAdd: (group: Encounter[]) => void
+  onNew: () => void
+}) {
+  const encounters = useCampaignStore(s => s.encounters)
+  const locations = useCampaignStore(s => s.locations)
+  const party = useParty()
+  const xp = useEncounterXp()
+  const [search, setSearch] = useState('')
+  const rows = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    const groups = groupVariants(encounters.filter(e => e.locationId !== locationId && !isSkillChallenge(e)), party)
+    return groups.filter(g => !q || g.shown.name.toLowerCase().includes(q)).sort((a, b) => a.shown.name.localeCompare(b.shown.name))
+  }, [encounters, locationId, party, search])
+  const cols = '1fr 120px 60px 34px'
+  return (
+    <div className="stat-block-4e record-compendium encounter-selector encounter-selector-encounters" style={{ flex: '1 1 0', display: 'flex', flexDirection: 'column', minHeight: 0, fontSize: 12 }}>
+      <div className="sb-header" style={{ flexShrink: 0 }}>
+        <input className="ghost sb-name" value={search} placeholder="Search..." aria-label="Search encounters" onChange={e => setSearch(e.target.value)} style={{ color: 'inherit', flex: 1 }} />
+        <button className="btn btn-sm" onClick={onNew} title="A new encounter planned here, for the party's level (build it in the encounter builder)">New</button>
+      </div>
+      <div className="record-columns" style={{ gridTemplateColumns: cols }}>
+        <span>Name</span><span>Location</span><span>XP</span><span>Level</span>
+      </div>
+      {rows.length === 0
+        ? <div className="record-empty">{encounters.length ? 'No other encounters' : 'No encounters yet'}</div>
+        : <VirtualizedList items={rows} renderRow={({ shown, variants }) => (
+          <div className={`record-row${variants.some(v => v.id === pickId) ? ' active' : ''}`} style={{ gridTemplateColumns: cols }}
+            onClick={() => onPick(variants)} onDoubleClick={() => onAdd(variants)} title="Double-click to link it here">
+            <span className="record-name">{shown.name}{variants.length > 1 && <span style={{ color: 'var(--muted)' }}> · {variants.length} levels</span>}</span>
+            <span className="record-cell">{locations.find(l => l.id === shown.locationId)?.name ?? ''}</span>
+            <span className="record-cell">{xp[shown.id]?.toLocaleString('en-US') ?? ''}</span>
+            <span>{encounterFrame(shown, party.level) ?? ''}</span>
+          </div>
+        )} />}
+      <div className="record-count">{`${rows.length.toLocaleString()} encounters`}</div>
+    </div>
+  )
+}
+
+/** A creature row's adjusted monster, as combat would build it (main). */
+function useRowPreviews(rows: EncounterCreature[]): (EncounterRowPreview | null)[] | null {
+  const [previews, setPreviews] = useState<(EncounterRowPreview | null)[] | null>(null)
+  const key = JSON.stringify(rows)
+  useEffect(() => {
+    let cancelled = false
+    void Promise.all(rows.map(r => window.api.combat.previewRow(r) as Promise<EncounterRowPreview | null>)).then(p => { if (!cancelled) setPreviews(p) })
+    return () => { cancelled = true }
+  }, [key])
+  return previews
+}
+
+/** An encounter's summary in a preview pane: its party and XP, its level variants as tabs, what it holds, Open and Start Combat. */
+export function EncounterSummary({ variants }: { variants: Encounter[] }) {
+  const party = useParty()
+  const setView = useUiStore(s => s.setView)
+  const xp = useEncounterXp()
+  const [shownId, setShownId] = useState<string | null>(null)
+  const fallback = groupVariants(variants, party)[0]?.shown
+  const e = variants.find(v => v.id === shownId) ?? fallback
+  const previews = useRowPreviews(e?.creatures ?? [])
+  const trapRows = useTrapRows(e?.traps ?? [])
+  const challengeFacts = useChallengeFacts()
+  if (!e) return null
+  const frame = encounterFrame(e, party.level)
+  const start = async () => {
+    await window.api.combat.init(e.id)
+    setView({ type: 'combat' })
+  }
+  const empty = !e.creatures.length && !(e.traps ?? []).length && !(e.challenges ?? []).length
+  return (
+    <div className="encounter-summary">
+      <div className="sb-header" style={{ gap: 6 }}>
+        <span className="sb-name">{e.name}</span>
+      </div>
+      <div className="sb-subheader" style={{ gap: 8 }}>
+        <span>Party of {encounterPartySize(e, party.size)} at level {frame ?? '–'}</span>
+        <span style={{ whiteSpace: 'nowrap' }}>{xp[e.id] != null ? `${xp[e.id].toLocaleString('en-US')} XP` : ''}</span>
+      </div>
+      {variants.length > 1 && (
+        <div className="sb-row" role="tablist" aria-label="Level variants" style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+          {variants.map(v => <button key={v.id} role="tab" aria-selected={v.id === e.id} className={`btn btn-sm${v.id === e.id ? ' btn-primary' : ''}`}
+            onClick={() => setShownId(v.id)}>{variantLabel(v, variants, party)}</button>)}
+        </div>
+      )}
+      {!empty && <ListHeader labels={['Name', 'Lvl', 'Role', 'XP', '×', 'Total']} />}
+      <div className="striped-rows" style={{ borderTop: empty ? '1px solid var(--sb-separator)' : 'none' }}>
+        {empty && <div className="sb-row" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>Nothing in it yet: Open builds it</div>}
+        {e.creatures.map((ec, i) => {
+          const m = previews?.[i]?.monster
+          return (
+            <RowCells key={i}>
+              <RowName name={ec.overrideName || m?.name || (previews ? 'This creature no longer exists' : 'Loading…')} />
+              <PlainNumber value={m?.level} />
+              <span style={mutedCell}>{m ? cap(m.role ?? '') : ''}</span>
+              <span style={mutedCell}>{m?.xp.toLocaleString('en-US')}</span>
+              <PlainNumber value={ec.count} />
+              <span style={totalCell}>{m ? (m.xp * ec.count).toLocaleString('en-US') : ''}</span>
+              <span />
+            </RowCells>
+          )
+        })}
+        {(e.traps ?? []).map((t, i) => {
+          const info = trapRows[i]
+          return (
+            <RowCells key={`trap-${i}`}>
+              <RowName name={info?.name ?? 'Loading…'} />
+              <PlainNumber value={info?.level} />
+              <span style={kindCell}>{info?.kind}</span>
+              <span style={mutedCell}>{info?.xp.toLocaleString('en-US')}</span>
+              <PlainNumber value={t.count} />
+              <span style={totalCell}>{info ? (info.xp * t.count).toLocaleString('en-US') : ''}</span>
+              <span />
+            </RowCells>
+          )
+        })}
+        {(e.challenges ?? []).map((c, i) => {
+          const f = challengeFacts(c)
+          const level = challengeLevel(c, f, frame)
+          return (
+            <RowCells key={`challenge-${i}`}>
+              <RowName name={c.overrideName || f?.name || 'Loading…'} />
+              <PlainNumber value={level} />
+              <span style={kindCell}>Challenge</span>
+              <span style={mutedCell}>{f ? challengeXp(level, 1).toLocaleString('en-US') : ''}</span>
+              <PlainNumber value={f?.complexity} />
+              <span style={totalCell}>{f ? challengeXp(level, f.complexity).toLocaleString('en-US') : ''}</span>
+              <span />
+            </RowCells>
+          )
+        })}
+      </div>
+      <div className="sb-row" style={{ display: 'flex', gap: 6, alignItems: 'center', borderTop: '1px solid var(--sb-separator)' }}>
+        <span style={{ flex: 1 }} />
+        <button className="btn btn-sm" onClick={() => setView({ type: 'encounter', encounterId: e.id })} title="Open it in the encounter builder">Open</button>
+        {(e.creatures.length > 0 || (e.traps ?? []).length > 0) && (
+          <button className="btn btn-sm btn-primary" onClick={() => void start()} title="Start combat with this encounter">
+            Start Combat <Icon name="play" style={{ verticalAlign: '-0.125em' }} />
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}

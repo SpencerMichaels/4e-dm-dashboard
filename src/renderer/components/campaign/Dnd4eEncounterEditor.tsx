@@ -1,7 +1,6 @@
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react'
 import type { Encounter, Creature, CreatureRecord, CompendiumEntry, EncounterCreature, EncounterRowPreview, EncounterTrap, RecordArt, Treasure } from '@common/types'
 import { MultiSelectDropdown } from '@renderer/components/shared/MultiSelectDropdown'
-import { useImage } from '@renderer/hooks/use-image'
 import { useHotkeys } from '@renderer/hooks/use-hotkeys'
 import { useCompendium } from '../compendium/use-compendium'
 import { useGlossary } from '../compendium/use-glossary'
@@ -12,7 +11,7 @@ import type { MonsterTemplate } from '../creature/template-types'
 import { parseSkillModifications, type MonsterTheme, type ThemePower } from '../creature/template-types'
 import { findByRef, useTemplateCatalog } from '../creature/template-catalog'
 import { kitViewCreature } from '../creature/kit-view'
-import { EncounterTraps, trapKey, useTrapRows, withTrap } from './EncounterTraps'
+import { EncounterTraps, TrapPreview, trapKey, useTrapRows, withTrap } from './EncounterTraps'
 import { CountStepper, ListHeader, ListRow, LevelStepper, RemoveButton, RowCells, RowName, mutedCell } from './encounter-rows'
 import { EncounterVariants } from './EncounterVariants'
 import { ChallengePreview, EncounterChallenges, createChallenge, withChallenge } from './SkillChallenges'
@@ -26,10 +25,10 @@ import { useItemFacts } from '../treasure/item-refs'
 import { treasureShare } from '@common/rules/treasure'
 import { RewardsMeter } from '../rewards/RewardsMeter'
 import { challengeLevel, challengeXp, isSkillChallenge, xpToNextLevel } from '@common/rules/rewards'
-import { useTrap, useTraps } from '../trap/trap-refs'
+import { useTraps } from '../trap/trap-refs'
 import { EncounterDiseases } from '../disease/disease-refs'
 import { contentText } from '@common/rules/diseases'
-import { TrapStatblock } from '../trap/TrapStatblock'
+import { BackgroundImagePicker } from '../shared/BackgroundImagePicker'
 import { CompendiumSearchPanel } from '../compendium/CompendiumSearchPanel'
 import { Dnd4eCreatureViewer, type TemplateChip } from '../creature/Dnd4eCreatureViewer'
 import { TemplateViewer } from '../creature/TemplateViewer'
@@ -85,13 +84,6 @@ function useRowPreview(row: EncounterCreature | undefined, theme?: RowTheme): En
     return () => { cancelled = true }
   }, [key])
   return preview
-}
-
-/** The selected trap row's stat block. */
-function TrapPreview({ row }: { row: EncounterTrap | undefined }) {
-  const trap = useTrap(row)
-  if (!trap) return null
-  return <TrapStatblock trap={row?.overrideName ? { ...trap, name: row.overrideName } : trap} />
 }
 
 interface Props {
@@ -1164,43 +1156,6 @@ const LEVEL_CELLS: { delta: number; label: string; color: string }[] = [
   { delta: 5, label: 'Deadly', color: DIFFICULTY_COLORS.Deadly },
   { delta: 6, label: 'Deadly', color: DIFFICULTY_COLORS.Deadly },
 ]
-
-function BackgroundImagePicker({ imageId, onChange }: { imageId?: string; onChange: (id: string | undefined) => void }) {
-  const imageUrl = useImage(imageId)
-  const handleUpload = useCallback(async () => {
-    const newId = await window.api.image.importDialog()
-    if (newId) onChange(newId)
-  }, [onChange])
-
-  return (
-    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-      <button
-        onClick={handleUpload}
-        title={imageId
-          ? `Player-screen background set${imageUrl ? ' — click to replace' : ''}`
-          : 'Set a background image for the player display'}
-        className="btn btn-sm"
-      >
-        <Icon name="image" /> {imageId ? 'Background' : 'Add background'}
-      </button>
-      {imageUrl && (
-        <span style={{ position: 'relative', display: 'inline-flex' }}>
-          <img src={imageUrl} alt=""
-            title="Player-screen background preview"
-            style={{ width: 28, height: 18, objectFit: 'cover', borderRadius: 2, border: '1px solid var(--border)', display: 'block' }} />
-        </span>
-      )}
-      {imageId && (
-        <button onClick={() => onChange(undefined)}
-          title="Clear background image" aria-label="Clear background image"
-          style={{
-            background: 'transparent', border: 'none', color: 'var(--muted)',
-            cursor: 'pointer', fontSize: 'var(--font-size-xs)', padding: 0, lineHeight: 1, display: 'inline-flex',
-          }}><Icon name="x" /></button>
-      )}
-    </span>
-  )
-}
 
 function DifficultyBar({ totalXP, partySize, partyLevel, difficulty, targetDelta, onSetTarget }: {
   totalXP: number

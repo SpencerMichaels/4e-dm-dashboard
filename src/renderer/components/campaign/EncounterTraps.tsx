@@ -5,7 +5,8 @@ import { useMemo } from 'react'
 import type { EncounterTrap, TrapRef } from '@common/types'
 import { Icon } from '../shared/Icon'
 import { CountStepper, ListRow, PlainNumber, RemoveButton, RowCells, RowName, controlsCell, kindCell, mutedCell, totalCell } from './encounter-rows'
-import { customTrap, trapKey, useTrapSources } from '../trap/trap-refs'
+import { customTrap, trapKey, useTrap, useTrapSources } from '../trap/trap-refs'
+import { TrapStatblock } from '../trap/TrapStatblock'
 
 export interface TrapRowInfo { key: string; name: string; level: number; role: string; kind: string; xp: number }
 
@@ -100,4 +101,12 @@ export function EncounterTraps({ traps, onChange, selectedKey, onSelect, locatio
 export function withTrap(traps: EncounterTrap[], ref: TrapRef): EncounterTrap[] {
   const key = trapKey(ref)
   return traps.some(t => trapKey(t) === key) ? traps.map(t => trapKey(t) === key ? { ...t, count: t.count + 1 } : t) : [...traps, { ...ref, count: 1 }]
+}
+
+/** A trap row's stat block (under its name here, if it has one). */
+export function TrapPreview({ row }: { row: EncounterTrap | TrapRef | undefined }) {
+  const trap = useTrap(row)
+  if (!trap) return null
+  const name = row && 'overrideName' in row ? row.overrideName : undefined
+  return <TrapStatblock trap={name ? { ...trap, name } : trap} />
 }

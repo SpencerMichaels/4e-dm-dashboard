@@ -1,4 +1,3 @@
-import { LocationTraps } from './LocationTraps'
 import { useState, useEffect, useRef, useCallback } from 'react'
 import type { MapData, MapPin, Location } from '@common/types'
 import { Icon } from '../shared/Icon'
@@ -9,6 +8,9 @@ import { useUiStore } from '../../stores/ui-store'
 import { useImage } from '../../hooks/use-image'
 import { generateId } from '@common/utils/id'
 import { ConfirmDialog } from '../shared/ConfirmDialog'
+import { BackgroundImagePicker } from '../shared/BackgroundImagePicker'
+import { LocationPreview, showLocation } from './LocationEditor'
+import { LocationRows, type LocationSelection } from './location-rows'
 
 interface Props {
   mapId?: string
@@ -35,7 +37,6 @@ export function MapEditor({ mapId }: Props) {
   const { saveEntity, createLocation } = useCampaignActions()
   const { setView } = useUiStore()
   const locations = useCampaignStore(s => s.locations)
-  const encounters = useCampaignStore(s => s.encounters)
 
   const mapImageUrl = useImage(map?.imageId)
 
@@ -341,19 +342,9 @@ export function MapEditor({ mapId }: Props) {
           <LocationSidebar
             location={selectedLocation}
             locationNameRef={locationNameRef}
-            encounters={encounters}
             onNameChange={handleLocationNameChange}
             onSave={saveLocation}
             onFullscreen={() => setView({ type: 'location', locationId: selectedLocation.id })}
-            onNavigateEncounter={(id) => setView({ type: 'encounter', encounterId: id })}
-            onShowToPlayers={() => {
-              window.api.scene.set({
-                mode: 'story',
-                locationId: selectedLocation.id,
-                backgroundImageId: selectedLocation.sceneImageId,
-                title: selectedLocation.name,
-              })
-            }}
             onDelete={() => setPendingDeletePinId(selectedPinId!)}
             onClose={() => setSelectedPinId(null)}
           />
@@ -379,227 +370,59 @@ export function MapEditor({ mapId }: Props) {
 
 // ─── Location Sidebar ───────────────────────────────────────────────────────
 
-function LocationSidebar({ location, locationNameRef, encounters, onNameChange, onSave, onFullscreen, onNavigateEncounter, onShowToPlayers, onDelete, onClose }: {
+/**
+ * The selected pin's location, as the location page's card: the name with Show to players and Open the page in its
+ * header, its list on the same rows (click previews below the list), and its background. Adding happens on the
+ * location page (its selector tabs need the room), so the empty list points there.
+ */
+function LocationSidebar({ location, locationNameRef, onNameChange, onSave, onFullscreen, onDelete, onClose }: {
   location: Location
   locationNameRef: React.RefObject<HTMLInputElement | null>
-  encounters: { id: string; name: string }[]
   onNameChange: (name: string) => void
   onSave: (loc: Location) => void
   onFullscreen: () => void
-  onNavigateEncounter: (id: string) => void
-  onShowToPlayers: () => void
   onDelete: () => void
   onClose: () => void
 }) {
-  const sceneImageUrl = useImage(location.sceneImageId)
-  const [addingEncounter, setAddingEncounter] = useState(false)
-
-  // Encounters linked to this location
-  const linkedEncounters = (location.encounterIds ?? [])
-    .map(id => encounters.find(e => e.id === id))
-    .filter(Boolean) as { id: string; name: string }[]
-
-  const unlinkedEncounters = encounters.filter(e => !(location.encounterIds ?? []).includes(e.id))
-
-  const addEncounter = async (encounterId: string) => {
-    onSave({ ...location, encounterIds: [...(location.encounterIds ?? []), encounterId] })
-    const enc = encounters.find(e => e.id === encounterId)
-    if (enc) await window.api.entity.save('encounter', { ...enc, locationId: location.id })
-    setAddingEncounter(false)
-  }
-
-  const removeEncounter = async (encounterId: string) => {
-    onSave({ ...location, encounterIds: (location.encounterIds ?? []).filter(id => id !== encounterId) })
-    const enc = encounters.find(e => e.id === encounterId)
-    if (enc) await window.api.entity.save('encounter', { ...enc, locationId: undefined })
-  }
-
-  const handleImageUpload = async () => {
-    const imageId = await window.api.image.importDialog()
-    if (imageId) onSave({ ...location, sceneImageId: imageId })
-  }
+  const [selection, setSelection] = useState<LocationSelection>(null)
+  const latest = useRef(location)
+  latest.current = location
+  const onLocation = (patch: Partial<Location>) => onSave({ ...latest.current, ...patch })
 
   return (
-    <div style={{
-      width: 340, height: '100%',
+    <div className="stat-block-4e location-sidebar" style={{
+      width: 520, height: '100%',
       display: 'flex', flexDirection: 'column',
-      borderLeft: '1px solid var(--border)',
-      background: 'var(--surface-raised)',
-      overflow: 'hidden',
+      borderLeft: '1px solid var(--border)', background: 'var(--surface)',
+      overflow: 'hidden', fontSize: 12, lineHeight: 1.5,
     }}>
-      {/* Header */}
-      <div style={{
-        display: 'flex', alignItems: 'center', gap: 'var(--space-2)',
-        padding: 'var(--space-2) var(--space-3)',
-        borderBottom: '1px solid var(--border)',
-        flexShrink: 0,
-      }}>
-        <span style={{ fontSize: 16, display: 'inline-flex' }}><Icon name="map-pin" /></span>
-        <span style={{ flex: 1, fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--muted)' }}>
-          Location
+      <div className="sb-header" style={{ gap: 6, flexShrink: 0 }}>
+        <input ref={locationNameRef} className="ghost sb-name" value={location.name} onChange={e => onNameChange(e.target.value)}
+          placeholder="Location Name" aria-label="Location name"
+          style={{ color: 'inherit', width: 'auto', fieldSizing: 'content' } as React.CSSProperties} />
+        <span className="sb-header-actions">
+          <button className="sb-icon-btn" onClick={() => showLocation(location)} aria-label="Show to players"
+            title="Show this location on the Player window (its background and name)"><Icon name="eye" /></button>
+          <button className="sb-icon-btn" onClick={onFullscreen} aria-label="Open the location page"
+            title="Open the location page (to add encounters, traps, skill challenges and treasure)"><Icon name="square-arrow-up-right-exit" /></button>
         </span>
-        <button onClick={onShowToPlayers} title="Show to players" aria-label="Show to players"
-          style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 12, color: 'var(--muted)', padding: 2, display: 'inline-flex' }}>
-          <Icon name="eye" />
-        </button>
-        <button onClick={onFullscreen} title="Open fullscreen" aria-label="Open fullscreen"
-          style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 12, color: 'var(--muted)', padding: 2, display: 'inline-flex' }}>
-          <Icon name="square-arrow-up-right-exit" />
-        </button>
-        <button onClick={onClose} title="Close" aria-label="Close"
-          style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, color: 'var(--muted)', padding: 2, display: 'inline-flex' }}>
-          <Icon name="x" />
-        </button>
+        <button onClick={onClose} aria-label="Close" title="Close"
+          style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'inherit', padding: 2, display: 'inline-flex' }}><Icon name="x" /></button>
       </div>
-
-      {/* Scrollable content */}
-      <div style={{ flex: 1, overflow: 'auto', padding: 'var(--space-3)', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-        {/* Name */}
-        <input
-          ref={locationNameRef}
-          value={location.name}
-          onChange={e => onNameChange(e.target.value)}
-          placeholder="Location name"
-          style={{
-            fontSize: 'var(--font-size-lg)', fontWeight: 700,
-            background: 'transparent', border: 'none', color: 'var(--text)',
-            padding: 0, width: '100%',
-          }}
-        />
-
-        {/* Background image */}
-        <div>
-          <span style={{ display: 'block', fontSize: 'var(--font-size-sm)', color: 'var(--text-secondary)', marginBottom: 'var(--space-1)' }}>
-            Background Image
-          </span>
-          {sceneImageUrl ? (
-            <div style={{ position: 'relative', borderRadius: 'var(--radius-sm)', overflow: 'hidden' }}>
-              <img src={sceneImageUrl} style={{ width: '100%', display: 'block', borderRadius: 'var(--radius-sm)' }} alt="" />
-              <div style={{ position: 'absolute', top: 4, right: 4, display: 'flex', gap: 2 }}>
-                <button onClick={handleImageUpload} title="Replace image"
-                  style={{ fontSize: 10, padding: '2px 6px', borderRadius: 'var(--radius-sm)', background: 'var(--overlay)', color: 'var(--on-dark)', border: 'none', cursor: 'pointer' }}>
-                  Replace
-                </button>
-                <button onClick={() => onSave({ ...location, sceneImageId: undefined })} title="Remove image" aria-label="Remove image"
-                  style={{ fontSize: 10, padding: '2px 6px', borderRadius: 'var(--radius-sm)', background: 'var(--overlay)', color: 'var(--on-dark)', border: 'none', cursor: 'pointer', display: 'inline-flex', alignItems: 'center' }}>
-                  <Icon name="x" />
-                </button>
-              </div>
-            </div>
-          ) : (
-            <button onClick={handleImageUpload}
-              style={{
-                width: '100%', padding: 'var(--space-3)',
-                background: 'var(--hover)', border: '1px dashed var(--border)',
-                borderRadius: 'var(--radius-sm)', cursor: 'pointer',
-                color: 'var(--muted)', fontSize: 'var(--font-size-sm)',
-              }}>
-              + Add background image
-            </button>
-          )}
-        </div>
-
-        {/* Description / notes */}
-        <div>
-          <span style={{ display: 'block', fontSize: 'var(--font-size-sm)', color: 'var(--text-secondary)', marginBottom: 'var(--space-1)' }}>
-            Notes
-          </span>
-          <textarea
-            value={location.description}
-            onChange={e => onSave({ ...location, description: e.target.value })}
-            placeholder="Notes about this location..."
-            rows={6}
-            style={{
-              width: '100%', resize: 'vertical',
-              fontSize: 'var(--font-size-sm)',
-              background: 'var(--background)',
-              border: '1px solid var(--border)',
-              borderRadius: 'var(--radius-sm)',
-              padding: 'var(--space-2)',
-              color: 'var(--text)',
-            }}
-          />
-        </div>
-
-        <LocationTraps traps={location.traps ?? []} onChange={traps => onSave({ ...location, traps: traps.length ? traps : undefined })}
-          label={<span style={{ display: 'block', fontSize: 'var(--font-size-sm)', color: 'var(--text-secondary)', marginBottom: 'var(--space-1)' }}>Traps</span>} />
-
-        {/* Encounters */}
-        <div>
-          <span style={{ display: 'block', fontSize: 'var(--font-size-sm)', color: 'var(--text-secondary)', marginBottom: 'var(--space-1)' }}>
-            Encounters
-          </span>
-          {linkedEncounters.length > 0 && (
-            <div role="list" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)', marginBottom: 'var(--space-2)' }}>
-              {linkedEncounters.map(enc => (
-                <div key={enc.id} role="listitem" style={{
-                  display: 'flex', alignItems: 'center', gap: 'var(--space-2)',
-                  padding: 'var(--space-1) var(--space-2)',
-                  background: 'var(--background)',
-                  border: '1px solid var(--border)',
-                  borderRadius: 'var(--radius-sm)',
-                  fontSize: 'var(--font-size-sm)',
-                }}>
-                  <span style={{ fontSize: 12 }}>⚔️</span>
-                  <button onClick={() => onNavigateEncounter(enc.id)}
-                    style={{ flex: 1, textAlign: 'left', background: 'none', border: 'none', cursor: 'pointer', color: 'var(--text)', fontSize: 'inherit', fontWeight: 500, padding: 0 }}>
-                    {enc.name}
-                  </button>
-                  <button onClick={() => removeEncounter(enc.id)} title="Unlink" aria-label="Unlink encounter"
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', fontSize: 10, padding: 2, display: 'inline-flex' }}>
-                    <Icon name="x" />
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-          {addingEncounter ? (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-1)' }}>
-              {unlinkedEncounters.length === 0 ? (
-                <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--muted)' }}>No encounters available</div>
-              ) : (
-                unlinkedEncounters.map(enc => (
-                  <button key={enc.id} onClick={() => addEncounter(enc.id)}
-                    style={{
-                      textAlign: 'left', padding: 'var(--space-1) var(--space-2)',
-                      background: 'var(--hover)', border: '1px solid var(--border)',
-                      borderRadius: 'var(--radius-sm)', cursor: 'pointer',
-                      fontSize: 'var(--font-size-sm)', color: 'var(--text)',
-                    }}>
-                    ⚔️ {enc.name}
-                  </button>
-                ))
-              )}
-              <button onClick={() => setAddingEncounter(false)}
-                style={{ fontSize: 'var(--font-size-xs)', color: 'var(--muted)', background: 'transparent', border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-sm)', cursor: 'pointer', padding: 'var(--space-1)' }}>
-                Cancel
-              </button>
-            </div>
-          ) : (
-            <button onClick={() => setAddingEncounter(true)}
-              style={{
-                padding: 'var(--space-1) var(--space-2)',
-                background: 'var(--hover)', border: '1px solid var(--border)',
-                borderRadius: 'var(--radius-sm)', cursor: 'pointer',
-                fontSize: 'var(--font-size-sm)', color: 'var(--muted)',
-              }}>
-              + Link encounter
-            </button>
-          )}
-        </div>
-
-        {/* Delete pin */}
-        <div style={{ marginTop: 'auto', paddingTop: 'var(--space-3)' }}>
-          <button onClick={onDelete}
-            style={{
-              width: '100%', padding: 'var(--space-2)',
-              background: 'transparent', border: '1px solid var(--danger)',
-              borderRadius: 'var(--radius-sm)', cursor: 'pointer',
-              color: 'var(--danger)', fontSize: 'var(--font-size-sm)',
-            }}>
-            Delete Pin & Location
-          </button>
-        </div>
+      <div style={{ flex: '0 1 auto', maxHeight: '45%', overflowX: 'hidden', overflowY: 'auto' }}>
+        <LocationRows location={location} onLocation={onLocation} selection={selection} onSelect={setSelection}
+          empty="Nothing here yet: open the location page to add encounters, traps, and skill challenges" />
+      </div>
+      <div className="location-preview" style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', borderTop: '1px solid var(--sb-separator)' }}>
+        <LocationPreview location={location} onLocation={onLocation} selection={selection} />
+      </div>
+      <div style={{
+        padding: '4px var(--space-2)', borderTop: '1px solid var(--sb-separator)',
+        display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexShrink: 0, fontSize: 'var(--font-size-xs)',
+      }}>
+        <BackgroundImagePicker imageId={location.sceneImageId} onChange={id => onLocation({ sceneImageId: id })} />
+        <span style={{ flex: 1 }} />
+        <button className="btn btn-sm btn-danger" onClick={onDelete}>Delete Pin & Location</button>
       </div>
     </div>
   )

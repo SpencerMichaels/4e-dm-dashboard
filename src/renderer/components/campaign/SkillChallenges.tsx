@@ -3,21 +3,19 @@
 // line like a creature row (level here, complexity, XP), its statblock in the right pane; they're added from the
 // builder's Skill challenges tab. A standalone one sits on a location ("a skill challenge to cross the bridge in
 // B6") and is stored as an encounter holding only it, so it has a level, variants, treasure, XP on the Rewards
-// page and a done flag like any encounter. While one runs, ChallengeCounter counts its successes and failures on
-// its row: on the location page (the at-table reference) or in the combat strip. The builder only builds.
+// page and a done flag like any encounter. While one runs, ChallengeCounter counts its successes and failures: in
+// the location page's preview pane (the at-table reference) or in the combat strip. The builder only builds.
 
-import { useEffect, useMemo, useState } from 'react'
+import { useState } from 'react'
 import type { SkillChallenge } from '@kit'
 import type { ChallengeRecord, Encounter, EncounterChallenge, Location } from '@common/types'
 import { challengeLevel, challengeOutcome, challengeSuccesses, challengeXp, CHALLENGE_FAILURES, isSkillChallenge, recordChallengeCheck, type ChallengeProgress } from '@common/rules/rewards'
 import { newRecord } from '@common/campaign-records'
 import { scaffold } from '@common/authoring/core'
 import { generateId } from '@common/utils/id'
-import { isActivePc } from '@common/rules/party'
+import { isActivePc, partyLevel } from '@common/rules/party'
 import { useCampaignStore } from '../../stores/campaign-store'
-import { useLibraryStore } from '../../stores/library-store'
 import { useUiStore } from '../../stores/ui-store'
-import { Icon } from '../shared/Icon'
 import { WarningIcon } from './level-warnings'
 import { ListRow, LevelStepper, PlainNumber, RemoveButton, RowCells, RowName, controlsCell, kindCell, mutedCell, totalCell } from './encounter-rows'
 import { useLiveRecord, useParty } from '../treasure/treasure-data'
@@ -105,112 +103,61 @@ export function ChallengePreview({ challenge: ref, level }: { challenge: Encount
   </>
 }
 
-/** A search over campaign, Shared, and published challenges; Enter adds the first match. */
-function ChallengeSearch({ onAdd }: { onAdd: (ref: EncounterChallenge, name: string) => void }) {
-  const records = useCampaignStore(s => s.challenges)
-  const library = useLibraryStore(s => s.challenges)
-  const [published, setPublished] = useState<{ id: string; name: string; level: number }[] | null>(null)
-  const [query, setQuery] = useState('')
-  // The published index, once there's something to search for.
-  useEffect(() => { if (query && !published) void window.api.compendium.kitIndex('challenge').then(setPublished) }, [query, published])
-  const results = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return []
-    const label = (level: number | null) => level == null ? 'Party level' : `L${level}`
-    return [
-      ...records.filter(r => r.content.name.toLowerCase().includes(q)).map(r => ({ ref: { challengeId: r.id }, name: r.content.name, label: `Custom · ${label(r.content.level)}` })),
-      ...library.filter(r => r.content.name.toLowerCase().includes(q)).map(r => ({ ref: { libraryId: r.id }, name: r.content.name, label: `Shared · ${label(r.content.level)}` })),
-      ...(published ?? []).filter(e => e.name.toLowerCase().includes(q)).map(e => ({ ref: { compendiumId: e.id }, name: e.name, label: label(e.level || null) })),
-    ].slice(0, 8)
-  }, [query, records, library, published])
-  const add = (r: (typeof results)[number]) => { onAdd(r.ref, r.name); setQuery('') }
-  return (
-    <div className="challenge-search" style={{ position: 'relative', flex: 1, maxWidth: 240 }}>
-      <input className="ghost" value={query} onChange={e => setQuery(e.target.value)} placeholder="+ Add a skill challenge…" aria-label="Search skill challenges to add"
-        onKeyDown={e => { if (e.key === 'Enter' && results[0]) add(results[0]); if (e.key === 'Escape') setQuery('') }} style={{ ...small, width: '100%' }} />
-      {results.length > 0 && (
-        <div className="challenge-search-results" role="listbox" style={{ position: 'absolute', left: 0, right: 0, top: '100%', zIndex: 20, background: 'var(--surface)', border: '1px solid var(--border)', padding: '2px 6px' }}>
-          {results.map(r => (
-            <button key={challengeKey(r.ref)} role="option" aria-selected={false} onClick={() => add(r)}
-              style={{ ...small, display: 'flex', width: '100%', justifyContent: 'space-between', gap: 8, background: 'none', border: 'none', cursor: 'pointer', padding: '1px 0', color: 'inherit', textAlign: 'left' }}>
-              <span>{r.name}</span><span style={{ color: 'var(--muted)' }}>{r.label}</span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  )
+/**
+ * A standalone skill challenge for a location ("a skill challenge to cross the bridge in B6"): a new encounter holding
+ * only it, planned for the party's level now like any new encounter (one that follows the party runs at it), linked
+ * to the location. Returns the encounter.
+ */
+export async function placeChallenge(location: Location, ref: EncounterChallenge, name: string, onLocation: (patch: Partial<Location>) => void): Promise<Encounter> {
+  const e: Encounter = { id: generateId(), name, creatures: [], tags: [], challenges: [ref], locationId: location.id, createdAt: now(), updatedAt: now() }
+  const pcs = useCampaignStore.getState().playerCharacters
+  const level = partyLevel(pcs)
+  if (level != null) e.level = level
+  const active = pcs.filter(isActivePc).length
+  if (active) e.partySize = active
+  await window.api.entity.save('encounter', e as unknown as Record<string, unknown>)
+  onLocation({ encounterIds: [...(location.encounterIds ?? []), e.id] })
+  return e
 }
 
 /**
- * A location's standalone skill challenges: each an encounter holding one challenge. Added from the challenge
- * search or as a new campaign challenge; shown as its statblock at its level, run with the counter here.
+ * A location's standalone challenge in the preview pane, where it runs: its statblock at its level (the campaign's
+ * own edited in place), Done, Open (the encounter builder: level, treasure, variants), and the running counter.
  */
-export function LocationChallenges({ location, label, onLocation }: { location: Location; label: React.ReactNode; onLocation: (patch: Partial<Location>) => void }) {
-  const encounters = useCampaignStore(s => s.encounters)
-  const party = useParty()
-  const standalone = encounters.filter(e => e.locationId === location.id && isSkillChallenge(e))
-  const place = async (ref: EncounterChallenge, name: string) => {
-    const e: Encounter = { id: generateId(), name, creatures: [], tags: [], challenges: [ref], locationId: location.id, createdAt: now(), updatedAt: now() }
-    // Planned for the party's level now, like any new encounter (a challenge that follows the party runs at it).
-    if (party.level != null) e.level = party.level
-    const active = useCampaignStore.getState().playerCharacters.filter(isActivePc).length
-    if (active) e.partySize = active
-    await window.api.entity.save('encounter', e as unknown as Record<string, unknown>)
-    onLocation({ encounterIds: [...(location.encounterIds ?? []), e.id] })
-  }
-  const remove = async (e: Encounter) => {
-    await window.api.entity.delete('encounter', e.id)
-    onLocation({ encounterIds: (location.encounterIds ?? []).filter(id => id !== e.id) })
-  }
-  return (
-    <div className="location-challenges" style={{ marginBottom: 'var(--space-3)' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-        {label}
-        <span style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, justifyContent: 'flex-end' }}>
-          <ChallengeSearch onAdd={(ref, name) => void place(ref, name)} />
-          <button className="btn btn-sm" onClick={async () => { const c = await createChallenge(); await place({ challengeId: c.challengeId }, c.content.name) }}
-            title="A new skill challenge here (a campaign entry that follows the party's level; edit it here)">+ New</button>
-        </span>
-      </div>
-      {standalone.map(e => <LocationChallenge key={e.id} encounter={e} partyLevel={party.level} onRemove={() => void remove(e)} />)}
-    </div>
-  )
-}
-
-function LocationChallenge({ encounter, partyLevel, onRemove }: { encounter: Encounter; partyLevel: number | undefined; onRemove: () => void }) {
+export function StandaloneChallenge({ encounter }: { encounter: Encounter }) {
   const [e, update] = useLiveRecord(encounter, 'encounter')
   const setView = useUiStore(s => s.setView)
+  const party = useParty()
   const row = e.challenges![0]
   const c = useChallenge(row)
   const record = useCampaignStore(s => row.challengeId ? s.challenges.find(r => r.id === row.challengeId) : undefined)
-  const [open, setOpen] = useState(true)
   const [editing, setEditing] = useState(false)
-  const level = challengeLevel(row, c, e.level ?? partyLevel)
+  const level = challengeLevel(row, c, e.level ?? party.level)
   const grant = () => askGrant({ encounterId: e.id }, `Grant treasure: ${c?.name ?? e.name ?? 'the skill challenge'}`)
+  if (c === undefined) return null
+  if (c === null) return <div className="sb-row" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>This skill challenge no longer exists</div>
   return (
-    <div className="location-challenge" style={{ marginBottom: 'var(--space-2)' }}>
-      <div style={{ display: 'flex', gap: 6, alignItems: 'center', ...small }}>
-        <button onClick={() => setOpen(!open)} aria-expanded={open} title={open ? 'Collapse' : 'Expand'} aria-label={open ? 'Collapse' : 'Expand'}
-          style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', padding: '0 4px', display: 'inline-flex' }}><Icon name={open ? 'chevron-down' : 'chevron-right'} /></button>
-        <input type="checkbox" checked={!!e.done} onChange={async ev => { const done = ev.target.checked; if (done && await grant() === 'cancel') return; update({ done: done || undefined }) }}
-          aria-label="Done" title="The party has completed this challenge (RC p. 158: XP either way)" />
-        <span style={{ flex: 1, fontWeight: 600 }}>{c === undefined ? 'Loading…' : c === null ? 'This skill challenge no longer exists' : open ? '' : c.name}</span>
-        {record && <button className="btn btn-sm" aria-pressed={editing} onClick={() => setEditing(!editing)} title="Edit this campaign's skill challenge here">{editing ? 'Done editing' : 'Edit'}</button>}
-        <button className="btn btn-sm" onClick={() => setView({ type: 'encounter', encounterId: e.id })} title="Open it in the encounter builder (level, treasure, variants)">Open</button>
-        <button onClick={onRemove} title="Remove this skill challenge from the location (the entry stays)" aria-label="Remove this skill challenge"
-          style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', display: 'inline-flex' }}><Icon name="x" /></button>
-      </div>
-      {open && c && (record && editing
+    <div className="location-challenge">
+      {record && editing
         ? <RecordEditor record={record} onName={name => { if (name && name !== e.name) update({ name }) }} />
-        : <ChallengeStatblock challenge={c} level={level} />)}
-      {c && <ChallengeCounter complexity={c.complexity} progress={row}
+        : <ChallengeStatblock challenge={c} level={level} />}
+      <ChallengeCounter complexity={c.complexity} progress={row}
         onChange={p => {
           const done = challengeDone(c.complexity, p, e.done)
           update({ challenges: [{ ...row, ...p }, ...e.challenges!.slice(1)], done })
           // Reaching its end offers its treasure (the count stands either way).
           if (done && !e.done) void grant()
-        }} />}
+        }} />
+      <div className="sb-row" style={{ display: 'flex', gap: 6, alignItems: 'center', ...small }}>
+        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }} title="The party has completed this challenge (RC p. 158: XP either way)">
+          <input type="checkbox" checked={!!e.done} aria-label="Done"
+            onChange={async ev => { const done = ev.target.checked; if (done && await grant() === 'cancel') return; update({ done: done || undefined }) }} />
+          Done
+        </label>
+        <span style={{ flex: 1 }} />
+        {record && <button className="btn btn-sm" aria-pressed={editing} onClick={() => setEditing(!editing)} title="Edit this campaign's skill challenge here">{editing ? 'Done editing' : 'Edit'}</button>}
+        <button className="btn btn-sm" onClick={() => setView({ type: 'encounter', encounterId: e.id })} title="Open it in the encounter builder (level, treasure, variants)">Open</button>
+      </div>
     </div>
   )
 }

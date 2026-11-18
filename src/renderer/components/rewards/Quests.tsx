@@ -1,7 +1,7 @@
 // Quests: an XP (and treasure) reward for reaching a goal, planned for a level like an encounter. Their XP
 // comes from their kind and level (`questXp`: Minor shares one monster's XP, Moderate gives each PC half a
-// monster's, Major a whole one's). Listed by level on the Rewards page and by place on a location's page;
-// each row's reward treasure opens under it (the same treasure records, placed on the quest).
+// monster's, Major a whole one's). Listed by level on the Rewards page (not on locations: a quest is rarely
+// tied to one place); each row's reward treasure opens under it (the same treasure records, placed on the quest).
 
 import { useState } from 'react'
 import type { Quest, QuestKind } from '@common/types'
@@ -16,29 +16,28 @@ const small = { fontSize: 'var(--font-size-xs)' }
 const KINDS = Object.keys(QUEST_KIND_LABELS) as QuestKind[]
 const xpEach = (kind: QuestKind, level: number, size: number) => Math.round(questXp(kind, level, size) / size).toLocaleString('en-US')
 
-/** The quests of a level (Rewards) or of a location; adding one plans it for that level, or the party's level now. */
-export function QuestSection({ level, locationId, label }: { level?: number; locationId?: string; label?: React.ReactNode }) {
+/** The quests of a level (Rewards); adding one plans it for that level. */
+export function QuestSection({ level }: { level: number }) {
   const quests = useCampaignStore(s => s.quests)
   const party = useParty()
   const shown = quests
-    .filter(q => level != null ? q.level === level : q.locationId === locationId)
-    .sort((a, b) => a.level - b.level || a.createdAt.localeCompare(b.createdAt))
-  const add = () => void createQuest({ level: level ?? party.level ?? 1, locationId })
+    .filter(q => q.level === level)
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  const add = () => void createQuest({ level })
   return (
-    <div className="quest-section" style={label ? { marginBottom: 'var(--space-3)' } : { borderTop: '1px solid var(--sb-separator)' }}>
-      <div className={label ? undefined : 'sb-row'} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
-        {label ?? <b className="sb-label">Quests</b>}
+    <div className="quest-section" style={{ borderTop: '1px solid var(--sb-separator)' }}>
+      <div className="sb-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+        <b className="sb-label">Quests</b>
         <button className="btn btn-sm" onClick={add} title="A quest: XP and treasure for reaching its goal (DMG p. 122)">+ Quest</button>
       </div>
-      {shown.map(q => <QuestRow key={q.id} quest={q} partySize={party.size} showLevel={level == null} showLocation={locationId == null} />)}
-      {shown.length === 0 && <div style={{ ...small, color: 'var(--muted)', padding: '2px var(--space-2)' }}>{level != null ? 'No quests planned for this level.' : 'No quests here.'}</div>}
+      {shown.map(q => <QuestRow key={q.id} quest={q} partySize={party.size} />)}
+      {shown.length === 0 && <div style={{ ...small, color: 'var(--muted)', padding: '2px var(--space-2)' }}>No quests planned for this level.</div>}
     </div>
   )
 }
 
-function QuestRow({ quest, partySize, showLevel, showLocation }: { quest: Quest; partySize: number; showLevel: boolean; showLocation: boolean }) {
+function QuestRow({ quest, partySize }: { quest: Quest; partySize: number }) {
   const [q, update] = useLiveRecord(quest, 'quest')
-  const locations = useCampaignStore(s => s.locations)
   const treasures = useCampaignStore(s => s.treasures)
   const [open, setOpen] = useState(false)
   const rewards = treasures.filter(t => t.questId === q.id).length
@@ -60,19 +59,6 @@ function QuestRow({ quest, partySize, showLevel, showLocation }: { quest: Quest;
         <select className="ghost" value={q.kind} onChange={e => update({ kind: e.target.value as QuestKind })} aria-label="Quest kind" title={kindTitle[q.kind]} style={small}>
           {KINDS.map(k => <option key={k} value={k} title={kindTitle[k]}>{QUEST_KIND_LABELS[k]} ({xpEach(k, q.level, partySize)} XP each)</option>)}
         </select>
-        {showLevel && (
-          <label style={{ display: 'flex', alignItems: 'center', gap: 2, color: 'var(--muted)', whiteSpace: 'nowrap' }} title="The quest's level (its XP, and the level it is planned for)">
-            L<input className="ghost" type="number" min={1} max={30} value={q.level} aria-label="Quest level"
-              onChange={e => update({ level: Math.min(30, Math.max(1, Number(e.target.value) || 1)) })} style={{ ...small, width: 34, textAlign: 'center' }} />
-          </label>
-        )}
-        {showLocation && (
-          <select className="ghost" value={q.locationId ?? ''} onChange={e => update({ locationId: e.target.value || undefined })} aria-label="Quest location" title="Where the quest is set"
-            style={{ ...small, maxWidth: 140, color: q.locationId ? 'inherit' : 'var(--muted)' }}>
-            <option value="">No location</option>
-            {locations.map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-          </select>
-        )}
         <button className="btn btn-sm" onClick={() => setOpen(o => !o)} aria-expanded={open} title="The treasure this quest rewards">
           Reward{rewards ? ` (${rewards})` : ''}
         </button>

@@ -89,7 +89,7 @@ app.whenReady().then(async () => {
     await until(() => document.body.innerText.includes('Smoke Vault'), 'the location list')
     await audit('location list')
     await clickText('Smoke Vault')
-    await until(() => !!document.querySelector('.location-trap'), 'the location page')
+    await until(() => !!document.querySelector('.location-trap-row'), 'the location page')
     await audit('location page')
 
     await clickButton('Rewards')
