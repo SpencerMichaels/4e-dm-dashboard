@@ -138,3 +138,35 @@ export function curveTangent(a: Pt, b: Pt): Pt {
   const d = Math.hypot(b.x - a.x, b.y - a.y) || 1
   return { x: (b.x - a.x) / d, y: (b.y - a.y) / d }
 }
+
+/** A point of the quadratic curve p, c, q at `t`. */
+function curveAt(p: Pt, c: Pt, q: Pt, t: number): Pt {
+  const u = 1 - t
+  return { x: u * u * p.x + 2 * u * t * c.x + t * t * q.x, y: u * u * p.y + 2 * u * t * c.y + t * t * q.y }
+}
+
+/** Where on the curve (its t, from the near end's side) it leaves the circle of radius `r` round that end. */
+function leaves(p: Pt, c: Pt, q: Pt, r: number, fromQ: boolean): number {
+  const end = fromQ ? q : p
+  let lo = 0, hi = 0.5
+  // Close enough to the circle for a screen in 24 halvings.
+  for (let i = 0; i < 24; i++) {
+    const t = (lo + hi) / 2
+    const at = curveAt(p, c, q, fromQ ? 1 - t : t)
+    if (Math.hypot(at.x - end.x, at.y - end.y) < r) lo = t; else hi = t
+  }
+  return (lo + hi) / 2
+}
+
+/**
+ * The part of the quadratic curve p, c, q (screen points; a straight line has c midway) outside circles of radius `r`
+ * round its ends (the markers), as a quadratic curve of its own; null when the circles leave nothing between them.
+ */
+export function trimCurve(p: Pt, c: Pt, q: Pt, r: number): { p: Pt; c: Pt; q: Pt } | null {
+  if (Math.hypot(q.x - p.x, q.y - p.y) <= 2 * r) return null
+  const t0 = leaves(p, c, q, r, false), t1 = 1 - leaves(p, c, q, r, true)
+  if (t0 >= t1) return null
+  // The piece from t0 to t1: its ends on the curve, its control point the curve's blossom at (t0, t1).
+  const w = (a: number, b: number, k: number) => (1 - t0) * (1 - t1) * a + ((1 - t0) * t1 + t0 * (1 - t1)) * b + t0 * t1 * k
+  return { p: curveAt(p, c, q, t0), c: { x: w(p.x, c.x, q.x), y: w(p.y, c.y, q.y) }, q: curveAt(p, c, q, t1) }
+}

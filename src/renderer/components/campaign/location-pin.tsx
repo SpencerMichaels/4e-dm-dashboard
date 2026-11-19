@@ -1,5 +1,6 @@
-// A place's pin on a map (location-map.tsx), and the PCs' chips on it: also drawn by the Player window, which leaves
-// out what players don't see (keys, encounter badges, hidden marks).
+// A place's pin on a map (location-map.tsx): a round marker centred on the place's point, its face filling it, its key
+// and name under it, the PCs' chips beside it. Also drawn by the Player window, which leaves out what players don't see
+// (keys, encounter badges, hidden marks).
 
 import { forwardRef, useEffect, useLayoutEffect, useState } from 'react'
 import { rotatedSize, type MapView } from '@common/location-map'
@@ -31,13 +32,13 @@ function faceSize(size: { w: number; h: number } | null): string {
   return size.w >= size.h ? `auto ${pct}%` : `${pct}% auto`
 }
 
-/** The teardrop, its tip at the bottom middle of its box (38x48 on screen). */
-const DROP = <svg viewBox="0 0 34 44" aria-hidden><path d="M17 43C17 43 3 27 3 17a14 14 0 0 1 28 0c0 10-14 26-14 26z" /></svg>
+/** The marker's radius on screen (location-map.css: 36px across): connections start and end at its rim. */
+export const MARKER_RADIUS = 18
 
 export interface MapPinProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'children'> {
   id: string
   name: string
-  /** Its tip, in pixels of the map's box. */
+  /** Its centre (the place's point), in pixels of the map's box. */
   x: number
   y: number
   /** Its face: the place's banner, else its own map; without one, `faceText`. */
@@ -63,8 +64,7 @@ export const MapPin = forwardRef<HTMLDivElement, MapPinProps>(function MapPin(
   return (
     <div ref={ref} {...rest} data-id={id} className={`map-pin${selected ? ' selected' : ''}${hidden ? ' hidden-pin' : ''}${droptarget ? ' droptarget' : ''}${className ? ' ' + className : ''}`}
       style={{ left: x, top: y, ...style }}>
-      <span className="map-pin-drop">
-        {DROP}
+      <span className="map-pin-marker">
         {/* The centre of its image, zoomed in: the whole image shrunk into the circle is hard to make out. */}
         <span className="map-pin-face" style={url ? { backgroundImage: `url("${url}")`, backgroundSize: faceSize(faceImage), backgroundPosition: 'center' } : undefined}>{url ? '' : faceText}</span>
         {badge && <span className="map-pin-badge" title={badge.title} style={{ background: badge.color }} />}

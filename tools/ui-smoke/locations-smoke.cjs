@@ -203,7 +203,7 @@ app.whenReady().then(async () => {
 
     // ── Pins move only by Shift+drag; Ctrl+Z puts the move back ──
     const drag = async (id, dx, dy, shiftKey) => {
-      const c = await center(pin(id) + ' .map-pin-drop')
+      const c = await center(pin(id) + ' .map-pin-marker')
       await js((s, c, dx, dy, shiftKey) => {
         const el = document.querySelector(s)
         const ev = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 1, shiftKey, pointerId: 1, isPrimary: true })
@@ -211,7 +211,7 @@ app.whenReady().then(async () => {
         window.dispatchEvent(ev('pointermove', c.x + dx / 2, c.y + dy / 2))
         window.dispatchEvent(ev('pointermove', c.x + dx, c.y + dy))
         window.dispatchEvent(ev('pointerup', c.x + dx, c.y + dy))
-      }, pin(id) + ' .map-pin-drop', c, dx, dy, shiftKey)
+      }, pin(id) + ' .map-pin-marker', c, dx, dy, shiftKey)
     }
     await drag('market', 120, 60, false)
     await sleep(400)
@@ -231,7 +231,7 @@ app.whenReady().then(async () => {
     await until(s => +document.querySelector('.location-map').dataset.scale > s * 1.2, 'the map zoomed in by the wheel', v1.scale)
     const stays = await screenAt(under, townImg)
     if (Math.hypot(stays.x - at.x, stays.y - at.y) > 1) fail('The wheel did not zoom around the pointer: ' + JSON.stringify({ at, stays }))
-    if (await js(s => Math.round(document.querySelector(s + ' .map-pin-drop').getBoundingClientRect().width), pin('market')) !== 38) fail('A pin changed its size with the zoom')
+    if (await js(s => Math.round(document.querySelector(s + ' .map-pin-marker').getBoundingClientRect().width), pin('market')) !== 36) fail('A pin changed its size with the zoom')
     if (await js(() => { const main = document.querySelector('.location-page').parentElement; return main.scrollHeight > main.clientHeight })) fail('Zooming scrolled the page')
     await sleep(200)
     await screenshot('out/locations-zoomed.png')
@@ -305,20 +305,35 @@ app.whenReady().then(async () => {
       window.dispatchEvent(ev('pointermove', (c.x + to.x) / 2, (c.y + to.y) / 2))
       window.dispatchEvent(ev('pointermove', to.x, to.y))
       if (!opts.hold) window.dispatchEvent(ev('pointerup', to.x, to.y))
-    }, pin(fromId) + ' .map-pin-drop', to, opts)
+    }, pin(fromId) + ' .map-pin-marker', to, opts)
     const releaseRight = to => js(to => window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, clientX: to.x, clientY: to.y, button: 2, pointerId: 1, isPrimary: true })), to)
-    await rightDrag('market', await center(pin('inn') + ' .map-pin-drop'))
+    await rightDrag('market', await center(pin('inn') + ' .map-pin-marker'))
     await until(() => window.api.entity.list('connection').then(cs => cs.length === 1 && cs[0].a === 'market' && cs[0].b === 'inn'), 'the market and the inn connected by Shift+right drag')
     await until(() => !!document.querySelector('.location-map .map-connection[data-a="market"][data-b="inn"]') && !!document.querySelector('.location-connection-pane'), 'the line drawn and the connection in the pane')
     if (await js(() => !!document.querySelector('.location-menu'))) fail('Shift+right drag opened the menu')
-    // The line runs between the pins' faces (their tips' image points, 28.5px up), under the turn.
+    // The line joins the places' points (the markers' centres), drawn from rim to rim, under the turn.
     const lineAt = async () => {
       const v = await mapView()
-      const want = [screenOf({ x: 0.45, y: 0.4 }, townImg, v), screenOf({ x: 0.25, y: 0.65 }, townImg, v)].map(p => ({ x: p.x, y: p.y - 28.5 }))
+      const want = [screenOf({ x: 0.45, y: 0.4 }, townImg, v), screenOf({ x: 0.25, y: 0.65 }, townImg, v)]
       const got = await js(() => { const g = document.querySelector('.map-connection[data-a="market"][data-b="inn"]').dataset; return [{ x: +g.x1, y: +g.y1 }, { x: +g.x2, y: +g.y2 }] })
       return got.every((p, i) => Math.hypot(p.x - want[i].x, p.y - want[i].y) < 0.5) ? null : JSON.stringify({ got, want, rotation: v.rotation })
     }
     if (await lineAt()) fail('The line does not meet the pins: ' + await lineAt())
+    // The markers are centred on the places' points, and the drawn line starts and ends at their rims (18px out).
+    const rim = await js(() => {
+      const g = document.querySelector('.map-connection[data-a="market"][data-b="inn"]'), d = g.querySelector('.map-connection-line').getAttribute('d').match(/-?[\d.]+/g).map(Number)
+      const m = document.querySelector('.location-map').getBoundingClientRect(), mk = document.querySelector('.location-map .map-pin[data-id="market"] .map-pin-marker').getBoundingClientRect()
+      return { start: Math.hypot(d[0] - +g.dataset.x1, d[1] - +g.dataset.y1), end: Math.hypot(d[4] - +g.dataset.x2, d[5] - +g.dataset.y2),
+        centred: Math.hypot(mk.left + mk.width / 2 - m.left - +g.dataset.x1, mk.top + mk.height / 2 - m.top - +g.dataset.y1) }
+    })
+    if (Math.abs(rim.start - 18) > 0.5 || Math.abs(rim.end - 18) > 0.5 || rim.centred > 1) fail('The line does not run rim to rim, or a marker is not centred on its point: ' + JSON.stringify(rim))
+    const markersBox = await js(() => {
+      const rs = ['market', 'inn', 'chapel'].map(id => document.querySelector(`.location-map .map-pin[data-id="${id}"]`).getBoundingClientRect())
+      const l = Math.min(...rs.map(r => r.left)) - 20, t = Math.min(...rs.map(r => r.top)) - 20, rt = Math.max(...rs.map(r => r.right)) + 20, b = Math.max(...rs.map(r => r.bottom)) + 20
+      return { x: Math.round(l), y: Math.round(t), width: Math.round(rt - l), height: Math.round(b - t) }
+    })
+    await sleep(200)
+    await shot(win, 'out/locations-markers-closeup.png', { ...markersBox, width: Math.min(markersBox.width, 340), height: Math.min(markersBox.height, 420) })
     // A plain right click still opens the pin's menu (one right after a drag's release is that release's own, ignored).
     await sleep(400)
     await mouse(pin('market'), 'contextmenu')
@@ -326,7 +341,7 @@ app.whenReady().then(async () => {
     await js(() => window.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))
     await until(() => !document.querySelector('.location-menu'), 'the menu closed')
     // Esc drops a drag in progress: the line following the pointer goes, and the release connects nothing.
-    const chapelAt = await center(pin('chapel') + ' .map-pin-drop')
+    const chapelAt = await center(pin('chapel') + ' .map-pin-marker')
     await rightDrag('market', chapelAt, { hold: true })
     await until(() => !!document.querySelector('.map-connection-draft') && document.querySelector('.map-pin[data-id="chapel"]').classList.contains('droptarget'), 'a connection being drawn')
     await sleep(200)

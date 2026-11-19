@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Connection } from './types'
-import { bendThrough, canConnect, connectionBetween, connectionsOf, curveControl, curveMid, curveTangent, directionFrom, liveConnections, mapConnections, newConnection, otherEnd, reversed, stubDirections } from './location-connections'
+import { bendThrough, trimCurve, canConnect, connectionBetween, connectionsOf, curveControl, curveMid, curveTangent, directionFrom, liveConnections, mapConnections, newConnection, otherEnd, reversed, stubDirections } from './location-connections'
 import { toImage, toScreen } from './location-map'
 
 const loc = (id: string, more: { parentId?: string; mapPos?: { x: number; y: number }; event?: boolean } = {}) => ({ id, name: id, ...more })
@@ -115,5 +115,29 @@ describe('bent connections', () => {
       expect(bendThrough(a, b, toImage(got, img, rotation, view), img)).toBeCloseTo(0.2)
     }
     expect(curveTangent({ x: 0, y: 0 }, { x: 3, y: 4 })).toEqual({ x: 0.6, y: 0.8 })
+  })
+})
+
+describe('trimming a connection to the markers\' rims', () => {
+  it('starts and ends a straight line at the rims', () => {
+    const t = trimCurve({ x: 0, y: 0 }, { x: 50, y: 0 }, { x: 100, y: 0 }, 18)!
+    expect(t.p.x).toBeCloseTo(18)
+    expect(t.q.x).toBeCloseTo(82)
+    expect(t.c.y).toBeCloseTo(0)
+  })
+
+  it('keeps an arc on the same curve, ending on the rims', () => {
+    const p = { x: 0, y: 0 }, q = { x: 100, y: 0 }, c = { x: 50, y: -60 }
+    const t = trimCurve(p, c, q, 18)!
+    expect(Math.hypot(t.p.x - p.x, t.p.y - p.y)).toBeCloseTo(18)
+    expect(Math.hypot(t.q.x - q.x, t.q.y - q.y)).toBeCloseTo(18)
+    // The trimmed piece's middle is on the original curve (whose middle is (50, -30)): symmetric, so the same point.
+    const mid = { x: 0.25 * t.p.x + 0.5 * t.c.x + 0.25 * t.q.x, y: 0.25 * t.p.y + 0.5 * t.c.y + 0.25 * t.q.y }
+    expect(mid.x).toBeCloseTo(50)
+    expect(mid.y).toBeCloseTo(-30)
+  })
+
+  it('draws nothing between markers that touch', () => {
+    expect(trimCurve({ x: 0, y: 0 }, { x: 15, y: 0 }, { x: 30, y: 0 }, 18)).toBeNull()
   })
 })

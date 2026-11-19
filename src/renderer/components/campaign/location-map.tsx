@@ -245,14 +245,10 @@ function PlaceMap(props: PlacesProps) {
     if (!e.shiftKey || e.button !== 0 || !place.mapPos || !shown || !size) return
     e.preventDefault()
     e.stopPropagation()
-    // Keep the grab point under the pointer: the pin's tip moves by what the pointer does.
-    const tip = toScreen(place.mapPos, size, rotation, shown)
-    const grab = local(e.clientX, e.clientY)
-    const offset = { x: tip.x - grab.x, y: tip.y - grab.y }
+    // The marker's centre (the place's point) follows the pointer.
     let last: Pos | null = null
     const move = (ev: PointerEvent) => {
-      const p = local(ev.clientX, ev.clientY)
-      const at = toImage({ x: p.x + offset.x, y: p.y + offset.y }, size, rotation, shown)
+      const at = toImage(local(ev.clientX, ev.clientY), size, rotation, shown)
       last = { x: round(clamp(at.x)), y: round(clamp(at.y)) }
       setMoving({ id: place.id, pos: last })
     }
@@ -344,7 +340,7 @@ function KeyText({ place, prefix, dup }: { place: Location; prefix: string | und
 
 function Pin({ place, at, prefix, dup, selected, pcs, renaming, onRenameEnd, onSave, linkTarget, ...handlers }: {
   place: Location
-  /** Its tip in the map's box, in pixels. */
+  /** Its marker's centre (the place's point) in the map's box, in pixels. */
   at: Pos
   prefix: string | undefined
   dup: boolean

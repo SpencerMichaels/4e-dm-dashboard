@@ -11,7 +11,7 @@
 .location-map.placing { cursor: crosshair; }
 .location-map.placing .map-pin { pointer-events: none; }
 .location-map.dragover { outline: 2px dashed var(--accent); outline-offset: -4px; }
-.location-map.shift .map-pin .map-pin-drop { cursor: move; }
+.location-map.shift .map-pin .map-pin-marker { cursor: move; }
 
 /* Over the box, a top row that stays put whether the map or the table shows: the way back (top left), the places not
    on the map or the map buttons (a strip right of it), + Place (top right). The table scrolls under that row. */
@@ -28,29 +28,29 @@
   border-radius: var(--radius-sm); background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); cursor: pointer; }
 .location-map-tool:hover { background: var(--hover); }
 
-/* A pin: a teardrop whose tip is the place, a round face (its banner, its map, its key or its initial), its label under it.
+/* A pin: a round marker centred on the place, its face filling it (its banner, its map, its key or its initial) inside
+   a ring, its label under it.
    Its paper and ink are fixed, not themed: pins sit on a map image, which looks the same in either theme. */
 .map-pin, .location-connections, .map-connection-label { --pin-paper: #f3ead6; --pin-ink: #2a2216; --pin-key: #8b1e10; --pin-face: #6b5a3c; }
-.map-pin { position: absolute; transform: translate(-50%, -47px); display: flex; flex-direction: column; align-items: center; cursor: pointer; z-index: 1; }
+.map-pin { position: absolute; transform: translate(-50%, -18px); display: flex; flex-direction: column; align-items: center; cursor: pointer; z-index: 1; }
 .map-pin:focus-visible { outline: none; }
 .map-pin:focus-visible .map-pin-label { outline: 2px solid var(--focus); }
-.map-pin-drop { width: 38px; height: 48px; position: relative; filter: drop-shadow(0 2px 2px rgb(0 0 0 / 40%)); }
-.map-pin-drop > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.map-pin-drop path { fill: var(--pin-paper); stroke: var(--pin-ink); stroke-width: 1.5; }
-.map-pin-face { position: absolute; left: 5px; top: 4.5px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; overflow: hidden;
+.map-pin-marker { width: 36px; height: 36px; box-sizing: border-box; position: relative; border-radius: 50%; background: var(--pin-paper); border: 2px solid var(--pin-ink);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 45%); }
+.map-pin-face { position: absolute; left: 1px; top: 1px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; overflow: hidden;
   background: var(--pin-face) center / cover no-repeat; color: var(--pin-paper); font: 700 11px var(--font-card); }
 .map-pin-label { margin-top: 1px; font: 700 11px var(--font-card); color: var(--pin-ink); background: color-mix(in srgb, var(--pin-paper) 88%, transparent);
   padding: 0 4px; border-radius: 2px; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
 .map-pin-key { color: var(--pin-key); }
-.map-pin.selected .map-pin-drop path { stroke: var(--accent); stroke-width: 3; }
+.map-pin.selected .map-pin-marker { border-color: var(--accent); box-shadow: 0 0 0 1.5px var(--accent), 0 1px 3px rgb(0 0 0 / 45%); }
 .map-pin.selected .map-pin-label { outline: 2px solid var(--accent); }
 .map-pin.droptarget .map-pin-label { outline: 2px dashed var(--accent); }
-.map-pin-badge { position: absolute; top: 23px; left: -3px; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--pin-paper); }
+.map-pin-badge { position: absolute; top: 22px; left: -4px; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--pin-paper); }
 /* Hidden from players (DM side): faded, the face greyed, a dashed outline, an eye-off mark. */
-.map-pin.hidden-pin .map-pin-drop, .map-pin.hidden-pin .map-pin-label { opacity: 0.55; }
+.map-pin.hidden-pin .map-pin-marker, .map-pin.hidden-pin .map-pin-label { opacity: 0.55; }
 .map-pin.hidden-pin .map-pin-face { filter: grayscale(1); }
-.map-pin.hidden-pin .map-pin-drop path { stroke-dasharray: 3 2; }
-.map-pin-hidden { position: absolute; left: -6px; top: -2px; width: 15px; height: 15px; border-radius: 50%; background: var(--pin-ink); color: var(--pin-paper);
+.map-pin.hidden-pin .map-pin-marker { border-style: dashed; }
+.map-pin-hidden { position: absolute; left: -6px; top: -4px; width: 15px; height: 15px; border-radius: 50%; background: var(--pin-ink); color: var(--pin-paper);
   display: grid; place-items: center; z-index: 1; }
 .map-pin-hidden svg { width: 10px; height: 10px; }
 
@@ -113,10 +113,10 @@
 .player-map { position: relative; margin: 0 auto; }
 .player-map .map-pin { cursor: default; }
 
-/* Connections on a map (location-connections.tsx): a line between two pins' faces, under the pins, in their paper and
+/* Connections on a map (location-connections.tsx): a line between two markers, rim to rim, in their paper and
    ink (a paper casing under an ink line, dashed when secret, an arrowhead mid-way when one-way); a stub toward a place
    off the map, ending in a small ring, with that place's name past its end. Labels are upright and screen-sized. */
-.location-map.linking, .location-map.linking .map-pin .map-pin-drop { cursor: crosshair; }
+.location-map.linking, .location-map.linking .map-pin .map-pin-marker { cursor: crosshair; }
 .map-connection-casing, .map-connection-line, .map-connection-hit { fill: none; }
 .location-map.shift .map-connection:not(.map-connection-stub) .map-connection-hit { cursor: move; }
 .map-connection-casing { stroke: var(--pin-paper); stroke-width: 5; stroke-linecap: round; opacity: 0.85; }
