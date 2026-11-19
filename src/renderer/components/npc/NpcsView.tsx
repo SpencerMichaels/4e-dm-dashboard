@@ -13,6 +13,8 @@ import { partTitle } from '@common/story'
 import { useStory } from '../../hooks/use-story'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { ConfirmDialog } from '../shared/ConfirmDialog'
+import { PoppedPlaceholder } from '../shared/popped-pane'
+import { usePopoutStore } from '../../stores/popout-store'
 import { CombatToken } from '../combat/CombatToken'
 import { EntityOpenContext } from '../entities/entity-open'
 import { NpcPane } from './NpcPane'
@@ -59,6 +61,9 @@ export function NpcsView({ initialId }: { initialId?: string }) {
   // The selected NPC, or the first one listed.
   const selected = npcs.find(n => n.id === selectedId) ?? rows[0]
   const placeName = (id?: string) => id ? locations.find(l => l.id === id)?.name : undefined
+  // Its pane in its own window follows the selection.
+  const popped = usePopoutStore(s => s.npcPopped)
+  useEffect(() => { if (selected) usePopoutStore.getState().showNpc(selected.id) }, [selected?.id])
 
   const create = useCallback(async () => {
     const npc = await createNpc('New NPC')
@@ -150,8 +155,10 @@ export function NpcsView({ initialId }: { initialId?: string }) {
       <div className="compendium-preview">
         {/* A link to another NPC in its notes selects that one. */}
         <EntityOpenContext.Provider value={(kind, id) => { if (kind !== 'npc') return false; setSelectedId(id); return true }}>
-          {selected
-            ? <NpcPane key={selected.id} id={selected.id} onDelete={() => setDeleting(selected)}
+          {popped
+            ? <PoppedPlaceholder onBack={() => usePopoutStore.getState().closeNpc()} />
+            : selected
+            ? <NpcPane key={selected.id} id={selected.id} onDelete={() => setDeleting(selected)} onPopout={() => usePopoutStore.getState().popNpc(selected.id)}
                 autoRename={renamingId === selected.id} onRenameEnd={() => setRenamingId(null)} />
             : <div className="record-empty" style={{ color: 'var(--muted)' }}>No NPC selected</div>}
         </EntityOpenContext.Provider>

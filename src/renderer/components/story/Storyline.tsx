@@ -23,6 +23,8 @@ import { useFrames } from '../../hooks/use-story'
 import { Icon } from '../shared/Icon'
 import { InPlaceText } from '../shared/InPlaceText'
 import { ConfirmDialog } from '../shared/ConfirmDialog'
+import { PoppedPlaceholder } from '../shared/popped-pane'
+import { usePopoutStore, type StoryShown } from '../../stores/popout-store'
 import { EntityOpenContext } from '../entities/entity-open'
 import { NpcPane } from '../npc/NpcPane'
 import { Menu, type MenuItem } from '../adventure/location-menus'
@@ -32,7 +34,7 @@ import type { Pos } from '../adventure/use-map-view'
 import { useEncounterXp } from '../rewards/encounter-xp'
 import { useParty } from '../treasure/treasure-data'
 import { EventPane } from './EventPane'
-import { PartPane, SizeMark, renamePart } from './StoryPanes'
+import { NoPartPane, PartPane, SizeMark, renamePart } from './StoryPanes'
 import { EventConnectPicker, eventMenu } from './story-menus'
 import { createEvent, latestEvent, linkEvents, saveEvent, saveEventLink } from './story-data'
 import { StoryBar, StoryPage, overlayOpen, typingIn, useNpcInPlace } from './story-page'
@@ -80,13 +82,19 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
   // The cards moved on the graph, for Ctrl+Z: each one's position before (none: its grid cell).
   const undo = useRef<{ id: string; pos: Pos | undefined }[]>([])
   const { npc, setNpc, open: openInPlace } = useNpcInPlace()
-  // Opened again on another event of this Part (a link to it): that one is selected.
-  useEffect(() => { if (selectId) { setSelectedId(selectId); setSelectedLinkId(null); setPane({ kind: 'event' }); setNpc(null) } }, [selectId])
+  // Opened again on another event of this Part (a link to it, here or in the pane's own window): that one is selected,
+  // also when it was the event opened last (each opening is a new view).
+  const view = useUiStore(s => s.view)
+  useEffect(() => { if (selectId) { setSelectedId(selectId); setSelectedLinkId(null); setPane({ kind: 'event' }); setNpc(null) } }, [selectId, view])
+  const popped = usePopoutStore(s => s.storyPopped)
 
   const known = new Set(story.parts.map(p => p.part.id))
   const rows = useMemo(() => info ? eventsOfPart(events, info.part.id) : eventsOfPart(events.filter(e => !e.partId || !known.has(e.partId)).map(e => ({ ...e, partId: undefined })), undefined),
     [events, info, story])
   const selected = selectedId ? events.find(e => e.id === selectedId) : undefined
+  // What the pane shows, for its own window (which follows the selection while it is open).
+  const shown: StoryShown = selected ? { kind: 'event', eventId: selected.id } : info ? { kind: 'part', partId: info.part.id } : { kind: 'no-part' }
+  useEffect(() => usePopoutStore.getState().showStory(shown), [JSON.stringify(shown)])
   const ahead = useMemo(() => new Set(frontier(events, links).map(e => e.id)), [events, links])
   // Where the XP planned so far reaches a level: every event with a Part, in story order, from the first level.
   const xpMarks = useMemo(() => {
@@ -117,7 +125,8 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
   const removeLink = (id: string) => { if (selectedLinkId === id) setSelectedLinkId(null); void window.api.entity.delete('event-link', id) }
   const menuActions = {
     connect: (id: string) => { setSelectedId(id); setSelectedLinkId(null); setNpc(null); setPane({ kind: 'connect', from: id }) },
-    when: (id: string) => { select(id); setWhenId(id) },
+    // In the pane's own window, when it is popped out.
+    when: (id: string) => { select(id); if (popped) usePopoutStore.getState().setStoryWhen(id); else setWhenId(id) },
     remove: (ev: StoryEvent) => setDeleting(ev),
     moved: (id: string) => setView({ type: 'story', eventId: id }),
   }
@@ -264,17 +273,20 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
     </div>
   )
 
-  const paneBody = npc
-    ? <NpcPane id={npc} onGone={() => setNpc(null)} />
-    : pane.kind === 'connect' && selected
-      ? <EventConnectPicker from={selected} onDone={() => setPane({ kind: 'event' })} />
-      : selected
-        ? <EventPane key={selected.id} event={selected} onGo={go} onMenu={(x, y) => setMenu({ kind: 'event', id: selected.id, x, y })}
-            editWhen={whenId === selected.id} onWhenEnd={() => setWhenId(null)} />
-        : info
-          ? <PartPane key={info.part.id} info={info} />
-          : <div className="stat-block-4e"><div className="sb-header"><span className="sb-name">No part</span></div>
-              <div style={{ padding: 'var(--space-6) var(--space-4)', textAlign: 'center', color: 'var(--muted)', fontStyle: 'italic' }}>Select an event; its menu moves it into a Part</div></div>
+  const pop = () => usePopoutStore.getState().popStory(shown)
+  // Connect to… from the page's menu shows its picker here even while the pane is in its own window.
+  const paneBody = pane.kind === 'connect' && selected
+    ? <EventConnectPicker from={selected} onDone={() => setPane({ kind: 'event' })} />
+    : popped
+    ? <PoppedPlaceholder onBack={() => usePopoutStore.getState().closeStory()} />
+    : npc
+    ? <NpcPane id={npc} onGone={() => setNpc(null)} onPopout={() => { usePopoutStore.getState().popNpc(npc); setNpc(null) }} />
+    : selected
+      ? <EventPane key={selected.id} event={selected} onGo={go} onMenu={(x, y) => setMenu({ kind: 'event', id: selected.id, x, y })}
+          editWhen={whenId === selected.id} onWhenEnd={() => setWhenId(null)} onPopout={pop} />
+      : info
+        ? <PartPane key={info.part.id} info={info} onPopout={pop} />
+        : <NoPartPane />
   const menuEvent = menu?.kind === 'event' ? events.find(e => e.id === menu.id) : undefined
   const menuLink = menu?.kind === 'link' ? links.find(l => l.id === menu.id) : undefined
   return <>

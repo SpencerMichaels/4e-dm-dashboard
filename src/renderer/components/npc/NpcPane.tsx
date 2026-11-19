@@ -13,6 +13,7 @@ import { useLiveRecord } from '../treasure/treasure-data'
 import { CreatureImageEditor } from '../shared/CreatureImageEditor'
 import { InPlaceText } from '../shared/InPlaceText'
 import { Icon } from '../shared/Icon'
+import { PopoutButton } from '../shared/popped-pane'
 import { Menu } from '../adventure/location-menus'
 import { Description } from '../adventure/location-pane'
 import { RecordCount } from '../compendium/RecordList'
@@ -22,8 +23,10 @@ import { CreatureBlock, CreatureFact, useCreatureControls } from './NpcCreature'
 import '../creature/statblock.css'
 import './npc.css'
 
-export function NpcPane({ id, onDelete, autoRename, onRenameEnd, onGone }: {
+export function NpcPane({ id, onDelete, autoRename, onRenameEnd, onGone, onPopout }: {
   id: string
+  /** Opens it in its own window (not in that window). */
+  onPopout?: () => void
   /** Delete (the trash in its header): only on the NPCs page. */
   onDelete?: () => void
   /** Its name is being typed (a new NPC). */
@@ -36,10 +39,10 @@ export function NpcPane({ id, onDelete, autoRename, onRenameEnd, onGone }: {
   const seen = useRef(false)
   if (stored) seen.current = true
   useEffect(() => { if (!stored && seen.current) onGone?.() }, [!stored])
-  return stored ? <NpcPaneBody key={stored.id} stored={stored} onDelete={onDelete} autoRename={autoRename} onRenameEnd={onRenameEnd} /> : null
+  return stored ? <NpcPaneBody key={stored.id} stored={stored} onDelete={onDelete} autoRename={autoRename} onRenameEnd={onRenameEnd} onPopout={onPopout} /> : null
 }
 
-function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd }: { stored: Npc; onDelete?: () => void; autoRename?: boolean; onRenameEnd?: () => void }) {
+function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { stored: Npc; onDelete?: () => void; autoRename?: boolean; onRenameEnd?: () => void; onPopout?: () => void }) {
   // Edits go on the latest version at once (a broadcast older than the last edit is ignored), so typing never jumps back.
   const [npc, save] = useLiveRecord(stored, 'npc')
   const place = useAdventureStore(s => npc.locationId ? s.locations.find(l => l.id === npc.locationId) : undefined)
@@ -56,6 +59,7 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd }: { stored: Np
         <InPlaceText className="sb-name npc-pane-name" value={npc.name} label="Name" title="Double click to rename" placeholder="Unnamed" style={{ flex: '0 1 auto', minWidth: 0 }}
           autoEdit={autoRename} onEditEnd={onRenameEnd} onCommit={name => { if (name) save({ name }) }} />
         <span className="sb-header-actions" style={{ marginLeft: 2 }}>
+          {onPopout && <PopoutButton onClick={onPopout} />}
           {/* Its portrait (else its token) and name, nothing else, over the Player window's background. */}
           <button className="sb-icon-btn npc-pane-show" aria-label="Show on Player window" title="Show on Player window"
             onClick={() => void window.api.scene.set({ mode: 'story', portrait: { name: npc.name, imageId: npc.imageId ?? npc.tokenImageId } })}><Icon name="monitor" /></button>

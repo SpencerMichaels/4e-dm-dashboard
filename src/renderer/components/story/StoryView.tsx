@@ -20,6 +20,8 @@ import { useFrames, useStory } from '../../hooks/use-story'
 import { Icon } from '../shared/Icon'
 import { InPlaceText } from '../shared/InPlaceText'
 import { Modal } from '../shared/Modal'
+import { PoppedPlaceholder } from '../shared/popped-pane'
+import { usePopoutStore, type StoryShown } from '../../stores/popout-store'
 import { EntityOpenContext } from '../entities/entity-open'
 import { NpcPane } from '../npc/NpcPane'
 import { Menu, type MenuItem } from '../adventure/location-menus'
@@ -61,6 +63,7 @@ function PartsPage({ selectId }: { selectId?: string }) {
   const [error, setError] = useState<string | null>(null)
   const [shift, setShift] = useState(false)
   const [drag, setDrag] = useState<{ id: string; over: PartDropOver | null } | null>(null)
+  const popped = usePopoutStore(s => s.storyPopped)
   const { npc, setNpc, open: openInPlace } = useNpcInPlace()
   const selected = selectedId ? story.byId(selectedId) : undefined
   const now = storyPart(story, events, links)
@@ -239,11 +242,16 @@ function PartsPage({ selectId }: { selectId?: string }) {
     </div>
   )
 
+  // What the pane shows, for its own window (which follows the selection while it is open).
+  const shown: StoryShown = selected ? { kind: 'part', partId: selected.part.id, fromTable: true } : { kind: 'adventure' }
+  useEffect(() => usePopoutStore.getState().showStory(shown), [JSON.stringify(shown)])
   const pane = (
     <EntityOpenContext.Provider value={openInPlace}>
-      {npc
-        ? <NpcPane id={npc} onGone={() => setNpc(null)} />
-        : selected ? <PartPane key={selected.part.id} info={selected} onOpen={() => openPart(selected.part.id)} /> : <AdventurePane />}
+      {popped
+        ? <PoppedPlaceholder onBack={() => usePopoutStore.getState().closeStory()} />
+        : npc
+        ? <NpcPane id={npc} onGone={() => setNpc(null)} onPopout={() => { usePopoutStore.getState().popNpc(npc); setNpc(null) }} />
+        : selected ? <PartPane key={selected.part.id} info={selected} onOpen={() => openPart(selected.part.id)} onPopout={() => usePopoutStore.getState().popStory(shown)} /> : <AdventurePane />}
     </EntityOpenContext.Provider>
   )
 

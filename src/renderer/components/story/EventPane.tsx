@@ -14,6 +14,7 @@ import { useImage } from '../../hooks/use-image'
 import { useStory } from '../../hooks/use-story'
 import { Icon } from '../shared/Icon'
 import { InPlaceText } from '../shared/InPlaceText'
+import { PopoutButton } from '../shared/popped-pane'
 import { EntityChip } from '../entities/EntityLink'
 import { entityKind } from '../entities/entity-kinds'
 import { useTraps } from '../trap/trap-refs'
@@ -41,8 +42,10 @@ export function Chips({ kind: k, ids, name }: { kind: string; ids: string[]; nam
   return <>{ids.map((id, i) => <span key={id}><EntityChip kind={kind} id={id} label={name(id)} editable={() => false} />{i < ids.length - 1 && ',\u00a0'}</span>)}</>
 }
 
-export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo }: {
+export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, onPopout }: {
   event: StoryEvent
+  /** Opens it in its own window (not in that window). */
+  onPopout?: () => void
   /** Its menu, at a point (⋯, or a right click on its header). */
   onMenu: (x: number, y: number) => void
   /** When… was picked: its When line, editable at once. */
@@ -78,6 +81,7 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo }: 
         <InPlaceText className="sb-name story-event-name" value={ev.name} label="Name" title="Double click to rename" placeholder="Unnamed event"
           style={{ flex: '0 1 auto', minWidth: 0 }} onCommit={name => { if (name) save({ name }) }} />
         <span className="sb-header-actions" style={{ marginLeft: 2 }}>
+          {onPopout && <PopoutButton onClick={onPopout} />}
           <button className="sb-icon-btn story-event-more" aria-label="More" aria-haspopup="menu" title="Connect, level up, When, banner, move, delete"
             onMouseDown={e => e.stopPropagation()} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.left, r.bottom + 4) }}><Icon name="ellipsis" /></button>
           <button className="sb-icon-btn story-event-done" aria-pressed={!!ev.done} aria-label={ev.done ? 'Done' : 'Not done'}

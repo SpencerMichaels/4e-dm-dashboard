@@ -10,6 +10,10 @@ import { HotkeysModal, GLOBAL_HOTKEYS, COMBAT_HOTKEYS } from '../combat/HotkeysM
 import { SettingsModal } from './SettingsModal'
 import { GrantTreasureHost } from '../treasure/grant'
 import { NpcFatesHost } from '../npc/npc-fates'
+import { NpcPopout } from '../npc/NpcPopout'
+import { StoryPopout } from '../story/StoryPopout'
+import { usePopoutStore } from '../../stores/popout-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 import styles from './AppShell.module.css'
 import { useAuthoringStore } from '../../stores/authoring-store'
 import { recordTypeFor } from '@common/adventure-records'
@@ -22,6 +26,11 @@ export function AppShell() {
 
   const { view, sidebarCollapsed, toggleSidebar, setCommandPaletteOpen, commandPaletteOpen, setView } = useUiStore()
   const combat = useCombatStore((s) => s.combat)
+  // The Story and NPC panes popped out into their own windows; they close with the adventure.
+  const adventureId = useAdventureStore(s => s.adventureId)
+  const storyPopped = usePopoutStore(s => s.storyPopped)
+  const npcPopped = usePopoutStore(s => s.npcPopped)
+  useEffect(() => usePopoutStore.getState().closeAll(), [adventureId])
   // Workshop drafts: keep the list current (compendium rows, sidebar counts); an agent's open_review
   // opens the draft on its kind's compendium page (no id: the creatures page).
   useEffect(() => {
@@ -85,6 +94,8 @@ export function AppShell() {
       {showSettings && <SettingsModal onClose={() => setShowSettings(false)} />}
       <GrantTreasureHost />
       <NpcFatesHost />
+      {adventureId && storyPopped && <StoryPopout />}
+      {adventureId && npcPopped && <NpcPopout />}
     </div>
   )
 }

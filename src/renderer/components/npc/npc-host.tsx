@@ -9,6 +9,7 @@ import { EntityOpenContext } from '../entities/entity-open'
 import { EntityChip } from '../entities/EntityLink'
 import { entityKind } from '../entities/entity-kinds'
 import { NpcPane } from './NpcPane'
+import { usePopoutStore } from '../../stores/popout-store'
 
 /**
  * Its children (a pane), or, after a click on an NPC's link in them, that NPC's pane in their place, in a box with the
@@ -37,7 +38,7 @@ export function NpcPaneHost({ page, className, style, children }: { page: string
   return (
     <EntityOpenContext.Provider value={(kind, npcId) => { if (kind !== 'npc') return false; setId(npcId); return true }}>
       {id
-        ? <div ref={box} className={`npc-in-place${className ? ' ' + className : ''}`} style={style}><NpcPane id={id} onGone={() => setId(null)} /></div>
+        ? <div ref={box} className={`npc-in-place${className ? ' ' + className : ''}`} style={style}><NpcPane id={id} onGone={() => setId(null)} onPopout={() => { usePopoutStore.getState().popNpc(id); setId(null) }} /></div>
         : children}
     </EntityOpenContext.Provider>
   )

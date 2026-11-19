@@ -11,6 +11,7 @@ import { useUiStore } from '../../stores/ui-store'
 import { useStory } from '../../hooks/use-story'
 import { Icon } from '../shared/Icon'
 import { InPlaceText } from '../shared/InPlaceText'
+import { PopoutButton } from '../shared/popped-pane'
 import { Description } from '../adventure/location-pane'
 import { SectionHeader } from '../adventure/location-rows'
 import { useActivePcs } from '../adventure/location-places'
@@ -75,8 +76,8 @@ export function AdventurePane() {
   )
 }
 
-/** A Part's pane: `onOpen` adds the open icon (in the Parts table). */
-export function PartPane({ info, onOpen }: { info: PartInfo; onOpen?: () => void }) {
+/** A Part's pane: `onOpen` adds the open icon (in the Parts table), `onPopout` the pop-out icon (not in its own window). */
+export function PartPane({ info, onOpen, onPopout }: { info: PartInfo; onOpen?: () => void; onPopout?: () => void }) {
   const events = useAdventureStore(s => s.events)
   const locations = useAdventureStore(s => s.locations)
   const npcs = useAdventureStore(s => s.npcs)
@@ -90,8 +91,9 @@ export function PartPane({ info, onOpen }: { info: PartInfo; onOpen?: () => void
       <div className="sb-header" style={{ gap: 6 }}>
         <InPlaceText className="sb-name story-part-pane-name" value={partOwnName(part) ?? ''} shown={partTitle(info)} label="Part name"
           title="Double click to rename" style={{ flex: '0 1 auto', minWidth: 0 }} onCommit={t => renamePart(info, t)} />
-        {onOpen && <span className="sb-header-actions" style={{ marginLeft: 2 }}>
-          <button className="sb-icon-btn story-part-open" onClick={onOpen} aria-label="Open its storyline" title="Open its storyline (Enter, or double click)"><Icon name="arrow-right" /></button>
+        {(onOpen || onPopout) && <span className="sb-header-actions" style={{ marginLeft: 2 }}>
+          {onPopout && <PopoutButton onClick={onPopout} />}
+          {onOpen && <button className="sb-icon-btn story-part-open" onClick={onOpen} aria-label="Open its storyline" title="Open its storyline (Enter, or double click)"><Icon name="arrow-right" /></button>}
         </span>}
         <span className="story-part-level" style={{ marginLeft: 'auto', fontWeight: 'normal', fontSize: 'var(--font-size-xs)', whiteSpace: 'nowrap' }}
           title="From its place in the order">Level {info.level}</span>
@@ -122,3 +124,11 @@ export function PartPane({ info, onOpen }: { info: PartInfo; onOpen?: () => void
 }
 
 const latestPart = (id: string) => useAdventureStore.getState().parts.find(p => p.id === id)
+
+/** The pane over the events in no Part, with none selected. */
+export function NoPartPane() {
+  return (
+    <div className="stat-block-4e story-no-part-pane"><div className="sb-header"><span className="sb-name">No part</span></div>
+      <div style={{ padding: 'var(--space-6) var(--space-4)', textAlign: 'center', color: 'var(--muted)', fontStyle: 'italic' }}>Select an event; its menu moves it into a Part</div></div>
+  )
+}

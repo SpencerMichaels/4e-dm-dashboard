@@ -6,13 +6,16 @@
 // Delete (the key and the trash, after the app's confirm; an NPC's own creature goes with it), and a
 // deleted location's NPCs moving to the place holding it, and NPCs in combat (the builder's NPCs tab adding a row, the
 // combatant's name, portrait and background with the creature's token as fallback, the Player window, End Combat's Dead
-// or Knocked out) and the NPC pane's portrait on the Player window. Invented content only. Windows are hidden and render
+// or Knocked out), the NPC pane's portrait on the Player window, and the NPC pane popped out into its own window (the
+// placeholder, following the list, another NPC in place with Esc back, a place link opening Locations in the main
+// window, closing it). Invented content only. Windows are hidden and render
 // offscreen. Run with `npm run test:ui -- npcs` (or `npm run build` and electron on this file).
 process.env.FOUR_E_HIDDEN_WINDOWS = '1'
 const { app, BrowserWindow } = require('electron')
 const { mkdtempSync, mkdirSync, writeFileSync } = require('fs')
 const { tmpdir } = require('os')
 const { join, resolve } = require('path')
+const { popoutHelpers } = require('./popout-helpers.cjs')
 const root = mkdtempSync(join(tmpdir(), '4e-npcs-ui-'))
 app.setPath('appData', root)
 mkdirSync(join(root, 'user'))
@@ -434,6 +437,40 @@ app.whenReady().then(async () => {
     await untilPlayer(() => !!document.querySelector('.player-portrait'), 'the portrait again')
     await js(() => window.api.scene.set({ mode: 'story', mapOf: { locationId: null } }))
     await untilPlayer(() => !document.querySelector('.player-portrait') && !!document.querySelector('.player-map'), 'the map in place of the portrait')
+
+    // ── Pop-out (step 9 of the Story and NPCs plan): the NPC pane into an OS window of its own; the page's pane a
+    // placeholder; the window following the list's selection; its links (another NPC in place with Esc back, a place
+    // opening Locations in the main window); closing it putting the pane back ──
+    const { popped, pjs: wjs, puntil, pshot } = popoutHelpers(BrowserWindow, sleep)
+    await js(n => window.api.entity.get('npc', 'corvin').then(c => window.api.entity.save('npc', { ...c, developments: `Owes [Maud](npc:${n}) a favour.`, updatedAt: new Date().toISOString() })), maud.id)
+    await until(() => !!document.querySelector('.npc-pane .npc-developments .entity-link'), "Corvin's developments with Maud's link")
+    const popWin = await popped(() => js(() => document.querySelector('.npc-pane .pane-popout').click()))
+    await puntil(popWin, () => document.querySelector('.npc-pane .npc-pane-name')?.textContent === 'Corvin Hale' && !document.querySelector('.pane-popout') && !!document.querySelector('.npc-pane .npc-pane-delete'), 'Corvin in its own window, with Delete')
+    await until(() => !!document.querySelector('.npc-library .popped-placeholder .popped-back') && !document.querySelector('.npc-library .npc-pane'), 'the placeholder on the NPCs page')
+    if (popWin.getTitle() !== 'Corvin Hale') fail('The popped window\'s title is wrong: ' + popWin.getTitle())
+    await sleep(200)
+    await screenshot('out/npcs-popout-placeholder.png')
+    await pshot(popWin, 'out/npcs-popout.png')
+    // It follows the list's selection.
+    await js(id => document.querySelector(`.npc-row[data-id="${id}"]`).click(), maud.id)
+    await puntil(popWin, n => document.querySelector('.npc-pane')?.dataset.id === n, 'the window following the selection', maud.id)
+    await js(() => document.querySelector('.npc-row[data-id="corvin"]').click())
+    await puntil(popWin, () => document.querySelector('.npc-pane .npc-pane-name')?.textContent === 'Corvin Hale', 'Corvin again')
+    // Another NPC's link shows that NPC in place in the window; Esc goes back.
+    await wjs(popWin, () => document.querySelector('.npc-pane .npc-developments .entity-link').click())
+    await puntil(popWin, n => document.querySelector('.npc-pane')?.dataset.id === n && !document.querySelector('.npc-pane .npc-pane-delete'), 'Maud in place in the window', maud.id)
+    if (await js(() => document.querySelector('.npc-row[aria-selected="true"]')?.dataset.id) !== 'corvin') fail('A link in the window changed the page\'s selection')
+    await wjs(popWin, () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    await puntil(popWin, () => document.querySelector('.npc-pane .npc-pane-name')?.textContent === 'Corvin Hale', 'Esc back to Corvin')
+    // A place's link opens it on the main window's Locations page; the window keeps its NPC (without Delete, off the page).
+    await wjs(popWin, () => document.querySelector('.npc-pane .npc-background .entity-link').click())
+    await until(() => document.querySelector('.location-banner .location-name')?.textContent === 'Old Chapel', 'the Old Chapel on the main window')
+    await puntil(popWin, () => document.querySelector('.npc-pane .npc-pane-name')?.textContent === 'Corvin Hale' && !document.querySelector('.npc-pane .npc-pane-delete'), 'Corvin kept, without Delete off the NPCs page')
+    // Closing the window brings the pane back into the NPCs page.
+    await nav('NPCs')
+    await until(() => !!document.querySelector('.npc-library .popped-placeholder'), 'the placeholder again')
+    popWin.close()
+    await until(() => !document.querySelector('.popped-placeholder') && document.querySelector('.npc-library .npc-pane .npc-pane-name')?.textContent === 'Corvin Hale', 'the pane back on the NPCs page')
     clearTimeout(timeout)
     console.log('NPCs smoke passed')
     finish(0)

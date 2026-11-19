@@ -45,6 +45,8 @@
 /* An entry popped out into a window of its own (compendium/EntryPane.tsx). */
 .record-popout { height: 100%; }
 .record-popout .record-popout-body { min-height: 100%; box-sizing: border-box; padding: var(--space-2); background: var(--background); }
+/* A page's pane popped out into its own window (shared/popped-pane.tsx): the pane's panels one under another. */
+.popped-pane { min-height: 100%; box-sizing: border-box; padding: var(--space-2); background: var(--background); display: flex; flex-direction: column; gap: var(--space-3); }
 
 .stat-block-4e .sb-subheader {
   background: var(--sb-subheader-bg);

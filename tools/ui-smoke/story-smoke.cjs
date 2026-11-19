@@ -13,7 +13,10 @@
 // grouped by Part; the button audit on it; and (step 7) where the story is (Locations falling back to a frontier
 // event's place, Home's Part, Story opening on it) and the storyline graph (the toggle, cards, labelled links, the
 // milestone and XP pills, Shift+drag and Ctrl+Z, a new event by double click, Shift+right drag connecting, a stub to
-// another Part). Invented content only. Windows are hidden and render offscreen. Run with `npm run test:ui -- story`
+// another Part), and (step 9) the event pane popped out into its own window (the placeholder, the window following
+// the selection, an NPC in place there with Esc back, its menu, an event link selecting on the page, a place link
+// opening Locations in the main window, closing it) and a Part's pane brought back. Invented content only. Windows
+// are hidden and render offscreen (popped-out ones are hidden too). Run with `npm run test:ui -- story`
 // (or `npm run build` and electron on this file).
 process.env.FOUR_E_HIDDEN_WINDOWS = '1'
 const { app, BrowserWindow } = require('electron')
@@ -29,6 +32,7 @@ process.env.FOUR_E_CONTENT_DIR = require('./test-content.cjs').testContentDir()
 // The build to test: $FOUR_E_OUT_DIR (`npm run test:ui` builds a private one per run), else out/.
 require(join(process.env.FOUR_E_OUT_DIR || resolve(__dirname, '../../out'), 'main/index.js'))
 const { auditButtons } = require('./button-audit.cjs')
+const { popoutHelpers } = require('./popout-helpers.cjs')
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const finish = code => app.exit(code)
 const timeout = setTimeout(() => { console.error('Story smoke timed out'); finish(1) }, 420000)
@@ -608,6 +612,67 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.story-stub-label[data-far="nave"]')?.textContent === 'from Part 1 · 2 The flooded nave', 'the stub coming in')
     await sleep(200)
     await screenshot('out/story-graph-stub.png')
+
+    // ── Pop-outs (step 9): the event pane into an OS window of its own; the page's pane a placeholder; the window
+    // following the selection; its links (an NPC in place with Esc back, an event selecting it on the page, a place
+    // opening Locations in the main window); its own menu; closing it, or Bring it back, putting the pane back ──
+    const { popped, pjs, puntil, pshot } = popoutHelpers(BrowserWindow, sleep)
+    await until(() => document.querySelector('.story-event-pane .story-event-name')?.textContent === 'The ossuary' && !!document.querySelector('.story-event-pane .pane-popout'), "the ossuary's pane with its pop-out icon")
+    if (await js(() => document.querySelector('.story-event-pane .pane-popout').title) !== 'Open in its own window') fail('The pop-out icon\'s tooltip is wrong')
+    const popWin = await popped(() => js(() => document.querySelector('.story-event-pane .pane-popout').click()))
+    await puntil(popWin, () => document.querySelector('.story-event-pane .story-event-name')?.textContent === 'The ossuary' && !document.querySelector('.pane-popout'), 'the ossuary in its own window')
+    await until(() => !!document.querySelector('.story-side .popped-placeholder .popped-back') && !document.querySelector('.story-side .story-event-pane'), 'the placeholder in the page')
+    if (popWin.getTitle() !== 'The ossuary') fail('The popped window\'s title is wrong: ' + popWin.getTitle())
+    // Styles came along.
+    if (await pjs(popWin, () => getComputedStyle(document.querySelector('.story-event-pane .sb-header')).backgroundColor) === 'rgba(0, 0, 0, 0)') fail('The popped pane has no styles')
+    await audit('the Story page with its pane popped out')
+    await sleep(200)
+    await screenshot('out/story-popout-placeholder.png')
+    await pshot(popWin, 'out/story-popout-event.png')
+    // It follows the page: Part 1's storyline, the door selected on the graph.
+    await nav('Story')
+    await until(() => !!document.querySelector('.story-node[data-id="door"]'), 'Part 1\'s graph')
+    await js(() => document.querySelector('.story-node[data-id="door"]').click())
+    await puntil(popWin, () => document.querySelector('.story-event-pane .story-event-name')?.textContent === 'At the chapel door', 'the popped pane following the selection')
+    for (let i = 0; i < 30 && popWin.getTitle() !== 'At the chapel door'; i++) await sleep(100)
+    if (popWin.getTitle() !== 'At the chapel door') fail('The popped window\'s title does not follow: ' + popWin.getTitle())
+    // An NPC's link shows the NPC in place in the window; its Esc goes back (and the page keeps its selection).
+    await pjs(popWin, () => document.querySelector('.story-event-pane .story-fact-npcs .entity-link').click())
+    await puntil(popWin, () => document.querySelector('.npc-pane .npc-pane-name')?.textContent === 'Maud Callow' && !document.querySelector('.story-event-pane'), 'Maud in place in the window')
+    await pjs(popWin, () => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    await puntil(popWin, () => document.querySelector('.story-event-pane .story-event-name')?.textContent === 'At the chapel door', 'Esc back to the door')
+    if (!(await js(() => document.querySelector('.story-node[data-id="door"]')?.classList.contains('selected')))) fail('Esc in the window reached the page')
+    // Its ⋯ menu opens in the window.
+    await pjs(popWin, () => document.querySelector('.story-event-pane .story-event-more').click())
+    await puntil(popWin, () => !!document.querySelector('.location-menu') && [...document.querySelectorAll('.location-menu button')].some(b => b.textContent.startsWith('Connect to')), 'the event menu in the window')
+    if (await js(() => !!document.querySelector('.location-menu'))) fail('The popped pane\'s menu opened in the main window')
+    await pjs(popWin, () => document.querySelector('.location-menu').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    await puntil(popWin, () => !document.querySelector('.location-menu'), 'the menu closed')
+    // An event's link (Leads to) selects it on the page; the window follows.
+    await pjs(popWin, () => document.querySelector('.story-event-pane .story-fact-leads .story-event-go').click())
+    await until(() => document.querySelector('.story-node[data-id="nave"]')?.classList.contains('selected'), 'the nave selected on the page')
+    await puntil(popWin, () => document.querySelector('.story-event-pane .story-event-name')?.textContent === 'The flooded nave', 'the window on the nave')
+    // A place's link opens it on the main window's Locations page; the window keeps its event.
+    await pjs(popWin, () => document.querySelector('.story-event-pane .story-fact-places .entity-link').click())
+    await until(() => document.querySelector('.location-banner .location-name')?.textContent === 'Old Chapel', 'the Old Chapel on the main window')
+    await sleep(300)
+    if (await pjs(popWin, () => document.querySelector('.story-event-pane .story-event-name')?.textContent) !== 'The flooded nave') fail('The popped pane changed when a place opened')
+    // Closing the window brings the pane back into the page.
+    await nav('Story')
+    await until(() => !!document.querySelector('.story-side .popped-placeholder'), 'the placeholder again')
+    popWin.close()
+    await until(() => !document.querySelector('.popped-placeholder') && !!document.querySelector('.story-side .stat-block-4e .sb-header'), 'the pane back in the page')
+    // A Part's pane pops out from the Parts table; Bring it back closes its window.
+    await js(() => document.querySelector('.story-up').click())
+    await until(() => !!document.querySelector('.story-part-row'), 'the Parts table')
+    await js(() => document.querySelector('.story-part-row').click())
+    await until(() => !!document.querySelector('.story-part-pane .pane-popout'), "a Part's pane with its pop-out icon")
+    const partWin = await popped(() => js(() => document.querySelector('.story-part-pane .pane-popout').click()))
+    await puntil(partWin, () => !!document.querySelector('.story-part-pane .story-part-open'), 'the Part in its own window')
+    await js(() => document.querySelector('.popped-placeholder .popped-back').click())
+    for (let i = 0; i < 50 && !partWin.isDestroyed(); i++) await sleep(100)
+    if (!partWin.isDestroyed()) fail('Bring it back did not close the window')
+    await until(() => !!document.querySelector('.story-side .story-part-pane'), "the Part's pane back")
     if (!bellId) fail('No adventure')
     if ((await js(() => window.__confirms)).length) fail('A native confirm opened: ' + JSON.stringify(await js(() => window.__confirms)))
     if (!adventureId) fail('No adventure')

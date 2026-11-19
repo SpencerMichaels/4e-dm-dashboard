@@ -45,6 +45,8 @@ import { EntityOpenContext } from '../entities/entity-open'
 import { NpcPane } from '../npc/NpcPane'
 import { NpcsHere } from '../npc/npc-host'
 import { EventsHere, useEventsHere } from '../story/events-here'
+import { windowOf } from '../shared/host-window'
+import { usePopoutStore } from '../../stores/popout-store'
 import '../creature/statblock.css'
 
 export type PickerKind = 'encounter' | 'trap' | 'challenge' | 'treasure'
@@ -81,8 +83,9 @@ export function Description({ value, onChange, className, style, autoEdit, empty
   useEffect(() => {
     if (!editing) return
     const away = (e: PointerEvent) => { const t = e.target as HTMLElement; if (!box.current?.contains(t) && !t.closest?.('.link-box, .entity-suggest')) setEditing(false) }
-    window.addEventListener('pointerdown', away, true)
-    return () => window.removeEventListener('pointerdown', away, true)
+    const win = windowOf(box.current)
+    win.addEventListener('pointerdown', away, true)
+    return () => win.removeEventListener('pointerdown', away, true)
   }, [editing])
   return (
     <div ref={box} className={`location-description${editing ? ' editing' : ''}${className ? ' ' + className : ''}`} style={style}
@@ -129,7 +132,7 @@ export function LocationPane(props: PaneProps) {
   const inPlace = (kind: string, id: string) => { if (kind !== 'npc') return false; onMode({ kind: 'npc', id }); return true }
   return (
     <EntityOpenContext.Provider value={inPlace}>
-      {mode.kind === 'npc' ? <NpcPane id={mode.id} onGone={() => onMode({ kind: 'here' })} /> : <PaneContent {...props} />}
+      {mode.kind === 'npc' ? <NpcPane id={mode.id} onGone={() => onMode({ kind: 'here' })} onPopout={() => { usePopoutStore.getState().popNpc(mode.id); onMode({ kind: 'here' }) }} /> : <PaneContent {...props} />}
     </EntityOpenContext.Provider>
   )
 }
