@@ -248,6 +248,8 @@ Plan: [docs/shared-library-plan.md](docs/shared-library-plan.md) (2026-11-14). A
   - [x] 4. NPCs in combat (encounter rows, Dead / Knocked out) and on the Player window: done 2026-11-19 (`EncounterCreature.npcId`, the builder's NPCs tab `npc/NpcSelector.tsx`, `asNpc` with fallbacks to the creature, End Combat's `npc/npc-fates.tsx`, `SceneState.portrait`)
   - [x] 5. Story data: Arcs, Parts (one per level, contiguous), content belonging to Parts, migrations: done 2026-11-19 (`src/common/story.ts`, `arcs/` and `parts/`, main's `story-handlers.ts`, `legacy-level-frames.ts`; Rewards rows are Parts with + Part, a place's Part line on the Location page, the builder's frame from its Part)
   - [ ] 6. Events into the story; the Story page (Parts table, Part view, storyline table, panes)
+    - [x] 6a. Events: done 2026-11-19 (`StoryEvent` in `events/`, `EventLink` in `event-links/`, `src/common/story-events.ts`; `Encounter.eventId`, `Treasure.eventId` taking the event's Part; Location events migrated by `legacy-location-events.ts` and gone from the Location page, "Events here" on places; the fight's background rule, `eventPlace` and `CombatState.placeId` removed; the `event` link kind; a minimal Story page, `story/StoryView.tsx` and `EventPane.tsx`, for the next step to build on)
+    - [ ] 6b. The Story page: Parts table, Part view, storyline table, event pane in full (`+ Event` inside a Part, links between events, When, milestone, Move to Part), NPCs grouped by Part
   - [ ] 7. The storyline graph, level-up marks, where the story is
   - [ ] 8. Rewards as an overview
   - [ ] 9. Pop-outs of the Story and NPC panes
