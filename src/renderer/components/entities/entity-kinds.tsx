@@ -7,6 +7,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { AdventureRecord, Encounter, Npc, NpcAttitude } from '@common/types'
 import { markdownExcerpt } from '@common/utils/markdown-excerpt'
 import { RECORD_STORAGE, type RecordType } from '@common/adventure-records'
+import { listedCreatures } from '@common/npcs'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useLibraryStore } from '../../stores/library-store'
 import { cachedPerVersion, useContentStore } from '../../stores/content-store'
@@ -74,7 +75,8 @@ function recordKind(type: RecordType, label: string): EntityKind {
     search: async q => {
       const rows = await published(useContentStore.getState().version)
       return [
-        ...custom().filter(r => matches(r.content.name, q)).map(r => ({ kind: type, id: r.id, name: r.content.name, detail: 'Custom' })),
+        // An NPC's own creature belongs to it: not offered here.
+        ...listedCreatures(custom()).filter(r => matches(r.content.name, q)).map(r => ({ kind: type, id: r.id, name: r.content.name, detail: 'Custom' })),
         ...rows.filter(r => matches(r.name, q)).map(r => ({ kind: type, id: r.id, name: r.name, detail: r.level > 0 ? `Level ${r.level}` : undefined })),
       ]
     },

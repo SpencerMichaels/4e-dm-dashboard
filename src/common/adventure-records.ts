@@ -34,6 +34,7 @@ export function checkRecord(type: RecordType, value: unknown): AdventureRecord<{
   if (typeof r.createdAt !== 'string' || typeof r.updatedAt !== 'string') throw new Error(`A ${type} record needs createdAt and updatedAt`)
   if (r.basedOn !== undefined && typeof r.basedOn !== 'string') throw new Error('basedOn must be a string')
   if (r.art !== undefined && (typeof r.art !== 'object' || r.art === null || Array.isArray(r.art))) throw new Error('art must be an object')
+  if (r.npcId !== undefined && (type !== 'creature' || typeof r.npcId !== 'string' || !r.npcId)) throw new Error('Only a creature record belongs to an NPC (npcId)')
   return { ...r, content: { ...r.content, id: r.id } }
 }
 
@@ -63,9 +64,9 @@ export const ENTITY_DIRS: Record<EntityType, string> = {
   npc: 'npcs',
 }
 
-/** Where an adventure refers to each record type: encounter rows (and their templates and themes), traps, PC diseases, treasure items, encounter skill challenges. */
+/** Where an adventure refers to each record type: encounter rows (and their templates and themes), NPCs' linked creatures, traps, PC diseases, treasure items, encounter skill challenges. */
 export const REFERENCED_FROM: Record<RecordType, EntityType[]> = {
-  creature: ['encounter'], trap: ['encounter', 'location'], disease: ['player-character'],
+  creature: ['encounter', 'npc'], trap: ['encounter', 'location'], disease: ['player-character'],
   template: ['encounter'], theme: ['encounter'], item: ['treasure'], challenge: ['encounter'],
 }
 
@@ -83,7 +84,8 @@ export function rehomeRefs(type: RecordType, value: unknown, id: string, toLibra
   }
   const [oldRef, newRef] = toLibrary ? [`adventure:${id}`, `library:${id}`] : [`library:${id}`, `adventure:${id}`]
   switch (type) {
-    case 'creature': swap(v.creatures, 'creatureId'); break
+    // An encounter's rows, or an NPC's linked creature (its own, `ownId`, never moves).
+    case 'creature': swap([...(v.creatures ?? []), ...(v.creature ? [v.creature] : [])], 'creatureId'); break
     case 'trap': swap(v.traps, 'trapId'); break
     case 'disease': swap((v.conditions ?? []).filter((c: any) => c?.kind === 'disease'), 'diseaseId'); break
     case 'item': swap(v.item ? [v.item] : [], 'itemId'); break

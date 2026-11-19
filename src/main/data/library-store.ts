@@ -57,7 +57,8 @@ export async function libraryUsage(type: RecordType, id: string): Promise<{ adve
   const usesIn = (value: unknown): number => {
     const v = value as Record<string, any>
     switch (type) {
-      case 'creature': return (v.creatures ?? []).filter((c: any) => c?.libraryId === id).length
+      // An encounter's rows, or an NPC's linked creature.
+      case 'creature': return (v.creatures ?? []).filter((c: any) => c?.libraryId === id).length + (v.creature?.libraryId === id ? 1 : 0)
       case 'trap': return (v.traps ?? []).filter((t: any) => t?.libraryId === id).length
       // An adventure not opened since 2026-11-14 may still keep a PC's diseases in `diseases`.
       case 'disease': return [...(v.diseases ?? []), ...(v.conditions ?? []).filter((c: any) => c?.kind === 'disease')].filter((d: any) => d?.libraryId === id).length

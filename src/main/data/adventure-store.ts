@@ -26,6 +26,7 @@ import { migrateCampaignRefs } from './legacy-campaign-refs'
 import { migrateEncounterTreasure } from './legacy-encounter-treasure'
 import { RECORD_STORAGE, checkRecord, isLibrary, isRecordType } from '@common/adventure-records'
 import { monsterIndexRow } from '@common/compendium-index'
+import { listedCreatures } from '@common/npcs'
 
 let activeAdventureId: string | null = null
 
@@ -245,5 +246,6 @@ export async function buildCreatureIndex(adventureId: string): Promise<Compendiu
 
 /** Index rows for custom creature records: the open adventure's ("Custom") or the Library's ("Library"). */
 export function creatureIndexEntries(creatures: CreatureRecord[], source: 'Custom' | 'Library'): CompendiumEntry[] {
-  return creatures.filter(r => r.content).map(r => monsterIndexRow(r.content, r.id, source))
+  // An NPC's own creature belongs to it: listed nowhere.
+  return listedCreatures(creatures).filter(r => r.content).map(r => monsterIndexRow(r.content, r.id, source))
 }

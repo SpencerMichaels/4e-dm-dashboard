@@ -143,7 +143,10 @@ export class AuthoringService {
         // A copy (`from`: a published entry's search key, or a Library or adventure entry's key) gets what Copy to
         // adventure gives it: its source, its art.
         const from = !a.from ? undefined : String(a.from).startsWith('published/') ? await this.publishedCopy(a.from, a.destinations[0].id, a.content) : await this.customCopy(a.from, a.destinations[0].id)
-        return this.drafts.create(a.kind ?? from?.kind, a.content ?? from?.content ?? scaffold(a.kind, a.name, a.level, a.role, a.rank), a.intent, a.destinations, actor, from?.entry)
+        // An NPC's own creature (`npcId`, the NPC pane's New and its edit of a linked creature) is marked as the NPC's.
+        if (a.npcId !== undefined && (typeof a.npcId !== 'string' || !a.npcId || (a.kind ?? from?.kind) !== 'monster' || a.destinations[0].type !== 'adventure')) throw new Error('Only an adventure creature belongs to an NPC')
+        const entry = a.npcId ? { ...from?.entry, npcId: safeId(a.npcId) } : from?.entry
+        return this.drafts.create(a.kind ?? from?.kind, a.content ?? from?.content ?? scaffold(a.kind, a.name, a.level, a.role, a.rank), a.intent, a.destinations, actor, entry)
       }
       case 'list_drafts': return this.drafts.list()
       case 'get_draft': return this.drafts.get(a.id)

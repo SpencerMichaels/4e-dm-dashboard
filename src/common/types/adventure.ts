@@ -91,9 +91,13 @@ export interface Connection {
 export type NpcAttitude = 'helpful' | 'friendly' | 'indifferent' | 'unfriendly' | 'hostile'
 
 /**
- * A non-player character: only the name is required. Adventure only (no Shared NPCs yet). One file each in `npcs/`.
- * (Its creature, linked or its own, comes later: docs/story-and-npcs-plan.md, step 3.)
+ * An NPC's creature: linked (an adventure, Shared or published creature, used live as encounter rows use them), or its
+ * own (`ownId`: a creature record in the adventure's `creatures/` with `npcId` set, kept with the NPC and out of every
+ * creature list).
  */
+export type NpcCreature = { creatureId: string } | { libraryId: string } | { compendiumId: string } | { ownId: string }
+
+/** A non-player character: only the name is required. Adventure only (no Shared NPCs yet). One file each in `npcs/`. */
 export interface Npc {
   id: string
   name: string
@@ -108,6 +112,8 @@ export interface Npc {
   /** Where they usually are (a place). */
   locationId?: string
   attitude?: NpcAttitude
+  /** Its stat block: linked or its own (docs/story-and-npcs-plan.md, step 3). */
+  creature?: NpcCreature
   dead?: boolean
   createdAt: string
   updatedAt: string

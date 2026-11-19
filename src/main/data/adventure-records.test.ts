@@ -47,5 +47,10 @@ describe('kit-native adventure records', () => {
     expect(await store.listEntities('template')).toEqual([])
     expect(RECORD_TYPES).toEqual(['creature', 'item', 'trap', 'disease', 'template', 'theme', 'challenge'])
     expect(() => checkRecord('trap', null)).toThrow('needs an id')
+    // Only a creature belongs to an NPC.
+    const r = { id: 'x', createdAt: 'a', updatedAt: 'a', content: { name: 'X' }, npcId: 'n1' }
+    expect(checkRecord('creature', r).npcId).toBe('n1')
+    expect(() => checkRecord('trap', r)).toThrow('belongs to an NPC')
+    expect(() => checkRecord('creature', { ...r, npcId: '' })).toThrow('belongs to an NPC')
   })
 })

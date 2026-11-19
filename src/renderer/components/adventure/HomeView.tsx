@@ -24,6 +24,7 @@ import { PcConditionsDialog } from './PcConditions'
 import { encounterName } from './encounter-name'
 import { useCombatTitle } from '../combat/combat-title'
 import { RECORD_STORAGE, RECORD_TYPES, type RecordType } from '@common/adventure-records'
+import { listedCreatures } from '@common/npcs'
 import type { Adventure, AdventureRecord, PcCondition, PcDisease } from '@common/types'
 
 export function HomeView() {
@@ -467,7 +468,8 @@ function RecentlyChanged() {
       { label: 'Locations', rows: state.locations.map(l => ({ key: l.id, name: l.name, updatedAt: l.updatedAt, view: { type: 'location', locationId: l.id } })) },
       ...RECORD_TYPES.map((type): RecentColumn => ({
         label: RECORD_LABELS[type],
-        rows: (state[RECORD_STORAGE[type].storeKey as keyof AdventureState] as AdventureRecord<{ name: string }>[])
+        // (An NPC's own creature is its NPC's, not listed.)
+        rows: listedCreatures(state[RECORD_STORAGE[type].storeKey as keyof AdventureState] as AdventureRecord<{ name: string }>[])
           .map(r => ({ key: r.id, name: r.content.name, updatedAt: r.updatedAt, view: { type: 'compendium', kind: type, id: r.id } })),
       })),
     ]

@@ -1,7 +1,7 @@
 import { ipcMain, dialog, BrowserWindow } from 'electron'
 import { CMD, SYNC } from '@common/ipc-channels'
-import type { Connection, EntityType, Location, Npc, PlayerCharacter } from '@common/types'
-import { npcsMovedOnDelete } from '@common/npcs'
+import type { AdventureRecord, Connection, EntityType, Location, Npc, PlayerCharacter } from '@common/types'
+import { npcsMovedOnDelete, ownCreaturesOf } from '@common/npcs'
 import { parentOf, reparentOnDelete } from '@common/location-tree'
 import { connectionsOf } from '@common/location-connections'
 import { applySnapshots, type ImportedFile, type ImportResult } from '@common/character/character-import'
@@ -96,6 +96,15 @@ export function registerAdventureHandlers(): void {
     }
     await store.deleteEntity(entityType, entityId)
     const adventure = store.getActiveAdventureId()
+    // An NPC's own creature goes with it (the NPCs page's confirm says so).
+    if (entityType === 'npc') {
+      const own = ownCreaturesOf(entityId, await store.listEntities('creature') as AdventureRecord<unknown>[])
+      for (const id of own) {
+        await store.deleteEntity('creature', id)
+        if (adventure) authoringEntryDeleted(adventure, id)
+      }
+      if (own.length) { invalidateCreatureIndex(); broadcastEntityUpdate('creature') }
+    }
     if (adventure && isRecordType(entityType)) authoringEntryDeleted(adventure, entityId)
     if (entityType === 'creature') invalidateCreatureIndex()
     broadcastEntityUpdate(entityType)

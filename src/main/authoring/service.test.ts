@@ -100,3 +100,34 @@ describe('where an agent\'s new content goes', () => {
     expect(agentHome('patch_draft', { id: 'x' }, 'c1')).toEqual({ id: 'x' })
   })
 })
+
+describe('an NPC\'s own creature', () => {
+  it('is made blank or as a copy of a linked creature, marked as the NPC\'s, and stays marked through its edits', async () => {
+    const adventure = join(root, 'adventures', 'c4')
+    mkdirSync(adventure, { recursive: true })
+    writeFileSync(join(adventure, 'adventure.json'), JSON.stringify({ id: 'c4', name: 'Cast' }))
+    const s = new AuthoringService(root, join(root, 'content'))
+    const read = (id: string) => JSON.parse(readFileSync(join(adventure, 'creatures', `${id}.json`), 'utf8'))
+
+    // New: a blank creature named after the NPC.
+    const blank: any = await s.call('create_draft', { kind: 'monster', name: 'Maud', level: 1, npcId: 'n1', destinations: [{ type: 'adventure', id: 'c4' }] }, 'dm')
+    const blankId = blank.destinations[0].entityId
+    expect(read(blankId)).toMatchObject({ npcId: 'n1', content: { name: 'Maud', level: 1 } })
+    // An edit keeps the mark.
+    await s.call('patch_draft', { id: blank.id, revision: blank.revision, changes: [{ path: '/content/level', value: 3 }] }, 'dm')
+    expect(read(blankId)).toMatchObject({ npcId: 'n1', content: { level: 3 } })
+
+    // Editing a linked adventure creature: a copy with its source and art, marked as the NPC's.
+    const linked: any = await s.call('create_draft', { kind: 'monster', name: 'Bandit', level: 2, destinations: [{ type: 'adventure', id: 'c4' }] }, 'dm')
+    const linkedId = linked.destinations[0].entityId
+    writeFileSync(join(adventure, 'creatures', `${linkedId}.json`), JSON.stringify({ ...read(linkedId), basedOn: 'published/creature/m9', art: { imageId: 'bandit.png' } }))
+    const copy: any = await s.call('create_draft', { from: `adventure/c4/monster/${linkedId}`, npcId: 'n2', destinations: [{ type: 'adventure', id: 'c4' }] }, 'dm')
+    expect(read(copy.destinations[0].entityId)).toMatchObject({ npcId: 'n2', basedOn: 'published/creature/m9', art: { imageId: 'bandit.png' }, content: { name: 'Bandit' } })
+    // The linked creature itself is untouched.
+    expect(read(linkedId).npcId).toBeUndefined()
+
+    // Only an adventure creature belongs to an NPC.
+    await expect(s.call('create_draft', { kind: 'trap', name: 'Snare', level: 1, npcId: 'n1', destinations: [{ type: 'adventure', id: 'c4' }] }, 'dm')).rejects.toThrow('Only an adventure creature')
+    await expect(s.call('create_draft', { kind: 'monster', name: 'X', level: 1, npcId: 'n1', destinations: [{ type: 'library', id: 'library' }] }, 'dm')).rejects.toThrow('Only an adventure creature')
+  })
+})

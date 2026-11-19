@@ -1,6 +1,6 @@
 // NPCs (docs/story-and-npcs-plan.md): their attitudes, who is where, and a new one.
 
-import type { Npc, NpcAttitude } from './types'
+import type { Npc, NpcAttitude, NpcCreature } from './types'
 
 /**
  * The attitudes toward the party, friendliest first: PF2e's attitude conditions (Pathfinder Player Core pp. 444, 447),
@@ -36,4 +36,34 @@ export function npcsMovedOnDelete<T extends Pick<Npc, 'locationId'>>(npcs: reado
 
 export function newNpc(id: string, name: string, now: string, patch: Partial<Npc> = {}): Npc {
   return { id, name, createdAt: now, updatedAt: now, ...patch }
+}
+
+// ── Its creature (step 3): linked, or its own ──
+
+/** Its own creature's record id, if it has one (not a linked one). */
+export const ownCreatureId = (npc: Pick<Npc, 'creature'>): string | undefined => npc.creature && 'ownId' in npc.creature ? npc.creature.ownId : undefined
+
+/** Whether a creature record is an NPC's own: listed nowhere, it belongs to its NPC. */
+export const isNpcOwn = (record: { npcId?: string }) => !!record.npcId
+
+/** The creature records to list for picking (the Creatures page, the encounter builder, links): an NPC's own are left out. */
+export const listedCreatures = <R extends { npcId?: string }>(records: readonly R[]): R[] => records.filter(r => !isNpcOwn(r))
+
+/**
+ * Where a linked creature is, as the authoring service names a copy's source (`create_draft`'s `from`):
+ * `published/monster/<id>`, `library/monster/<id>`, or `adventure/<adventureId>/monster/<id>`. An own creature has none.
+ */
+export function creatureSourceKey(creature: NpcCreature, adventureId: string): string | undefined {
+  if ('compendiumId' in creature) return `published/monster/${creature.compendiumId}`
+  if ('libraryId' in creature) return `library/monster/${creature.libraryId}`
+  if ('creatureId' in creature) return `adventure/${adventureId}/monster/${creature.creatureId}`
+  return undefined
+}
+
+/**
+ * The creature records to delete with NPC `npcId`: those marked as its own (its `ownId`, and any whose link was lost),
+ * never another NPC's or a listed creature, even one its `ownId` names by mistake.
+ */
+export function ownCreaturesOf(npcId: string, records: readonly { id: string; npcId?: string }[]): string[] {
+  return records.filter(r => r.npcId === npcId).map(r => r.id)
 }

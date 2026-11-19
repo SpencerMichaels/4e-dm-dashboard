@@ -22,6 +22,7 @@ export async function moveEntry(type: RecordType, id: string, shared: boolean, m
   const read = (home: string) => home === LIBRARY ? library.getLibraryRecord(type, id) : store.getEntity<AdventureRecord<unknown>>(type, id)
   const record = await read(from)
   if (!record) throw new Error(shared ? 'No such adventure entry' : 'No such Library entry')
+  if (record.npcId) throw new Error("An NPC's own creature stays with its NPC")
   if (await read(to)) throw new Error(shared ? 'The Library already has this entry' : 'This adventure already has this entry')
   if (!shared) {
     const others = (await library.libraryUsage(type, id)).filter(u => u.adventureId !== adventureId)

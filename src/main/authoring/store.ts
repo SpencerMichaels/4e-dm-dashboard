@@ -156,9 +156,9 @@ export class DraftStore {
       if (!destination.entityId) { destination.entityId = randomUUID(); bound = true }
       const key = `${destination.type}/${destination.id}/${destination.entityId}`
       const previous = await this.publisher.read(destination, destination.entityId, d.kind)
-      // The record's adventure-side fields (artwork, the published entry it came from) are kept; a new
+      // The record's adventure-side fields (artwork, the published entry it came from, the NPC it belongs to) are kept; a new
       // entry starts with the ones given when the draft was created.
-      const kept = Object.fromEntries(['art', 'basedOn'].flatMap(k => (previous as any)?.[k] !== undefined ? [[k, (previous as any)[k]]] : []))
+      const kept = Object.fromEntries(['art', 'basedOn', 'npcId'].flatMap(k => (previous as any)?.[k] !== undefined ? [[k, (previous as any)[k]]] : []))
       const value = { ...(this.publisher.encode(d.content, d.kind, destination.entityId, at) as object), ...(previous ? {} : state.entry), ...kept, createdAt: (previous as any)?.createdAt ?? at }
       if (digest(contentOf(previous)) !== digest(contentOf(value))) await this.publisher.write(destination, destination.entityId, d.kind, value, digest(previous))
       state.hashes[key] = digest(contentOf(value))
@@ -254,7 +254,7 @@ export class DraftStore {
     })
   }
   /** `entry`: adventure-side fields for a new entry (the published entry it copies, its art), set by its first write. */
-  create(kind: ContentKind, content: Content, intent = '', destinations: Destination[] = [], actor: Actor = 'agent', entry?: { basedOn?: string; art?: unknown }) {
+  create(kind: ContentKind, content: Content, intent = '', destinations: Destination[] = [], actor: Actor = 'agent', entry?: { basedOn?: string; art?: unknown; npcId?: string }) {
     return this.serial(async () => {
       const normalized = normalizeContent(content)
       const errors = validate(kind, normalized).errors

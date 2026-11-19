@@ -2,7 +2,7 @@ import { afterAll, describe, expect, it, vi } from 'vitest'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
-import type { Trap } from '@kit'
+import type { Monster, Trap } from '@kit'
 import { scaffold } from '@common/authoring/core'
 import { newRecord, rehomeRefs } from '@common/adventure-records'
 
@@ -79,5 +79,37 @@ describe('sharing an entry with every adventure', () => {
     expect(await store.getEntity('trap', 'pit')).toMatchObject({ id: 'pit', content: { name: 'Spiked pit' } })
     expect(await store.getEntity('encounter', 'e1')).toMatchObject({ traps: [{ trapId: 'pit', count: 1 }] })
     expect(moves[1]).toEqual(['library', c.id, 'pit'])
+  })
+})
+
+describe('an NPC\'s creature and the Library', () => {
+  it('a linked creature follows its entry into the Library and counts as a use there; its own creature never moves', async () => {
+    const c = await store.createAdventure('Cast')
+    await store.openAdventure(c.id)
+    const at = '2026-11-19T00:00:00.000Z'
+    await store.saveEntity('creature', newRecord('bandit', scaffold('monster', 'Bandit', 2) as Monster, at))
+    await store.saveEntity('creature', { ...newRecord('maud', scaffold('monster', 'Maud', 3) as Monster, at), npcId: 'n2' })
+    await store.saveEntity('npc', { id: 'n1', name: 'Ansel', creature: { creatureId: 'bandit' }, createdAt: at, updatedAt: at })
+    await store.saveEntity('npc', { id: 'n2', name: 'Maud', creature: { ownId: 'maud' }, createdAt: at, updatedAt: at })
+    const moveDraft = async () => {}
+
+    expect(await moveEntry('creature', 'bandit', true, moveDraft)).toEqual(['npc'])
+    expect(await store.getEntity('npc', 'n1')).toMatchObject({ creature: { libraryId: 'bandit' } })
+    expect(await store.getEntity('npc', 'n2')).toMatchObject({ creature: { ownId: 'maud' } })
+    expect(await library.libraryUsage('creature', 'bandit')).toEqual([{ adventureId: c.id, name: 'Cast', uses: 1 }])
+    expect(await moveEntry('creature', 'bandit', false, moveDraft)).toEqual(['npc'])
+    expect(await store.getEntity('npc', 'n1')).toMatchObject({ creature: { creatureId: 'bandit' } })
+
+    await expect(moveEntry('creature', 'maud', true, moveDraft)).rejects.toThrow('stays with its NPC')
+    expect(await store.getEntity('creature', 'maud')).toMatchObject({ npcId: 'n2' })
+  })
+
+  it('leaves an NPC\'s own creatures out of the creature index', () => {
+    const at = '2026-11-19T00:00:00.000Z'
+    const rows = store.creatureIndexEntries([
+      newRecord('bandit', scaffold('monster', 'Bandit', 2) as Monster, at),
+      { ...newRecord('maud', scaffold('monster', 'Maud', 3) as Monster, at), npcId: 'n2' },
+    ], 'Custom')
+    expect(rows.map(r => r.name)).toEqual(['Bandit'])
   })
 })

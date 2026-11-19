@@ -22,6 +22,8 @@ export interface AdventureRecord<T> {
   basedOn?: string
   content: T
   art?: RecordArt
+  /** An NPC's own creature (that NPC's id): kept with it, edited in its pane, left out of every creature list. */
+  npcId?: string
 }
 
 export type CreatureRecord = AdventureRecord<Monster>

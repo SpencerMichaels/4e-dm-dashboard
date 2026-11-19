@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ATTITUDES, attitudeOf, newNpc, npcsAt, npcsMovedOnDelete } from './npcs'
+import { ATTITUDES, attitudeOf, creatureSourceKey, listedCreatures, newNpc, npcsAt, npcsMovedOnDelete, ownCreatureId, ownCreaturesOf } from './npcs'
 
 const now = '2026-11-19T00:00:00.000Z'
 const npc = (id: string, name: string, locationId?: string) => newNpc(id, name, now, locationId ? { locationId } : {})
@@ -24,5 +24,31 @@ describe('npcs', () => {
     expect(cleared).toHaveLength(1)
     expect('locationId' in cleared[0]).toBe(false)
     expect(npcsMovedOnDelete(all, 'harbor', undefined)).toEqual([])
+  })
+})
+
+describe('an NPC\'s creature', () => {
+  it('tells its own creature from a linked one', () => {
+    expect(ownCreatureId(npc('a', 'Maud'))).toBeUndefined()
+    expect(ownCreatureId({ creature: { creatureId: 'c1' } })).toBeUndefined()
+    expect(ownCreatureId({ creature: { ownId: 'c2' } })).toBe('c2')
+  })
+
+  it('lists creatures without the NPCs\' own', () => {
+    const records = [{ id: 'c1' }, { id: 'c2', npcId: 'a' }, { id: 'c3', npcId: undefined }]
+    expect(listedCreatures(records).map(r => r.id)).toEqual(['c1', 'c3'])
+  })
+
+  it('names a linked creature as a copy\'s source', () => {
+    expect(creatureSourceKey({ compendiumId: 'm1' }, 'adv')).toBe('published/monster/m1')
+    expect(creatureSourceKey({ libraryId: 'l1' }, 'adv')).toBe('library/monster/l1')
+    expect(creatureSourceKey({ creatureId: 'c1' }, 'adv')).toBe('adventure/adv/monster/c1')
+    expect(creatureSourceKey({ ownId: 'c2' }, 'adv')).toBeUndefined()
+  })
+
+  it('deletes only the creatures marked as the NPC\'s own with it', () => {
+    const records = [{ id: 'c1' }, { id: 'c2', npcId: 'a' }, { id: 'c3', npcId: 'b' }, { id: 'c4', npcId: 'a' }]
+    expect(ownCreaturesOf('a', records)).toEqual(['c2', 'c4'])
+    expect(ownCreaturesOf('z', records)).toEqual([])
   })
 })

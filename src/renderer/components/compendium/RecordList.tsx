@@ -6,6 +6,7 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
 import type { AdventureRecord } from '@common/types'
 import { RECORD_STORAGE } from '@common/adventure-records'
+import { listedCreatures } from '@common/npcs'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useLibraryStore } from '../../stores/library-store'
 import { useContentStore } from '../../stores/content-store'
@@ -49,7 +50,8 @@ export function useRecordList<T extends { id: string; name: string }>(kind: Reco
   useEffect(() => { void kind.index().then(setPublished) }, [kind, contentVersion])
 
   const custom = useMemo((): RecordRow[] => [
-    ...records.map(r => ({ ...kind.row(r.content), id: r.id, custom: true })),
+    // An NPC's own creature belongs to it (edited in its pane): listed nowhere.
+    ...listedCreatures(records).map(r => ({ ...kind.row(r.content), id: r.id, custom: true })),
     ...libraryRecords.map(r => ({ ...kind.row(r.content), id: r.id, custom: true, library: true })),
   ], [records, libraryRecords, kind])
   const filters = useDeferredValue({ search, levelStr, source, within, selects })
