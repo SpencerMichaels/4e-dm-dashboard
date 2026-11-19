@@ -39,7 +39,7 @@
   box-shadow: 0 1px 3px rgb(0 0 0 / 45%); }
 .map-pin-face { position: absolute; left: 1px; top: 1px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; overflow: hidden;
   background: var(--pin-face) center / cover no-repeat; color: var(--pin-paper); font: 700 11px var(--font-card); }
-.map-pin-label { margin-top: 1px; font: 700 11px var(--font-card); color: var(--pin-ink); background: color-mix(in srgb, var(--pin-paper) 88%, transparent);
+.map-pin-label { margin-top: 1px; font: 700 11px var(--font-card); color: var(--pin-ink); background: var(--pin-paper);
   padding: 0 4px; border-radius: 2px; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
 .map-pin-key { color: var(--pin-key); }
 .map-pin.selected .map-pin-marker { border-color: var(--accent); box-shadow: 0 0 0 1.5px var(--accent), 0 1px 3px rgb(0 0 0 / 45%); }
@@ -47,7 +47,8 @@
 .map-pin.droptarget .map-pin-label { outline: 2px dashed var(--accent); }
 .map-pin-badge { position: absolute; top: 22px; left: -4px; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--pin-paper); }
 /* Hidden from players (DM side): faded, the face greyed, a dashed outline, an eye-off mark. */
-.map-pin.hidden-pin .map-pin-marker, .map-pin.hidden-pin .map-pin-label { opacity: 0.55; }
+/* The label keeps its paper solid (it hides the lines under it, which pins draw over); only its text fades. */
+.map-pin.hidden-pin .map-pin-marker, .map-pin.hidden-pin .map-pin-label > * { opacity: 0.55; }
 .map-pin.hidden-pin .map-pin-face { filter: grayscale(1); }
 .map-pin.hidden-pin .map-pin-marker { border-style: dashed; }
 .map-pin-hidden { position: absolute; left: -6px; top: -4px; width: 15px; height: 15px; border-radius: 50%; background: var(--pin-ink); color: var(--pin-paper);

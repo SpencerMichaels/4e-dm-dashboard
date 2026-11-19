@@ -327,6 +327,13 @@ app.whenReady().then(async () => {
         centred: Math.hypot(mk.left + mk.width / 2 - m.left - +g.dataset.x1, mk.top + mk.height / 2 - m.top - +g.dataset.y1) }
     })
     if (Math.abs(rim.start - 18) > 0.5 || Math.abs(rim.end - 18) > 0.5 || rim.centred > 1) fail('The line does not run rim to rim, or a marker is not centred on its point: ' + JSON.stringify(rim))
+    // Marker labels draw over the lines (the inn's line leaves it downward, across its name), on solid paper, a hidden
+    // place's too (only its text fades).
+    const over = await js(() => {
+      const l = document.querySelector('.location-map .map-pin[data-id="inn"] .map-pin-label'), r = l.getBoundingClientRect(), cs = getComputedStyle(l)
+      return { hit: !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('.map-pin-label'), opacity: cs.opacity, background: cs.backgroundColor }
+    })
+    if (!over.hit || over.opacity !== '1' || !/^rgb\(/.test(over.background)) fail('A marker\'s label does not hide the lines under it: ' + JSON.stringify(over))
     const markersBox = await js(() => {
       const rs = ['market', 'inn', 'chapel'].map(id => document.querySelector(`.location-map .map-pin[data-id="${id}"]`).getBoundingClientRect())
       const l = Math.min(...rs.map(r => r.left)) - 20, t = Math.min(...rs.map(r => r.top)) - 20, rt = Math.max(...rs.map(r => r.right)) + 20, b = Math.max(...rs.map(r => r.bottom)) + 20
