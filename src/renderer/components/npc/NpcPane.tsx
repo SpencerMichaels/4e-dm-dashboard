@@ -1,7 +1,8 @@
 // An NPC's pane, wherever it shows: the NPCs page beside its list, and in place of another pane when a link to it is
 // clicked there (npc-host.tsx; Esc goes back). No edit mode: the name and the two notes are edited in place by double
 // click; the portrait and token through the PC's image editor; the attitude from a small menu; the place from a picker
-// in the pane; its creature as a line among the facts, its stat block under them (NpcCreature.tsx). Dead is the skull in its
+// in the pane; its creature as a line among the facts, its stat block under them (NpcCreature.tsx). The monitor in its
+// header shows its portrait and name on the Player window (nothing else). Dead is the skull in its
 // header (a toggle), Delete the trash (only on the NPCs page).
 
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -55,6 +56,9 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd }: { stored: Np
         <InPlaceText className="sb-name npc-pane-name" value={npc.name} label="Name" title="Double click to rename" placeholder="Unnamed" style={{ flex: '0 1 auto', minWidth: 0 }}
           autoEdit={autoRename} onEditEnd={onRenameEnd} onCommit={name => { if (name) save({ name }) }} />
         <span className="sb-header-actions" style={{ marginLeft: 2 }}>
+          {/* Its portrait (else its token) and name, nothing else, over the Player window's background. */}
+          <button className="sb-icon-btn npc-pane-show" aria-label="Show on Player window" title="Show on Player window"
+            onClick={() => void window.api.scene.set({ mode: 'story', portrait: { name: npc.name, imageId: npc.imageId ?? npc.tokenImageId } })}><Icon name="monitor" /></button>
           <button className="sb-icon-btn npc-pane-dead" aria-pressed={!!npc.dead} aria-label="Dead" title={deadTitle}
             onClick={() => save({ dead: npc.dead ? undefined : true })}><Icon name="skull" /></button>
           {onDelete && <button className="sb-icon-btn npc-pane-delete" aria-label="Delete NPC" title="Delete NPC (Del)" onClick={onDelete}><Icon name="trash" /></button>}

@@ -29,12 +29,17 @@ export function registerSystemHandlers(): void {
   })
 
   ipcMain.handle(CMD.SCENE_SET, async (_e, scene: SceneState) => {
-    currentScene = scene.mapOf ? await withMap(scene) : scene
+    currentScene = scene.mapOf ? await withMap(scene) : scene.portrait ? withPortrait(scene.portrait) : scene
     // Open the player window if it isn't already
     if (!getPlayerWindow()) createPlayerWindow()
     broadcastToAll(SYNC.SCENE_STATE, currentScene)
     return currentScene
   })
+}
+
+/** An NPC's portrait over the background shown now (a map's scene has none: the plain background). */
+export function withPortrait(portrait: NonNullable<SceneState['portrait']>, current: SceneState = currentScene): SceneState {
+  return { mode: 'story', locationId: current.locationId, backgroundImageId: current.backgroundImageId, portrait: { name: portrait.name, imageId: portrait.imageId } }
 }
 
 /** A map scene with what players may see of its map now (location-map.ts `playerMap`). */

@@ -9,6 +9,12 @@ export interface SceneState {
    */
   mapOf?: { locationId: string | null }
   map?: PlayerMap
+  /**
+   * An NPC's portrait (the NPC pane's Show on Player window): its full-body portrait (else its token) and its name,
+   * nothing else, centered over the scene's background. Main keeps the background shown before; showing a location or
+   * a map replaces it.
+   */
+  portrait?: { name: string; imageId?: string }
 }
 
 /** A map as players see it (location-map.ts `playerMap`): its image, and only the pins revealed or with PCs there. */
