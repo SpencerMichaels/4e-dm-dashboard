@@ -348,6 +348,8 @@ app.whenReady().then(async () => {
     await js(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
     await until(() => !!document.querySelector('.location-here'), 'the location again')
     // So does a creature row of its encounter; Esc goes back.
+    // (Its rows load their previews again when the location's pane comes back; a row still loading selects nothing.)
+    await until(() => document.querySelector('.location-encounter-row')?.textContent.includes('Smoke Captain'), 'the encounter rows loaded')
     await js(() => document.querySelector('.location-encounter-row').click())
     await until(() => document.querySelector('.location-detail .sb-name')?.textContent.includes('Smoke Captain'), 'the creature in the pane')
     await sleep(300)
