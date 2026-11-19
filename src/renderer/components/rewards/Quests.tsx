@@ -17,8 +17,11 @@ const small = { fontSize: 'var(--font-size-xs)' }
 const KINDS = Object.keys(QUEST_KIND_LABELS) as QuestKind[]
 const xpEach = (kind: QuestKind, level: number, size: number) => Math.round(questXp(kind, level, size) / size).toLocaleString('en-US')
 
-/** The quests of a Part at its level (Rewards); adding one puts it in that Part. */
-export function QuestSection({ partId, level }: { partId: string; level: number }) {
+/**
+ * The quests of a Part at its level (Rewards, the Story page's Part pane); adding one puts it in that Part. `header`:
+ * under a section header of its own, with + Quest in it (the Part pane).
+ */
+export function QuestSection({ partId, level, header }: { partId: string; level: number; header?: (add: () => void) => React.ReactNode }) {
   const quests = useAdventureStore(s => s.quests)
   const { partySize } = useFrames()
   const shown = quests
@@ -26,11 +29,12 @@ export function QuestSection({ partId, level }: { partId: string; level: number 
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   const add = () => void createQuest({ partId })
   return (
-    <div className="quest-section" style={{ borderTop: '1px solid var(--sb-separator)' }}>
-      <div className="sb-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+    <div className="quest-section" style={header ? undefined : { borderTop: '1px solid var(--sb-separator)' }}>
+      {header?.(add)}
+      {!header && <div className="sb-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
         <b className="sb-label">Quests</b>
         <button className="btn btn-sm" onClick={add} title="A quest: XP and treasure for reaching its goal (DMG p. 122)">+ Quest</button>
-      </div>
+      </div>}
       {shown.map(q => <QuestRow key={q.id} quest={q} level={level} partySize={partySize} />)}
       {shown.length === 0 && <div style={{ ...small, color: 'var(--muted)', padding: '2px var(--space-2)' }}>No quests in this Part.</div>}
     </div>

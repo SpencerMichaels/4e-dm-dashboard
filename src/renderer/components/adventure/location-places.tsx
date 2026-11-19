@@ -24,8 +24,9 @@ const FITS = { overflow: 'visible' } as const
  * A place's encounter: its level and its difficulty for the party it's planned for, its Part's level and the adventure's
  * party size (without a Part, the party's level now); none for a skill challenge.
  */
-export function useEncounterFacts(locationId: string, xp: Record<string, number>, party: { level: number | undefined; size: number }) {
-  const e = useAdventureStore(s => s.encounters.find(x => x.locationId === locationId))
+export function useEncounterFacts(holder: string | { eventId: string }, xp: Record<string, number>, party: { level: number | undefined; size: number }) {
+  // A place's (its id), or a story event's.
+  const e = useAdventureStore(s => s.encounters.find(x => typeof holder === 'string' ? x.locationId === holder : x.eventId === holder.eventId))
   const frames = useFrames()
   if (!e) return null
   const total = xp[e.id] ?? 0
@@ -38,9 +39,9 @@ export function useEncounterFacts(locationId: string, xp: Record<string, number>
   }
 }
 
-/** A place's encounter at a glance: its level and difficulty for the party it's planned for, a skill challenge as such, done marked. */
-export function EncounterCell({ locationId, xp, party }: { locationId: string; xp: Record<string, number>; party: { level: number | undefined; size: number } }) {
-  const f = useEncounterFacts(locationId, xp, party)
+/** A place's encounter (or a story event's, `eventId`) at a glance: its level and difficulty for the party it's planned for, a skill challenge as such, done marked. */
+export function EncounterCell({ locationId, eventId, xp, party }: { locationId?: string; eventId?: string; xp: Record<string, number>; party: { level: number | undefined; size: number } }) {
+  const f = useEncounterFacts(eventId ? { eventId } : locationId ?? '', xp, party)
   if (!f) return <span style={{ ...FITS, color: 'var(--muted)' }}>–</span>
   return (
     <span className="location-tree-encounter" style={{ ...FITS, display: 'inline-flex', alignItems: 'center', gap: 6, opacity: f.encounter.done ? 0.55 : 1, whiteSpace: 'nowrap' }}
