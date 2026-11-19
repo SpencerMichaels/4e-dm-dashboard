@@ -2,7 +2,8 @@
 // description (double click to edit in place), then only the sections it has (its encounter or skill challenge, traps,
 // treasure, events), quiet + buttons for the kinds it has none of and a + in the header of those it has. With a place
 // or an event selected, its summary (key and name edited in place, its banner, description, encounter, treasure, what
-// is inside, the PCs there, whether it is hidden). A + opens a picker in the pane (the compendium
+// is inside, the PCs there, the places connected to it, whether it is hidden). A connection selected shows its own pane,
+// and Connect to… its picker (location-connections.tsx). A + opens a picker in the pane (the compendium
 // lists; click previews, double click adds), and a row of this location's encounter, traps or treasure shows its stat
 // block here too; Esc, or a click on the map or the table outside its places, goes back to this location.
 
@@ -33,17 +34,33 @@ import { LocationTraps, SectionHeader, addChallengeHere, attachEncounter, create
 import { EncounterPickPreview, EncounterSection, EncounterSelector, useUnplacedEncounters } from './location-encounters'
 import { EncounterCell, useActivePcs, useUnfoundWorth, worthText } from './location-places'
 import type { Here } from './location-map'
+import { ConnectPicker, ConnectedTo, ConnectionPane } from './location-connections'
 import '../creature/statblock.css'
 
 export type PickerKind = 'encounter' | 'trap' | 'challenge' | 'treasure'
 export type PaneMode = { kind: 'here' } | { kind: 'picker'; what: PickerKind } | { kind: 'detail'; detail: LocationDetail }
+  /** A connection; `note` (a time, a fresh one each Note…) makes its note editable at once. */
+  | { kind: 'connection'; id: string; note?: number }
+  /** Connect to…: a place to connect `from` to. */
+  | { kind: 'connect'; from: string }
 
 /**
  * A description edited in place: read as formatted text; double click makes it editable where it is (a faint tint, no
  * box), Esc puts back what it was, and clicking away keeps it. Empty, it says so.
  */
-export function Description({ value, onChange, className, style }: { value: string; onChange: (markdown: string) => void; className?: string; style?: React.CSSProperties }) {
-  const [editing, setEditing] = useState(false)
+export function Description({ value, onChange, className, style, autoEdit, empty = 'No description', placeholder, label = 'Description' }: {
+  value: string
+  onChange: (markdown: string) => void
+  className?: string
+  style?: React.CSSProperties
+  /** Editable at once (Note… in a connection's menu). */
+  autoEdit?: boolean
+  /** What it says when empty. */
+  empty?: string
+  placeholder?: string
+  label?: string
+}) {
+  const [editing, setEditing] = useState(!!autoEdit)
   const before = useRef(value)
   const box = useRef<HTMLDivElement>(null)
   const start = () => { before.current = value; setEditing(true) }
@@ -71,9 +88,9 @@ export function Description({ value, onChange, className, style }: { value: stri
         setEditing(false)
       }}>
       {!editing && !value.trim()
-        ? <div className="location-description-empty" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>No description</div>
-        : <NotesEditor value={value} onChange={onChange} editable={editing} label="Description"
-            placeholder="Describe the place, and note what is here. @ links a location, an encounter, a creature…" />}
+        ? <div className="location-description-empty" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>{empty}</div>
+        : <NotesEditor value={value} onChange={onChange} editable={editing} label={label}
+            placeholder={placeholder ?? 'Describe the place, and note what is here. @ links a location, an encounter, a creature…'} />}
     </div>
   )
 }
@@ -99,6 +116,8 @@ export interface PaneProps {
 export function LocationPane(props: PaneProps) {
   const { here, selected, mode, onMode } = props
   const back = () => onMode({ kind: 'here' })
+  if (mode.kind === 'connection') return <PaneConnection id={mode.id} note={mode.note} onGone={back} />
+  if (mode.kind === 'connect') return <PaneConnect from={mode.from} onDone={back} />
   if (selected) return <PlaceSummary {...props} place={selected} />
   if (!here.location) return (
     <div className="stat-block-4e location-here">
@@ -111,6 +130,21 @@ export function LocationPane(props: PaneProps) {
     <div className="stat-block-4e location-detail" style={{ fontSize: 12 }}><DetailView detail={mode.detail} /></div>
   )
   return <HereView {...props} location={here.location} />
+}
+
+function PaneConnection({ id, note, onGone }: { id: string; note?: number; onGone: () => void }) {
+  const connection = useCampaignStore(s => s.connections.find(c => c.id === id))
+  // Removed (here or elsewhere): back to this location. A new one shows once its broadcast arrives.
+  const seen = useRef(false)
+  if (connection) seen.current = true
+  useEffect(() => { if (!connection && seen.current) onGone() }, [!connection])
+  return connection ? <ConnectionPane connection={connection} editNote={note} /> : null
+}
+
+function PaneConnect({ from, onDone }: { from: string; onDone: () => void }) {
+  const place = useCampaignStore(s => s.locations.find(l => l.id === from))
+  useEffect(() => { if (!place) onDone() }, [!place])
+  return place ? <ConnectPicker from={place} onDone={onDone} /> : null
 }
 
 /** A row's stat block: a creature, trap or skill challenge of the encounter, a trap here, an item of the treasure. */
@@ -196,12 +230,25 @@ function HereView({ location, onMode, onSaveHere, onSelect, onOpen, onNewEvent }
         </div>
       </div>
     )}
+    {!location.event && <OwnConnections id={location.id} onAdd={() => onMode({ kind: 'connect', from: location.id })} />}
     {adds.length > 0 && (
       <div className="location-adds" style={{ flexShrink: 0, display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
         {adds.map(a => <button key={a.key} className={`btn btn-sm location-add-${a.key}`} title={a.title} onClick={a.onClick}>{a.label}</button>)}
       </div>
     )}
   </>
+}
+
+/** This location's own connections (a building's door to the street), when it has any. */
+function OwnConnections({ id, onAdd }: { id: string; onAdd: () => void }) {
+  const connections = useCampaignStore(s => s.connections)
+  if (!connections.some(c => c.a === id || c.b === id)) return null
+  return (
+    <div className="stat-block-4e location-connections-section" style={{ fontSize: 12, lineHeight: 1.5, flexShrink: 0 }}>
+      <SectionHeader title="Connected to"><AddIcon label="Connect to…" onClick={onAdd} /></SectionHeader>
+      <div style={{ padding: 'var(--space-2) var(--space-3)' }}><ConnectedTo id={id} none={<span style={{ color: 'var(--muted)' }}>None</span>} /></div>
+    </div>
+  )
 }
 
 /**
@@ -330,6 +377,7 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: 
         <dt>Encounter</dt><dd><EncounterCell locationId={place.id} xp={xp} party={party} /></dd>
         <dt title="Not yet found">Treasure</dt><dd>{worthText(worth.get(place.id)) || muted('None')}</dd>
         {!place.event && <><dt>Inside</dt><dd>{inside.length ? inside.map(l => l.name).join(', ') : muted('Nothing')}{(place.mapImageId || place.mapSketch) && muted(' (map)')}</dd></>}
+        {!place.event && <><dt>Connected to</dt><dd className="location-summary-connected"><ConnectedTo id={place.id} none={muted('None')} /></dd></>}
         <dt>PCs</dt><dd className="location-summary-pcs">{there.length ? pcGroups(locations, there, place.id) : muted('None')}</dd>
         {!place.event && <>
           <dt>Hidden</dt>

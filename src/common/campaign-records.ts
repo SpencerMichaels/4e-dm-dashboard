@@ -59,6 +59,7 @@ export const ENTITY_DIRS: Record<EntityType, string> = {
   treasure: 'treasure',
   level: 'levels',
   quest: 'quests',
+  connection: 'connections',
 }
 
 /** Where a campaign refers to each record type: encounter rows (and their templates and themes), traps, PC diseases, treasure items, encounter skill challenges. */

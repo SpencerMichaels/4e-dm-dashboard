@@ -30,7 +30,8 @@
 
 /* A pin: a teardrop whose tip is the place, a round face (its banner, its map, its key or its initial), its label under it.
    Its paper and ink are fixed, not themed: pins sit on a map image, which looks the same in either theme. */
-.map-pin { --pin-paper: #f3ead6; --pin-ink: #2a2216; --pin-key: #8b1e10; --pin-face: #6b5a3c; position: absolute; transform: translate(-50%, -47px); display: flex; flex-direction: column; align-items: center; cursor: pointer; z-index: 1; }
+.map-pin, .location-connections, .map-connection-label { --pin-paper: #f3ead6; --pin-ink: #2a2216; --pin-key: #8b1e10; --pin-face: #6b5a3c; }
+.map-pin { position: absolute; transform: translate(-50%, -47px); display: flex; flex-direction: column; align-items: center; cursor: pointer; z-index: 1; }
 .map-pin:focus-visible { outline: none; }
 .map-pin:focus-visible .map-pin-label { outline: 2px solid var(--focus); }
 .map-pin-drop { width: 38px; height: 48px; position: relative; filter: drop-shadow(0 2px 2px rgb(0 0 0 / 40%)); }
@@ -70,7 +71,7 @@
 .location-tray-place { border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; cursor: grab; background: var(--surface); }
 
 /* The places as a table (or with no map), in the map's box: key, name, encounter, treasure, PCs. */
-.location-table { display: grid; grid-template-columns: max-content minmax(120px, 1fr) max-content max-content max-content; column-gap: 12px; align-content: start; font-size: 12px; }
+.location-table { display: grid; grid-template-columns: max-content minmax(120px, 1fr) max-content max-content max-content minmax(60px, 0.6fr); column-gap: 12px; align-content: start; font-size: 12px; }
 .location-table > .sb-columns, .location-table > .striped-rows, .location-table .location-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; }
 .location-table .location-row { padding: 2px var(--space-2); cursor: pointer; min-height: 24px; }
 .location-table .location-row[aria-selected="true"] { background: var(--active); font-weight: 600; }
@@ -92,9 +93,9 @@
 /* A place's summary (a pin or row selected): its banner, its description, then facts. */
 .location-summary .location-summary-art { height: 90px; background: center / cover no-repeat; }
 .location-summary .location-summary-prose { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--sb-separator); font-family: var(--font-sheet, Georgia, serif); }
-.location-summary dl { display: grid; grid-template-columns: max-content 1fr; gap: 3px 10px; margin: 0; padding: var(--space-2); font-size: 12px; }
-.location-summary dt { font-weight: 700; }
-.location-summary dd { margin: 0; }
+.location-summary dl, .location-facts { display: grid; grid-template-columns: max-content 1fr; gap: 3px 10px; margin: 0; padding: var(--space-2); font-size: 12px; }
+.location-summary dt, .location-facts dt { font-weight: 700; }
+.location-summary dd, .location-facts dd { margin: 0; }
 
 /* Menus (a pin's or a row's, the page's ⋯): the compendium's .record-menu, with icons, hints and a submenu. */
 .record-menu.location-menu { min-width: 200px; font-size: 13px; }
@@ -111,3 +112,29 @@
 /* The Player window's map: the image fitted to the window, the pins on it. */
 .player-map { position: relative; margin: 0 auto; }
 .player-map .map-pin { cursor: default; }
+
+/* Connections on a map (location-connections.tsx): a line between two pins' faces, under the pins, in their paper and
+   ink (a paper casing under an ink line, dashed when secret, an arrowhead mid-way when one-way); a stub toward a place
+   off the map, ending in a small ring, with that place's name past its end. Labels are upright and screen-sized. */
+.location-map.linking, .location-map.linking .map-pin .map-pin-drop { cursor: crosshair; }
+.map-connection-casing { stroke: var(--pin-paper); stroke-width: 5; stroke-linecap: round; opacity: 0.85; }
+.map-connection-line { stroke: var(--pin-ink); stroke-width: 2; stroke-linecap: round; }
+.map-connection.secret .map-connection-casing, .map-connection.secret .map-connection-line { stroke-dasharray: 7 5; stroke-linecap: butt; }
+.map-connection-arrow { fill: var(--pin-ink); stroke: var(--pin-paper); stroke-width: 1.5; stroke-linejoin: round; }
+.map-connection-stub-end { fill: var(--pin-paper); stroke: var(--pin-ink); stroke-width: 1.5; }
+.map-connection-hit { stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
+.map-connection.selected .map-connection-line { stroke: var(--accent); stroke-width: 3; }
+.map-connection.selected .map-connection-arrow { fill: var(--accent); }
+.map-connection-draft { stroke: var(--accent); stroke-width: 2; stroke-dasharray: 4 3; }
+.map-connection-label { position: absolute; z-index: 1; font: italic 600 11px var(--font-card); color: var(--pin-ink); background: color-mix(in srgb, var(--pin-paper) 88%, transparent);
+  padding: 0 4px; border-radius: 2px; white-space: nowrap; cursor: pointer; }
+.map-connection-label.selected { outline: 2px solid var(--accent); }
+.map-connection-stub-label { font-style: normal; }
+.map-connection-stub-label:hover { text-decoration: underline; }
+.map-connection-stub-note { font-weight: 400; font-style: italic; }
+
+/* "Connected to": each place a link, a lock for a secret way, an arrow for a one-way one. */
+.location-connection-link { display: inline-flex; align-items: center; gap: 3px; }
+.location-connection-secret { color: var(--muted); }
+.location-connection-pane .location-facts { border-bottom: none; }
+.location-connection-note { padding: var(--space-2) var(--space-3); font-family: var(--font-sheet, Georgia, serif); }

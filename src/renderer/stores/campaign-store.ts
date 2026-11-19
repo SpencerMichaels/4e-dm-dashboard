@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Campaign, CreatureRecord, Encounter, Location, PlayerCharacter, CompendiumAnnotation, ItemRecord, TrapRecord, DiseaseRecord, TemplateRecord, ThemeRecord, ChallengeRecord, Treasure, LevelPlan, Quest } from '@common/types'
+import type { Campaign, CreatureRecord, Encounter, Location, PlayerCharacter, CompendiumAnnotation, ItemRecord, TrapRecord, DiseaseRecord, TemplateRecord, ThemeRecord, ChallengeRecord, Treasure, LevelPlan, Quest, Connection } from '@common/types'
 
 export interface CampaignState {
   campaignId: string | null
@@ -13,6 +13,8 @@ export interface CampaignState {
   treasures: Treasure[]
   levelPlans: LevelPlan[]
   quests: Quest[]
+  // Ways between places (DM only)
+  connections: Connection[]
   annotations: Record<string, CompendiumAnnotation>
   // Kit-native campaign records (CampaignRecord envelopes)
   traps: TrapRecord[]
@@ -37,6 +39,7 @@ const initialState = {
   treasures: [] as Treasure[],
   levelPlans: [] as LevelPlan[],
   quests: [] as Quest[],
+  connections: [] as Connection[],
   annotations: {} as Record<string, CompendiumAnnotation>,
   traps: [] as TrapRecord[],
   diseases: [] as DiseaseRecord[],

@@ -1,7 +1,8 @@
 // Locations as places on maps, end to end: the campaign's top level (its map, the top-level places as pins), a town's
 // page with its map and pins placed from `mapPos`, the table in the same box, selection and the right pane, opening a
 // place, the back arrow, Shift+drag and plain drag, Move PCs from a pin's menu, hidden pins and what the Player window
-// shows, keys edited in place with the duplicate warning, Renumber, and the + pickers in the pane. Windows are hidden and
+// shows, keys edited in place with the duplicate warning, Renumber, the + pickers in the pane, and connections (Shift+right
+// drag, lines and stubs, labels, Secret and One-way, Connect to…, Connected to, none on the Player window). Windows are hidden and
 // render offscreen. Run with `npm run test:ui -- locations` (or `npm run build` and electron on this file).
 process.env.FOUR_E_HIDDEN_WINDOWS = '1'
 const { app, BrowserWindow } = require('electron')
@@ -291,6 +292,135 @@ app.whenReady().then(async () => {
     await until(() => Promise.all(['chapel', 'market', 'inn', 'gallows'].map(id => window.api.entity.get('location', id))).then(ls => ls.map(l => l.key).join() === '1,2,3,4'), 'the keys renumbered')
     await until(() => !document.querySelector('.level-warning'), 'no duplicate keys left')
 
+    // ── Connections: Shift+right drag from a pin to another connects them (no menu); Esc drops a drag; a plain right
+    // click still opens the menu; lines meet the pins' faces and follow the turn; labels, Secret, One-way; Connect to…
+    // and stubs to places off the map; "Connected to" in the pane and the table ──
+    const conns = () => js(() => window.api.entity.list('connection'))
+    // A right press with Shift on a pin, moves (the menu event Linux sends with the press comes too), and a release.
+    const rightDrag = (fromId, to, opts = {}) => js((s, to, opts) => {
+      const el = document.querySelector(s), r = el.getBoundingClientRect(), c = { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+      const ev = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2, buttons: 2, shiftKey: true, pointerId: 1, isPrimary: true })
+      el.dispatchEvent(ev('pointerdown', c.x, c.y))
+      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: c.x, clientY: c.y, button: 2, shiftKey: true }))
+      window.dispatchEvent(ev('pointermove', (c.x + to.x) / 2, (c.y + to.y) / 2))
+      window.dispatchEvent(ev('pointermove', to.x, to.y))
+      if (!opts.hold) window.dispatchEvent(ev('pointerup', to.x, to.y))
+    }, pin(fromId) + ' .map-pin-drop', to, opts)
+    const releaseRight = to => js(to => window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, clientX: to.x, clientY: to.y, button: 2, pointerId: 1, isPrimary: true })), to)
+    await rightDrag('market', await center(pin('inn') + ' .map-pin-drop'))
+    await until(() => window.api.entity.list('connection').then(cs => cs.length === 1 && cs[0].a === 'market' && cs[0].b === 'inn'), 'the market and the inn connected by Shift+right drag')
+    await until(() => !!document.querySelector('.location-map .map-connection[data-a="market"][data-b="inn"]') && !!document.querySelector('.location-connection-pane'), 'the line drawn and the connection in the pane')
+    if (await js(() => !!document.querySelector('.location-menu'))) fail('Shift+right drag opened the menu')
+    // The line runs between the pins' faces (their tips' image points, 28.5px up), under the turn.
+    const lineAt = async () => {
+      const v = await mapView()
+      const want = [screenOf({ x: 0.45, y: 0.4 }, townImg, v), screenOf({ x: 0.25, y: 0.65 }, townImg, v)].map(p => ({ x: p.x, y: p.y - 28.5 }))
+      const got = await js(() => { const g = document.querySelector('.map-connection[data-a="market"][data-b="inn"]').dataset; return [{ x: +g.x1, y: +g.y1 }, { x: +g.x2, y: +g.y2 }] })
+      return got.every((p, i) => Math.hypot(p.x - want[i].x, p.y - want[i].y) < 0.5) ? null : JSON.stringify({ got, want, rotation: v.rotation })
+    }
+    if (await lineAt()) fail('The line does not meet the pins: ' + await lineAt())
+    // A plain right click still opens the pin's menu (one right after a drag's release is that release's own, ignored).
+    await sleep(400)
+    await mouse(pin('market'), 'contextmenu')
+    await until(() => !!document.querySelector('.location-menu'), 'the menu on a plain right click')
+    await js(() => window.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))
+    await until(() => !document.querySelector('.location-menu'), 'the menu closed')
+    // Esc drops a drag in progress: the line following the pointer goes, and the release connects nothing.
+    const chapelAt = await center(pin('chapel') + ' .map-pin-drop')
+    await rightDrag('market', chapelAt, { hold: true })
+    await until(() => !!document.querySelector('.map-connection-draft') && document.querySelector('.map-pin[data-id="chapel"]').classList.contains('droptarget'), 'a connection being drawn')
+    await sleep(200)
+    await screenshot('out/locations-connecting.png')
+    await key('Escape')
+    await until(() => !document.querySelector('.map-connection-draft'), 'the drag dropped by Esc')
+    await releaseRight(chapelAt)
+    await sleep(300)
+    if ((await conns()).length !== 1) fail('A drag dropped by Esc connected the places')
+    if (await js(() => document.querySelector('.location-summary .location-summary-name')?.textContent) !== 'Market Square') fail('Esc during a drag also stepped back in the page')
+    // Lines follow the turn: a quarter turn more, then back round to where it was.
+    for (let turn = 0; turn < 4; turn++) {
+      const was = await js(() => +document.querySelector('.location-map').dataset.rotation)
+      await js(() => document.querySelector('.location-map-tools [aria-label="Rotate"]').click())
+      await until(r => +document.querySelector('.location-map').dataset.rotation === (r + 90) % 360, 'the map turned', was)
+      await sleep(100)
+      if (await lineAt()) fail('The line does not follow the turn: ' + await lineAt())
+    }
+    // Double click a line without a label: its label typed at once; double click the label to change it.
+    await js(() => document.querySelector('.map-connection[data-a="market"] .map-connection-hit').dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true })))
+    await until(() => document.activeElement?.getAttribute('aria-label') === 'Label' && !!document.activeElement.closest('.map-connection-label'), 'the new label being typed on the map')
+    await typeInPlace('Harbour road')
+    await until(() => window.api.entity.list('connection').then(cs => cs[0].label === 'Harbour road'), 'the label saved')
+    await mouse('.location-map .map-connection-label span', 'dblclick')
+    await until(() => document.activeElement?.getAttribute('aria-label') === 'Label', 'the label being edited')
+    await typeInPlace('Harbour Road')
+    await until(() => window.api.entity.list('connection').then(cs => cs[0].label === 'Harbour Road') && document.querySelector('.location-map .map-connection-label')?.textContent === 'Harbour Road', 'the label changed')
+    if (await js(() => window.api.entity.list('location').then(ls => ls.length)) !== 10) fail('Double clicks on a line or its label made a place')
+    // Right click the line: Secret dashes it, One-way gives it an arrow, Reverse direction turns it round.
+    const lineMenu = async item => {
+      await js(() => document.querySelector('.map-connection .map-connection-hit').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300, button: 2 })))
+      await until(() => !!document.querySelector('.location-menu[aria-label="Connection"]'), 'the connection\'s menu')
+      await js(t => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === t).click(), item)
+    }
+    await lineMenu('Secret')
+    await until(() => document.querySelector('.map-connection')?.classList.contains('secret') && getComputedStyle(document.querySelector('.map-connection .map-connection-line')).strokeDasharray !== 'none', 'the line dashed when secret')
+    await lineMenu('One-way')
+    await until(() => !!document.querySelector('.map-connection.one-way .map-connection-arrow'), 'the arrow of a one-way line')
+    await lineMenu('Reverse direction')
+    await until(() => window.api.entity.list('connection').then(cs => cs[0].a === 'inn' && cs[0].b === 'market' && cs[0].oneWay && cs[0].secret), 'the direction reversed')
+    // Note… opens it in the pane with its note being written.
+    await lineMenu('Note…')
+    await until(() => document.querySelector('.location-connection-pane .notes-prose')?.getAttribute('contenteditable') === 'true', 'the note editable in the pane')
+    await js(() => { document.querySelector('.location-connection-pane .notes-prose').focus(); document.execCommand('insertText', false, 'Fog most mornings.') })
+    await until(() => window.api.entity.list('connection').then(cs => cs[0].note?.includes('Fog most mornings.')), 'the note saved')
+    if (await js(() => document.querySelector('.location-connection-ends').textContent) !== 'Tidewatch Inn → Market Square') fail('The connection\'s pane shows the wrong ends: ' + await js(() => document.querySelector('.location-connection-ends').textContent))
+    await sleep(200)
+    await screenshot('out/locations-connection.png')
+    // Connect to… from a pin's menu: a picker in the pane, every place with its path; double click connects.
+    await mouse(pin('market'), 'contextmenu')
+    await until(() => !!document.querySelector('.location-menu'), 'the market\'s menu')
+    await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Connect to…').click())
+    await until(() => !!document.querySelector('.location-picker-connect .location-connect-row'), 'the Connect to… picker')
+    if (await js(() => document.querySelector('.location-connect-row[data-id="nave"] .record-cell').textContent) !== 'Harrowmere › Old Chapel') fail('The picker does not show a place\'s path')
+    if (await js(() => !!document.querySelector('.location-connect-row[data-id="wreckers"], .location-connect-row[data-id="market"]'))) fail('The picker offers an event or the place itself')
+    await js(() => { const i = document.querySelector('.location-picker-connect input'); i.focus(); document.execCommand('insertText', false, 'abb') })
+    await until(() => document.querySelectorAll('.location-connect-row').length === 1, 'the picker searched')
+    await sleep(200)
+    await screenshot('out/locations-connect-picker.png')
+    await mouse('.location-connect-row[data-id="abbey"]', 'dblclick')
+    await until(() => window.api.entity.list('connection').then(cs => cs.some(c => c.a === 'market' && c.b === 'abbey')) && !document.querySelector('.location-picker-connect'), 'the market connected to the abbey, the picker closed')
+    // The abbey is off this map: a stub from the market, labelled with its name. The pane says what the market is connected to.
+    await until(() => document.querySelector('.map-connection-stub-label[data-far="abbey"]')?.textContent === 'Sunken Abbey', 'the stub to the abbey')
+    await until(() => document.querySelector('.location-summary .location-summary-connected')?.textContent === 'Sunken Abbey, ←Tidewatch Inn (Harbour Road)', 'the market\'s Connected to')
+    if (await js(() => !document.querySelector('.location-summary-connected [data-id="inn"] .location-connection-secret'))) fail('A secret connection is not marked in Connected to')
+    // A second connect to the inn does nothing: no duplicates.
+    await mouse(pin('inn'), 'contextmenu')
+    await until(() => !!document.querySelector('.location-menu'), 'the inn\'s menu')
+    await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Connect to…').click())
+    await until(() => !!document.querySelector('.location-connect-row[data-id="market"]'), 'the picker from the inn')
+    await mouse('.location-connect-row[data-id="market"]', 'dblclick')
+    await sleep(300)
+    if ((await conns()).length !== 2) fail('Connecting two connected places made another connection')
+    await key('Escape')
+    await until(() => !document.querySelector('.location-picker-connect'), 'the picker closed by Esc')
+    // An entry in Connected to on this map selects it.
+    await js(() => document.querySelector('.location-summary-connected [data-id="market"]').click())
+    await until(() => document.querySelector('.location-summary .location-summary-name')?.textContent === 'Market Square', 'the market selected from the inn\'s Connected to')
+    await sleep(200)
+    await screenshot('out/locations-connections.png')
+    // The table's Connected column.
+    await js(() => document.querySelector('.location-view-toggle').click())
+    await until(() => document.querySelector('.location-row[data-id="market"] .location-row-connected')?.textContent === 'Sunken Abbey, Tidewatch Inn', 'the table\'s Connected column')
+    await js(() => document.querySelector('.location-view-toggle').click())
+    await until(() => !!document.querySelector('.location-map .map-connection-stub-label'), 'the map again')
+    // The stub goes to the abbey, shown selected on the map holding it (the campaign's top level), its Connected to back.
+    await js(() => document.querySelector('.map-connection-stub-label[data-far="abbey"]').click())
+    await onPage('Drowned Bell')
+    await until(() => document.querySelector('.location-summary .location-summary-name')?.textContent === 'Sunken Abbey' && document.querySelector('.location-summary-connected')?.textContent === 'Market Square', 'the abbey selected at the top level')
+    await js(() => document.querySelector('.location-summary-connected [data-id="market"]').click())
+    await onPage('Harrowmere')
+    await until(() => document.querySelector('.location-summary .location-summary-name')?.textContent === 'Market Square', 'the market selected in the town again')
+    await key('Escape')
+
     // ── Show map to players: only pins revealed or with PCs there, named, with PC chips; it follows as PCs move ──
     await js(() => document.querySelector('.location-show-map').click())
     let player
@@ -301,6 +431,8 @@ app.whenReady().then(async () => {
     const untilPlayer = async (want, what) => { for (let i = 0; i < 60; i++) { if (await playerPins() === want) return; await sleep(100) } fail(`The Player window's map shows ${await playerPins()}, not ${want} (${what})`) }
     // The market and the chapel are revealed (the chapel with the PCs inside it); the inn is hidden. No keys.
     await untilPlayer('chapel:BIOld Chapel, market:Market Square', 'revealed pins')
+    // Connections are the DM's alone.
+    if (await pjs(() => !!document.querySelector('.location-connections, .map-connection, .map-connection-label'))) fail('The Player window shows connections')
     // Turned as the DM reads it: a quarter turn puts the chapel (right of the market, above it) below it.
     if (await pjs(() => { const m = document.querySelector('.player-map'), p = id => document.querySelector(`.player-map .map-pin[data-id="${id}"]`).getBoundingClientRect(); return m.dataset.rotation === '90' && p('chapel').top > p('market').top + 20 && !!m.querySelector('.location-map-layer img') }) !== true) fail("The Player window's map is not turned as the DM's")
     if (await pjs(() => !!document.querySelector('.player-map .map-pin-key, .player-map .map-pin-badge, .player-map .map-pin-hidden'))) fail('The Player window shows keys, badges or hidden marks')
@@ -308,7 +440,7 @@ app.whenReady().then(async () => {
     await mouse(pin('inn'), 'contextmenu')
     await until(() => !!document.querySelector('.location-menu'), 'the pin\'s menu')
     const items = await js(() => [...document.querySelectorAll('.location-menu > button, .location-menu > .location-menu-sub > button')].map(b => b.textContent).join('|'))
-    if (items !== 'Open Tidewatch InnEnter|Move PCs|Show to players|Move pinShift+drag|Remove from map|Delete') fail('The pin\'s menu is wrong: ' + items)
+    if (items !== 'Open Tidewatch InnEnter|Move PCs|Show to players|Connect to…|Move pinShift+drag|Remove from map|Delete') fail('The pin\'s menu is wrong: ' + items)
     await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Move PCs').click())
     await until(() => document.querySelectorAll('.location-menu .location-menu-sub .record-menu button').length === 3, 'the Move PCs submenu')
     if (await js(() => [...document.querySelectorAll('.location-menu-sub .record-menu button')].map(b => b.textContent).join('|')) !== 'All PCs|Brannocin Nave|Ilsain Nave') fail('The Move PCs submenu is wrong')
@@ -403,6 +535,11 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.location-party-mark')?.textContent === 'The party is here', 'the banner saying the party is here')
     await sleep(300)
     await screenshot('out/locations-town-after.png')
+
+    // ── Deleting a place deletes its connections ──
+    await js(() => window.api.entity.delete('location', 'abbey'))
+    await until(() => window.api.entity.list('connection').then(cs => cs.length === 1 && cs[0].a === 'inn'), 'the abbey\'s connection deleted with it')
+    await until(() => !document.querySelector('.map-connection-stub'), 'the stub gone')
 
     // ── Home shows where the party is, the path of places a link each; split, each PC's place ──
     await nav('Home')

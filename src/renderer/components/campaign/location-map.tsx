@@ -7,9 +7,11 @@
 // menu; Ctrl+Z puts the last move back; double click on the map's background makes a place there, its name typed at
 // once; places not on the map wait in a strip along the box's top, to be dragged on. PC chips drag onto a pin or a row
 // to move that PC there. Pins keep their screen size at any zoom; their positions are image coordinates
-// (@common/location-map: toScreen, toImage).
+// (@common/location-map: toScreen, toImage). Connections (location-connections.tsx) are lines between pins, under them,
+// and stubs to places off the map; Shift+right drag from a pin to another connects them (released anywhere else, or
+// Esc, it doesn't), and a Shift+right click with no drag opens the pin's menu as a right click does.
 
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import type { Location } from '@common/types'
 import { duplicateKeys, fitView, isDuplicateKey, keyLabel, parseKey, toImage, toScreen, zoomAt, type MapView } from '@common/location-map'
 import { useCampaignStore } from '../../stores/campaign-store'
@@ -21,6 +23,7 @@ import { Icon } from '../shared/Icon'
 import { WarningIcon } from './level-warnings'
 import { MapImage, MapPin, SKETCH_SIZE, useBoxSize, useImageSize } from './location-pin'
 import { EncounterCell, PcChips, draggedPc, pinPcs, useActivePcs, useEncounterFacts, useUnfoundWorth, worthText } from './location-places'
+import { ConnectedTo, ConnectionActionsContext, ConnectionLayer } from './location-connections'
 
 export type Pos = { x: number; y: number }
 
@@ -80,6 +83,10 @@ export interface PlacesProps {
   canSketch: boolean
   shift: boolean
   onBack?: () => void
+  /** The connection shown in the pane (highlighted on the map). */
+  selectedConnectionId: string | null
+  /** Shift+right drag from one pin to another. */
+  onConnect: (a: string, b: string) => void
 }
 
 /**
@@ -193,6 +200,47 @@ function PlaceMap(props: PlacesProps) {
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
   }
+  // Shift+right drag from a pin: a line follows the pointer; released over another pin, they're connected. Without a
+  // drag it opens the pin's menu (on Linux the menu event comes with the press, so the release opens it); either way
+  // the menu event that follows the release (on Windows) is ignored.
+  const [linking, setLinking] = useState<{ from: Location; to: Pos; over: string | null } | null>(null)
+  const quietMenu = useRef(0)
+  const startLink = (e: React.PointerEvent, place: Location): boolean => {
+    if (e.button !== 2 || !e.shiftKey || !shown || !size) return false
+    e.preventDefault()
+    e.stopPropagation()
+    const start = { x: e.clientX, y: e.clientY }
+    let moved = false
+    const pinAt = (x: number, y: number) => {
+      const id = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('.location-map .map-pin')?.dataset.id
+      return id && id !== place.id ? id : null
+    }
+    const move = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 4) return
+      moved = true
+      setLinking({ from: place, to: local(ev.clientX, ev.clientY), over: pinAt(ev.clientX, ev.clientY) })
+    }
+    const end = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('keydown', key, true)
+      setLinking(null)
+      quietMenu.current = Date.now()
+    }
+    const up = (ev: PointerEvent) => {
+      if (ev.button !== 2) return
+      end()
+      if (!moved) { onMenu(place.id, ev.clientX, ev.clientY); return }
+      const to = pinAt(ev.clientX, ev.clientY)
+      if (to) props.onConnect(place.id, to)
+    }
+    // Esc drops it (before the page's Esc, which would deselect).
+    const key = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); end() } }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('keydown', key, true)
+    return true
+  }
   const startMove = (e: React.PointerEvent, place: Location) => {
     if (!e.shiftKey || e.button !== 0 || !place.mapPos || !shown || !size) return
     e.preventDefault()
@@ -217,8 +265,9 @@ function PlaceMap(props: PlacesProps) {
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
   }
+  const actions = useContext(ConnectionActionsContext)
   return (
-    <div ref={box} tabIndex={0} aria-label="Map" className={`location-map${placing ? ' placing' : ''}${dragOver ? ' dragover' : ''}${shift ? ' shift' : ''}`}
+    <div ref={box} tabIndex={0} aria-label="Map" className={`location-map${placing ? ' placing' : ''}${dragOver ? ' dragover' : ''}${shift ? ' shift' : ''}${linking ? ' linking' : ''}`}
       style={{ position: 'absolute', inset: 0 }}
       data-scale={shown?.scale} data-x={shown?.x} data-y={shown?.y} data-rotation={rotation}
       onPointerDown={startPan}
@@ -233,7 +282,7 @@ function PlaceMap(props: PlacesProps) {
         onSelect(null)
       }}
       onDoubleClick={e => {
-        if (placing || (e.target as HTMLElement).closest('.map-pin, button, .location-map-strip')) return
+        if (placing || (e.target as HTMLElement).closest('.map-pin, button, .location-map-strip, .map-connection, .map-connection-label')) return
         const at = imageAt(e.clientX, e.clientY)
         if (at) onNewAt(at)
       }}
@@ -258,14 +307,17 @@ function PlaceMap(props: PlacesProps) {
         onSelect(p.id)
       }}>
       {shown && size && <MapImage url={here.mapImageId ? url : null} size={size} rotation={rotation} view={shown} />}
+      {shown && size && boxSize && <ConnectionLayer parentId={here.id} box={boxSize} selectedId={props.selectedConnectionId} panned={panned}
+        tipOf={p => p.mapPos ? toScreen(moving?.id === p.id ? moving.pos : p.mapPos, size, rotation, shown) : null}
+        draft={linking && { from: linking.from, to: linking.to }} onSelect={id => actions.select(id)} onMenu={actions.menu} onFollow={actions.follow} />}
       {shown && size && places.filter(p => p.mapPos).map(p => {
         const at = toScreen(moving?.id === p.id ? moving.pos : p.mapPos!, size, rotation, shown)
         return <Pin key={p.id} place={p} at={at} prefix={here.keyPrefix} dup={isDuplicateKey(dups, p.key)} selected={selectedId === p.id}
-          pcs={pinPcs(locations, pcs, p.id)} renaming={props.renamingId === p.id} onRenameEnd={props.onRenameEnd} onSave={onSave}
-          onPointerDown={e => startMove(e, p)}
+          pcs={pinPcs(locations, pcs, p.id)} renaming={props.renamingId === p.id} onRenameEnd={props.onRenameEnd} onSave={onSave} linkTarget={linking?.over === p.id}
+          onPointerDown={e => { if (!startLink(e, p)) startMove(e, p) }}
           onClick={e => { e.stopPropagation(); if (!placing) onSelect(p.id) }}
           onDoubleClick={e => { e.stopPropagation(); onOpen(p.id) }}
-          onContextMenu={e => { e.preventDefault(); e.stopPropagation(); onMenu(p.id, e.clientX, e.clientY) }} />
+          onContextMenu={e => { e.preventDefault(); e.stopPropagation(); if (!e.shiftKey && !linking && Date.now() - quietMenu.current > 250) onMenu(p.id, e.clientX, e.clientY) }} />
       })}
       {placing && <span className="location-map-placing" style={{ position: 'absolute', left: '50%', bottom: 8, transform: 'translateX(-50%)', zIndex: 3, background: 'var(--surface)', border: '1px solid var(--border)', padding: '2px 8px', fontSize: 12 }}>
         {places.find(p => p.id === placing)?.name}: click where it goes (Esc cancels)</span>}
@@ -289,7 +341,7 @@ function KeyText({ place, prefix, dup }: { place: Location; prefix: string | und
   return <>{dup && <WarningIcon icon="triangle-exclamation-point" text={`Two places have ${label}`} />}{label}</>
 }
 
-function Pin({ place, at, prefix, dup, selected, pcs, renaming, onRenameEnd, onSave, ...handlers }: {
+function Pin({ place, at, prefix, dup, selected, pcs, renaming, onRenameEnd, onSave, linkTarget, ...handlers }: {
   place: Location
   /** Its tip in the map's box, in pixels. */
   at: Pos
@@ -300,6 +352,8 @@ function Pin({ place, at, prefix, dup, selected, pcs, renaming, onRenameEnd, onS
   renaming: boolean
   onRenameEnd: () => void
   onSave: (place: Location, patch: Partial<Location>) => void
+  /** The pin a connection being drawn would end at. */
+  linkTarget: boolean
 } & Pick<React.HTMLAttributes<HTMLDivElement>, 'onPointerDown' | 'onClick' | 'onDoubleClick' | 'onContextMenu'>) {
   const xp = useEncounterXp()
   const party = useParty()
@@ -308,7 +362,7 @@ function Pin({ place, at, prefix, dup, selected, pcs, renaming, onRenameEnd, onS
   const label = keyLabel(place.key, prefix)
   return (
     <MapPin id={place.id} name={place.name || 'Unnamed location'} x={at.x} y={at.y} faceImageId={place.sceneImageId ?? place.mapImageId}
-      faceText={label || (place.name.trim()[0] ?? '?').toUpperCase()} hidden={!place.revealed} selected={selected} droptarget={dropping}
+      faceText={label || (place.name.trim()[0] ?? '?').toUpperCase()} hidden={!place.revealed} selected={selected} droptarget={dropping || linkTarget}
       tabIndex={0} role="button" aria-label={`${label ? label + ' ' : ''}${place.name}`} title={!place.revealed ? 'Hidden from players' : undefined}
       keyText={label ? <span className="map-pin-key"><KeyText place={place} prefix={prefix} dup={dup} /></span> : undefined}
       label={renaming ? <InPlaceText value={place.name} autoEdit label="Name" onCommit={name => { if (name) onSave(place, { name }) }} onEditEnd={onRenameEnd} /> : undefined}
@@ -329,7 +383,7 @@ function dropPc(locationId: string) {
   if (pc && pc.locationId !== locationId) void window.api.entity.save('player-character', { ...pc, locationId, updatedAt: new Date().toISOString() })
 }
 
-/** The places as a table: key, name, encounter (level and difficulty), treasure not yet found, the PCs there. */
+/** The places as a table: key, name, encounter (level and difficulty), treasure not yet found, the PCs there, the places connected to it. */
 function PlacesTable({ here, places, selectedId, onSelect, onOpen, onMenu, renamingId, onRenameEnd, onSave }: PlacesProps) {
   const xp = useEncounterXp()
   const party = useParty()
@@ -340,7 +394,7 @@ function PlacesTable({ here, places, selectedId, onSelect, onOpen, onMenu, renam
   const [dropOn, setDropOn] = useState<string | null>(null)
   return (
     <div className="location-table" role="grid" aria-label="Places">
-      <div className="sb-columns" role="row"><span>Key</span><span>Name</span><span>Encounter</span><span title="Not yet found">Treasure</span><span>PCs</span></div>
+      <div className="sb-columns" role="row"><span>Key</span><span>Name</span><span>Encounter</span><span title="Not yet found">Treasure</span><span>PCs</span><span>Connected</span></div>
       {places.length === 0
         ? <div className="location-empty">No places</div>
         : <div className="striped-rows">
@@ -367,6 +421,7 @@ function PlacesTable({ here, places, selectedId, onSelect, onOpen, onMenu, renam
                   <EncounterCell locationId={p.id} xp={xp} party={party} />
                   <span className="location-row-treasure" style={{ whiteSpace: 'nowrap', color: worth.get(p.id) ? undefined : 'var(--muted)' }}>{worthText(worth.get(p.id)) || '–'}</span>
                   <span className="party-chips-inline">{here_.length ? <PcChips pcs={here_} draggable /> : null}</span>
+                  <span className="location-row-connected" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}><ConnectedTo id={p.id} terse none={<span style={{ color: 'var(--muted)' }}>–</span>} /></span>
                 </div>
               )
             })}

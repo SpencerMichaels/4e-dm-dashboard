@@ -9,6 +9,8 @@ import { Icon } from '../shared/Icon'
 export interface MenuItem {
   label: React.ReactNode
   icon?: string
+  /** A toggle (Secret, One-way): a checkbox in place of its icon. */
+  checked?: boolean
   /** A color dot before the label (a PC's). */
   dot?: string
   hint?: string
@@ -62,11 +64,11 @@ function MenuList({ items, onClose, sub, style, className, label }: {
       }}>
       {items.map((item, i) => {
         const button = (
-          <button role="menuitem" data-index={i} title={item.title} className={`${item.danger ? 'danger' : 'neutral'}${item.className ? ' ' + item.className : ''}`}
+          <button role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={item.checked} data-index={i} title={item.title} className={`${item.danger ? 'danger' : 'neutral'}${item.className ? ' ' + item.className : ''}`}
             aria-haspopup={item.submenu ? 'menu' : undefined} aria-expanded={item.submenu ? open === i : undefined}
             onClick={() => { if (item.submenu) { openSub(i); return } onClose(); item.onSelect?.() }}
             onDoubleClick={item.onDoubleClick && (() => { onClose(); item.onDoubleClick!() })}>
-            {item.icon && <Icon name={item.icon} />}
+            {item.checked !== undefined ? <Icon name={item.checked ? 'square-check' : 'square'} /> : item.icon && <Icon name={item.icon} />}
             {item.dot && <span className="location-menu-dot" style={{ background: item.dot }} />}
             <span>{item.label}</span>
             {item.hint && <span className="location-menu-hint">{item.hint}</span>}

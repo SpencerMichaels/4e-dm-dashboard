@@ -5,6 +5,8 @@
 // (location-map.tsx), and at the right one location at a time (location-pane.tsx): this one, or the place or event
 // selected. No edit mode: text is edited in place by double click, pins move by Shift+drag, a menu (right click, or ⋯)
 // holds the rest. Esc steps back one thing at a time: a field, a menu or dialog, a picker, Move pin, the selection.
+// Connections between places (location-connections.tsx) are drawn on the map, made by Shift+right drag or Connect to…,
+// and shown in the pane when selected.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Location } from '@common/types'
@@ -23,6 +25,7 @@ import { LocationPath, movePcs, useActivePcs } from './location-places'
 import { PlacesBox, hasMap, usePlacesView, type Here, type Pos } from './location-map'
 import { LocationPane, type PaneMode } from './location-pane'
 import { Menu, type MenuItem } from './location-menus'
+import { ConnectionActionsContext, connectPlaces, connectionMenu, type ConnectionActions } from './location-connections'
 import '../creature/statblock.css'
 import './location-map.css'
 
@@ -70,7 +73,7 @@ function PlacePage({ stored, selectId }: { stored: Location; selectId?: string }
   return <LocationPage here={here} bannerImageId={location.sceneImageId} selectId={selectId} onSaveHere={save} onSetMap={setMap} />
 }
 
-type MenuState = { kind: 'place'; id: string; x: number; y: number } | { kind: 'page'; x: number; y: number; mapOnly?: boolean }
+type MenuState = { kind: 'place'; id: string; x: number; y: number } | { kind: 'page'; x: number; y: number; mapOnly?: boolean } | { kind: 'connection'; id: string; x: number; y: number }
 
 function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   here: Here
@@ -104,6 +107,18 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   const select = (id: string | null) => { setSelectedId(id); setMode({ kind: 'here' }) }
   const open = (id: string) => setView({ type: 'location', locationId: id })
   const back = () => here.up && setView({ type: 'location', locationId: here.up.id, selectId: here.id })
+  // Connections: an end on this map is selected; any other is shown selected on the map holding it.
+  const connectionActions: ConnectionActions = {
+    follow: id => {
+      if (places.some(p => p.id === id)) { select(id); return }
+      const l = latest(id)
+      if (l) setView({ type: 'location', locationId: parentOf(useCampaignStore.getState().locations, l), selectId: id })
+    },
+    select: (id, note) => { setSelectedId(null); setMode({ kind: 'connection', id, ...(note && { note: Date.now() }) }) },
+    menu: (id, x, y) => setMenu({ kind: 'connection', id, x, y }),
+  }
+  const connect = async (a: string, b: string) => { const c = await connectPlaces(a, b); if (c) connectionActions.select(c.id) }
+  const connectFrom = (id: string) => { setSelectedId(id === here.id ? null : id); setMode({ kind: 'connect', from: id }) }
   const latest = (id: string) => useCampaignStore.getState().locations.find(l => l.id === id)
   const create = async (patch: Partial<Location>) => {
     const l: Location = { id: generateId(), name: patch.event ? 'New Event' : 'New Location', description: '', tags: [], createdAt: now(), updatedAt: now(), ...(here.id && { parentId: here.id }), ...patch }
@@ -186,6 +201,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
         ],
       } as MenuItem] : []),
       ...(!l.event ? [{ label: l.revealed ? 'Hide from players' : 'Show to players', icon: l.revealed ? 'eye-off' : 'eye', separated: true, onSelect: () => void saveLocation(l, { revealed: l.revealed ? undefined : true }) } as MenuItem] : []),
+      ...(!l.event ? [{ label: 'Connect to…', icon: 'link', title: 'A way from here to another place (or Shift+right drag to a pin)', onSelect: () => connectFrom(id) } as MenuItem] : []),
       ...(!l.event && l.mapPos && map && !table ? [{ label: 'Move pin', icon: 'move', hint: 'Shift+drag', onSelect: () => { select(id); setPlacing(id) } } as MenuItem] : []),
       ...(!l.event && l.mapPos ? [{ label: 'Remove from map', icon: 'map-pin-off', onSelect: () => { undo.current.push({ id, pos: l.mapPos }); void saveLocation(l, { mapPos: undefined }) } } as MenuItem] : []),
       { label: 'Delete', icon: 'trash', danger: true, separated: true, onSelect: () => setDeleting(l) },
@@ -196,6 +212,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
       { label: bannerImageId ? 'Replace banner' : 'Add banner', icon: 'image', title: 'Its banner, also the Player window\'s background', onSelect: () => void pickImage('sceneImageId') },
       ...(bannerImageId ? [{ label: 'Remove banner', icon: 'image-off', onSelect: () => onSaveHere({ sceneImageId: undefined }) }] : []),
     ] : []),
+    ...(!mapOnly && here.location && !isEvent ? [{ label: 'Connect to…', icon: 'link', title: 'A way from here to another place', onSelect: () => connectFrom(here.location!.id) } as MenuItem] : []),
     ...(!isEvent ? [
       { label: here.mapImageId ? 'Replace map' : 'Add map', icon: 'map', title: 'A map of this place, seen from above: its places are pins on it', separated: !mapOnly && !!here.location, onSelect: () => void pickMap() },
       ...(map ? [{ label: 'Remove map', icon: 'image-off', onSelect: () => onSetMap({ mapImageId: undefined, mapSketch: undefined, mapRotation: undefined }) }] : []),
@@ -205,6 +222,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   ]
 
   const deletingInside = deleting ? locations.filter(l => l.parentId === deleting.id).length : 0
+  const menuConnection = menu?.kind === 'connection' ? useCampaignStore.getState().connections.find(c => c.id === menu.id) : undefined
   const paneProps = {
     here, selected, mode, onMode: setMode, onSelect: select, onOpen: open, onSave: saveLocation, onSaveHere, onNewEvent: newEvent,
     renamingId: renamingAt === 'summary' ? renamingId : null, onRenameEnd: () => setRenamingId(null),
@@ -212,6 +230,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   return (
     // The banner stays put, reaching the window's edges (the main area neither pads nor scrolls this page,
     // AppShell.module.css); nothing under it scrolls but the right pane (the map zooms and pans in its box, the table scrolls inside it).
+    <ConnectionActionsContext.Provider value={connectionActions}>
     <div className="location-page" style={{ height: '100%', padding: 'var(--space-6) var(--space-6) 0', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <LocationBanner here={here} imageId={bannerImageId} onRename={name => onSaveHere({ name })} table={table} onToggleView={toggleView}
         onPartyHere={partyHere} onMenu={(x, y) => setMenu({ kind: 'page', x, y })} />
@@ -226,15 +245,16 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
                   onMenu={(id, x, y) => { select(id); setMenu({ kind: 'place', id, x, y }) }} onMapMenu={(x, y) => setMenu({ kind: 'page', x, y, mapOnly: true })}
                   placing={placing} renamingId={renamingAt === 'row' || renamingAt === 'pin' ? renamingId : null} onRenameEnd={() => setRenamingId(null)}
                   onSave={(l, patch) => void saveLocation(latest(l.id) ?? l, patch)} onMoved={moved} onNewAt={newAt} onNewPlace={newPlace}
-                  onSetMap={onSetMap} onRotate={rotate} canSketch={!!here.location} shift={shift} onBack={here.up ? back : undefined} />
+                  onSetMap={onSetMap} onRotate={rotate} canSketch={!!here.location} shift={shift} onBack={here.up ? back : undefined}
+                  selectedConnectionId={mode.kind === 'connection' ? mode.id : null} onConnect={(a, b) => void connect(a, b)} />
               </div>
               <div className="location-side" style={{ flex: '0 1 520px', minWidth: 360, overflowY: 'auto', overflowX: 'hidden', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
                 <LocationPane {...paneProps} />
               </div>
             </>}
       </div>
-      {menu && <Menu x={menu.x} y={menu.y} onClose={() => setMenu(null)} label={menu.kind === 'place' ? 'Place' : 'Location'}
-        items={menu.kind === 'place' ? placeMenu(menu.id) : pageMenu(menu.mapOnly)} />}
+      {menu && <Menu x={menu.x} y={menu.y} onClose={() => setMenu(null)} label={menu.kind === 'place' ? 'Place' : menu.kind === 'connection' ? 'Connection' : 'Location'}
+        items={menu.kind === 'place' ? placeMenu(menu.id) : menu.kind === 'connection' ? (menuConnection ? connectionMenu(menuConnection, connectionActions) : []) : pageMenu(menu.mapOnly)} />}
       {renumbering && <RenumberDialog places={places} prefix={here.keyPrefix} onClose={() => setRenumbering(false)} />}
       {deleting && (
         <ConfirmDialog
@@ -243,6 +263,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
           onCancel={() => setDeleting(null)} />
       )}
     </div>
+    </ConnectionActionsContext.Provider>
   )
 }
 

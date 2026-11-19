@@ -1,0 +1,343 @@
+// Connections on the location page (@common/location-connections): the lines between pins and the stubs to places off
+// the map (drawn by location-map.tsx under its pins, in their paper and ink), the "Connected to" fact (a place's summary,
+// this location's pane, the table's column), a connection's pane (its ends, label, Secret, One-way, note), its menu
+// (right click a line, a stub or an entry), and the Connect to… picker. The page provides what a click does
+// (ConnectionActions): an end on this map is selected, any other is shown on the map holding it.
+
+import { createContext, useContext, useMemo, useState } from 'react'
+import type { Connection, Location } from '@common/types'
+import { ancestorsOf, byName } from '@common/location-tree'
+import { connectionBetween, connectionsOf, directionFrom, liveConnections, mapConnections, newConnection, otherEnd, reversed, stubDirections } from '@common/location-connections'
+import { useCampaignStore } from '../../stores/campaign-store'
+import { generateId } from '@common/utils/id'
+import { Icon } from '../shared/Icon'
+import { InPlaceText } from '../shared/InPlaceText'
+import { RecordCount } from '../compendium/RecordList'
+import { useLiveRecord } from '../treasure/treasure-data'
+import { Description } from './location-pane'
+import type { MenuItem } from './location-menus'
+
+const now = () => new Date().toISOString()
+
+export function saveConnection(c: Connection, patch: Partial<Connection>) {
+  const latest = useCampaignStore.getState().connections.find(x => x.id === c.id) ?? c
+  return window.api.entity.save('connection', { ...latest, ...patch, updatedAt: now() })
+}
+
+/** Connects two places; nothing when they are connected already (or one is gone, or an event). The new one, if made. */
+export async function connectPlaces(a: string, b: string): Promise<Connection | null> {
+  const { connections, locations } = useCampaignStore.getState()
+  const c = newConnection(connections, locations, a, b, generateId(), now())
+  if (c) await window.api.entity.save('connection', c as unknown as Record<string, unknown>)
+  return c
+}
+
+/** The connections whose ends both exist (a stable array while neither list changes). */
+export function useConnections(): Connection[] {
+  const connections = useCampaignStore(s => s.connections)
+  const locations = useCampaignStore(s => s.locations)
+  return useMemo(() => liveConnections(connections, locations), [connections, locations])
+}
+
+/** What a map draws: lines between its pins, stubs to places off it. */
+export function useMapConnections(parentId: string | undefined) {
+  const connections = useCampaignStore(s => s.connections)
+  const locations = useCampaignStore(s => s.locations)
+  return useMemo(() => mapConnections(connections, locations, parentId), [connections, locations, parentId])
+}
+
+/** What the page does when a connection or one of its ends is clicked. */
+export interface ConnectionActions {
+  /** Go to a place: selected if on this map, else shown selected on the map holding it. */
+  follow: (id: string) => void
+  /** Show a connection in the pane (`note`: its note editable at once). */
+  select: (id: string, note?: boolean) => void
+  /** A connection's menu at a point. */
+  menu: (id: string, x: number, y: number) => void
+}
+
+export const ConnectionActionsContext = createContext<ConnectionActions>({ follow: () => {}, select: () => {}, menu: () => {} })
+
+/** A connection's menu: Secret, One-way (and Reverse direction), Note…, Remove. */
+export function connectionMenu(c: Connection, actions: ConnectionActions): MenuItem[] {
+  return [
+    { label: 'Secret', checked: !!c.secret, title: 'The players don\'t know of it (drawn dashed)', onSelect: () => void saveConnection(c, { secret: c.secret ? undefined : true }) },
+    { label: 'One-way', checked: !!c.oneWay, title: 'It goes one way only (an arrow)', onSelect: () => void saveConnection(c, { oneWay: c.oneWay ? undefined : true }) },
+    ...(c.oneWay ? [{ label: 'Reverse direction', icon: 'arrow-left-right', onSelect: () => void saveConnection(c, { a: c.b, b: c.a }) } as MenuItem] : []),
+    { label: 'Note…', icon: 'notebook-pen', separated: true, onSelect: () => actions.select(c.id, true) },
+    { label: 'Remove', icon: 'trash', danger: true, separated: true, onSelect: () => void window.api.entity.delete('connection', c.id) },
+  ]
+}
+
+/** How an end shows from `id`'s side: an arrow for a one-way connection (→ out, ← in), a lock for a secret one. */
+function Marks({ c, from }: { c: Connection; from: string }) {
+  const dir = directionFrom(c, from)
+  return <>
+    {c.secret && <Icon name="lock" label="Secret" className="location-connection-secret" />}
+    {dir !== 'both' && <span className="location-connection-dir" aria-label={dir === 'out' ? 'One-way, to it' : 'One-way, from it'}>{dir === 'out' ? '→' : '←'}</span>}
+  </>
+}
+
+/** Its tooltip from `id`'s side: the label, then what it is. */
+function describe(c: Connection, from: string, far: string): string {
+  const dir = directionFrom(c, from)
+  return [c.label, c.secret && 'secret', dir === 'out' ? `one-way to ${far}` : dir === 'in' ? `one-way from ${far}` : '', c.note && 'has a note'].filter(Boolean).join(' · ')
+}
+
+/**
+ * The places connected to `id`, each a link (click: follow it; right click: the connection's menu), with its marks and
+ * label. `terse`: names only (the table's column), everything in the tooltip. `none` when it has none.
+ */
+export function ConnectedTo({ id, terse, none = null }: { id: string; terse?: boolean; none?: React.ReactNode }) {
+  const connections = useConnections()
+  const locations = useCampaignStore(s => s.locations)
+  const actions = useContext(ConnectionActionsContext)
+  const mine = useMemo(() => {
+    const name = (x: string) => locations.find(l => l.id === x)?.name || 'Unnamed location'
+    return connectionsOf(connections, id).map(c => ({ c, far: otherEnd(c, id), name: name(otherEnd(c, id)) })).sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
+  }, [connections, locations, id])
+  if (!mine.length) return <>{none}</>
+  if (terse) return (
+    <span className="location-connected" title={mine.map(m => m.name + (describe(m.c, id, m.name) ? ` (${describe(m.c, id, m.name)})` : '')).join('\n')}>
+      {mine.map(m => m.name).join(', ')}
+    </span>
+  )
+  return (
+    <span className="location-connected">
+      {mine.map((m, i) => (
+        <span key={m.c.id} className="location-connection-entry" data-connection={m.c.id}>
+          {i > 0 && ', '}
+          <a href="#" className="location-connection-link" data-id={m.far} title={describe(m.c, id, m.name) || undefined}
+            onClick={e => { e.preventDefault(); e.stopPropagation(); actions.follow(m.far) }}
+            onContextMenu={e => { e.preventDefault(); e.stopPropagation(); actions.menu(m.c.id, e.clientX, e.clientY) }}>
+            <Marks c={m.c} from={id} />{m.name}
+          </a>
+          {m.c.label && <span style={{ color: 'var(--muted)' }}> ({m.c.label})</span>}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+/** A connection selected: its ends (links), label (double click), Secret, One-way (and Reverse), its note; remove in its header. */
+export function ConnectionPane({ connection: stored, editNote }: { connection: Connection; editNote?: number }) {
+  const [c, save] = useLiveRecord(stored, 'connection')
+  const locations = useCampaignStore(s => s.locations)
+  const actions = useContext(ConnectionActionsContext)
+  const name = (id: string) => locations.find(l => l.id === id)?.name || 'Unnamed location'
+  const end = (id: string) => (
+    <a href="#" className="location-connection-link" data-id={id} title={`Go to ${name(id)}`} style={{ color: 'inherit' }}
+      onClick={e => { e.preventDefault(); actions.follow(id) }}>{name(id)}</a>
+  )
+  const check = (cls: string, on: boolean, title: string, onChange: (on: boolean) => void, label: string) => (
+    <label className={cls} title={title} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+      <input type="checkbox" checked={on} onChange={e => onChange(e.target.checked)} aria-label={label} />{on ? 'yes' : 'no'}
+    </label>
+  )
+  return (
+    <div className="stat-block-4e location-connection-pane" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
+      <div className="sb-header" style={{ gap: 6 }}>
+        <span className="sb-name location-connection-ends" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {end(c.a)} {c.oneWay ? '→' : '↔'} {end(c.b)}
+        </span>
+        <button className="sb-icon-btn location-connection-remove" style={{ marginLeft: 'auto' }} onClick={() => void window.api.entity.delete('connection', c.id)}
+          aria-label="Remove connection" title="Remove this connection"><Icon name="trash" /></button>
+      </div>
+      <dl className="location-facts">
+        <dt>Label</dt>
+        <dd><InPlaceText className="location-connection-label" value={c.label ?? ''} placeholder="None" label="Label" title="Double click to change the label"
+          onCommit={label => save({ label: label || undefined })} /></dd>
+        <dt>Secret</dt>
+        <dd>{check('location-connection-secret-toggle', !!c.secret, 'The players don\'t know of it (drawn dashed)', on => save({ secret: on || undefined }), 'Secret')}</dd>
+        <dt>One-way</dt>
+        <dd style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {check('location-connection-oneway-toggle', !!c.oneWay, `It goes one way only, from ${name(c.a)} to ${name(c.b)}`, on => save({ oneWay: on || undefined }), 'One-way')}
+          {/* Kept in place while two-way, so the toggle moves nothing. */}
+          <button className="sb-icon-btn location-connection-reverse" style={{ visibility: c.oneWay ? 'visible' : 'hidden' }} tabIndex={c.oneWay ? 0 : -1}
+            onClick={() => save(reversed(c))} aria-label="Reverse direction" title="Reverse direction"><Icon name="arrow-left-right" /></button>
+        </dd>
+      </dl>
+      <Description key={editNote ?? 0} className="location-connection-note" value={c.note ?? ''} onChange={note => save({ note: note.trim() ? note : undefined })}
+        autoEdit={!!editNote} empty="No note" label="Note" placeholder="What the way is like, who uses it, how to find it…"
+        style={{ borderTop: '1px solid var(--sb-separator)', borderBottom: 'none' }} />
+    </div>
+  )
+}
+
+/**
+ * Connect to…: every place (not events, not itself), searched by name, each with the path of places holding it; click
+ * picks, double click (or Enter) connects and closes. A place connected already is shown so, and does nothing.
+ */
+export function ConnectPicker({ from, onDone }: { from: Location; onDone: (made: Connection | null) => void }) {
+  const locations = useCampaignStore(s => s.locations)
+  const connections = useConnections()
+  const [search, setSearch] = useState('')
+  const [pick, setPick] = useState<string | null>(null)
+  const all = useMemo(() => locations.filter(l => !l.event && l.id !== from.id)
+    .map(l => ({ l, path: ancestorsOf(locations, l.id).map(a => a.name).join(' › ') }))
+    .sort((a, b) => a.path.localeCompare(b.path, 'en', { numeric: true }) || byName(a.l, b.l)), [locations, from.id])
+  const q = search.trim().toLowerCase()
+  const rows = q ? all.filter(r => r.l.name.toLowerCase().includes(q)) : all
+  const connect = async (id: string) => { if (connectionBetween(connections, from.id, id)) return; onDone(await connectPlaces(from.id, id)) }
+  const cols = '1fr 1fr'
+  return (
+    <div className="location-picker location-picker-connect" aria-label={`Connect ${from.name} to`} style={{ display: 'flex', flexDirection: 'column', minHeight: 0, flex: 1 }}>
+      <div className="stat-block-4e record-compendium" style={{ flex: '0 1 auto', display: 'flex', flexDirection: 'column', minHeight: 0, fontSize: 12 }}>
+        <div className="sb-header" style={{ flexShrink: 0 }}>
+          <input className="ghost sb-name" value={search} autoFocus placeholder={`Connect ${from.name || 'it'} to…`} aria-label="Search places"
+            onChange={e => setSearch(e.target.value)} style={{ color: 'inherit', flex: 1 }}
+            onKeyDown={e => { if (e.key === 'Enter' && (pick ?? rows[0]?.l.id)) { e.preventDefault(); void connect(pick ?? rows[0].l.id) } }} />
+        </div>
+        <div className="record-columns" style={{ gridTemplateColumns: cols }}><span>Name</span><span>In</span></div>
+        <div style={{ overflowY: 'auto', minHeight: 0 }}>
+          {rows.length === 0
+            ? <div className="record-empty">No matching places</div>
+            : rows.map(({ l, path }) => {
+                const done = !!connectionBetween(connections, from.id, l.id)
+                return (
+                  <div key={l.id} data-id={l.id} tabIndex={0} className={`record-row location-connect-row${pick === l.id ? ' active' : ''}`}
+                    style={{ gridTemplateColumns: cols, ...(done && { color: 'var(--muted)' }) }} title={done ? 'Connected already' : 'Double click to connect'}
+                    onClick={() => setPick(l.id)} onDoubleClick={() => void connect(l.id)}
+                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); void connect(l.id) } }}>
+                    <span className="record-name">{done && <Icon name="link" label="Connected already" />} {l.name || 'Unnamed location'}</span>
+                    <span className="record-cell" style={{ color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{path || '–'}</span>
+                  </div>
+                )
+              })}
+        </div>
+        <RecordCount>{`${rows.length.toLocaleString()} of ${all.length.toLocaleString()}`}</RecordCount>
+      </div>
+    </div>
+  )
+}
+
+// ── On the map ──
+
+type Pt = { x: number; y: number }
+
+/** Where lines meet a pin: the centre of its round face, this far above its tip (location-pin.tsx: the drop is 48px, its face 28px from 4.5px down). */
+export const FACE_ABOVE_TIP = 28.5
+/** A stub's length on screen. */
+const STUB = 64
+
+/** The lines between pins and the stubs off the map, an SVG layer under the pins, and their labels (HTML, upright, screen-sized). */
+export function ConnectionLayer({ parentId, tipOf, box, selectedId, draft, panned, onSelect, onMenu, onFollow }: {
+  parentId: string | undefined
+  /** A pin's tip in the map's box (where a moving pin shows), or null for none. */
+  tipOf: (place: Location) => Pt | null
+  box: { w: number; h: number }
+  selectedId: string | null
+  /** A connection being drawn (Shift+right drag): from a pin to the pointer. */
+  draft: { from: Location; to: Pt } | null
+  /** A pan just ended (its click selects nothing). */
+  panned: { current: boolean }
+  onSelect: (id: string) => void
+  onMenu: (id: string, x: number, y: number) => void
+  onFollow: (id: string) => void
+}) {
+  const { lines, stubs } = useMapConnections(parentId)
+  const locations = useCampaignStore(s => s.locations)
+  // The connection whose new label is being typed (double click on a line without one).
+  const [labelling, setLabelling] = useState<string | null>(null)
+  const face = (p: Location): Pt | null => { const t = tipOf(p); return t && { x: t.x, y: t.y - FACE_ABOVE_TIP } }
+  // Stubs of one pin fan out, each pointing away from the box's centre.
+  const stubEnds = new Map<string, { from: Pt; to: Pt; dir: Pt }>()
+  const byPin = new Map<string, typeof stubs>()
+  for (const s of stubs) byPin.set(s.near.id, [...(byPin.get(s.near.id) ?? []), s])
+  const drawn = lines.map(({ connection: c, a, b }) => ({ c, p: face(a as Location), q: face(b as Location) })).filter((l): l is { c: Connection; p: Pt; q: Pt } => !!l.p && !!l.q)
+  for (const [pinId, list] of byPin) {
+    const from = face(list[0].near as Location)
+    if (!from) continue
+    // Clear of the lines leaving this pin.
+    const avoid = drawn.flatMap(({ c, p, q }) => c.a === pinId ? [Math.atan2(q.y - p.y, q.x - p.x)] : c.b === pinId ? [Math.atan2(p.y - q.y, p.x - q.x)] : [])
+    const dirs = stubDirections(from, { x: box.w / 2, y: box.h / 2 }, list.length, avoid)
+    list.forEach((s, i) => stubEnds.set(s.connection.id, { from, dir: dirs[i], to: { x: from.x + dirs[i].x * STUB, y: from.y + dirs[i].y * STUB } }))
+  }
+  const handlers = (c: Connection) => ({
+    onClick: (e: React.MouseEvent) => { e.stopPropagation(); if (panned.current) { panned.current = false; return } onSelect(c.id) },
+    onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); e.stopPropagation(); onMenu(c.id, e.clientX, e.clientY) },
+  })
+  const where = (id: string) => { const path = ancestorsOf(locations, id); return path.length ? ` (in ${path[path.length - 1].name})` : '' }
+  return <>
+    <svg className="location-connections" aria-hidden style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }}>
+      {drawn.map(({ c, p, q }) => (
+        <g key={c.id} className={`map-connection${c.secret ? ' secret' : ''}${c.oneWay ? ' one-way' : ''}${selectedId === c.id ? ' selected' : ''}`} data-id={c.id} data-a={c.a} data-b={c.b}
+          data-x1={p.x} data-y1={p.y} data-x2={q.x} data-y2={q.y}>
+          <Segment p={p} q={q} />
+          {c.oneWay && <Arrow at={{ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }} dir={unit(p, q)} />}
+          <line className="map-connection-hit" x1={p.x} y1={p.y} x2={q.x} y2={q.y} {...handlers(c)}
+            onDoubleClick={e => { e.stopPropagation(); if (!c.label) setLabelling(c.id) }} />
+        </g>
+      ))}
+      {stubs.map(({ connection: c, near }) => {
+        const s = stubEnds.get(c.id)
+        if (!s) return null
+        const out = directionFrom(c, near.id)
+        return (
+          <g key={c.id} className={`map-connection map-connection-stub${c.secret ? ' secret' : ''}${selectedId === c.id ? ' selected' : ''}`} data-id={c.id}>
+            <Segment p={s.from} q={s.to} />
+            {out !== 'both' && <Arrow at={{ x: s.from.x + s.dir.x * STUB * 0.62, y: s.from.y + s.dir.y * STUB * 0.62 }} dir={out === 'out' ? s.dir : { x: -s.dir.x, y: -s.dir.y }} />}
+            <circle className="map-connection-stub-end" cx={s.to.x} cy={s.to.y} r={3.5} />
+            <line className="map-connection-hit" x1={s.from.x} y1={s.from.y} x2={s.to.x} y2={s.to.y} {...handlers(c)} />
+          </g>
+        )
+      })}
+      {draft && (() => { const p = face(draft.from); return p && <line className="map-connection-draft" x1={p.x} y1={p.y} x2={draft.to.x} y2={draft.to.y} /> })()}
+    </svg>
+    {drawn.map(({ c, p, q }) => (c.label || labelling === c.id) && (
+      <div key={c.id} className={`map-connection-label${selectedId === c.id ? ' selected' : ''}`} data-id={c.id} style={beside(p, q)}
+        onClick={handlers(c).onClick} onContextMenu={handlers(c).onContextMenu} onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
+        <InPlaceText value={c.label ?? ''} autoEdit={labelling === c.id} label="Label" title="Double click to change the label"
+          onCommit={label => void saveConnection(c, { label: label || undefined })} onEditEnd={() => setLabelling(null)} />
+      </div>
+    ))}
+    {stubs.map(({ connection: c, far }) => {
+      const s = stubEnds.get(c.id)
+      if (!s) return null
+      return (
+        <div key={c.id} className={`map-connection-label map-connection-stub-label${selectedId === c.id ? ' selected' : ''}`} data-id={c.id} data-far={far.id} role="link" tabIndex={0}
+          style={past(s.to, s.dir)} title={`Go to ${far.name}${where(far.id)}${c.label ? `: ${c.label}` : ''}`}
+          onClick={e => { e.stopPropagation(); onFollow(far.id) }} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); onFollow(far.id) } }}
+          onContextMenu={handlers(c).onContextMenu} onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
+          {far.name || 'Unnamed location'}{c.label && <span className="map-connection-stub-note"> · {c.label}</span>}
+        </div>
+      )
+    })}
+  </>
+}
+
+/** A connection's stroke: a paper casing under an ink line (dashed when secret, by CSS). */
+function Segment({ p, q }: { p: Pt; q: Pt }) {
+  return <>
+    <line className="map-connection-casing" x1={p.x} y1={p.y} x2={q.x} y2={q.y} />
+    <line className="map-connection-line" x1={p.x} y1={p.y} x2={q.x} y2={q.y} />
+  </>
+}
+
+/** A one-way connection's arrowhead, pointing along `dir`. */
+function Arrow({ at, dir }: { at: Pt; dir: Pt }) {
+  const n = { x: -dir.y, y: dir.x }
+  const pts = [
+    { x: at.x + dir.x * 7, y: at.y + dir.y * 7 },
+    { x: at.x - dir.x * 5 + n.x * 6, y: at.y - dir.y * 5 + n.y * 6 },
+    { x: at.x - dir.x * 5 - n.x * 6, y: at.y - dir.y * 5 - n.y * 6 },
+  ]
+  return <polygon className="map-connection-arrow" points={pts.map(p => `${p.x},${p.y}`).join(' ')} />
+}
+
+const unit = (p: Pt, q: Pt): Pt => { const d = Math.hypot(q.x - p.x, q.y - p.y) || 1; return { x: (q.x - p.x) / d, y: (q.y - p.y) / d } }
+
+/** A line's label beside its middle: above a line that runs across, right of one that runs up and down. */
+function beside(p: Pt, q: Pt): React.CSSProperties {
+  const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }
+  const across = Math.abs(q.x - p.x) >= Math.abs(q.y - p.y)
+  return across
+    ? { left: mid.x, top: mid.y - 6, transform: 'translate(-50%, -100%)' }
+    : { left: mid.x + 8, top: mid.y, transform: 'translate(0, -50%)' }
+}
+
+/** A stub's label just past its end, reaching away from its pin (a stub up and right: the label above and to the right of its end). */
+function past(end: Pt, dir: Pt): React.CSSProperties {
+  const side = (d: number) => d > 0.35 ? '0' : d < -0.35 ? '-100%' : '-50%'
+  return { left: end.x + dir.x * 5, top: end.y + dir.y * 5, transform: `translate(${side(dir.x)}, ${side(dir.y)})` }
+}

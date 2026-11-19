@@ -56,6 +56,26 @@ export interface Location {
   updatedAt: string
 }
 
+/**
+ * A way between two places (a road, a door, a secret passage), drawn on the map holding them as a line, or as a stub
+ * toward a place off that map. Places only, never events; any two places, not only two on one map. DM only: never
+ * sent to the Player window. One file each in `connections/`.
+ */
+export interface Connection {
+  id: string
+  /** Its ends, location ids; a one-way connection goes from `a` to `b`. */
+  a: string
+  b: string
+  label?: string
+  oneWay?: boolean
+  /** A way the players don't know of (drawn dashed). */
+  secret?: boolean
+  /** A note (Markdown, like a description). */
+  note?: string
+  createdAt: string
+  updatedAt: string
+}
+
 export type EntityType =
   | 'creature'
   | 'encounter'
@@ -72,3 +92,4 @@ export type EntityType =
   | 'treasure'
   | 'level'
   | 'quest'
+  | 'connection'

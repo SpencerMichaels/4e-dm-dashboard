@@ -1,7 +1,8 @@
 import { ipcMain, dialog, BrowserWindow } from 'electron'
 import { CMD, SYNC } from '@common/ipc-channels'
-import type { EntityType, Location, PlayerCharacter } from '@common/types'
+import type { Connection, EntityType, Location, PlayerCharacter } from '@common/types'
 import { parentOf, reparentOnDelete } from '@common/location-tree'
+import { connectionsOf } from '@common/location-connections'
 import { applySnapshots, type ImportedFile, type ImportResult } from '@common/character/character-import'
 import { generateId } from '@common/utils/id'
 import { dirname } from 'path'
@@ -83,6 +84,10 @@ export function registerCampaignHandlers(): void {
       const pcs = (await store.listEntities('player-character') as PlayerCharacter[]).filter(pc => pc.locationId === entityId)
       for (const pc of pcs) await store.saveEntity('player-character', { ...pc, locationId: up, updatedAt: new Date().toISOString() })
       if (pcs.length) broadcastEntityUpdate('player-character')
+      // Its connections go with it.
+      const connections = connectionsOf(await store.listEntities('connection') as Connection[], entityId)
+      for (const c of connections) await store.deleteEntity('connection', c.id)
+      if (connections.length) broadcastEntityUpdate('connection')
     }
     await store.deleteEntity(entityType, entityId)
     const campaign = store.getActiveCampaignId()
@@ -181,6 +186,7 @@ const entityTypeToStoreKey: Record<EntityType, string> = {
   treasure: 'treasures',
   level: 'levelPlans',
   quest: 'quests',
+  connection: 'connections',
   ...Object.fromEntries(Object.entries(RECORD_STORAGE).map(([type, s]) => [type, s.storeKey])) as Record<RecordType, string>,
 }
 
@@ -221,7 +227,7 @@ async function broadcastCampaignState(): Promise<void> {
   if (!campaignId) return
 
   // Broadcast a summary of current state to DM renderer
-  const [campaign, creatures, encounters, locations, pcs, treasures, levelPlans, quests, annotations, ...records] = await Promise.all([
+  const [campaign, creatures, encounters, locations, pcs, treasures, levelPlans, quests, connections, annotations, ...records] = await Promise.all([
     store.getActiveCampaign(),
     store.listEntities('creature'),
     store.listEntities('encounter'),
@@ -230,6 +236,7 @@ async function broadcastCampaignState(): Promise<void> {
     store.listEntities('treasure'),
     store.listEntities('level'),
     store.listEntities('quest'),
+    store.listEntities('connection'),
     store.loadAnnotations(campaignId),
     ...RECORD_TYPES.map(type => store.listEntities(type)),
   ])
@@ -244,6 +251,7 @@ async function broadcastCampaignState(): Promise<void> {
     treasures,
     levelPlans,
     quests,
+    connections,
     annotations,
     ...Object.fromEntries(RECORD_TYPES.map((type, i) => [RECORD_STORAGE[type].storeKey, records[i]])),
   })
