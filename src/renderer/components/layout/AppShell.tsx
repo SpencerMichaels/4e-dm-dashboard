@@ -9,6 +9,7 @@ import { CommandPalette } from './CommandPalette'
 import { HotkeysModal, GLOBAL_HOTKEYS, COMBAT_HOTKEYS } from '../combat/HotkeysModal'
 import { SettingsModal } from './SettingsModal'
 import { GrantTreasureHost } from '../treasure/grant'
+import { NpcFatesHost } from '../npc/npc-fates'
 import styles from './AppShell.module.css'
 import { useAuthoringStore } from '../../stores/authoring-store'
 import { recordTypeFor } from '@common/adventure-records'
@@ -83,6 +84,7 @@ export function AppShell() {
       )}
       {showSettings && <SettingsModal onClose={() => setShowSettings(false)} />}
       <GrantTreasureHost />
+      <NpcFatesHost />
     </div>
   )
 }

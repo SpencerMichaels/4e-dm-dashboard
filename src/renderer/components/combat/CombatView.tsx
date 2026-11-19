@@ -26,6 +26,8 @@ import { checksText, type CountermeasureUse } from './TrapCountermeasures'
 import { recordCheck, STOPS_TRAP } from '@common/combat/countermeasures'
 import { Icon } from '../shared/Icon'
 import { askGrantEncounter } from '../treasure/grant'
+import { askNpcFates, markDead } from '../npc/npc-fates'
+import { deadNpcIds, defeatedNpcs } from '@common/combat/npc-fates'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { encounterName } from '../adventure/encounter-name'
 import { CombatTitle, useCombatTitle } from './combat-title'
@@ -282,6 +284,9 @@ export function CombatView() {
   }, [combat, addNotificationsToLog])
 
   const handleEndCombat = useCallback(async () => {
+    // Defeated NPC fighters: Dead or Knocked out (a DM may want them alive). Cancel keeps the combat going.
+    const fates = await askNpcFates(defeatedNpcs(Object.values(combat?.combatants ?? {}), useAdventureStore.getState().npcs))
+    if (!fates) return
     // Ending an encounter's combat offers its treasure (Cancel keeps the combat going).
     const encounterId = combat?.encounterId
     if (encounterId) {
@@ -290,9 +295,10 @@ export function CombatView() {
       const name = found && encounterName(found, locations)
       if (found && await askGrantEncounter(found, `Grant treasure: ${name || 'the encounter'}`, 'End without granting') === 'cancel') return
     }
+    await markDead(deadNpcIds(fates))
     await window.api.combat.end()
     setView({ type: 'home' })
-  }, [setView, combat?.encounterId])
+  }, [setView, combat?.encounterId, combat?.combatants])
 
   const handleDamage = useCallback(async (combatantId: string, amount: number, wasHit: boolean = true) => {
     const name = combat?.combatants[combatantId]?.name ?? 'Creature'
