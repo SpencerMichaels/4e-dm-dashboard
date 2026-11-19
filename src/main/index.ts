@@ -3,6 +3,7 @@ import { join } from 'path'
 import { spawn } from 'child_process'
 import { createDmWindow, createPlayerWindow } from './windows'
 import { registerAdventureHandlers } from './ipc/adventure-handlers'
+import { registerStoryHandlers } from './ipc/story-handlers'
 import { registerCombatHandlers } from './ipc/combat-handlers'
 import { registerSystemHandlers } from './ipc/system-handlers'
 import { registerCompendiumHandlers } from './ipc/compendium-handlers'
@@ -50,6 +51,7 @@ function start(): void {
 
     // Register IPC handlers
     registerAdventureHandlers()
+    registerStoryHandlers()
     registerCombatHandlers()
     registerSystemHandlers()
     registerCompendiumHandlers()

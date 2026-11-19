@@ -51,6 +51,16 @@ const api = {
     share: (entityType: EntityType, id: string, shared: boolean) => ipcRenderer.invoke(CMD.ENTRY_SHARE, entityType, id, shared) as Promise<void>,
   },
 
+  // The story's Arcs and Parts: changes to their order (renames and notes save as entities)
+  story: {
+    /** A new Part after the last, or before the first (above level 1); `arcId` puts it in a later (earlier) Arc. */
+    addPart: (where: 'start' | 'end', arcId?: string) => ipcRenderer.invoke(CMD.STORY_PART_ADD, where, arcId) as Promise<Record<string, unknown>>,
+    movePart: (partId: string, index: number, arcId: string) => ipcRenderer.invoke(CMD.STORY_PART_MOVE, partId, index, arcId) as Promise<void>,
+    deletePart: (partId: string) => ipcRenderer.invoke(CMD.STORY_PART_DELETE, partId) as Promise<void>,
+    addArc: (name?: string) => ipcRenderer.invoke(CMD.STORY_ARC_ADD, name) as Promise<Record<string, unknown>>,
+    deleteArc: (arcId: string) => ipcRenderer.invoke(CMD.STORY_ARC_DELETE, arcId) as Promise<void>,
+  },
+
   // Player characters
   pc: {
     /** Imports .dnd4e / .4ecb files: new PCs, or updates (`targetId`: that PC). */

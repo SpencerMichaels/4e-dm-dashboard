@@ -198,8 +198,9 @@ const entityTypeToStoreKey: Record<EntityType, string> = {
   location: 'locations',
   'player-character': 'playerCharacters',
   treasure: 'treasures',
-  level: 'levelPlans',
   quest: 'quests',
+  arc: 'arcs',
+  part: 'parts',
   connection: 'connections',
   npc: 'npcs',
   ...Object.fromEntries(Object.entries(RECORD_STORAGE).map(([type, s]) => [type, s.storeKey])) as Record<RecordType, string>,
@@ -237,19 +238,20 @@ async function sendEntityUpdate(entityType: EntityType): Promise<void> {
   })
 }
 
-async function broadcastAdventureState(): Promise<void> {
+export async function broadcastAdventureState(): Promise<void> {
   const adventureId = store.getActiveAdventureId()
   if (!adventureId) return
 
   // Broadcast a summary of current state to DM renderer
-  const [adventure, creatures, encounters, locations, pcs, treasures, levelPlans, quests, connections, npcs, annotations, ...records] = await Promise.all([
+  const [adventure, creatures, encounters, locations, pcs, treasures, arcs, parts, quests, connections, npcs, annotations, ...records] = await Promise.all([
     store.getActiveAdventure(),
     store.listEntities('creature'),
     store.listEntities('encounter'),
     store.listEntities('location'),
     store.listEntities('player-character'),
     store.listEntities('treasure'),
-    store.listEntities('level'),
+    store.listEntities('arc'),
+    store.listEntities('part'),
     store.listEntities('quest'),
     store.listEntities('connection'),
     store.listEntities('npc'),
@@ -265,7 +267,8 @@ async function broadcastAdventureState(): Promise<void> {
     locations,
     playerCharacters: pcs,
     treasures,
-    levelPlans,
+    arcs,
+    parts,
     quests,
     connections,
     npcs,

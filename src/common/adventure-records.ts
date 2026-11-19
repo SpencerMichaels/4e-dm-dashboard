@@ -58,8 +58,9 @@ export const ENTITY_DIRS: Record<EntityType, string> = {
   theme: RECORD_STORAGE.theme.dir,
   challenge: RECORD_STORAGE.challenge.dir,
   treasure: 'treasure',
-  level: 'levels',
   quest: 'quests',
+  arc: 'arcs',
+  part: 'parts',
   connection: 'connections',
   npc: 'npcs',
 }

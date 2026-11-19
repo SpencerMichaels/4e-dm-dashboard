@@ -264,7 +264,7 @@ export interface TreasureTally { items: StageTally; gp: StageTally; potions: num
  * `level` is a treasure's level frame (for `treasureShare`).
  */
 export function tallyTreasure(treasures: Treasure[], itemFacts: (t: Treasure) => ItemFacts | null | undefined, placed: (t: Treasure) => boolean,
-  level?: (t: Treasure) => number): TreasureTally {
+  level?: (t: Treasure) => number | undefined): TreasureTally {
   const tally: TreasureTally = { items: { found: 0, placed: 0, planned: 0 }, gp: { found: 0, placed: 0, planned: 0 }, potions: 0 }
   for (const t of treasures) {
     const facts = itemFacts(t)

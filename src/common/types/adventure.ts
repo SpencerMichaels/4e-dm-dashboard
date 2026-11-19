@@ -1,3 +1,5 @@
+import type { PartTreasure } from './treasure'
+
 export interface Adventure {
   id: string
   name: string
@@ -12,6 +14,40 @@ export interface Adventure {
   mapImageId?: string
   /** Its map turned clockwise in quarter turns, like a location's `mapRotation`. */
   mapRotation?: number
+  /** The first Part's level: each Part's level is this plus its place in the order (@common/story). */
+  startLevel?: number
+  /** The party size it's designed for (information only: the session's party is the active PCs). */
+  partySize?: number
+}
+
+/** A folder over consecutive Parts: a name and notes. One file each in `arcs/`. */
+export interface Arc {
+  id: string
+  name: string
+  notes?: string
+  /** Its place among the arcs (sorted; the values need not be contiguous). */
+  order: number
+  createdAt: string
+  updatedAt: string
+}
+
+/**
+ * One level of the story. Its level is the adventure's `startLevel` plus its index in the order, its number ("Part 2")
+ * that index plus one, so the Parts cover one unbroken run of levels by construction (@common/story). One file each in
+ * `parts/`.
+ */
+export interface Part {
+  id: string
+  /** The Arc holding it; an Arc's Parts are consecutive. */
+  arcId: string
+  name: string
+  notes?: string
+  /** Its place in the order (sorted; the values need not be contiguous). */
+  order: number
+  /** How its level's treasure is budgeted (was a level plan, `levels/<n>.json`). */
+  treasure?: PartTreasure
+  createdAt: string
+  updatedAt: string
 }
 
 /** A trap by reference: an adventure trap record, a Library one, or a published trap. */
@@ -29,6 +65,8 @@ export interface Location {
   imageId?: string          // Reference to uploaded image
   sceneImageId?: string     // Background for the player screen and the location page's banner
   parentId?: string         // The place holding it (a town's building, a crypt's room); none at the top level
+  /** Its Part (the story's level it belongs to); the places inside it take the same one unless they name their own (`effectivePart`). */
+  partId?: string
   /**
    * An event, not a place: something that happens in the place holding it (an ambush anywhere in town), listed with
    * places as the books list events. Like a place it has a description, at most one encounter, traps and treasure; it
@@ -131,9 +169,10 @@ export type EntityType =
   | 'template'
   | 'theme'
   | 'challenge'
-  // Treasure (per level frame) and per-level plans
+  // Treasure, quests, and the story's Arcs and Parts
   | 'treasure'
-  | 'level'
   | 'quest'
+  | 'arc'
+  | 'part'
   | 'connection'
   | 'npc'

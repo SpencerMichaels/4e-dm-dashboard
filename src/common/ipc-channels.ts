@@ -22,6 +22,13 @@ export const CMD = {
   ENTITY_GET: 'entity:get',
   ENTITY_LIST: 'entity:list',
 
+  // The story's Arcs and Parts: changes to the order, one command each so they land together (@common/story)
+  STORY_PART_ADD: 'story:part-add',
+  STORY_PART_MOVE: 'story:part-move',
+  STORY_PART_DELETE: 'story:part-delete',
+  STORY_ARC_ADD: 'story:arc-add',
+  STORY_ARC_DELETE: 'story:arc-delete',
+
   // Player characters: import .dnd4e / .4ecb sheets
   PC_IMPORT: 'pc:import',
 

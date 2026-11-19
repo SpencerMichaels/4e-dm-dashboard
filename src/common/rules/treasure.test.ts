@@ -91,7 +91,7 @@ describe('RC treasure by party level', () => {
 })
 
 describe('tally', () => {
-  const t = (patch: Partial<Treasure>): Treasure => ({ id: Math.random().toString(), level: 5, createdAt: '', updatedAt: '', ...patch })
+  const t = (patch: Partial<Treasure>): Treasure => ({ id: Math.random().toString(), createdAt: '', updatedAt: '', ...patch })
   it('counts permanent items as items, money and consumables as gp, by stage', () => {
     const potion = { name: 'Potion', level: 5, consumable: true, priceGp: 50 }
     const sword = { name: 'Sword', level: 8, consumable: false, priceGp: 3400 }
@@ -112,7 +112,7 @@ describe('tally', () => {
 })
 
 describe('item or currency', () => {
-  const t = (patch: Partial<Treasure>): Treasure => ({ id: Math.random().toString(), level: 6, createdAt: '', updatedAt: '', ...patch })
+  const t = (patch: Partial<Treasure>): Treasure => ({ id: Math.random().toString(), createdAt: '', updatedAt: '', ...patch })
   const facts = { lower: { name: 'Cloak', level: 3, consumable: false, priceGp: 680 }, same: { name: 'Belt', level: 6, consumable: false, priceGp: 1800 },
     above: { name: 'Sword', level: 8, consumable: false, priceGp: 3400 }, potion: { name: 'Potion of Healing', level: 5, consumable: true, priceGp: 50, potion: true } }
   const of = (x: Treasure) => facts[x.item!.compendiumId as keyof typeof facts]

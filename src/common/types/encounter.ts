@@ -57,10 +57,11 @@ export interface Encounter {
   /** Its skill challenges; with no creatures or traps, the encounter is a skill challenge on its own. */
   challenges?: EncounterChallenge[]
   locationId?: string
-  /** The party level this encounter is planned for (its level frame); without one, the party's current level. */
-  level?: number
-  /** The number of PCs it's planned for (with `level`, its frame); without one, the active party's size now. */
-  partySize?: number
+  /**
+   * Its Part, for an encounter in no place (one planned for a level on the Rewards page); one in a place takes its
+   * place's. Its level frame is that Part's level, for the adventure's party size (`encounterPart`, @common/story).
+   */
+  partId?: string
   /** The party has overcome it (set when its combat ends; the DM can change it). */
   done?: boolean
   backgroundImageId?: string  // encounter-specific background for player display

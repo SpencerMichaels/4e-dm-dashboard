@@ -105,7 +105,7 @@ describe('encounter XP', () => {
     const withChallenges = { ...sources, challenges: [{ id: 'bridge', createdAt: '', updatedAt: '', content: { ...bridge, id: 'bridge', level: 7, complexity: 3 } }], publishedChallenge: (id: string) => id === 'ritual' ? ritual : null, partyLevel: 2 }
     expect(encounterXp({ ...encounter, challenges: [{ challengeId: 'bridge' }, { compendiumId: 'ritual' }] }, withChallenges)).toBe(expected + 900 + 250)
     // A row's own level wins; a missing challenge adds nothing.
-    expect(encounterXp({ ...encounter, level: 5, challenges: [{ compendiumId: 'ritual', level: 9 }, { challengeId: 'gone' }] }, withChallenges)).toBe(expected + 800)
+    expect(encounterXp({ ...encounter, challenges: [{ compendiumId: 'ritual', level: 9 }, { challengeId: 'gone' }] }, { ...withChallenges, frameOf: () => 5 })).toBe(expected + 800)
     // Standing alone, a challenge doesn't take its location's traps.
     expect(encounterXp({ ...encounter, creatures: [], traps: [], challenges: [{ challengeId: 'bridge' }] }, { ...withChallenges, locationTraps: [{ compendiumId: 'trap40' }] })).toBe(900)
   })
