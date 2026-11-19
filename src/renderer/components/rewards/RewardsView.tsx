@@ -1,23 +1,25 @@
-// The Rewards page: experience and treasure by level frame (the party level an encounter or a treasure is
-// planned for). Like the Home board it shows records kept elsewhere in one place: encounters (planned for
-// a level, `Encounter.level`, or the party's level now) and treasure (placed in a location or an
-// encounter, and added there too), against each level's budget: the XP the next level takes (PHB p. 29)
-// and the treasure mode the DM picks for the level: DMG parcels (slots derived from the level and party
-// size), RC rolls (rolled treasures as slots), or free (no slots; the bars use the DMG's numbers as a
-// guide). Suggest fills the empty slots: money as rolled or printed, items at random from those of the
-// slot's level.
+// The Rewards page: experience and treasure by Part (one level each, @common/story). Like the Home board it shows
+// records kept elsewhere in one place: encounters (in a place, at its Part's level; in none, at their own Part's), quests
+// and treasure (placed in a location or a quest, or in neither with a Part of its own), against each Part's budget: the
+// XP the next level takes (PHB p. 29) and the treasure mode the DM picks for the Part: DMG parcels (slots derived from
+// the level and the adventure's party size), RC rolls (rolled treasures as slots), or free (no slots; the bars use the
+// DMG's numbers as a guide). Suggest fills the empty slots: money as rolled or printed, items at random from those of
+// the slot's level. "+ Part" adds the next level's Part (the Story page, later, does the rest).
 
 import { useMemo, useState } from 'react'
-import type { Encounter, LevelPlan, Treasure, TreasureMode, TreasureSlot } from '@common/types'
+import type { Encounter, Part, Treasure, TreasureMode, TreasureSlot } from '@common/types'
 import { MODE_LABELS, rollRcLevel, treasureShare, type ItemFacts, type TreasureTally } from '@common/rules/treasure'
-import { encounterFrame, encounterPartySize, isSkillChallenge, questXp, xpToNextLevel } from '@common/rules/rewards'
+import { isSkillChallenge, questXp, xpToNextLevel } from '@common/rules/rewards'
+import { currentPart, partLabel, partOwnName, partTitle, type PartInfo } from '@common/story'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { useAdventureActions } from '../../hooks/use-adventure'
+import { useFrames } from '../../hooks/use-story'
 import { Icon } from '../shared/Icon'
+import { InPlaceText } from '../shared/InPlaceText'
 import { ItemSearch, randomItem, useItemChoices, useItemFacts } from '../treasure/item-refs'
 import { TreasureRow } from '../treasure/TreasureRow'
-import { createTreasure, gp, levelTreasure, planMode, saveLevelPlan, saveTreasure, useParty, usePlaces } from '../treasure/treasure-data'
+import { createTreasure, gp, levelTreasure, planMode, savePart, saveTreasure, useParty, usePlaces } from '../treasure/treasure-data'
 import { RewardsMeter } from './RewardsMeter'
 import { useEncounterXp } from './encounter-xp'
 import { QuestSection } from './Quests'
@@ -28,11 +30,14 @@ import { encounterName } from '../adventure/encounter-name'
 const LIST_COLUMNS = 'max-content 1fr 1fr 1fr max-content'
 const small = { fontSize: 'var(--font-size-xs)' }
 
+/** "Level 4 · The Old Chapel"; a Part with no name of its own shows its number ("Level 4 · Part 2"). */
+export const partRowLabel = (p: PartInfo) => `Level ${p.level} · ${partOwnName(p.part) ?? partLabel(p)}`
+
 interface LevelSummary {
   level: number
-  plan: LevelPlan
+  info: PartInfo
   encounters: Encounter[]
-  /** XP per PC from the level's encounters (each divided among the party it's planned for) and quests, and the part already earned (done). */
+  /** XP per PC from the Part's encounters and quests (each divided among the adventure's party size), and the part already earned (done). */
   xpPerPc: number
   earnedPerPc: number
   slots: TreasureSlot[]
@@ -43,105 +48,132 @@ interface LevelSummary {
 
 export function RewardsView({ initialLevel }: { initialLevel?: number }) {
   const treasures = useAdventureStore(s => s.treasures)
-  const plans = useAdventureStore(s => s.levelPlans)
   const encounters = useAdventureStore(s => s.encounters)
   const quests = useAdventureStore(s => s.quests)
   const party = useParty()
+  const frames = useFrames()
+  const { story, partySize } = frames
   const facts = useItemFacts()
   const encounterXp = useEncounterXp()
   const { placeOf, frameOf: treasureFrameOf } = usePlaces()
-  const [level, setLevel] = useState(initialLevel ?? party.level ?? 1)
+  const [selected, setSelected] = useState<string | undefined>(() => (initialLevel != null ? story.atLevel(initialLevel) : undefined)?.part.id ?? currentPart(story, party.level)?.part.id)
 
   const summaries = useMemo(() => {
-    const frameOf = (e: Encounter) => encounterFrame(e, party.level)
-    const perPc = (e: Encounter) => (encounterXp[e.id] ?? 0) / encounterPartySize(e, party.size)
-    const levels = new Set<number>([...treasures.map(treasureFrameOf), ...plans.map(p => p.level), ...encounters.flatMap(e => frameOf(e) ?? []), ...quests.map(q => q.level), level])
-    if (party.level != null) levels.add(party.level)
-    return [...levels].sort((a, b) => a - b).map((l): LevelSummary => {
-      const { plan, treasures: here, slots, budget, tally } = levelTreasure(l, plans, treasures, party.size, t => t.item ? facts(t.item) : undefined, t => !!placeOf(t), treasureFrameOf)
-      const fights = encounters.filter(e => frameOf(e) === l)
+    const perPc = (e: Encounter) => (encounterXp[e.id] ?? 0) / partySize
+    const questPerPc = (kind: Parameters<typeof questXp>[0], level: number) => questXp(kind, level, partySize) / partySize
+    return story.parts.map((info): LevelSummary => {
+      const l = info.level
+      const { treasures: here, slots, budget, tally } = levelTreasure(l, info.part, treasures, partySize, t => t.item ? facts(t.item) : undefined, t => !!placeOf(t), treasureFrameOf)
+      const fights = encounters.filter(e => frames.encounterPart(e)?.part.id === info.part.id)
+      const own = quests.filter(q => q.partId === info.part.id)
       return {
-        level: l, plan, treasures: here, encounters: fights,
-        xpPerPc: fights.reduce((sum, e) => sum + perPc(e), 0) + quests.filter(q => q.level === l).reduce((sum, q) => sum + questXp(q.kind, q.level, party.size) / party.size, 0),
-        earnedPerPc: fights.filter(e => e.done).reduce((sum, e) => sum + perPc(e), 0) + quests.filter(q => q.level === l && q.done).reduce((sum, q) => sum + questXp(q.kind, q.level, party.size) / party.size, 0),
+        level: l, info, treasures: here, encounters: fights,
+        xpPerPc: fights.reduce((sum, e) => sum + perPc(e), 0) + own.reduce((sum, q) => sum + questPerPc(q.kind, l), 0),
+        earnedPerPc: fights.filter(e => e.done).reduce((sum, e) => sum + perPc(e), 0) + own.filter(q => q.done).reduce((sum, q) => sum + questPerPc(q.kind, l), 0),
         slots, budget, tally,
       }
     })
-  }, [treasures, plans, encounters, quests, encounterXp, party, facts, placeOf, treasureFrameOf, level])
-  const current = summaries.find(s => s.level === level)!
+  }, [treasures, encounters, quests, encounterXp, partySize, story, frames, facts, placeOf, treasureFrameOf])
+  const current = summaries.find(s => s.info.part.id === selected) ?? summaries[0]
+  const noPart = encounters.filter(e => !frames.encounterPart(e))
+  const addPart = async () => {
+    const part = await window.api.story.addPart('end') as unknown as Part
+    setSelected(part.id)
+  }
 
   return (
     <div className="stat-block-4e compendium-split rewards-page">
       <div className="compendium-list" style={{ flex: '0 0 auto', minWidth: 380 }}>
         <div className="sb-header" style={{ flexShrink: 0 }}>
           <span className="sb-name" style={{ flex: 1 }}>Rewards</span>
-          <span style={{ fontSize: 'var(--font-size-xs)', fontWeight: 'normal' }}>{party.size} {party.size === 1 ? 'PC' : 'PCs'}</span>
+          {/* The adventure's first level and the party size it's designed for, each changed by double click. */}
+          <span className="rewards-design" style={{ fontSize: 'var(--font-size-xs)', fontWeight: 'normal', display: 'inline-flex', gap: 4, whiteSpace: 'nowrap' }}>
+            From level <InPlaceText className="rewards-start-level" value={String(story.startLevel)} label="First level"
+              title="The first Part's level; every Part moves with it (double click to change)"
+              onCommit={t => { const n = Math.round(Number(t)); if (n >= 1 && n + story.parts.length - 1 <= 30) void window.api.adventure.update({ startLevel: n }) }} />
+            · For <InPlaceText className="rewards-party-size" value={String(partySize)} label="Party size"
+              title="The party size the adventure is designed for: budgets and difficulty use it (double click to change)"
+              onCommit={t => { const n = Math.round(Number(t)); if (n >= 1 && n <= 12) void window.api.adventure.update({ partySize: n }) }} /> {partySize === 1 ? 'PC' : 'PCs'}
+          </span>
         </div>
         <div className="sb-subheader" style={{ flexShrink: 0, minHeight: 18 }} aria-hidden />
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
           <div className="sb-columns" style={{ gridTemplateColumns: LIST_COLUMNS }}>
-            <span>Level</span><span title="XP per PC from the level's encounters and quests, of what the next level takes">XP per PC</span><span>Magic items</span><span>Currency</span><span>Treasure</span>
+            <span>Part</span><span title="XP per PC from the Part's encounters and quests, of what the next level takes">XP per PC</span><span>Magic items</span><span>Currency</span><span>Treasure</span>
           </div>
           <div className="striped-rows" role="list">
             {summaries.map(s => {
               const items = s.tally.items.found + s.tally.items.placed + s.tally.items.planned
               const money = s.tally.gp.found + s.tally.gp.placed + s.tally.gp.planned
               const need = xpToNextLevel(s.level)
+              const on = s === current
               return (
-                <div key={s.level} role="listitem" className="sb-list-row rewards-level-row" aria-selected={s.level === level} onClick={() => setLevel(s.level)}
-                  style={{ gridTemplateColumns: LIST_COLUMNS, cursor: 'pointer', padding: '3px var(--space-2)', background: s.level === level ? 'var(--active)' : undefined, fontWeight: s.level === level ? 600 : undefined }}>
-                  <span>Level {s.level}{s.level === party.level ? ' (party)' : ''}</span>
+                <div key={s.info.part.id} role="listitem" className="sb-list-row rewards-level-row" aria-selected={on} onClick={() => setSelected(s.info.part.id)}
+                  title={partTitle(s.info)}
+                  style={{ gridTemplateColumns: LIST_COLUMNS, cursor: 'pointer', padding: '3px var(--space-2)', background: on ? 'var(--active)' : undefined, fontWeight: on ? 600 : undefined }}>
+                  <span>{partRowLabel(s.info)}{s.level === party.level ? ' (party)' : ''}</span>
                   <span>{Math.round(s.xpPerPc).toLocaleString('en-US')}{need != null ? ` / ${need.toLocaleString('en-US')}` : ''}</span>
                   <span>{items} / {s.budget.items}</span>
                   <span>{gp(money)} / {gp(s.budget.gp)}</span>
-                  <span style={{ color: 'var(--muted)' }}>{MODE_LABELS[planMode(s.plan)]}</span>
+                  <span style={{ color: 'var(--muted)' }}>{MODE_LABELS[planMode(s.info.part)]}</span>
                 </div>
               )
             })}
           </div>
+          {story.nextLevel <= 30 && (
+            <div style={{ padding: 'var(--space-2)' }}>
+              <button className="btn btn-sm rewards-add-part" onClick={() => void addPart()} title={`A new Part at level ${story.nextLevel}, after the last`}>+ Part</button>
+            </div>
+          )}
         </div>
         <div style={{ color: 'var(--muted)', padding: 'var(--space-2)', flexShrink: 0, fontSize: 'var(--font-size-xs)' }}>
           {encounters.length} {encounters.length === 1 ? 'encounter' : 'encounters'}; {treasures.length} {treasures.length === 1 ? 'treasure' : 'treasures'}, {treasures.filter(t => t.found).length} found
+          {noPart.length > 0 && <span className="rewards-no-part" title={noPart.map(e => encounterName(e, useAdventureStore.getState().locations) || 'Untitled').join('\n')}>; {noPart.length} {noPart.length === 1 ? 'encounter' : 'encounters'} in no Part</span>}
         </div>
       </div>
 
       <div className="compendium-preview">
-        <LevelPane key={level} summary={current} encounterXp={encounterXp} partySize={party.size} isPartyLevel={level === party.level} facts={facts} onLevel={l => setLevel(Math.min(30, Math.max(1, l)))} />
+        {current && <LevelPane key={current.info.part.id} summary={current} encounterXp={encounterXp} partySize={partySize} isPartyLevel={current.level === party.level} facts={facts}
+          prev={summaries[summaries.indexOf(current) - 1]?.info.part.id} next={summaries[summaries.indexOf(current) + 1]?.info.part.id} onSelect={setSelected} />}
       </div>
     </div>
   )
 }
 
-function LevelPane({ summary: s, encounterXp, partySize, isPartyLevel, facts, onLevel }: {
+function LevelPane({ summary: s, encounterXp, partySize, isPartyLevel, facts, prev, next, onSelect }: {
   summary: LevelSummary
   encounterXp: Record<string, number>
   partySize: number
   isPartyLevel: boolean
   facts: (item: Treasure['item']) => ItemFacts | null | undefined
-  onLevel: (level: number) => void
+  prev?: string
+  next?: string
+  onSelect: (partId: string) => void
 }) {
   const choices = useItemChoices()
-  const mode = planMode(s.plan)
+  const part = s.info.part
+  const mode = planMode(part)
   const slotKeys = new Set(s.slots.map(x => x.key))
   const filling = (slot: TreasureSlot) => s.treasures.find(t => t.slot === slot.key)
   const emptySlots = s.slots.filter(x => !filling(x))
   const others = s.treasures.filter(t => !t.slot || !slotKeys.has(t.slot))
   const kindOf = (t: Treasure) => treasureShare(t, t.item ? facts(t.item) : undefined, s.level).item ? 'item' : 'money'
   const need = xpToNextLevel(s.level)
+  const add = (patch: Partial<Treasure>) => createTreasure({ partId: part.id, ...patch })
 
-  const setMode = (m: TreasureMode) => void saveLevelPlan({ ...s.plan, treasure: { ...s.plan.treasure, mode: m } })
+  const setMode = (m: TreasureMode) => void savePart({ ...part, treasure: { ...part.treasure, mode: m } })
   const roll = async () => {
     const slotted = s.treasures.filter(t => t.slot?.startsWith('rc:'))
     if (slotted.length && !window.confirm('Roll this level\'s treasures again? The treasure in the old slots stays, outside the slots.')) return
-    await saveLevelPlan({ ...s.plan, treasure: { mode: 'rc', rolled: rollRcLevel(s.level, partySize) } })
+    await savePart({ ...part, treasure: { mode: 'rc', rolled: rollRcLevel(s.level, partySize) } })
     for (const t of slotted) await saveTreasure({ ...t, slot: undefined })
   }
   const suggest = async () => {
     for (const slot of emptySlots) {
-      if (slot.kind === 'money') await createTreasure(s.level, { slot: slot.key, money: slotMoney(slot) })
+      if (slot.kind === 'money') await add({ slot: slot.key, money: slotMoney(slot) })
       else {
         const item = randomItem(choices, slot.itemLevel!, slot.rarity)
-        if (item) await createTreasure(s.level, { slot: slot.key, item })
+        if (item) await add({ slot: slot.key, item })
       }
     }
   }
@@ -152,30 +184,32 @@ function LevelPane({ summary: s, encounterXp, partySize, isPartyLevel, facts, on
         <span style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1 }}>
           <span className="sb-name">Level {s.level}</span>
           <span className="sb-header-actions">
-            <button className="sb-icon-btn" onClick={() => onLevel(s.level - 1)} disabled={s.level <= 1} aria-label="Previous level" title="Previous level"><Icon name="chevron-left" /></button>
-            <button className="sb-icon-btn" onClick={() => onLevel(s.level + 1)} disabled={s.level >= 30} aria-label="Next level" title="Next level"><Icon name="chevron-right" /></button>
+            <button className="sb-icon-btn" onClick={() => prev && onSelect(prev)} disabled={!prev} aria-label="Previous Part" title="Previous Part"><Icon name="chevron-left" /></button>
+            <button className="sb-icon-btn" onClick={() => next && onSelect(next)} disabled={!next} aria-label="Next Part" title="Next Part"><Icon name="chevron-right" /></button>
           </span>
         </span>
-        <span style={{ fontSize: 'var(--font-size-xs)', fontWeight: 'normal' }}>{isPartyLevel ? 'The party\'s level' : ''}</span>
+        <span className="rewards-part-name" style={{ fontSize: 'var(--font-size-xs)', fontWeight: 'normal' }}>
+          {partTitle(s.info)}{isPartyLevel ? ' · the party\'s level' : ''}
+        </span>
       </div>
       <div className="sb-subheader" style={{ gap: 8, alignItems: 'center' }}>
-        <span>Party of {partySize}{need != null ? `; the next level takes ${need.toLocaleString('en-US')} XP per PC (PHB p. 29)` : ''}</span>
+        <span>For {partySize} {partySize === 1 ? 'PC' : 'PCs'}{need != null ? `; the next level takes ${need.toLocaleString('en-US')} XP per PC (PHB p. 29)` : ''}</span>
       </div>
 
       <RewardsMeter xp={need != null ? { perPc: s.xpPerPc, earnedPerPc: s.earnedPerPc, need } : undefined} tally={s.tally} budget={s.budget} budgetLabel={mode === 'free' ? 'DMG budget' : 'budget'} />
 
-      <LevelEncounters level={s.level} encounters={s.encounters} encounterXp={encounterXp} partySize={partySize} />
+      <LevelEncounters partId={part.id} level={s.level} encounters={s.encounters} encounterXp={encounterXp} partySize={partySize} />
 
-      <QuestSection level={s.level} />
+      <QuestSection partId={part.id} level={s.level} />
 
       <div className="treasure-plan" style={{ borderTop: '1px solid var(--sb-separator)' }}>
         <div className="sb-row" style={{ gap: 8, alignItems: 'center', ...small }}>
           <b className="sb-label">Treasure</b>
-          <select className="ghost" value={mode} onChange={e => setMode(e.target.value as TreasureMode)} aria-label="Budget" title="How this level's treasure is budgeted">
+          <select className="ghost" value={mode} onChange={e => setMode(e.target.value as TreasureMode)} aria-label="Budget" title="How this Part's treasure is budgeted">
             {(Object.keys(MODE_LABELS) as TreasureMode[]).map(m => <option key={m} value={m}>{MODE_LABELS[m]}</option>)}
           </select>
           <span style={{ flex: 1, color: 'var(--muted)' }}>{modeNote(mode, partySize, s.slots.length)}</span>
-          {mode === 'rc' && <button className="btn btn-sm" onClick={() => void roll()} title="Roll ten treasures on the RC's Treasure by Party Level table">{s.plan.treasure?.rolled ? 'Roll again' : 'Roll'}</button>}
+          {mode === 'rc' && <button className="btn btn-sm" onClick={() => void roll()} title="Roll ten treasures on the RC's Treasure by Party Level table">{part.treasure?.rolled ? 'Roll again' : 'Roll'}</button>}
           {emptySlots.length > 0 && <button className="btn btn-sm" onClick={() => void suggest()} title="Fill the empty slots: money as given, items at random from those of the slot's level">Suggest</button>}
         </div>
       </div>
@@ -194,8 +228,8 @@ function LevelPane({ summary: s, encounterXp, partySize, isPartyLevel, facts, on
                   {t
                     ? <button className="btn btn-sm" onClick={() => void saveTreasure({ ...t, slot: undefined })} title="Take this treasure out of the slot (it stays at this level)">Empty slot</button>
                     : slot.kind === 'item'
-                      ? <ItemSearch level={slot.itemLevel} onAdd={item => void createTreasure(s.level, { slot: slot.key, item })} placeholder="+ Pick an item…" style={{ width: 200 }} />
-                      : <button className="btn btn-sm" onClick={() => void createTreasure(s.level, { slot: slot.key, money: slotMoney(slot) })}>+ Add</button>}
+                      ? <ItemSearch level={slot.itemLevel} onAdd={item => void add({ slot: slot.key, item })} placeholder="+ Pick an item…" style={{ width: 200 }} />
+                      : <button className="btn btn-sm" onClick={() => void add({ slot: slot.key, money: slotMoney(slot) })}>+ Add</button>}
                 </div>
                 {t && <TreasureRow treasure={t} facts={t.item ? facts(t.item) : undefined} />}
               </div>
@@ -208,8 +242,8 @@ function LevelPane({ summary: s, encounterXp, partySize, isPartyLevel, facts, on
         <div className="sb-row" style={{ justifyContent: 'space-between', gap: 6 }}>
           <b className="sb-label">{s.slots.length ? 'Other treasure' : 'Treasure'}</b>
           <span style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, justifyContent: 'flex-end' }}>
-            <ItemSearch level={s.level} onAdd={item => void createTreasure(s.level, { item })} style={{ flex: 1, maxWidth: 220 }} />
-            <button className="btn btn-sm" onClick={() => void createTreasure(s.level, { money: { text: '', gp: 0 } })} title="Add coins, gems, or art objects">+ Currency</button>
+            <ItemSearch level={s.level} onAdd={item => void add({ item })} style={{ flex: 1, maxWidth: 220 }} />
+            <button className="btn btn-sm" onClick={() => void add({ money: { text: '', gp: 0 } })} title="Add coins, gems, or art objects">+ Currency</button>
           </span>
         </div>
         {others.map(t => <TreasureRow key={t.id} treasure={t} facts={t.item ? facts(t.item) : undefined} slots={emptySlots.filter(x => x.kind === kindOf(t))} />)}
@@ -219,12 +253,12 @@ function LevelPane({ summary: s, encounterXp, partySize, isPartyLevel, facts, on
   )
 }
 
-/** The level's encounters (planned for it, or with no level of their own at the party's level): each opens its editor. */
-function LevelEncounters({ level, encounters, encounterXp, partySize }: { level: number; encounters: Encounter[]; encounterXp: Record<string, number>; partySize: number }) {
+/** The Part's encounters (in its places, or in none with it as their Part): each opens its editor. */
+function LevelEncounters({ partId, level, encounters, encounterXp, partySize }: { partId: string; level: number; encounters: Encounter[]; encounterXp: Record<string, number>; partySize: number }) {
   const setView = useUiStore(s => s.setView)
   const locations = useAdventureStore(s => s.locations)
   const { createEncounter } = useAdventureActions()
-  const add = async () => { const e = await createEncounter('New Encounter', level); setView({ type: 'encounter', encounterId: e.id }) }
+  const add = async () => { const e = await createEncounter('New Encounter', partId); setView({ type: 'encounter', encounterId: e.id }) }
   return (
     <div className="level-encounters" style={{ borderTop: '1px solid var(--sb-separator)' }}>
       <div className="sb-row" style={{ justifyContent: 'space-between', gap: 6 }}>
@@ -245,17 +279,16 @@ function LevelEncounters({ level, encounters, encounterXp, partySize }: { level:
                   void window.api.entity.save('encounter', { ...e, done: done || undefined, updatedAt: new Date().toISOString() } as unknown as Record<string, unknown>)
                 }} />
               <button className="sb-row-button" onClick={() => setView({ type: 'encounter', encounterId: e.id })}
-                title={e.level == null ? 'No level of its own: counted at the party\'s level' : undefined}
                 style={{ display: 'flex', gap: 'var(--space-2)' }}>
-                <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{encounterName(e, locations) || 'Untitled'}{isSkillChallenge(e) ? ' (skill challenge)' : ''}{e.level == null ? ' (party level)' : ''}</span>
+                <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{encounterName(e, locations) || 'Untitled'}{isSkillChallenge(e) ? ' (skill challenge)' : ''}</span>
                 {location && <span style={{ color: 'var(--muted)' }}>{location.name}</span>}
-                <span style={{ color: 'var(--muted)', whiteSpace: 'nowrap' }}>{xp != null ? `${xp.toLocaleString('en-US')} XP (${Math.round(xp / encounterPartySize(e, partySize)).toLocaleString('en-US')} each for ${encounterPartySize(e, partySize)} ${encounterPartySize(e, partySize) === 1 ? 'PC' : 'PCs'})` : ''}</span>
+                <span style={{ color: 'var(--muted)', whiteSpace: 'nowrap' }}>{xp != null ? `${xp.toLocaleString('en-US')} XP (${Math.round(xp / partySize).toLocaleString('en-US')} each for ${partySize} ${partySize === 1 ? 'PC' : 'PCs'})` : ''}</span>
               </button>
             </div>
           )
         })}
       </div>
-      {encounters.length === 0 && <div style={{ ...small, color: 'var(--muted)', padding: '2px var(--space-2)' }}>No encounters planned for this level.</div>}
+      {encounters.length === 0 && <div style={{ ...small, color: 'var(--muted)', padding: '2px var(--space-2)' }}>No encounters in this Part.</div>}
     </div>
   )
 }

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Adventure, CreatureRecord, Encounter, Location, PlayerCharacter, CompendiumAnnotation, ItemRecord, TrapRecord, DiseaseRecord, TemplateRecord, ThemeRecord, ChallengeRecord, Treasure, LevelPlan, Quest, Connection, Npc } from '@common/types'
+import type { Adventure, CreatureRecord, Encounter, Location, PlayerCharacter, CompendiumAnnotation, ItemRecord, TrapRecord, DiseaseRecord, TemplateRecord, ThemeRecord, ChallengeRecord, Treasure, Arc, Part, Quest, Connection, Npc } from '@common/types'
 
 export interface AdventureState {
   adventureId: string | null
@@ -9,9 +9,10 @@ export interface AdventureState {
   locations: Location[]
   items: ItemRecord[]
   playerCharacters: PlayerCharacter[]
-  // Treasure by level frame, and per-level plans (treasure mode, rolled slots)
+  // Treasure, and the story's Arcs and Parts (a Part is one level: its treasure mode and rolled slots)
   treasures: Treasure[]
-  levelPlans: LevelPlan[]
+  arcs: Arc[]
+  parts: Part[]
   quests: Quest[]
   // Ways between places (DM only)
   connections: Connection[]
@@ -38,7 +39,8 @@ const initialState = {
   items: [] as ItemRecord[],
   playerCharacters: [] as PlayerCharacter[],
   treasures: [] as Treasure[],
-  levelPlans: [] as LevelPlan[],
+  arcs: [] as Arc[],
+  parts: [] as Part[],
   quests: [] as Quest[],
   connections: [] as Connection[],
   npcs: [] as Npc[],

@@ -246,7 +246,7 @@ Plan: [docs/shared-library-plan.md](docs/shared-library-plan.md) (2026-11-14). A
   - [x] 2. NPCs: the record, the NPCs page and pane, `npc` links, "NPCs here" on places: done 2026-11-19 (`Npc` in `npcs/`, `src/common/npcs.ts`, `src/renderer/components/npc/`; a deleted location's NPCs move to the place holding it, as PCs do)
   - [x] 3. NPC creatures (linked or own): done 2026-11-19 (`Npc.creature`, own ones with `npcId` listed nowhere and deleted with their NPC, `npc/NpcCreature.tsx`; editing a linked one makes it the NPC's own copy)
   - [x] 4. NPCs in combat (encounter rows, Dead / Knocked out) and on the Player window: done 2026-11-19 (`EncounterCreature.npcId`, the builder's NPCs tab `npc/NpcSelector.tsx`, `asNpc` with fallbacks to the creature, End Combat's `npc/npc-fates.tsx`, `SceneState.portrait`)
-  - [ ] 5. Story data: Arcs, Parts (one per level, contiguous), content belonging to Parts, migrations
+  - [x] 5. Story data: Arcs, Parts (one per level, contiguous), content belonging to Parts, migrations: done 2026-11-19 (`src/common/story.ts`, `arcs/` and `parts/`, main's `story-handlers.ts`, `legacy-level-frames.ts`; Rewards rows are Parts with + Part, a place's Part line on the Location page, the builder's frame from its Part)
   - [ ] 6. Events into the story; the Story page (Parts table, Part view, storyline table, panes)
   - [ ] 7. The storyline graph, level-up marks, where the story is
   - [ ] 8. Rewards as an overview

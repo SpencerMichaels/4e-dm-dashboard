@@ -12,12 +12,15 @@ export function useEncounterXp(): Record<string, number> {
   const creatures = useAdventureStore(s => s.creatures)
   const traps = useAdventureStore(s => s.traps)
   const templates = useAdventureStore(s => s.templates)
+  // A challenge that follows the party is at its encounter's Part's level.
+  const parts = useAdventureStore(s => s.parts)
+  const adventure = useAdventureStore(s => s.adventure)
   const library = useLibraryStore(s => s.creatures)
   const [xp, setXp] = useState<Record<string, number>>({})
   useEffect(() => {
     let cancelled = false
     void window.api.combat.encounterXp().then(r => { if (!cancelled) setXp(r) })
     return () => { cancelled = true }
-  }, [encounters, locations, creatures, traps, templates, library])
+  }, [encounters, locations, creatures, traps, templates, library, parts, adventure])
   return xp
 }

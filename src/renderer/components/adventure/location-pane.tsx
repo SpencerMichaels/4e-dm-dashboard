@@ -26,6 +26,8 @@ import { useGlossary } from '../compendium/use-glossary'
 import { Dnd4eCreatureViewer } from '../creature/Dnd4eCreatureViewer'
 import { kitViewCreature } from '../creature/kit-view'
 import { createTreasure, gp, levelTreasure, useLiveRecord, useParty, usePlaces } from '../treasure/treasure-data'
+import { useFrames } from '../../hooks/use-story'
+import { PartLine } from './location-part'
 import { useItemFacts } from '../treasure/item-refs'
 import { useEncounterXp } from '../rewards/encounter-xp'
 import { ItemPreview, RecordSelector, challengeRefOf, itemRefOf, trapRefOf, type SelectorPick } from './EncounterSelectors'
@@ -219,7 +221,10 @@ function HereView({ location, onMode, onSaveHere, onSelect, onOpen, onNewEvent }
       <div className="sb-header"><span className="sb-name">{location.name || 'Unnamed location'}</span></div>
       <Description className="location-notes" value={location.description} onChange={description => onSaveHere({ description })}
         style={{ padding: 'var(--space-2) var(--space-3)', fontSize: 'var(--font-size-sm)' }} />
-      {hasNpcs && <div className="location-facts-lines location-here-facts"><Fact kind="npcs" icon="user" label="NPCs here"><NpcsHere locationId={location.id} /></Fact></div>}
+      <div className="location-facts-lines location-here-facts">
+        <PartLine location={location} onSave={onSaveHere} />
+        {hasNpcs && <Fact kind="npcs" icon="user" label="NPCs here"><NpcsHere locationId={location.id} /></Fact>}
+      </div>
     </div>
     <EncounterSection location={location} editing selectedKey={null} onSelect={select} />
     {!!location.traps?.length && (
@@ -274,21 +279,22 @@ function OwnConnections({ id, onAdd }: { id: string; onAdd: () => void }) {
 }
 
 /**
- * The Treasure section's subheader: the treasure budget of the party's level, as the Rewards page counts it (its plan:
- * DMG parcels, RC rolls, or the DMG budget when free), and this location's part of it: its treasure planned for that
+ * The Treasure section's subheader: the treasure budget of this place's Part's level, as the Rewards page counts it (its
+ * plan: DMG parcels, RC rolls, or the DMG budget when free), and this location's part of it: its treasure at that
  * level, magic items and currency as `treasureShare` counts them (consumables and items at or below the level count as
- * currency, at their price). Treasure here planned for other levels is left out, and counted after.
+ * currency, at their price). Treasure here at other levels (a place without a Part keeps each treasure's own) is left
+ * out, and counted after.
  */
 function TreasureSummary({ locationId }: { locationId: string }) {
-  const party = useParty()
+  const frames = useFrames()
   const treasures = useAdventureStore(s => s.treasures)
-  const levelPlans = useAdventureStore(s => s.levelPlans)
   const itemFacts = useItemFacts()
   const { placeOf, frameOf } = usePlaces()
-  const level = party.level
-  if (level == null) return null
+  const part = frames.placePart(locationId)
+  if (!part) return null
+  const level = part.level
   const facts = (t: Treasure) => t.item ? itemFacts(t.item) : undefined
-  const { budget } = levelTreasure(level, levelPlans, treasures, party.size, facts, t => !!placeOf(t), frameOf)
+  const { budget } = levelTreasure(level, part.part, treasures, frames.partySize, facts, t => !!placeOf(t), frameOf)
   const here = treasures.filter(t => t.locationId === locationId)
   const atLevel = here.filter(t => frameOf(t) === level)
   const shares = atLevel.map(t => treasureShare(t, facts(t), level))
@@ -311,7 +317,6 @@ const PICKER_TITLES: Record<PickerKind, string> = { encounter: 'Add an encounter
 
 /** A + in the pane: the kind's list (click previews under it, double click adds and closes), with the way back in its header. */
 function PanePicker({ location, what, onClose, onSaveHere }: { location: Location; what: PickerKind; onClose: () => void; onSaveHere: (patch: Partial<Location>) => void }) {
-  const party = useParty()
   const setView = useUiStore(s => s.setView)
   const [pick, setPick] = useState<SelectorPick | null>(null)
   const [encounterPick, setEncounterPick] = useState<string | null>(null)
@@ -345,10 +350,10 @@ function PanePicker({ location, what, onClose, onSaveHere }: { location: Locatio
                   onClick={async () => { const c = await createChallenge(); done(addChallengeHere(location, { challengeId: c.challengeId })) }}>New</button>
               </>} />
           : <RecordSelector kind="item" list={itemList} pick={pick} onPick={setPick} style={list}
-              onAdd={r => done(createTreasure(party.level ?? 1, { item: itemRefOf(r), locationId: location.id }))}
+              onAdd={r => done(createTreasure({ item: itemRefOf(r), locationId: location.id }))}
               headerExtra={<>
                 <button className="btn btn-sm location-add-currency" title="Coins, gems, or art objects (double click its row to describe it)"
-                  onClick={() => done(createTreasure(party.level ?? 1, { money: { text: '', gp: 0 }, locationId: location.id }))}>+ Currency</button>
+                  onClick={() => done(createTreasure({ money: { text: '', gp: 0 }, locationId: location.id }))}>+ Currency</button>
               </>} />}
       <div className="stat-block-4e location-detail" style={{ flex: '1 1 0', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', fontSize: 12 }}>
         {what === 'encounter'
@@ -445,6 +450,7 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: 
       {art && <div className="location-summary-art" style={{ backgroundImage: `url("${art}")` }} />}
       <Description className="location-summary-prose" value={place.description} onChange={description => save({ description })} />
       <div className="location-facts-lines">
+        <PartLine location={place} onSave={save} />
         {enc && <Fact kind="encounter" icon="swords" label="Encounter"><EncounterLine encounter={enc.encounter} /></Fact>}
         {treasure && <Fact kind="treasure" icon="coins" label="Treasure not yet found">{treasure}</Fact>}
         {there.length > 0 && <Fact kind="pcs" icon="users" label="PCs">

@@ -6,7 +6,8 @@ import type { Location, PlayerCharacter } from '@common/types'
 import { ancestorsOf } from '@common/location-tree'
 import { pcPlace, pcsWithin } from '@common/location-map'
 import { isActivePc } from '@common/rules/party'
-import { encounterFrame, encounterPartySize, isSkillChallenge } from '@common/rules/rewards'
+import { isSkillChallenge } from '@common/rules/rewards'
+import { useFrames } from '../../hooks/use-story'
 import { treasureShare } from '@common/rules/treasure'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
@@ -19,13 +20,17 @@ import { PcChip, type PinPc } from './location-pin'
 
 const FITS = { overflow: 'visible' } as const
 
-/** A place's encounter: its level and its difficulty for the party it's planned for (none for a skill challenge). */
+/**
+ * A place's encounter: its level and its difficulty for the party it's planned for, its Part's level and the adventure's
+ * party size (without a Part, the party's level now); none for a skill challenge.
+ */
 export function useEncounterFacts(locationId: string, xp: Record<string, number>, party: { level: number | undefined; size: number }) {
   const e = useAdventureStore(s => s.encounters.find(x => x.locationId === locationId))
+  const frames = useFrames()
   if (!e) return null
   const total = xp[e.id] ?? 0
-  const size = encounterPartySize(e, party.size)
-  const frame = encounterFrame(e, party.level)
+  const size = frames.partySize
+  const frame = frames.encounterFrame(e) ?? party.level
   const alone = isSkillChallenge(e)
   return {
     encounter: e, alone, level: total > 0 ? encounterLevel(total, size) : undefined,

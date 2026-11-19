@@ -1,6 +1,6 @@
-// One treasure as a row: found (or, for an encounter's or quest's, granted), what it is (an item, or monetary treasure as text and gp), its value,
-// optionally its level frame, where it is placed, and remove. Shared by the Rewards page and the
-// location and encounter pages.
+// One treasure as a row: found (or, for a quest's, granted), what it is (an item, or monetary treasure as text and gp),
+// its value, where it is placed, and remove. Its level frame is its Part's (its quest's, its place's, or its own).
+// Shared by the Rewards page and the location page.
 
 import type { Treasure, TreasureSlot } from '@common/types'
 import type { ItemFacts } from '@common/rules/treasure'
@@ -11,12 +11,10 @@ import { deleteTreasure, gp, useLiveTreasure, usePlaces } from './treasure-data'
 const small = { fontSize: 'var(--font-size-xs)' }
 const muted = { ...small, color: 'var(--muted)', whiteSpace: 'nowrap' as const }
 
-export function TreasureRow({ treasure, facts, showLevel, showPlace = true, slots }: {
+export function TreasureRow({ treasure, facts, showPlace = true, slots }: {
   treasure: Treasure
   /** The item's facts (undefined for money; null when the item no longer exists). */
   facts?: ItemFacts | null
-  /** Show the level frame (an input), where rows from several levels mix. */
-  showLevel?: boolean
   showPlace?: boolean
   /** Empty slots this treasure could fill, for a slot picker (on the Rewards page). */
   slots?: TreasureSlot[]
@@ -44,12 +42,6 @@ export function TreasureRow({ treasure, facts, showLevel, showPlace = true, slot
         </span>
         <span style={muted}>{facts ? facts.consumable ? `L${facts.level} · ${facts.priceGp != null ? gp(facts.priceGp) : 'no price'}` : `L${facts.level}${facts.rarity ? ' ' + facts.rarity : ''}` : ''}</span>
       </>}
-      {showLevel && (
-        <label style={{ ...muted, display: 'flex', alignItems: 'center', gap: 2 }} title="The party level this treasure is planned for">
-          for L<input className="ghost" type="number" min={1} max={30} value={t.level} aria-label="Planned for party level"
-            onChange={e => update({ level: Math.min(30, Math.max(1, Number(e.target.value) || 1)), slot: undefined })} style={{ ...small, width: 34, textAlign: 'center' }} />
-        </label>
-      )}
       {slots && slots.length > 0 && !t.slot && <SlotPicker onPick={slot => update({ slot })} slots={slots} />}
       {showPlace && <PlacePicker treasure={t} onChange={update} />}
       <button onClick={() => void deleteTreasure(t.id)} title="Remove this treasure" aria-label="Remove this treasure"
@@ -60,7 +52,7 @@ export function TreasureRow({ treasure, facts, showLevel, showPlace = true, slot
 
 /** Where a treasure is: unplaced, a place (a location or an event), or a quest's reward. */
 function PlacePicker({ treasure: t, onChange }: { treasure: Treasure; onChange: (patch: Partial<Treasure>) => void }) {
-  const { locations, quests, placeOf, frameOf } = usePlaces()
+  const { locations, quests, placeOf, frameOf, partOf } = usePlaces()
   const place = placeOf(t)
   const byName = [...locations].sort((a, b) => a.name.localeCompare(b.name))
   const places = byName.filter(l => !l.event)
@@ -71,10 +63,11 @@ function PlacePicker({ treasure: t, onChange }: { treasure: Treasure; onChange: 
       onChange={e => {
         const [kind, id] = e.target.value.split(':')
         const moved = { ...t, locationId: kind === 'l' ? id : undefined, questId: kind === 'q' ? id : undefined }
-        // Its level is its place's now (treasureFrame); it keeps the level it had for a place without one, and a slot
-        // of another level's plan no longer applies.
+        // Its Part is its new place's now; it keeps the one it had for a place (or none) without one, and a slot of
+        // another Part's plan no longer applies.
         const level = frameOf(t)
-        onChange({ ...moved, level, ...(frameOf(moved) !== level ? { slot: undefined } : {}) })
+        const next = { ...moved, partId: partOf(t)?.part.id }
+        onChange({ ...next, ...(frameOf(next) !== level ? { slot: undefined } : {}) })
       }}
       style={{ ...small, maxWidth: 160, color: place ? 'inherit' : 'var(--muted)' }}>
       <option value="">Not placed</option>

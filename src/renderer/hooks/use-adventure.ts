@@ -4,8 +4,7 @@ import type { Item as KitItem, Monster } from '@kit'
 import { newRecord } from '@common/adventure-records'
 import { scaffold } from '@common/authoring/core'
 import { generateId } from '@common/utils/id'
-import { isActivePc, partyLevel } from '@common/rules/party'
-import { useAdventureStore } from '../stores/adventure-store'
+import { currentPartId } from './use-story'
 
 // Convenience wrappers around window.api for use in components
 
@@ -24,17 +23,15 @@ export function useAdventureActions() {
     return creature
   }, [])
 
-  /** `level`: the party level it is planned for (default the party's level now). */
-  const createEncounter = useCallback(async (name: string, level?: number): Promise<Encounter> => {
+  /** An encounter in no place, in Part `partId` (default the current Part: the one at the party's level now). */
+  const createEncounter = useCallback(async (name: string, partId?: string): Promise<Encounter> => {
     const now = new Date().toISOString()
+    const part = partId ?? currentPartId()
     const encounter: Encounter = {
       id: generateId(),
       name,
       creatures: [],
-      // Planned for the party's level now (its level frame), so its difficulty holds as the party levels up.
-      level: level ?? partyLevel(useAdventureStore.getState().playerCharacters),
-      // And for the active party's size now (with the level, its frame).
-      partySize: useAdventureStore.getState().playerCharacters.filter(isActivePc).length || undefined,
+      ...(part && { partId: part }),
       tags: [],
       createdAt: now,
       updatedAt: now,

@@ -29,6 +29,8 @@ import { PlacesBox, hasMap, usePlacesView, type Here, type Pos } from './locatio
 import { LocationPane, type PaneMode } from './location-pane'
 import { Menu, type MenuItem } from './location-menus'
 import { ConnectionActionsContext, connectPlaces, connectionMenu, type ConnectionActions } from './location-connections'
+import { partMenuItem } from './location-part'
+import { useStory } from '../../hooks/use-story'
 import '../creature/statblock.css'
 import './location-map.css'
 
@@ -86,6 +88,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   onSetMap: (patch: { mapImageId?: string; mapSketch?: boolean; mapRotation?: number }) => void
 }) {
   const locations = useAdventureStore(s => s.locations)
+  const story = useStory()
   const setView = useUiStore(s => s.setView)
   const pcs = useActivePcs()
   const [view, toggleView] = usePlacesView()
@@ -242,6 +245,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
       // Visible or hidden to players is the eye's (Player window sends are the monitor's): a checked item.
       ...(!l.event ? [{ label: 'Hidden', icon: 'eye-off', checked: !l.revealed, title: 'Hidden from players (a hidden place shows on the Player window\'s map while PCs are there)', separated: true, onSelect: () => void saveLocation(l, { revealed: l.revealed ? undefined : true }) } as MenuItem] : []),
       ...(!l.event ? [{ label: 'Connect to…', icon: 'link', title: 'A way from here to another place (or Shift+right drag to a pin)', onSelect: () => connectFrom(id) } as MenuItem] : []),
+      partMenuItem(l, locations, story, patch => void saveLocation(l, patch)),
       ...(!l.event && l.mapPos && map && !table ? [{ label: 'Move pin', icon: 'move', hint: 'Shift+drag', onSelect: () => { select(id); setPlacing(id) } } as MenuItem] : []),
       ...(!l.event && l.mapPos ? [{ label: 'Remove from map', icon: 'map-pin-off', onSelect: () => { undo.current.push({ id, pos: l.mapPos }); void saveLocation(l, { mapPos: undefined }) } } as MenuItem] : []),
       { label: 'Delete', icon: 'trash', hint: 'Del', danger: true, separated: true, onSelect: () => setDeleting(l) },
@@ -253,6 +257,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
       ...(bannerImageId ? [{ label: 'Remove banner', icon: 'image-off', onSelect: () => onSaveHere({ sceneImageId: undefined }) }] : []),
     ] : []),
     ...(!mapOnly && here.location && !isEvent ? [{ label: 'Connect to…', icon: 'link', title: 'A way from here to another place', onSelect: () => connectFrom(here.location!.id) } as MenuItem] : []),
+    ...(!mapOnly && here.location ? [partMenuItem(here.location, locations, story, onSaveHere)] : []),
     ...(!isEvent ? [
       { label: here.mapImageId ? 'Replace map' : 'Add map', icon: 'image', title: 'A map of this place, seen from above: its places are pins on it', separated: !mapOnly && !!here.location, onSelect: () => void pickMap() },
       ...(map ? [{ label: 'Remove map', icon: 'image-off', onSelect: () => onSetMap({ mapImageId: undefined, mapSketch: undefined, mapRotation: undefined }) }] : []),

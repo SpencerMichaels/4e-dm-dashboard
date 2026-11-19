@@ -5,7 +5,8 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import type { Encounter, EncounterCreature, EncounterRowPreview, Location } from '@common/types'
-import { challengeLevel, challengeXp, encounterFrame, encounterPartySize, isSkillChallenge } from '@common/rules/rewards'
+import { challengeLevel, challengeXp, isSkillChallenge } from '@common/rules/rewards'
+import { useFrames } from '../../hooks/use-story'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { Icon } from '../shared/Icon'
@@ -47,7 +48,7 @@ export function EncounterSelector({ pickId, onPick, onAdd, headerExtra, footer, 
   footer?: React.ReactNode
   style?: React.CSSProperties
 }) {
-  const party = useParty()
+  const frames = useFrames()
   const xp = useEncounterXp()
   const [search, setSearch] = useState('')
   const unplaced = useUnplacedEncounters()
@@ -72,7 +73,7 @@ export function EncounterSelector({ pickId, onPick, onAdd, headerExtra, footer, 
             onClick={() => onPick(e)} onDoubleClick={() => onAdd(e)} title="Double-click to make it this location's encounter">
             <span className="record-name">{encounterName(e, [])}</span>
             <span className="record-cell">{xp[e.id]?.toLocaleString('en-US') ?? ''}</span>
-            <span>{encounterFrame(e, party.level) ?? ''}</span>
+            <span>{frames.encounterFrame(e) ?? ''}</span>
           </div>
         )} />}
       <RecordCount footer={footer}>{`${rows.length.toLocaleString()} of ${unplaced.length.toLocaleString()}`}</RecordCount>
@@ -111,6 +112,7 @@ export function EncounterSection({ location, editing, collapsed, onToggle, selec
 }) {
   const e = useLocationEncounter(location.id)
   const party = useParty()
+  const frames = useFrames()
   const setView = useUiStore(s => s.setView)
   const xp = useEncounterXp()
   const locations = useAdventureStore(s => s.locations)
@@ -133,7 +135,9 @@ export function EncounterSection({ location, editing, collapsed, onToggle, selec
   )
   // No section without an encounter (its + Encounter is in the pane, location-pane.tsx).
   if (!e) return null
-  const frame = encounterFrame(e, party.level)
+  // Its Part's level, for the adventure's party size; without a Part, the party's level now.
+  const frame = frames.encounterFrame(e) ?? party.level
+  const size = frames.partySize
   const start = async () => {
     // An event's encounter may happen at the place last selected on a Location page (main's eventPlace decides); used once.
     const ui = useUiStore.getState()
@@ -141,10 +145,9 @@ export function EncounterSection({ location, editing, collapsed, onToggle, selec
     ui.setLastSelectedPlace(null)
     setView({ type: 'combat' })
   }
-  const planFor = (v: Encounter) => `Party of ${encounterPartySize(v, party.size)} at level ${encounterFrame(v, party.level) ?? '–'}`
   const alone = isSkillChallenge(e)
   const total = xp[e.id] ?? 0
-  const difficulty = total > 0 && frame != null ? encounterDifficulty(total, encounterPartySize(e, party.size), frame) : undefined
+  const difficulty = total > 0 && frame != null ? encounterDifficulty(total, size, frame) : undefined
   return (
     <div className="stat-block-4e location-encounter encounter-summary">
       {header(alone ? 'Skill challenge' : 'Encounter', (
@@ -156,10 +159,10 @@ export function EncounterSection({ location, editing, collapsed, onToggle, selec
           {editing && <button className="sb-icon-btn" onClick={() => void detachEncounter(location.id)} aria-label="Unlink the encounter"
             title="Unlink the encounter from this location (it stays in the adventure)"><Icon name="unlink" /></button>}
         </span>
-      ), total > 0 ? encounterLevel(total, encounterPartySize(e, party.size)) : undefined, difficulty)}
+      ), total > 0 ? encounterLevel(total, size) : undefined, difficulty)}
       <div className="sb-subheader" style={{ gap: 8 }}>
         <span>
-          {planFor(e)}
+          {frames.planText(e)}
           {e.done ? ' · done' : ''}
         </span>
         <span style={{ whiteSpace: 'nowrap' }}>{xp[e.id] != null ? `${xp[e.id].toLocaleString('en-US')} XP` : ''}</span>
@@ -243,13 +246,14 @@ function EncounterRows({ encounter: e, frame, selectedKey, onSelect }: {
 /** An encounter picked in the Encounters tab, for the detail pane: its name, the party it's planned for, its XP and its rows. */
 export function EncounterPickPreview({ encounter: e }: { encounter: Encounter }) {
   const party = useParty()
+  const frames = useFrames()
   const xp = useEncounterXp()
-  const frame = encounterFrame(e, party.level)
+  const frame = frames.encounterFrame(e) ?? party.level
   return (
     <div className="stat-block-4e location-encounter-pick">
       <div className="sb-header"><span className="sb-name">{encounterName(e, [])}</span></div>
       <div className="sb-subheader" style={{ gap: 8 }}>
-        <span>Party of {encounterPartySize(e, party.size)} at level {frame ?? '–'}</span>
+        <span>{frames.planText(e)}</span>
         <span style={{ whiteSpace: 'nowrap' }}>{xp[e.id] != null ? `${xp[e.id].toLocaleString('en-US')} XP` : ''}</span>
       </div>
       <EncounterRows encounter={e} frame={frame} />

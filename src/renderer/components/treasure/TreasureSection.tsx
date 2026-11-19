@@ -1,6 +1,5 @@
 // The treasure placed in a location or a quest (its reward): its rows, and adding an item or monetary treasure here.
-// The same records the Rewards page budgets. A location's treasure has a level field (the party level it's planned
-// for); a quest's takes that level from its quest (`treasureFrame`), so it has none.
+// The same records the Rewards page budgets, each at its place's or quest's Part's level (`treasureFrame`).
 
 import type { Treasure } from '@common/types'
 import { useAdventureStore } from '../../stores/adventure-store'
@@ -8,27 +7,28 @@ import { useUiStore } from '../../stores/ui-store'
 import { Icon } from '../shared/Icon'
 import { ItemSearch, useItemFacts } from './item-refs'
 import { TreasureRow } from './TreasureRow'
-import { createTreasure, useParty, usePlaces } from './treasure-data'
+import { createTreasure, usePlaces } from './treasure-data'
+import { useFrames } from '../../hooks/use-story'
 
 type Place = { locationId: string } | { questId: string }
 
 /**
- * `level`: the level frame new treasure here is planned for (a quest's level); default the party's level now.
+ * `level`: the level item searches here start at (default this place's or quest's Part's).
  * `search`: an item search here. Rows have no place
  * picker: the place is this one (moving treasure elsewhere is the Rewards page's).
  */
 export function TreasureSection({ place, label, encounterStyle, level: frame, search = true }: { place: Place; label?: React.ReactNode; encounterStyle?: boolean; level?: number; search?: boolean }) {
   const treasures = useAdventureStore(s => s.treasures)
   const facts = useItemFacts()
-  const party = useParty()
   const setView = useUiStore(s => s.setView)
   const { frameOf } = usePlaces()
+  const frames = useFrames()
   const here = treasures
     .filter(t => 'locationId' in place ? t.locationId === place.locationId : t.questId === place.questId)
-    .sort((a, b) => frameOf(a) - frameOf(b) || a.createdAt.localeCompare(b.createdAt))
-  const level = frame ?? party.level ?? 1
-  const add = (patch: Partial<Treasure>) => void createTreasure(level, { ...patch, ...place })
-  const toPage = () => setView({ type: 'rewards', level: here[0] ? frameOf(here[0]) : level })
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  const level = frame ?? frames.treasureFrame(place) ?? 1
+  const add = (patch: Partial<Treasure>) => void createTreasure({ ...patch, ...place })
+  const toPage = () => setView({ type: 'rewards', level: (here[0] && frameOf(here[0])) ?? level })
   const controls = (
     <span style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, justifyContent: 'flex-end' }}>
       {search && <ItemSearch onAdd={item => add({ item })} level={level} style={{ flex: 1, maxWidth: 220 }} />}
@@ -41,7 +41,7 @@ export function TreasureSection({ place, label, encounterStyle, level: frame, se
       {encounterStyle
         ? <div className="sb-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}><b className="sb-label">Treasure</b>{controls}</div>
         : <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{label}{controls}</div>}
-      {here.map(t => <TreasureRow key={t.id} treasure={t} facts={t.item ? facts(t.item) : undefined} showLevel={'locationId' in place} showPlace={false} />)}
+      {here.map(t => <TreasureRow key={t.id} treasure={t} facts={t.item ? facts(t.item) : undefined} showPlace={false} />)}
     </div>
   )
 }

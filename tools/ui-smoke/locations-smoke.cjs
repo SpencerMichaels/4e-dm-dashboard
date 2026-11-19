@@ -73,9 +73,11 @@ app.whenReady().then(async () => {
       g.fillStyle = '#f2d36b'; g.fillRect(294, 80, 12, 16)
       return window.api.image.saveData(c.toDataURL('image/png').split(',')[1], 'png')
     })
-    await js(id => window.api.adventure.update({ mapImageId: id }), regionMap)
+    await js(id => window.api.adventure.update({ mapImageId: id, startLevel: 4, partySize: 2 }), regionMap)
+    // The town is in the adventure's one Part (level 4): the places inside it take it, so the chapel's fight is planned at level 4.
+    const partId = (await js(() => window.api.entity.list('part')))[0].id
     await js(ls => Promise.all(ls.map(l => window.api.entity.save('location', l))), [
-      loc('town', 'Harrowmere', { mapImageId: townMap, keyPrefix: 'T', mapPos: { x: 0.4, y: 0.5 }, revealed: true, sceneImageId: banner, description: 'A fishing town on a drowned coast.' }),
+      loc('town', 'Harrowmere', { partId, mapImageId: townMap, keyPrefix: 'T', mapPos: { x: 0.4, y: 0.5 }, revealed: true, sceneImageId: banner, description: 'A fishing town on a drowned coast.' }),
       loc('fen', 'Blackfen Marsh', { mapPos: { x: 0.7, y: 0.7 }, revealed: true }),
       loc('abbey', 'Sunken Abbey'),
       loc('market', 'Market Square', { parentId: 'town', key: '1', mapPos: { x: 0.45, y: 0.4 }, revealed: true }),
@@ -89,8 +91,8 @@ app.whenReady().then(async () => {
     await js(ps => Promise.all(ps.map(p => window.api.entity.save('player-character', p))), [
       pc('brannoc', 'Brannoc', '#8a3a2e', { locationId: 'nave' }), pc('ilsa', 'Ilsa', '#2e6a8a', { locationId: 'nave' }),
     ])
-    await js(e => window.api.entity.save('encounter', e), { id: 'chapel-fight', name: 'Chapel', tags: [], createdAt: now, updatedAt: now, locationId: 'chapel', level: 4, partySize: 2, creatures: [{ compendiumId: 'monster9002', count: 2 }] })
-    await js(t => window.api.entity.save('treasure', t), { id: 'market-coins', level: 4, money: { text: 'a purse', gp: 120 }, locationId: 'market', createdAt: now, updatedAt: now })
+    await js(e => window.api.entity.save('encounter', e), { id: 'chapel-fight', name: 'Chapel', tags: [], createdAt: now, updatedAt: now, locationId: 'chapel', creatures: [{ compendiumId: 'monster9002', count: 2 }] })
+    await js(t => window.api.entity.save('treasure', t), { id: 'market-coins', money: { text: 'a purse', gp: 120 }, locationId: 'market', createdAt: now, updatedAt: now })
     await sleep(500)
 
     const pageName = () => js(() => document.querySelector('.location-banner .location-name')?.textContent)
@@ -167,7 +169,7 @@ app.whenReady().then(async () => {
       inside: document.querySelector('.location-fact-inside')?.textContent, map: !!document.querySelector('.location-fact-inside .location-fact-map'),
       hidden: document.querySelector('.location-summary .location-summary-hidden')?.getAttribute('aria-label'),
     }))
-    if (townFacts.kinds !== 'pcs,inside' || townFacts.pcs !== 'BI(in Nave)' || townFacts.chips !== 'brannoc,ilsa' || townFacts.inside !== '4 places' || !townFacts.map || townFacts.hidden !== 'Shown to players')
+    if (townFacts.kinds !== 'part,pcs,inside' || townFacts.pcs !== 'BI(in Nave)' || townFacts.chips !== 'brannoc,ilsa' || townFacts.inside !== '4 places' || !townFacts.map || townFacts.hidden !== 'Shown to players')
       fail('The town\'s summary is wrong: ' + JSON.stringify(townFacts))
     // The eye hides it (shown while the PCs are there), and shows it again.
     await js(() => document.querySelector('.location-summary .location-summary-hidden').click())
@@ -640,7 +642,7 @@ app.whenReady().then(async () => {
     await mouse(pin('inn'), 'contextmenu')
     await until(() => !!document.querySelector('.location-menu'), 'the pin\'s menu')
     const items = await js(() => [...document.querySelectorAll('.location-menu > button, .location-menu > .location-menu-sub > button')].map(b => b.textContent).join('|'))
-    if (items !== 'Open Tidewatch InnEnter|Move PCs|Hidden|Connect to…|Move pinShift+drag|Remove from map|DeleteDel') fail('The pin\'s menu is wrong: ' + items)
+    if (items !== 'Open Tidewatch InnEnter|Move PCs|Hidden|Connect to…|Part|Move pinShift+drag|Remove from map|DeleteDel') fail('The pin\'s menu is wrong: ' + items)
     await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Move PCs').click())
     await until(() => document.querySelectorAll('.location-menu .location-menu-sub .record-menu button').length === 3, 'the Move PCs submenu')
     if (await js(() => [...document.querySelectorAll('.location-menu-sub .record-menu button')].map(b => b.textContent).join('|')) !== 'All PCs|Brannocin Nave|Ilsain Nave') fail('The Move PCs submenu is wrong')
@@ -676,7 +678,7 @@ app.whenReady().then(async () => {
     await until(() => window.api.entity.get('player-character', 'ilsa').then(p => p.locationId === 'chapel'), 'Ilsa dragged to the chapel')
     // ── A selected place's summary with everything: the chapel's encounter (its level and difficulty in the header),
     // treasure, the PC there, a connection; then put back ──
-    await js(t => window.api.entity.save('treasure', t), { id: 'chapel-cup', level: 4, money: { text: 'a silver cup', gp: 75 }, locationId: 'chapel', createdAt: now, updatedAt: now })
+    await js(t => window.api.entity.save('treasure', t), { id: 'chapel-cup', money: { text: 'a silver cup', gp: 75 }, locationId: 'chapel', createdAt: now, updatedAt: now })
     await js(c => window.api.entity.save('connection', c), { id: 'chapel-lane', a: 'chapel', b: 'market', label: 'Lane', createdAt: now, updatedAt: now })
     await js(() => document.querySelector('.location-map .map-pin[data-id="chapel"]').click())
     await until(() => ['encounter', 'treasure', 'pcs', 'connected', 'inside'].every(k => document.querySelector('.location-summary .location-fact-' + k)), 'every fact of the chapel')
@@ -685,7 +687,7 @@ app.whenReady().then(async () => {
       level: document.querySelector('.location-summary .sb-header .location-encounter-level')?.textContent,
       chips: [...document.querySelectorAll('.location-summary .location-fact-pcs .party-chip')].map(c => c.dataset.pc).join(),
     }))
-    if (chapelFacts.lines !== 'Encounter: Chapel · 2× Gutter Knifer | Treasure not yet found: 75 gp | PCs: I | Connected to: Market Square (Lane) | Inside: 2 places' || !/^Level \d+\w+$/.test(chapelFacts.level ?? '') || chapelFacts.chips !== 'ilsa')
+    if (chapelFacts.lines !== 'Part: Part 1 · L4 · from Harrowmere | Encounter: Chapel · 2× Gutter Knifer | Treasure not yet found: 75 gp | PCs: I | Connected to: Market Square (Lane) | Inside: 2 places' || !/^Level \d+\w+$/.test(chapelFacts.level ?? '') || chapelFacts.chips !== 'ilsa')
       fail('The chapel\'s summary is wrong: ' + JSON.stringify(chapelFacts))
     await sleep(200)
     await screenshot('out/locations-summary-full.png')
@@ -815,7 +817,7 @@ app.whenReady().then(async () => {
     // else the parent; its banner is the Player window's background, the combat header and log say where ──
     const marketBanner = await image(300, 100, '#a33a2a')
     await js(b => window.api.entity.get('location', 'market').then(l => window.api.entity.save('location', { ...l, sceneImageId: b })), marketBanner)
-    await js(e => window.api.entity.save('encounter', e), { id: 'wreck-fight', tags: [], createdAt: now, updatedAt: now, locationId: 'wreckers', level: 4, partySize: 2, creatures: [{ compendiumId: 'monster9002', count: 1 }] })
+    await js(e => window.api.entity.save('encounter', e), { id: 'wreck-fight', tags: [], createdAt: now, updatedAt: now, locationId: 'wreckers', creatures: [{ compendiumId: 'monster9002', count: 1 }] })
     await js(() => Promise.all(['brannoc', 'ilsa'].map(id => window.api.entity.get('player-character', id).then(p => window.api.entity.save('player-character', { ...p, locationId: 'market' })))))
     await sleep(300)
     const startEvent = async () => {

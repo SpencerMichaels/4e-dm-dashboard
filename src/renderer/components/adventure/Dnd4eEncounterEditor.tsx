@@ -18,7 +18,9 @@ import { challengeKey, useChallengeFacts } from '../challenge/challenge-refs'
 import { RecordSelector, SelectorTabs, challengeRefOf, trapRefOf, type SelectorPick, type SelectorTab } from './EncounterSelectors'
 import { useRecordList } from '../compendium/RecordList'
 import { CHALLENGE_KIND, TRAP_KIND } from '../compendium/record-kinds'
-import { challengeLevel, challengeXp, encounterFrame, encounterPartySize, isSkillChallenge } from '@common/rules/rewards'
+import { challengeLevel, challengeXp, isSkillChallenge } from '@common/rules/rewards'
+import { useFrames } from '../../hooks/use-story'
+import { partTitle } from '@common/story'
 import { useTraps } from '../trap/trap-refs'
 import { EncounterDiseases } from '../disease/disease-refs'
 import { contentText } from '@common/rules/diseases'
@@ -124,13 +126,15 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
 
   // The Library's creatures (shared by every adventure): rows use them by libraryId, live.
   const libraryCreatures = useLibraryStore(s => s.creatures)
-  // The party it's planned for (its frame): its own size and level, set when it was made, else the active party's now.
+  // The party it's planned for (its frame): its Part's level, for the party size the adventure is designed for. Without
+  // a Part (a place that has none), the party's level now.
   const playerCharacters = useAdventureStore(s => s.playerCharacters)
+  const frames = useFrames()
   const currentPartySize = playerCharacters.filter(isActivePc).length
-  const partySize = encounter.partySize ?? currentPartySize
+  const partySize = frames.partySize
   const currentPartyLevel = derivePartyLevel(playerCharacters)
-  // The budget's level: the level the encounter is planned for (its level frame), else the party's level now.
-  const partyLevel = encounter.level ?? currentPartyLevel
+  const framePart = frames.encounterPart(encounter)
+  const partyLevel = framePart?.level ?? currentPartyLevel
   const partyReady = partySize > 0 && partyLevel != null && partyLevel > 0
 
   const save = (patch: Partial<Encounter>) => {
@@ -523,17 +527,19 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
         {/* Subheader: party info + XP */}
         <div className="sb-subheader" style={{ gap: 8 }}>
           <span style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
-            {/* The party it's built for ("Party of 6 at level 8"), as the location page shows it: set when it was made. */}
-            <span className="encounter-frame" title="The party this encounter is planned for (its budget and difficulty use it)">
-              Party of {encounterPartySize(encounter, currentPartySize)} at level {encounterFrame(encounter, currentPartyLevel) ?? '–'}
+            {/* What it's built for ("Part 2 · level 4, for 5 PCs"), as the location page shows it: its Part's level and the adventure's size. */}
+            <span className="encounter-frame" title={framePart ? `Planned for ${partTitle(framePart)}: budget and difficulty are for it` : 'No Part: budget and difficulty are for the party\'s level now'}>
+              {frames.planText(encounter)}
             </span>
             {(() => {
-              const sizeOff = encounter.partySize != null && currentPartySize > 0 && encounter.partySize !== currentPartySize
-              const levelOff = encounter.level != null && currentPartyLevel != null && encounter.level !== currentPartyLevel
+              // The active PCs today, when they differ: their count and level, and its difficulty for them.
+              const sizeOff = currentPartySize > 0 && currentPartySize !== partySize
+              const levelOff = currentPartyLevel != null && framePart != null && currentPartyLevel !== framePart.level
               if (!sizeOff && !levelOff) return null
+              const today = totalXP > 0 && currentPartySize > 0 && currentPartyLevel != null ? encounterDifficulty(totalXP, currentPartySize, currentPartyLevel) : undefined
               const size = `${currentPartySize} ${currentPartySize === 1 ? 'PC' : 'PCs'}`
-              return <span className="encounter-level-note" title="Budget and difficulty are for the party this encounter is planned for">
-                (the party is {sizeOff && levelOff ? `${size} at level ${currentPartyLevel}` : sizeOff ? size : `level ${currentPartyLevel}`})
+              return <span className="encounter-level-note" title="The active PCs today; budget and difficulty are for what it's planned for">
+                · today {size}{currentPartyLevel != null ? ` at level ${currentPartyLevel}` : ''}{today ? `: ${today.label}` : ''}
               </span>
             })()}
           </span>

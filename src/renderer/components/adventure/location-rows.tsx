@@ -5,7 +5,7 @@
 
 import { useState } from 'react'
 import type { Encounter, EncounterChallenge, EncounterRowPreview, EncounterTrap, ItemRef, Location, TrapRef } from '@common/types'
-import { isActivePc, partyLevel } from '@common/rules/party'
+import { encounterPart } from '@common/story'
 import { generateId } from '@common/utils/id'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { TrapPreview, useTrapRows, trapKey } from './EncounterTraps'
@@ -67,9 +67,14 @@ export async function attachEncounter(location: Location, encounter: Encounter) 
   await window.api.entity.save('encounter', { ...encounter, locationId: location.id, updatedAt: now() })
 }
 
-/** An encounter taken off its location, keeping what it was called: one without a name of its own takes the location's. */
-const unlinked = (e: Encounter, location: Location | undefined): Encounter =>
-  ({ ...e, locationId: undefined, name: e.name?.trim() || location?.name || '', updatedAt: now() })
+/**
+ * An encounter taken off its location, keeping what it was called (one without a name of its own takes the location's)
+ * and its Part (the location's, which it took).
+ */
+const unlinked = (e: Encounter, location: Location | undefined): Encounter => {
+  const locations = useAdventureStore.getState().locations
+  return { ...e, locationId: undefined, partId: encounterPart(e, locations), name: e.name?.trim() || location?.name || '', updatedAt: now() }
+}
 
 /** Unlinks the location's encounter (it stays in the adventure). */
 export async function detachEncounter(locationId: string) {
@@ -77,14 +82,9 @@ export async function detachEncounter(locationId: string) {
   for (const e of encountersAt(locationId)) await window.api.entity.save('encounter', unlinked(e, location) as unknown as Record<string, unknown>)
 }
 
-/** A new encounter here, unnamed (so called after the location) and planned for the active party now. */
+/** A new encounter here, unnamed (so called after the location), planned at the location's Part's level. */
 export async function createLocationEncounter(location: Location, patch: Partial<Encounter> = {}): Promise<Encounter> {
-  const pcs = useAdventureStore.getState().playerCharacters
   const e: Encounter = { id: generateId(), name: '', creatures: [], tags: [], locationId: location.id, createdAt: now(), updatedAt: now(), ...patch }
-  const level = partyLevel(pcs)
-  if (level != null) e.level = level
-  const active = pcs.filter(isActivePc).length
-  if (active) e.partySize = active
   await window.api.entity.save('encounter', e as unknown as Record<string, unknown>)
   return e
 }

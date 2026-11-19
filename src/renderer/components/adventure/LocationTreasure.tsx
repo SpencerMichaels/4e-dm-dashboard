@@ -3,8 +3,8 @@
 // removes. An item shows its level, rarity (or Consumable) and price; money shows its description (double click to
 // rename, like a creature) and its gp (an input, like a creature's count). Each has whether it was found, a toggle like
 // a trap's eye (End Combat and a Done mark grant its encounter's place's treasure, treasure/grant.tsx). Items are added
-// from the page's Treasure picker (location-pane.tsx), currency (`money`) from + Currency in its header. Its level frame (`treasureFrame`: its own) is set on
-// the Rewards page, not here.
+// from the page's Treasure picker (location-pane.tsx), currency (`money`) from + Currency in its header. Its level frame is the location's Part's (`treasureFrame`),
+// set by the location's Part line, not per row.
 
 import type { Treasure } from '@common/types'
 import { useAdventureStore } from '../../stores/adventure-store'

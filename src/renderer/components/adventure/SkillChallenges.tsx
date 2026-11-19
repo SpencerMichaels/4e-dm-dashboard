@@ -18,6 +18,7 @@ import { useUiStore } from '../../stores/ui-store'
 import { WarningIcon } from './level-warnings'
 import { ListRow, LevelStepper, PlainNumber, RemoveButton, RowCells, RowName, controlsCell, kindCell, mutedCell, totalCell } from './encounter-rows'
 import { useLiveRecord, useParty } from '../treasure/treasure-data'
+import { useFrames } from '../../hooks/use-story'
 import { ChallengeStatblock } from '../challenge/ChallengeStatblock'
 import { challengeKey, useChallenge, useChallengeFacts } from '../challenge/challenge-refs'
 import { askGrantEncounter } from '../treasure/grant'
@@ -115,7 +116,8 @@ export function StandaloneChallenge({ encounter }: { encounter: Encounter }) {
   const c = useChallenge(row)
   const record = useAdventureStore(s => row.challengeId ? s.challenges.find(r => r.id === row.challengeId) : undefined)
   const [editing, setEditing] = useState(false)
-  const level = challengeLevel(row, c, e.level ?? party.level)
+  const frames = useFrames()
+  const level = challengeLevel(row, c, frames.encounterFrame(e) ?? party.level)
   const nameOf = useEncounterName()
   const grant = () => askGrantEncounter(e, `Grant treasure: ${c?.name ?? nameOf(e) ?? 'the skill challenge'}`)
   if (c === undefined) return null

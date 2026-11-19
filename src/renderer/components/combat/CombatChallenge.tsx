@@ -9,6 +9,7 @@ import { useAdventureStore } from '../../stores/adventure-store'
 import { ChallengeCounter } from '../adventure/SkillChallenges'
 import { challengeKey, useChallengeFacts } from '../challenge/challenge-refs'
 import { useLiveRecord } from '../treasure/treasure-data'
+import { useFrames } from '../../hooks/use-story'
 
 type AddEvent = (type: CombatEventType, targetId: string, targetName: string, data?: Record<string, unknown>) => void
 
@@ -22,6 +23,7 @@ function Strip({ encounter, addEvent }: { encounter: Encounter; addEvent: AddEve
   const [e, update] = useLiveRecord(encounter, 'encounter')
   const facts = useChallengeFacts()
   const party = partyLevel(useAdventureStore(s => s.playerCharacters))
+  const frames = useFrames()
   const rows = e.challenges ?? []
   const setRow = (key: string, patch: Partial<EncounterChallenge>) => update({ challenges: rows.map(r => challengeKey(r) === key ? { ...r, ...patch } : r) })
   return (
@@ -33,7 +35,7 @@ function Strip({ encounter, addEvent }: { encounter: Encounter; addEvent: AddEve
         const key = challengeKey(row)
         return <div key={key} className="combat-challenge-row">
           <div style={{ fontSize: 'var(--font-size-xs)' }}>
-            <b>{row.overrideName || f.name}</b> <span style={{ color: 'var(--muted)' }}>(level {challengeLevel(row, f, e.level ?? party)}, complexity {f.complexity})</span>
+            <b>{row.overrideName || f.name}</b> <span style={{ color: 'var(--muted)' }}>(level {challengeLevel(row, f, frames.encounterFrame(e) ?? party)}, complexity {f.complexity})</span>
           </div>
           <ChallengeCounter complexity={f.complexity} progress={row} onChange={p => setRow(key, { successes: p.successes, failures: p.failures })}
             onCheck={(outcome, count, result) => addEvent('skill-challenge-check', key, row.overrideName || f.name, { outcome, count, result })} />

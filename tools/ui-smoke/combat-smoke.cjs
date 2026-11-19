@@ -80,6 +80,9 @@ app.whenReady().then(async () => {
     await js(() => { window.__confirms = []; window.confirm = m => { window.__confirms.push(m); return true } })
     const adventureId = await js(async () => { const c = await window.api.adventure.create('Combat smoke'); await window.api.adventure.open(c.id); return c.id })
     await sleep(800)
+    // A new adventure starts with one Part at level 1, designed for five PCs: this one is for the hero alone, from level 4.
+    const partId = await js(async () => { await window.api.adventure.update({ startLevel: 4, partySize: 1 }); const parts = await window.api.entity.list('part'); return parts.length === 1 && parts[0].name === 'Level 1' ? parts[0].id : null })
+    if (!partId) throw new Error('A new adventure does not start with one Part')
     await js((e, h) => Promise.all([window.api.entity.save('encounter', e), window.api.entity.save('player-character', h)]), encounter, hero)
     // The hero's sheet comes from a Character Builder save.
     const sheetFile = { name: 'brannoc.dnd4e', text: readFileSync(resolve(__dirname, '../../src/common/character/fixtures/brannoc.dnd4e'), 'utf8') }
@@ -103,7 +106,8 @@ app.whenReady().then(async () => {
     await js(() => window.api.entity.delete('creature', 'shared-shade', 'library'))
 
     // ── A location notes its traps as stat blocks; the search adds another ──
-    await js(l => window.api.entity.save('location', l), { id: 'vault', name: 'Smoke Vault', description: '', tags: [], createdAt: now, updatedAt: now, traps: [{ compendiumId: 'trap41' }, { compendiumId: 'trap9002' }] })
+    // The vault is in Part 1 (level 4), so its encounter and treasure are planned at level 4.
+    await js(l => window.api.entity.save('location', l), { id: 'vault', name: 'Smoke Vault', description: '', tags: [], createdAt: now, updatedAt: now, partId, traps: [{ compendiumId: 'trap41' }, { compendiumId: 'trap9002' }] })
     // A second PC without a sheet, two levels below the hero: the party level stays the hero's (the higher on a tie) and both pages flag it.
     await js(p => window.api.entity.save('player-character', p), { id: 'squire', name: 'Squire', playerName: 'Guest', level: 2, createdAt: now, updatedAt: now })
     await sleep(300)
@@ -411,7 +415,7 @@ app.whenReady().then(async () => {
     await screenshot('out/location-treasure.png')
     let placed = await treasures()
     const lantern = placed.find(t => t.item?.compendiumId === 'wondrous9001')
-    if (placed.length !== 2 || !lantern || lantern.level !== 4 || lantern.item.itemLevel !== 4 || placed.some(t => t.locationId !== 'vault' || t.found) || !placed.some(t => t.money?.text === 'a silver idol' && t.money.gp === 250))
+    if (placed.length !== 2 || !lantern || 'level' in lantern || lantern.item.itemLevel !== 4 || placed.some(t => t.locationId !== 'vault' || t.found) || !placed.some(t => t.money?.text === 'a silver idol' && t.money.gp === 250))
       throw new Error('Location treasure was not saved: ' + JSON.stringify(placed))
     // A click on a link opens what it links to.
     await js(() => [...document.querySelectorAll('.location-notes .entity-link')].find(a => a.dataset.entityKind === 'encounter').click())
@@ -438,7 +442,7 @@ app.whenReady().then(async () => {
     // location), run on the page; renaming the location renames it ──
     // It has a banner image (the name over the image's foot, the icons after the name).
     const bridgeImage = await js(async () => { const c = document.createElement('canvas'); c.width = 600; c.height = 200; const g = c.getContext('2d'); const grad = g.createLinearGradient(0, 0, 600, 200); grad.addColorStop(0, '#4a6b8a'); grad.addColorStop(1, '#c9a46b'); g.fillStyle = grad; g.fillRect(0, 0, 600, 200); return window.api.image.saveData(c.toDataURL('image/png').split(',')[1], 'png') })
-    await js(l => window.api.entity.save('location', l), { id: 'bridge', name: 'Smoke Bridge', description: '', tags: [], createdAt: now, updatedAt: now, sceneImageId: bridgeImage })
+    await js(l => window.api.entity.save('location', l), { id: 'bridge', name: 'Smoke Bridge', description: '', tags: [], createdAt: now, updatedAt: now, partId, sceneImageId: bridgeImage })
     await toLocations()
     await until(() => !!document.querySelector('.location-table .location-row[data-id="bridge"]'), 'the second location')
     await dbl('.location-table .location-row[data-id="bridge"]')
@@ -467,7 +471,7 @@ app.whenReady().then(async () => {
     const bridgeChallenge = (await js(() => window.api.entity.list('challenge'))).find(r => r.content.name === 'Cross the bridge')
     const bridge = (await js(() => window.api.entity.list('encounter'))).find(e => e.locationId === 'bridge')
     if (!bridgeChallenge || bridgeChallenge.content.complexity !== 3 || bridgeChallenge.content.level !== null || !bridge || bridge.creatures.length
-      || bridge.challenges?.[0]?.challengeId !== bridgeChallenge.id || bridge.name !== '' || bridge.level !== 4)
+      || bridge.challenges?.[0]?.challengeId !== bridgeChallenge.id || bridge.name !== '' || 'level' in bridge)
       throw new Error('The skill challenge was not saved as the location\'s encounter: ' + JSON.stringify({ bridge, bridgeChallenge }))
     // Running it: eight successes end a complexity 3 challenge, which marks it done (XP either way, RC p. 158).
     for (let i = 0; i < 8; i++) await js(() => [...document.querySelectorAll('.location-challenge .challenge-counter button')].find(b => b.textContent.startsWith('Successes')).click())
@@ -491,7 +495,7 @@ app.whenReady().then(async () => {
     // Unlink takes the encounter off (it stays in the adventure, called what it was: unnamed, it takes the location's
     // name); + Encounter then offers the encounters no location has, by their own names, and double click makes one
     // this location's (its own name in the section header).
-    await js(e => window.api.entity.save('encounter', e), { id: 'spare-fight', name: 'Spare Fight', creatures: [], tags: [], level: 4, createdAt: now, updatedAt: now })
+    await js(e => window.api.entity.save('encounter', e), { id: 'spare-fight', name: 'Spare Fight', creatures: [], tags: [], partId, createdAt: now, updatedAt: now })
     await js(() => document.querySelector('.location-encounter button[aria-label="Unlink the encounter"]').click())
     await until(() => !!document.querySelector('.location-page .location-add-encounter'), 'the unlinked encounter')
     await js(() => document.querySelector('.location-add-encounter').click())
@@ -503,7 +507,7 @@ app.whenReady().then(async () => {
     await sleep(300)
     const spare = await js(() => window.api.entity.get('encounter', 'spare-fight'))
     const unlinked = await js(id => window.api.entity.get('encounter', id), bridge.id)
-    if (spare.locationId !== 'bridge' || spare.name !== 'Spare Fight' || !unlinked || unlinked.locationId || unlinked.name !== 'Old Bridge') throw new Error('Attaching did not make it the location\'s encounter, keeping both names: ' + JSON.stringify({ spare, unlinked }))
+    if (spare.locationId !== 'bridge' || spare.name !== 'Spare Fight' || !unlinked || unlinked.locationId || unlinked.name !== 'Old Bridge' || unlinked.partId !== partId) throw new Error('Attaching did not make it the location\'s encounter, keeping both names (and the unlinked one its Part): ' + JSON.stringify({ spare, unlinked }))
     await js(() => document.querySelector('.location-encounter button[aria-label="Unlink the encounter"]').click())
     await until(() => !!document.querySelector('.location-page .location-add-encounter'), 'the spare fight unlinked')
     await sleep(300)
@@ -516,7 +520,7 @@ app.whenReady().then(async () => {
     await until(() => !!document.querySelector('.location-banner .sb-header .location-name'), 'the plain name bar')
     await sleep(300)
     await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Rewards')).click())
-    await until(() => document.querySelector('.rewards-level-row[aria-selected="true"]')?.textContent.startsWith('Level 4 (party)'), 'the Rewards page at the party level')
+    await until(() => document.querySelector('.rewards-level-row[aria-selected="true"]')?.textContent.startsWith('Level 4 · Part 1 (party)'), 'the Rewards page at the party level')
     // DMG parcels for one PC (DMG p. 125): parcel 3 (a level 6 item) and parcels 6-10 (420 + 280 + 280 + 140 + 90 gp).
     if (await js(() => [...document.querySelectorAll('.treasure-slot')].map(s => s.dataset.slot).join()) !== 'dmg:3,dmg:6,dmg:7,dmg:8,dmg:9,dmg:10') throw new Error('The DMG slots for a party of one are wrong')
     const meter = () => js(() => [...document.querySelectorAll('.rewards-bar:not([aria-label="Experience"])')].map(b => `${b.getAttribute('aria-valuenow')}/${b.getAttribute('aria-valuemax')}`).join())
@@ -525,9 +529,9 @@ app.whenReady().then(async () => {
     if (await meter() !== '0/1,1090/1210') throw new Error('The treasure meter is wrong: ' + await meter())
     // The location's treasure shows here, placed in its location.
     if (!await js(() => [...document.querySelectorAll('.treasure-others .treasure-row')].some(r => r.textContent.includes('Lantern of Paths') && r.querySelector('select[aria-label="Placed in"]').selectedOptions[0].textContent === 'Smoke Vault'))) throw new Error('The location treasure is not on the Rewards page')
-    // The level's encounters: the vault's encounter (unnamed: called Smoke Vault) has no level of its own, so it counts at the party's level; the XP bar
+    // The Part's encounters: the vault's encounter (unnamed: called Smoke Vault) takes the vault's Part; the XP bar
     // compares its XP per PC (one PC), with the bridge challenge's 525, with the 1,750 XP from level 4 to 5 (PHB p. 29).
-    await until(() => [...document.querySelectorAll('.level-encounter-row')].some(r => r.textContent.includes('Smoke Vault (party level)')), "the level's encounters")
+    await until(() => [...document.querySelectorAll('.level-encounter-row')].some(r => r.textContent.includes('Smoke Vault')), "the Part's encounters")
     await until(() => Number(document.querySelector('.rewards-bar[aria-label="Experience"]')?.getAttribute('aria-valuenow')) > 0, 'the experience bar')
     const fightXp = (await js(() => window.api.combat.encounterXp()))['smoke-fight'] + 525
     await until(want => { const b = document.querySelector('.rewards-bar[aria-label="Experience"]'); return `${b.getAttribute('aria-valuenow')}/${b.getAttribute('aria-valuemax')}` === want }, 'the encounters\' XP per PC against the next level in the experience bar', `${fightXp}/1750`)
@@ -541,10 +545,8 @@ app.whenReady().then(async () => {
     await js(() => [...document.querySelectorAll('.rewards-level .quest-row button')].find(b => b.textContent.trim().startsWith('Reward')).click())
     await js(() => [...document.querySelectorAll('.rewards-level .quest-row-wrap .treasure-section button')].find(b => b.textContent.trim() === '+ Currency').click())
     await until(() => [...document.querySelectorAll('.rewards-level .quest-row button')].some(b => b.textContent.trim() === 'Reward (1)'), 'the quest reward')
-    // A quest's reward takes the quest's level, so its row has no level field.
-    if (await js(() => !!document.querySelector('.rewards-level .quest-row-wrap .treasure-row input[aria-label="Planned for party level"]'))) throw new Error('A quest reward has its own level field')
     const quest = (await js(() => window.api.entity.list('quest')))[0]
-    if (quest?.name !== 'Find the idol' || quest.kind !== 'major' || quest.level !== 4 || !(await treasures()).some(t => t.questId === quest.id)) throw new Error('The quest or its reward was not saved: ' + JSON.stringify(quest))
+    if (quest?.name !== 'Find the idol' || quest.kind !== 'major' || quest.partId !== partId || 'level' in quest || !(await treasures()).some(t => t.questId === quest.id)) throw new Error('The quest or its reward was not saved: ' + JSON.stringify(quest))
     await js(() => [...document.querySelectorAll('.rewards-level .quest-row button')].find(b => b.textContent.trim().startsWith('Reward')).click())
     // Suggest fills the money parcels as printed; the fixture pack has no permanent level 6 item, so parcel 3 stays open.
     await js(() => [...document.querySelectorAll('.rewards-level button')].find(b => b.textContent.trim() === 'Suggest').click())
@@ -562,7 +564,7 @@ app.whenReady().then(async () => {
     await screenshot('out/treasure-dmg.png')
     // More potions at a level than the DMG suggests (about three to five, p. 126) draws a warning after Currency.
     if (await js(() => !!document.querySelector('.rewards-bar[aria-label="Currency"]')?.previousElementSibling?.querySelector('.level-warning'))) throw new Error('A potion warning with no potions')
-    const draughts = Array.from({ length: 6 }, (_, i) => ({ id: `draught${i}`, createdAt: now, updatedAt: now, level: 4, item: { compendiumId: 'item9001' } }))
+    const draughts = Array.from({ length: 6 }, (_, i) => ({ id: `draught${i}`, createdAt: now, updatedAt: now, partId, item: { compendiumId: 'item9001' } }))
     for (const d of draughts) await js(r => window.api.entity.save('treasure', r), d)
     await until(() => document.querySelector('.rewards-bar[aria-label="Currency"]')?.previousElementSibling?.querySelector('.level-warning')?.title.startsWith('6 potions at this level'), 'the potion warning')
     for (const d of draughts) await js(id => window.api.entity.delete('treasure', id), d.id)
@@ -575,7 +577,7 @@ app.whenReady().then(async () => {
     await js(() => { window.__random = Math.random; Math.random = () => 0.999 })
     await js(() => [...document.querySelectorAll('.rewards-level button')].find(b => b.textContent.trim() === 'Roll').click())
     await until(() => document.querySelectorAll('.treasure-slot[data-slot^="rc:"]').length > 0, 'the rolled slots')
-    const plan = await js(() => window.api.entity.get('level', '4'))
+    const plan = (await js(id => window.api.entity.get('part', id), partId))
     await js(() => { Math.random = window.__random })
     if (plan?.treasure?.mode !== 'rc' || plan.treasure.rolled?.length !== 20 || plan.treasure.rolled.some(s => s.kind === 'item' ? s.itemLevel !== 8 || s.rarity !== 'rare' : s.gp !== 5 * 6 * 10 + 3 * 100 + 2 * 250)) throw new Error('The rolled plan was not saved: ' + JSON.stringify(plan))
     // Seven from before the roll and the quest's reward (at this level, outside the slots).
@@ -669,11 +671,11 @@ app.whenReady().then(async () => {
     await until(() => !document.querySelector('.encounter-creatures .row-name input'), 'the rename cancelled')
     await js(() => { const s = document.querySelector('select.encounter-template'); s.value = ''; s.dispatchEvent(new Event('change', { bubbles: true })) })
     for (let i = 0; i < 30 && (await js(() => window.api.entity.get('encounter', 'smoke-fight'))).template; i++) await sleep(100)
-    // The party it's planned for is plain text, set when it was made: no level variants, no fields.
-    await until(() => document.querySelector('.encounter-frame')?.textContent.trim() === 'Party of 1 at level 4', 'the planned party')
+    // What it's planned for is plain text, from its Part and the adventure's size: no level variants, no fields.
+    await until(() => document.querySelector('.encounter-frame')?.textContent.trim() === 'Part 1 · level 4, for 1 PC', 'the planned party')
     if (await js(() => !!document.querySelector('select.encounter-variant, .encounter-variants, input[aria-label="Planned for party level"], input[aria-label="Planned party size"]'))) throw new Error('The builder still has variants or party fields')
     const targetOf = () => js(() => document.querySelector('.encounter-body')?.parentElement.textContent.match(/([\d,]+) \/ ([\d,]+) XP/)?.[2])
-    // Its frame sets its budget: planned for six PCs, the target is six times one PC's, and the party shows beside it.
+    // Its frame sets its budget: designed for six PCs, the target is six times one PC's, and today's party shows beside it.
     const targetOne = await targetOf()
     const fight = await js(() => window.api.entity.get('encounter', 'smoke-fight'))
     // The builder reads the encounter when it opens: reopen it (from Home, then the command palette) after each change.
@@ -682,16 +684,17 @@ app.whenReady().then(async () => {
       await until(() => !document.querySelector('.encounter-frame'), 'the builder closed')
       await openEncounter('Smoke Vault')
     }
-    await js(e => window.api.entity.save('encounter', { ...e, partySize: 6 }), fight)
+    await js(() => window.api.adventure.update({ partySize: 6 }))
     await reopenFight()
-    await until(() => document.querySelector('.encounter-level-note')?.textContent === '(the party is 1 PC)' && document.querySelector('.encounter-frame')?.textContent.trim() === 'Party of 6 at level 4', 'the six-PC frame and its note')
+    await until(() => /^· today 1 PC at level 4: \w+$/.test(document.querySelector('.encounter-level-note')?.textContent.trim() ?? '') && document.querySelector('.encounter-frame')?.textContent.trim() === 'Part 1 · level 4, for 6 PCs', 'the six-PC frame and its note')
     const targetSix = await targetOf()
     if (Number(targetSix.replace(/,/g, '')) !== 6 * Number(targetOne.replace(/,/g, ''))) throw new Error(`The target XP is not for six PCs: ${targetOne} -> ${targetSix}`)
     await sleep(300)
     await screenshot('out/encounter-frame.png')
-    await js(e => window.api.entity.save('encounter', e), fight)
+    if (JSON.stringify(await js(() => window.api.entity.get('encounter', 'smoke-fight'))) !== JSON.stringify(fight)) throw new Error('The designed size changed the encounter')
+    await js(() => window.api.adventure.update({ partySize: 1 }))
     await reopenFight()
-    await until(() => document.querySelector('.encounter-frame')?.textContent.trim() === 'Party of 1 at level 4' && !document.querySelector('.encounter-level-note'), 'the frame back to one PC')
+    await until(() => document.querySelector('.encounter-frame')?.textContent.trim() === 'Part 1 · level 4, for 1 PC' && !document.querySelector('.encounter-level-note'), 'the frame back to one PC')
 
     // Traps: rows with XP in the encounter's list, and a trap row previews the trap stat block.
     // The location's Swinging Blade shows as a read-only row; the other two location traps are the encounter's own.
@@ -907,8 +910,8 @@ app.whenReady().then(async () => {
     // Ending the combat marks its encounter done: its XP counts as earned on the Rewards page.
     if ((await js(() => window.api.entity.get('encounter', 'smoke-fight'))).done) throw new Error('The encounter was done before its combat ended')
     // End Combat offers the treasure of the encounter's place (the vault) not yet found: granting the ticked rows marks them found.
-    const loot = { id: 'smoke-loot', createdAt: now, updatedAt: now, level: 4, money: { text: 'a pouch of smoky quartz', gp: 120 }, locationId: 'vault' }
-    const idol = { id: 'smoke-idol', createdAt: now, updatedAt: now, level: 4, money: { text: 'a soot idol', gp: 40 }, locationId: 'vault' }
+    const loot = { id: 'smoke-loot', createdAt: now, updatedAt: now, money: { text: 'a pouch of smoky quartz', gp: 120 }, locationId: 'vault' }
+    const idol = { id: 'smoke-idol', createdAt: now, updatedAt: now, money: { text: 'a soot idol', gp: 40 }, locationId: 'vault' }
     for (const t of [loot, idol]) await js(r => window.api.entity.save('treasure', r), t)
     await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Home')).click())
     await until(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Resume'), 'the Resume button')
