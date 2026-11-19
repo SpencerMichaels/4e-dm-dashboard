@@ -21,7 +21,17 @@ export function PcChip({ pc, title, onDragStart }: { pc: PinPc; title?: string; 
   )
 }
 
-/** The teardrop, its tip at the bottom middle of its 34x44 box. */
+/** How far a pin's face zooms into the centre of its image, beyond just covering the circle. */
+const FACE_ZOOM = 1.5
+
+/** A face's background size: the image covering the circle (its shorter side across it), then zoomed in by FACE_ZOOM. */
+function faceSize(size: { w: number; h: number } | null): string {
+  const pct = FACE_ZOOM * 100
+  if (!size) return `${pct}%`
+  return size.w >= size.h ? `auto ${pct}%` : `${pct}% auto`
+}
+
+/** The teardrop, its tip at the bottom middle of its box (38x48 on screen). */
 const DROP = <svg viewBox="0 0 34 44" aria-hidden><path d="M17 43C17 43 3 27 3 17a14 14 0 0 1 28 0c0 10-14 26-14 26z" /></svg>
 
 export interface MapPinProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'children'> {
@@ -49,12 +59,14 @@ export interface MapPinProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 
 export const MapPin = forwardRef<HTMLDivElement, MapPinProps>(function MapPin(
   { id, name, x, y, faceImageId, faceText, keyText, label, badge, hidden, selected, droptarget, pcs, className, style, ...rest }, ref) {
   const url = useImage(faceImageId)
+  const faceImage = useImageSize(url)
   return (
     <div ref={ref} {...rest} data-id={id} className={`map-pin${selected ? ' selected' : ''}${hidden ? ' hidden-pin' : ''}${droptarget ? ' droptarget' : ''}${className ? ' ' + className : ''}`}
       style={{ left: x, top: y, ...style }}>
       <span className="map-pin-drop">
         {DROP}
-        <span className="map-pin-face" style={url ? { backgroundImage: `url("${url}")` } : undefined}>{url ? '' : faceText}</span>
+        {/* The centre of its image, zoomed in: the whole image shrunk into the circle is hard to make out. */}
+        <span className="map-pin-face" style={url ? { backgroundImage: `url("${url}")`, backgroundSize: faceSize(faceImage), backgroundPosition: 'center' } : undefined}>{url ? '' : faceText}</span>
         {badge && <span className="map-pin-badge" title={badge.title} style={{ background: badge.color }} />}
         {hidden && <span className="map-pin-hidden" title="Hidden from players"><Icon name="eye-off" /></span>}
       </span>

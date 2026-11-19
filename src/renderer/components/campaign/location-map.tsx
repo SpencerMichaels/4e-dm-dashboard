@@ -95,7 +95,9 @@ export function PlacesBox(props: PlacesProps) {
   return (
     <div className={`stat-block-4e location-places-box${here.up ? ' has-up' : ''}`} style={{ position: 'relative', flex: '1 1 0', minHeight: 0, overflow: 'hidden' }}>
       {showTable
-        ? <div className="location-table-box" style={{ position: 'absolute', inset: '44px 0 0 0', overflowY: 'auto' }}><PlacesTable {...props} /></div>
+        // A click in the table's box outside its rows deselects, as one on the empty map does.
+        ? <div className="location-table-box" style={{ position: 'absolute', inset: '44px 0 0 0', overflowY: 'auto' }}
+            onClick={e => { if (!(e.target as HTMLElement).closest('.location-row')) props.onSelect(null) }}><PlacesTable {...props} /></div>
         : <PlaceMap {...props} />}
       {here.up && (
         <button className="location-map-up" onClick={onBack} onDoubleClick={e => e.stopPropagation()} aria-label={`Back to ${here.up.name}`} title={`Back to ${here.up.name}`}>

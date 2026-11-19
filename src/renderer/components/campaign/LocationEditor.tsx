@@ -100,7 +100,8 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   const map = hasMap(here)
   const table = !map || view === 'table'
 
-  const select = (id: string | null) => { setSelectedId(id); if (id) setMode({ kind: 'here' }) }
+  // Selecting (or deselecting: a click on the map or the table outside its places) closes a picker or a stat block in the pane.
+  const select = (id: string | null) => { setSelectedId(id); setMode({ kind: 'here' }) }
   const open = (id: string) => setView({ type: 'location', locationId: id })
   const back = () => here.up && setView({ type: 'location', locationId: here.up.id, selectId: here.id })
   const latest = (id: string) => useCampaignStore.getState().locations.find(l => l.id === id)

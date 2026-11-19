@@ -319,10 +319,10 @@ app.whenReady().then(async () => {
     await screenshot('out/location-link-card.png')
     wc.sendInputEvent({ type: 'mouseMove', x: 5, y: 5 })
     await until(() => !document.querySelector('.entity-card'), 'the hover card gone')
-    // A trap row shows its stat block in the pane, with the way back to the location in its header.
+    // A trap row shows its stat block in the pane; Esc goes back to the location.
     await js(() => document.querySelector('.location-trap-row').click())
-    await until(() => document.querySelector('.location-detail')?.innerText.includes('Countermeasures') && !!document.querySelector('.location-detail .sb-header .location-back'), 'the trap stat block in the pane')
-    await js(() => document.querySelector('.location-detail .location-back').click())
+    await until(() => document.querySelector('.location-detail')?.innerText.includes('Countermeasures'), 'the trap stat block in the pane')
+    await js(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
     await until(() => !!document.querySelector('.location-here'), 'the location again')
     // So does a creature row of its encounter; Esc goes back.
     await js(() => document.querySelector('.location-encounter-row').click())

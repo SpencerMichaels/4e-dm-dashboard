@@ -2,9 +2,9 @@
 // description (double click to edit in place), then only the sections it has (its encounter or skill challenge, traps,
 // treasure, events), quiet + buttons for the kinds it has none of and a + in the header of those it has. With a place
 // or an event selected, its summary (key and name edited in place, its banner, description, encounter, treasure, what
-// is inside, the PCs there, whether it is hidden), with the way back. A + opens a picker in the pane (the compendium
+// is inside, the PCs there, whether it is hidden). A + opens a picker in the pane (the compendium
 // lists; click previews, double click adds), and a row of this location's encounter, traps or treasure shows its stat
-// block here too; Esc or the ‹ button goes back to this location.
+// block here too; Esc, or a click on the map or the table outside its places, goes back to this location.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Location, Treasure } from '@common/types'
@@ -16,7 +16,6 @@ import { useUiStore } from '../../stores/ui-store'
 import { useImage } from '../../hooks/use-image'
 import { Icon } from '../shared/Icon'
 import { InPlaceText } from '../shared/InPlaceText'
-import { RecordHeaderContext } from '../shared/record-header'
 import { NotesEditor } from '../entities/NotesEditor'
 import { useRecordList } from '../compendium/RecordList'
 import { CHALLENGE_KIND, ITEM_KIND, TRAP_KIND } from '../compendium/record-kinds'
@@ -38,11 +37,6 @@ import '../creature/statblock.css'
 
 export type PickerKind = 'encounter' | 'trap' | 'challenge' | 'treasure'
 export type PaneMode = { kind: 'here' } | { kind: 'picker'; what: PickerKind } | { kind: 'detail'; detail: LocationDetail }
-
-/** The way back to this location, at the right of a header. */
-function Back({ name, onBack }: { name: string; onBack: () => void }) {
-  return <button className="location-back" onClick={e => { e.stopPropagation(); onBack() }} title={`Back to ${name} (Esc)`}>‹ {name || 'Unnamed location'}</button>
-}
 
 /**
  * A description edited in place: read as formatted text; double click makes it editable where it is (a faint tint, no
@@ -114,9 +108,7 @@ export function LocationPane(props: PaneProps) {
   )
   if (mode.kind === 'picker') return <PanePicker location={here.location} what={mode.what} onClose={back} onSaveHere={props.onSaveHere} />
   if (mode.kind === 'detail') return (
-    <RecordHeaderContext.Provider value={<Back name={here.name} onBack={back} />}>
-      <div className="stat-block-4e location-detail" style={{ fontSize: 12 }}><DetailView detail={mode.detail} /></div>
-    </RecordHeaderContext.Provider>
+    <div className="stat-block-4e location-detail" style={{ fontSize: 12 }}><DetailView detail={mode.detail} /></div>
   )
   return <HereView {...props} location={here.location} />
 }
@@ -258,7 +250,6 @@ function PanePicker({ location, what, onClose, onSaveHere }: { location: Locatio
   const itemList = useRecordList(ITEM_KIND)
   const challengeList = useRecordList(CHALLENGE_KIND)
   const unplaced = useUnplacedEncounters()
-  const back = <Back name={location.name} onBack={onClose} />
   const list: React.CSSProperties = { flex: '0 1 auto', maxHeight: '55%' }
   const done = (p: Promise<unknown> | void) => { void Promise.resolve(p).then(onClose) }
   const addTrap = (r: Parameters<typeof trapRefOf>[0]) => {
@@ -275,23 +266,20 @@ function PanePicker({ location, what, onClose, onSaveHere }: { location: Locatio
             headerExtra={<>
               <button className="btn btn-sm" title="A new encounter here, built in the encounter builder"
                 onClick={async () => { const e = await createLocationEncounter(location); setView({ type: 'encounter', encounterId: e.id }) }}>New</button>
-              {back}
             </>} />
         : what === 'trap'
-          ? <RecordSelector kind="trap" list={trapList} pick={pick} onPick={setPick} onAdd={addTrap} style={list} headerExtra={back} />
+          ? <RecordSelector kind="trap" list={trapList} pick={pick} onPick={setPick} onAdd={addTrap} style={list} />
         : what === 'challenge'
           ? <RecordSelector kind="challenge" list={challengeList} pick={pick} onPick={setPick} style={list} onAdd={r => done(addChallengeHere(location, challengeRefOf(r)))}
               headerExtra={<>
                 <button className="btn btn-sm" title="A new skill challenge in this campaign, here (it follows the party's level; edit it where it shows)"
                   onClick={async () => { const c = await createChallenge(); done(addChallengeHere(location, { challengeId: c.challengeId })) }}>New</button>
-                {back}
               </>} />
           : <RecordSelector kind="item" list={itemList} pick={pick} onPick={setPick} style={list}
               onAdd={r => done(createTreasure(party.level ?? 1, { item: itemRefOf(r), locationId: location.id }))}
               headerExtra={<>
                 <button className="btn btn-sm location-add-currency" title="Coins, gems, or art objects (double click its row to describe it)"
                   onClick={() => done(createTreasure(party.level ?? 1, { money: { text: '', gp: 0 }, locationId: location.id }))}>+ Currency</button>
-                {back}
               </>} />}
       <div className="stat-block-4e location-detail" style={{ flex: '1 1 0', minHeight: 0, overflowY: 'auto', overflowX: 'hidden', fontSize: 12 }}>
         {what === 'encounter'
@@ -310,7 +298,7 @@ function pcGroups(locations: readonly Location[], pcs: { name: string; locationI
 }
 
 /** A selected place or event: what it is at a glance, edited in place; its own page for anything more. */
-function PlaceSummary({ here, place: stored, onSelect, onOpen, renamingId, onRenameEnd }: PaneProps & { place: Location }) {
+function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: PaneProps & { place: Location }) {
   // Edits go on the latest version at once (a broadcast older than the last edit is ignored), so typing never jumps back.
   const [place, save] = useLiveRecord(stored, 'location')
   const locations = useCampaignStore(s => s.locations)
@@ -335,7 +323,6 @@ function PlaceSummary({ here, place: stored, onSelect, onOpen, renamingId, onRen
           onCommit={name => { if (name) save({ name }) }} />
         <button className="sb-icon-btn location-summary-open" onClick={() => onOpen(place.id)} aria-label="Open its page" title="Open its page (Enter, or double click)">
           <Icon name="square-arrow-up-right-exit" /></button>
-        <Back name={here.name} onBack={() => onSelect(null)} />
       </div>
       {art && <div className="location-summary-art" style={{ backgroundImage: `url("${art}")` }} />}
       <Description className="location-summary-prose" value={place.description} onChange={description => save({ description })} />

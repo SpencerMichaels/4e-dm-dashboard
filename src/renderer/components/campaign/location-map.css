@@ -30,13 +30,13 @@
 
 /* A pin: a teardrop whose tip is the place, a round face (its banner, its map, its key or its initial), its label under it.
    Its paper and ink are fixed, not themed: pins sit on a map image, which looks the same in either theme. */
-.map-pin { --pin-paper: #f3ead6; --pin-ink: #2a2216; --pin-key: #8b1e10; --pin-face: #6b5a3c; position: absolute; transform: translate(-50%, -43px); display: flex; flex-direction: column; align-items: center; cursor: pointer; z-index: 1; }
+.map-pin { --pin-paper: #f3ead6; --pin-ink: #2a2216; --pin-key: #8b1e10; --pin-face: #6b5a3c; position: absolute; transform: translate(-50%, -47px); display: flex; flex-direction: column; align-items: center; cursor: pointer; z-index: 1; }
 .map-pin:focus-visible { outline: none; }
 .map-pin:focus-visible .map-pin-label { outline: 2px solid var(--focus); }
-.map-pin-drop { width: 34px; height: 44px; position: relative; filter: drop-shadow(0 2px 2px rgb(0 0 0 / 40%)); }
+.map-pin-drop { width: 38px; height: 48px; position: relative; filter: drop-shadow(0 2px 2px rgb(0 0 0 / 40%)); }
 .map-pin-drop > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .map-pin-drop path { fill: var(--pin-paper); stroke: var(--pin-ink); stroke-width: 1.5; }
-.map-pin-face { position: absolute; left: 5px; top: 5px; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; overflow: hidden;
+.map-pin-face { position: absolute; left: 5px; top: 4.5px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; overflow: hidden;
   background: var(--pin-face) center / cover no-repeat; color: var(--pin-paper); font: 700 11px var(--font-card); }
 .map-pin-label { margin-top: 1px; font: 700 11px var(--font-card); color: var(--pin-ink); background: color-mix(in srgb, var(--pin-paper) 88%, transparent);
   padding: 0 4px; border-radius: 2px; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
@@ -44,7 +44,7 @@
 .map-pin.selected .map-pin-drop path { stroke: var(--accent); stroke-width: 3; }
 .map-pin.selected .map-pin-label { outline: 2px solid var(--accent); }
 .map-pin.droptarget .map-pin-label { outline: 2px dashed var(--accent); }
-.map-pin-badge { position: absolute; top: 20px; left: -3px; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--pin-paper); }
+.map-pin-badge { position: absolute; top: 23px; left: -3px; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--pin-paper); }
 /* Hidden from players (DM side): faded, the face greyed, a dashed outline, an eye-off mark. */
 .map-pin.hidden-pin .map-pin-drop, .map-pin.hidden-pin .map-pin-label { opacity: 0.55; }
 .map-pin.hidden-pin .map-pin-face { filter: grayscale(1); }
@@ -54,7 +54,7 @@
 .map-pin-hidden svg { width: 10px; height: 10px; }
 
 /* PCs on a pin: chips beside its face, dashed for a PC in a place inside it. A bigger hit target than they look. */
-.map-pin-chips { position: absolute; left: 50%; top: 2px; transform: translateX(14px); display: flex; }
+.map-pin-chips { position: absolute; left: 50%; top: 2px; transform: translateX(16px); display: flex; }
 .party-chip { width: 21px; height: 21px; border-radius: 50%; border: 2px solid var(--on-dark); font: 700 9px var(--font-card); color: var(--on-fill);
   display: grid; place-items: center; margin-left: -5px; box-shadow: 0 1px 2px rgb(0 0 0 / 40%); background: var(--muted) center / cover no-repeat; position: relative; }
 .party-chip.inside { border-style: dashed; }
@@ -82,10 +82,7 @@
 .in-place-text[contenteditable] { outline: none; background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 1px; cursor: text; white-space: pre; }
 .location-description.editing { background: color-mix(in srgb, var(--accent) 6%, transparent); }
 
-/* The way back in the right pane's headers: a small bordered button in the header's color. */
-.location-back { border: 1px solid currentColor; background: transparent; color: inherit; border-radius: var(--radius-sm);
-  padding: 0 6px; font: 11px var(--font-ui); cursor: pointer; white-space: nowrap; margin-left: auto; }
-.location-back:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
+
 
 /* Where the party is, at the banner's right. */
 .location-party-mark { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font: 400 12px var(--font-ui); background: rgb(0 0 0 / 35%);

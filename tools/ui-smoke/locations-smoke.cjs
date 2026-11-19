@@ -34,14 +34,15 @@ app.whenReady().then(async () => {
     const js = (fn, ...args) => wc.executeJavaScript(`(${fn})(...${JSON.stringify(args)})`)
     let frame = null
     wc.on('paint', (_e, _dirty, image) => { frame = image })
-    const shot = async (w, path) => {
+    // `crop`: a region of the window, enlarged 4x (a close-up).
+    const shot = async (w, path, crop) => {
       let f = null
       const on = (_e, _dirty, image) => { f = image }
       w.webContents.on('paint', on)
       w.webContents.invalidate()
       for (let i = 0; i < 50 && !f; i++) await sleep(100)
       w.webContents.off('paint', on)
-      if (f && !f.isEmpty()) writeFileSync(join(process.cwd(), path), f.toPNG())
+      if (f && !f.isEmpty()) writeFileSync(join(process.cwd(), path), (crop ? f.crop(crop).resize({ width: crop.width * 4 }) : f).toPNG())
     }
     const screenshot = path => shot(win, path)
     const until = async (fn, what, ...args) => { for (let i = 0; i < 80; i++) { if (await js(fn, ...args)) return; await sleep(100) } await screenshot('out/locations-smoke-failure.png'); throw new Error('Timed out waiting for ' + what + '\n' + (await js(() => document.body.innerText)).slice(0, 1500)) }
@@ -61,7 +62,15 @@ app.whenReady().then(async () => {
     }, w, h, color)
     const regionMap = await image(800, 600, '#cdbf9d')
     const townMap = await image(900, 600, '#d9cfb0')
-    const banner = await image(600, 200, '#5a6e74')
+    // A banner that looks like a picture: sky, a hill, and a tower in the middle (what a pin's face zooms into).
+    const banner = await js(async () => {
+      const c = document.createElement('canvas'); c.width = 600; c.height = 200; const g = c.getContext('2d')
+      const sky = g.createLinearGradient(0, 0, 0, 200); sky.addColorStop(0, '#6f93b4'); sky.addColorStop(1, '#d9c79c'); g.fillStyle = sky; g.fillRect(0, 0, 600, 200)
+      g.fillStyle = '#4c6b3c'; g.beginPath(); g.ellipse(300, 230, 360, 110, 0, 0, Math.PI * 2); g.fill()
+      g.fillStyle = '#5b4a3a'; g.fillRect(280, 60, 40, 80); g.fillStyle = '#8b2e22'; g.beginPath(); g.moveTo(272, 62); g.lineTo(300, 30); g.lineTo(328, 62); g.fill()
+      g.fillStyle = '#f2d36b'; g.fillRect(294, 80, 12, 16)
+      return window.api.image.saveData(c.toDataURL('image/png').split(',')[1], 'png')
+    })
     await js(id => window.api.campaign.update({ mapImageId: id }), regionMap)
     await js(ls => Promise.all(ls.map(l => window.api.entity.save('location', l))), [
       loc('town', 'Harrowmere', { mapImageId: townMap, keyPrefix: 'T', mapPos: { x: 0.4, y: 0.5 }, revealed: true, sceneImageId: banner, description: 'A fishing town on a drowned coast.' }),
@@ -147,6 +156,8 @@ app.whenReady().then(async () => {
     if (!/Inside\s+Market Square, Tidewatch Inn, Old Chapel, Gallows Hill \(map\)/.test(summary) || !/PCs\s+Brannoc, Ilsa \(in Nave\)/.test(summary) || !/Hidden\s+no/.test(summary)) fail('The town\'s summary is wrong: ' + summary)
     await sleep(300)
     await screenshot('out/locations-top.png')
+    const townPin = await js(s => { const r = document.querySelector(s).getBoundingClientRect(); return { x: Math.round(r.left - 30), y: Math.round(r.top - 10), width: Math.round(r.width + 60), height: Math.round(r.height + 20) } }, pin('town'))
+    await shot(win, 'out/locations-pin-closeup.png', townPin)
     await mouse('.location-map', 'click', { clientX: (await center('.location-map')).x + 200, clientY: (await center('.location-map')).y + 150 })
     await until(() => !document.querySelector('.location-summary'), 'deselected by the map\'s background')
     // Double click opens its page.
@@ -180,6 +191,11 @@ app.whenReady().then(async () => {
     await typeInPlace('T3')
     await until(() => window.api.entity.get('location', 'inn').then(l => l.key === '3'), 'the key saved without its letter')
     await until(() => document.querySelectorAll('.location-table .location-key .level-warning').length === 2, 'the duplicate key warnings')
+    // In the table too a click outside its rows deselects.
+    await js(() => document.querySelector('.location-row[data-id="market"]').click())
+    await until(() => !!document.querySelector('.location-summary'), 'the market selected in the table')
+    await js(() => document.querySelector('.location-table-box').click())
+    await until(() => !document.querySelector('.location-summary') && !!document.querySelector('.location-here'), 'deselected by a click on the table\'s background')
     await js(() => document.querySelector('.location-view-toggle').click())
     await until(() => document.querySelectorAll('.location-map .map-pin .level-warning').length === 2, 'the duplicate key warnings on the pins')
     if (await layout() !== before) fail('The map moved the page coming back: ' + before + ' -> ' + await layout())
@@ -214,7 +230,7 @@ app.whenReady().then(async () => {
     await until(s => +document.querySelector('.location-map').dataset.scale > s * 1.2, 'the map zoomed in by the wheel', v1.scale)
     const stays = await screenAt(under, townImg)
     if (Math.hypot(stays.x - at.x, stays.y - at.y) > 1) fail('The wheel did not zoom around the pointer: ' + JSON.stringify({ at, stays }))
-    if (await js(s => Math.round(document.querySelector(s + ' .map-pin-drop').getBoundingClientRect().width), pin('market')) !== 34) fail('A pin changed its size with the zoom')
+    if (await js(s => Math.round(document.querySelector(s + ' .map-pin-drop').getBoundingClientRect().width), pin('market')) !== 38) fail('A pin changed its size with the zoom')
     if (await js(() => { const main = document.querySelector('.location-page').parentElement; return main.scrollHeight > main.clientHeight })) fail('Zooming scrolled the page')
     await sleep(200)
     await screenshot('out/locations-zoomed.png')
@@ -337,7 +353,8 @@ app.whenReady().then(async () => {
     await key('Escape')
     await until(() => !document.querySelector('.location-summary'), 'nothing selected')
     await js(() => document.querySelector('.location-add-trap').click())
-    await until(() => !!document.querySelector('.location-picker-trap .record-row') && !!document.querySelector('.location-picker .location-back'), 'the trap picker with its way back')
+    await until(() => !!document.querySelector('.location-picker-trap .record-row'), 'the trap picker')
+    if (await js(() => !!document.querySelector('.location-side .location-back, .location-side button[title^="Back to"]'))) fail('The pane still has a back button')
     await js(() => document.querySelector('.location-picker-trap .record-row').click())
     await until(() => !!document.querySelector('.location-picker .location-detail .sb-name'), 'the picked trap\'s preview')
     await sleep(200)
@@ -345,15 +362,22 @@ app.whenReady().then(async () => {
     const trapName = await js(() => document.querySelector('.location-picker .location-detail .sb-name').textContent)
     await js(() => document.querySelector('.location-picker-trap .record-row').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
     await until(() => !document.querySelector('.location-picker') && document.querySelectorAll('.location-traps-section .location-trap-row').length === 1, 'the trap added and the picker closed')
-    // Its row shows its stat block in the pane, with the way back in its header.
+    // Its row shows its stat block in the pane, with no back button: Esc goes back.
     await js(() => document.querySelector('.location-trap-row').click())
-    await until(n => document.querySelector('.location-detail .sb-name')?.textContent === n && !!document.querySelector('.location-detail .sb-header .location-back'), 'the trap\'s stat block with the way back', trapName)
+    await until(n => document.querySelector('.location-detail .sb-name')?.textContent === n, 'the trap\'s stat block', trapName)
+    if (await js(() => !!document.querySelector('.location-detail .sb-header button[title^="Back to"]'))) fail('The stat block has a back button')
     await key('Escape')
     await until(() => !!document.querySelector('.location-here'), 'this location again')
     await js(() => document.querySelector('.location-add-treasure').click())
     await until(() => !!document.querySelector('.location-picker-treasure .location-add-currency'), 'the treasure picker')
     await key('Escape')
     await until(() => !document.querySelector('.location-picker'), 'the picker closed by Esc')
+    // A click on the map's background closes it too.
+    await js(() => document.querySelector('.location-add-treasure').click())
+    await until(() => !!document.querySelector('.location-picker-treasure'), 'the treasure picker once more')
+    const empty = await screenAt({ x: 0.5, y: 0.95 }, townImg)
+    await mouse('.location-map', 'click', { clientX: empty.x, clientY: empty.y })
+    await until(() => !document.querySelector('.location-picker') && !!document.querySelector('.location-here'), 'the picker closed by a click on the map')
     await js(() => document.querySelector('.location-add-treasure').click())
     await until(() => !!document.querySelector('.location-picker-treasure .location-add-currency'), 'the treasure picker again')
     await js(() => document.querySelector('.location-picker-treasure .location-add-currency').click())
