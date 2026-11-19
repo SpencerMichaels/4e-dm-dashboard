@@ -241,6 +241,16 @@ Plan: [docs/shared-library-plan.md](docs/shared-library-plan.md) (2026-11-14). A
   - [x] Events and place treasure (2026-11-18, decided in the same doc; replaces `Encounter.roaming`): `Location.event`, an event listed beside places (never holding any, never on a map) with its own encounter and treasure, so a floating encounter is an event's; treasure belongs to places and quests, never to encounters (`Treasure.encounterId` converts on open, `legacy-encounter-treasure.ts`); the encounter builder lost its Items tab, treasure list and treasure meter; End Combat grants the encounter's place's treasure
   - [x] ~~Phase 4: the Encounters page as a compendium-style list~~ (dropped 2026-11-18: covered by locations, events, Rewards and the command palette; the sidebar's Encounters entry and the flat encounter list were removed 2026-11-19)
   - [x] Where an event's encounter happens (2026-11-19, inferred rather than asked): when its combat starts, the active PCs' place if all are at one place inside the event's parent, else the place last selected on a Location page if inside it, else the parent (`eventPlace` in `src/common/location-map.ts`); `CombatState.placeId`, its banner the Player window's background (the encounter's own wins), "at …" in the combat header, the Home board's combat panel and the log's first entry
+- [ ] Story and NPCs (decided 2026-11-18/19 in the "Story: Proposal" and "NPCs: Proposal" docs; spec and steps in `docs/story-and-npcs-plan.md`, mock-up `docs/story-mock.html`):
+  - [ ] 1. Rename Campaign → Adventure (code, disk, UI)
+  - [ ] 2. NPCs: the record, the NPCs page and pane, `npc` links, "NPCs here" on places
+  - [ ] 3. NPC creatures (linked or own)
+  - [ ] 4. NPCs in combat (encounter rows, Dead / Knocked out) and on the Player window
+  - [ ] 5. Story data: Arcs, Parts (one per level, contiguous), content belonging to Parts, migrations
+  - [ ] 6. Events into the story; the Story page (Parts table, Part view, storyline table, panes)
+  - [ ] 7. The storyline graph, level-up marks, where the story is
+  - [ ] 8. Rewards as an overview
+  - [ ] 9. Pop-outs of the Story and NPC panes
 - [ ] PC links in notes: a PC link opens the PCs page, not the PC, since there are no per-PC pages yet (`pc` in `src/renderer/components/entities/entity-kinds.tsx`; give it the PC once the PCs page or a PC page can be opened on one)
 - [ ] Published skill challenges (content pipeline): the DDI compendium has none, so extract them from the books into the content repo (kit v16 entries, `challenges/` in the pack): DMG pp. 75-79 "Sample Skill Challenges" (generic: level = the party's, so `level: null`), DMG2 ch. 3's examples, and the adventures' (Dungeon Delve, Prince of Undeath, The Slaying Stone, Tomb of Horrors, ...); agent briefs need a `challenges` kind
 - [ ] Treasure, maybe later: inherent bonuses (DMG2 p. 138: drop the highest and lowest item parcels) as a per-level option; alternative rewards and item components (DMG2) as parcel replacements; which PC took an item (waits for live play, below); treasure on a map's pins (phase 2)

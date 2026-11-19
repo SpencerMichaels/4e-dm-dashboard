@@ -1,0 +1,940 @@
+<title>Plot Page Mock-up</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=EB+Garamond:wght@500;600;700&display=swap">
+<style>
+:root {
+  --background: #eef2f6; --surface: #ffffff; --surface-subtle: #f5f3ea; --text: #1e2933; --muted: #52616e;
+  --border: #b7bec6; --accent: #315f85; --accent-soft: #dbe7f1; --danger: #8b0000;
+  --sb-header-bg: #62584a; --sb-header-text: #f0e8d0; --sb-subheader-bg: #7a6f5e; --sb-row-alt: rgba(120, 100, 60, 0.08);
+  --sb-separator: rgba(120, 100, 60, 0.25); --active: color-mix(in srgb, var(--accent) 22%, var(--surface));
+  --hover: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  --sidebar: #e3e8ee; --canvas: #f7f5ee; --canvas-dot: #d9d3c2; --node: #fffdf7; --node-ink: #2a2216; --edge: #6b5a3c;
+  --overlay: rgb(0 0 0 / 55%); --on-dark: #fff; --link: #2f5f8f;
+  --font-ui: system-ui, -apple-system, "Segoe UI", sans-serif; --font-display: "EB Garamond", Georgia, serif; --font-card: Arial, Helvetica, sans-serif;
+  --diff-easy: #4f8a4a; --diff-standard: #3f7fb0; --diff-hard: #b98a2e; --diff-deadly: #b0504a;
+  --att-helpful: #3f7f4a; --att-friendly: #3f7fb0; --att-indifferent: #7a7f86; --att-unfriendly: #b07a2e; --att-hostile: #a8443e;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --background: #111727; --surface: #182239; --surface-subtle: #202d49; --text: #f2f4f7; --muted: #b7c1d1;
+    --border: #34445e; --accent: #7eaed2; --accent-soft: #223a55; --danger: #ffaaa1; --sidebar: #141c2f;
+    --sb-row-alt: rgba(178, 164, 120, 0.08); --sb-separator: rgba(178, 164, 120, 0.25);
+    --canvas: #1a2236; --canvas-dot: #2b3650; --node: #222d47; --node-ink: #eef1f6; --edge: #b6a582; --link: #9cc4e4;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #111727; --surface: #182239; --surface-subtle: #202d49; --text: #f2f4f7; --muted: #b7c1d1;
+  --border: #34445e; --accent: #7eaed2; --accent-soft: #223a55; --danger: #ffaaa1; --sidebar: #141c2f;
+  --sb-row-alt: rgba(178, 164, 120, 0.08); --sb-separator: rgba(178, 164, 120, 0.25);
+  --canvas: #1a2236; --canvas-dot: #2b3650; --node: #222d47; --node-ink: #eef1f6; --edge: #b6a582; --link: #9cc4e4;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { background: var(--background); color: var(--text); font-family: var(--font-ui); font-size: 14px; }
+button, input, select { font: inherit; color: inherit; }
+button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.mock-bar { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--border); background: var(--surface-subtle); font-size: 13px; }
+.mock-bar strong { font-family: var(--font-display); font-size: 17px; }
+.mock-bar .note { color: var(--muted); flex: 1 1 420px; line-height: 1.45; }
+
+.app { display: flex; min-height: calc(100% - 48px); }
+.sidebar { flex: 0 0 160px; background: var(--sidebar); padding: 16px 8px; display: flex; flex-direction: column; gap: 2px; }
+.sidebar h1 { font-family: var(--font-display); font-size: 19px; margin: 0 8px 12px; }
+.sidebar .sec { font-size: 11px; letter-spacing: 0.08em; color: var(--muted); margin: 8px 8px 4px; text-transform: uppercase; }
+.sidebar button { text-align: left; border: 0; background: transparent; padding: 7px 10px; border-radius: 2px; cursor: pointer; }
+.sidebar button:hover { background: var(--hover); }
+.sidebar button[aria-current="page"] { background: var(--active); }
+.main { flex: 1; min-width: 0; padding: 16px 16px 24px; display: flex; flex-direction: column; gap: 12px; }
+
+.icon { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; display: block; flex-shrink: 0; }
+.icon.sm { width: 13px; height: 13px; }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border: 1px solid transparent; border-radius: 2px; background: transparent; cursor: pointer; }
+.icon-btn:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
+.icon-btn[aria-pressed="true"] { background: color-mix(in srgb, currentColor 22%, transparent); border-color: currentColor; }
+.btn { border: 1px solid var(--border); background: var(--surface); padding: 2px 8px; border-radius: 2px; cursor: pointer; font-size: 12px; }
+.btn:hover { background: var(--hover); }
+.muted { color: var(--muted); }
+
+/* Name bar: as a location's banner without an image. */
+.namebar { margin: -16px -16px 0; padding: 12px 16px 10px; background: linear-gradient(160deg, #3a3a44, #5b5a66); color: var(--on-dark); display: flex; flex-direction: column; gap: 2px; }
+.path { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13px; opacity: 0.88; }
+.path a { color: inherit; text-decoration: none; cursor: pointer; }
+.path a:hover { text-decoration: underline; }
+.titlerow { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.titlerow .name { font-family: var(--font-display); font-size: 28px; font-weight: 600; line-height: 1.15; }
+.titlerow .icons { display: inline-flex; gap: 2px; margin-left: 4px; }
+.titlerow .lvl { margin-left: auto; font-family: var(--font-display); font-size: 20px; }
+
+/* Stat block panels */
+.panel { background: var(--surface); border: 1px solid var(--border); font-size: 12px; line-height: 1.5; }
+.stack { display: flex; flex-direction: column; gap: 12px; }
+.sb-header { display: flex; align-items: center; gap: 6px; background: var(--sb-header-bg); color: var(--sb-header-text); padding: 4px 8px; min-height: 28px; }
+.sb-header .title { font-weight: 700; font-size: 14px; }
+.sb-header .key { font-weight: 700; font-size: 14px; color: #f3c8a0; font-family: var(--font-card); }
+.sb-header .right { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; }
+.sb-row { padding: 4px 8px; }
+.pill { padding: 0 6px; border-radius: 999px; font-size: 10px; font-weight: 700; color: #fff; font-family: var(--font-ui); white-space: nowrap; }
+.dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; flex-shrink: 0; }
+
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: 12px; align-items: start; }
+
+/* Parts list */
+.parts .arc { display: flex; align-items: center; gap: 6px; padding: 5px 8px; background: var(--sb-subheader-bg); color: var(--sb-header-text); font-weight: 700; font-size: 12px; }
+.parts .arc .lv { margin-left: auto; font-weight: 400; font-style: italic; font-size: 11px; }
+.parts .row { display: flex; align-items: center; gap: 6px; padding: 5px 8px 5px 14px; cursor: pointer; font-size: 13px; }
+.parts .row:nth-of-type(even) { background: var(--sb-row-alt); }
+.parts .row[aria-selected="true"] { background: var(--active); font-weight: 600; }
+.parts .row .lv { margin-left: auto; color: var(--muted); font-size: 11px; font-weight: 400; }
+.rows .drop-before { box-shadow: inset 0 3px 0 var(--accent); }
+.rows .drop-after { box-shadow: inset 0 -3px 0 var(--accent); }
+body.shift-held .rows [data-prow] { cursor: move; }
+.rows .dragging { opacity: 0.4; }
+.parts .nopart { border-top: 1px solid var(--sb-separator); }
+.parts .foot { display: flex; gap: 6px; padding: 6px 8px; border-top: 1px solid var(--sb-separator); }
+.now { color: var(--accent); }
+
+/* Storyline box */
+.story { position: relative; }
+.story .top { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-bottom: 1px solid var(--sb-separator); }
+.story .top .right { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; }
+.canvas { position: relative; height: 470px; background-color: var(--canvas); background-image: radial-gradient(var(--canvas-dot) 1px, transparent 1px); background-size: 16px 16px; overflow: hidden; user-select: none; }
+.canvas svg.edges { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.canvas svg.edges .hit { pointer-events: stroke; cursor: pointer; }
+.canvas.connecting, .canvas.connecting .node { cursor: crosshair; }
+body.shift-held .canvas .node { cursor: move; }
+.node { position: absolute; width: 156px; transform: translate(-50%, -50%); background: var(--node); color: var(--node-ink); border: 1.5px solid var(--edge); border-radius: 6px; padding: 5px 8px 6px; cursor: pointer; box-shadow: 0 1px 3px rgb(0 0 0 / 18%); font-size: 12px; line-height: 1.3; }
+.node .nm { font-weight: 700; display: flex; gap: 5px; align-items: baseline; }
+.node .num { color: var(--danger); font-family: var(--font-card); }
+.node .meta { display: flex; align-items: center; gap: 5px; margin-top: 2px; font-size: 11px; color: var(--muted); }
+.node .when { font-style: italic; }
+.node.selected { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.node.done { opacity: 0.6; }
+.node.done .nm::after { content: "✓"; margin-left: auto; color: var(--diff-easy); }
+.node.frontier { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent), 0 1px 3px rgb(0 0 0 / 18%); }
+.node.selected.frontier { box-shadow: 0 0 0 2px var(--accent); }
+.lvmark { position: absolute; transform: translate(-50%, 0); font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; white-space: nowrap; display: inline-flex; gap: 4px; align-items: center; }
+.lvmark.milestone { background: var(--accent); color: var(--surface); }
+.lvmark.xp { border: 1px dashed var(--muted); color: var(--muted); font-weight: 400; background: var(--canvas); }
+.stub { position: absolute; transform: translate(-6px, -50%); display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.stub .ring { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--edge); background: var(--canvas); }
+.stub:hover { color: var(--text); text-decoration: underline; }
+.elabel { position: absolute; transform: translate(-50%, -50%); font-size: 11px; font-style: italic; color: var(--muted); background: var(--canvas); padding: 0 3px; white-space: nowrap; pointer-events: none; }
+.canvas .hint { position: absolute; right: 8px; top: 8px; background: var(--surface); border: 1px solid var(--border); padding: 2px 8px; font-size: 12px; }
+.canvas .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-style: italic; }
+.zoom { position: absolute; right: 8px; bottom: 8px; display: flex; gap: 2px; background: var(--surface); border: 1px solid var(--border); }
+
+/* Rows (tables) */
+.rows { display: grid; column-gap: 12px; }
+.rows .head, .rows .r, .rows .divider { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding: 4px 8px; }
+.rows .head { color: var(--muted); font-weight: 600; font-size: 11px; border-bottom: 1px solid var(--sb-separator); }
+.rows .r { cursor: pointer; font-size: 13px; }
+.rows .r:nth-child(even) { background: var(--sb-row-alt); }
+.rows .r[aria-selected="true"] { background: var(--active); font-weight: 600; }
+.rows .r.done { color: var(--muted); }
+.rows .num { color: var(--danger); font-weight: 700; font-family: var(--font-card); }
+.rows .divider { font-size: 11px; font-weight: 700; color: var(--accent); border-top: 1px solid var(--accent); border-bottom: 1px solid var(--accent); }
+.rows .divider.xp { color: var(--muted); font-weight: 400; border-style: dashed; border-color: var(--muted); }
+.tablebox { height: 470px; overflow-y: auto; }
+
+/* Pane */
+.prose { padding: 10px 10px 12px; font-family: Georgia, serif; font-size: 14px; line-height: 1.55; border-bottom: 1px solid var(--sb-separator); cursor: text; }
+.prose p { margin: 0 0 6px; }
+.prose:empty::before { content: "No notes"; color: var(--muted); font-style: italic; }
+.elink { color: var(--link); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; cursor: pointer; }
+.facts { padding: 6px 8px; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; }
+.fact { display: flex; gap: 8px; align-items: flex-start; }
+.fact .icon { margin-top: 2px; color: var(--muted); }
+.fact a { color: var(--link); cursor: pointer; text-decoration: none; }
+.fact a:hover { text-decoration: underline; }
+.thumb { height: 84px; }
+.whenrow { padding: 4px 10px; font-size: 12.5px; border-bottom: 1px solid var(--sb-separator); }
+.whenrow b { color: var(--muted); font-weight: 600; margin-right: 6px; }
+[data-edit] { cursor: text; }
+[data-edit][contenteditable] { outline: none; background: color-mix(in srgb, var(--accent) 9%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 9%, transparent); border-radius: 1px; }
+.quiet-adds { display: flex; flex-wrap: wrap; gap: 6px; }
+.x-btn { border: 0; background: none; color: var(--muted); cursor: pointer; padding: 0 4px; margin-left: auto; }
+.check { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.portrait { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; font: 700 20px var(--font-display); color: #fff; flex-shrink: 0; border: 2px solid var(--surface); box-shadow: 0 0 0 1px var(--border); }
+.portrait.sm { width: 24px; height: 24px; font-size: 12px; border-width: 1px; }
+.npc-top { display: flex; gap: 12px; align-items: center; padding: 10px; border-bottom: 1px solid var(--sb-separator); }
+.att { border: 0; border-radius: 999px; padding: 1px 8px; color: #fff; font-size: 11px; font-weight: 700; cursor: pointer; }
+.mini-sb { margin: 6px 8px 8px; border: 1px solid var(--border); font-family: var(--font-card); font-size: 11.5px; }
+.mini-sb .h { background: var(--sb-header-bg); color: var(--sb-header-text); padding: 2px 6px; display: flex; justify-content: space-between; font-weight: 700; }
+.mini-sb .b { padding: 4px 6px; }
+.bar { display: block; width: 100%; position: relative; height: 10px; background: var(--sb-row-alt); border: 1px solid var(--sb-separator); min-width: 90px; }
+.bar i { position: absolute; top: 0; bottom: 0; left: 0; }
+.bar i.planned { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.bar i.earned { background: var(--accent); }
+
+/* Menus and dialogs */
+.ctx { position: fixed; z-index: 30; min-width: 210px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 6px 18px rgb(0 0 0 / 30%); padding: 4px 0; font-size: 13px; }
+.ctx button { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; background: transparent; padding: 5px 12px; text-align: left; cursor: pointer; }
+.ctx button:hover, .ctx button:focus-visible { background: var(--hover); outline: none; }
+.ctx hr { border: 0; border-top: 1px solid var(--border); margin: 4px 0; }
+.ctx .hint { margin-left: auto; color: var(--muted); font-size: 11px; }
+.ctx .ck { width: 14px; text-align: center; }
+.dialog-backdrop { position: fixed; inset: 0; background: rgb(0 0 0 / 45%); display: grid; place-items: center; z-index: 40; }
+.dialog { width: min(400px, calc(100% - 32px)); font-size: 13px; }
+.dialog .body { padding: 12px; }
+.dialog .actions { display: flex; justify-content: flex-end; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--sb-separator); }
+
+/* Popped-out window (stands in for an OS window beside the app) */
+.popout { position: fixed; z-index: 20; width: 340px; max-height: 70vh; display: flex; flex-direction: column; background: var(--background); border: 1px solid #777; box-shadow: 0 10px 30px rgb(0 0 0 / 35%); border-radius: 6px; overflow: hidden; }
+.popout .chrome { display: flex; align-items: center; gap: 8px; padding: 4px 8px; background: #2c2f36; color: #ddd; font-size: 12px; cursor: grab; }
+.popout .chrome .x { margin-left: auto; border: 0; background: none; color: #ddd; cursor: pointer; font-size: 14px; }
+.popout .content { overflow-y: auto; padding: 8px; }
+
+/* Locations stand-in */
+.loc-stub { padding: 24px; text-align: center; color: var(--muted); }
+.loc-banner { margin: -16px -16px 0; height: 120px; background: linear-gradient(160deg, #2f3a4f, #7d8fb0); color: #fff; display: flex; align-items: flex-end; padding: 10px 16px; font-family: var(--font-display); font-size: 28px; font-weight: 600; }
+
+@media (max-width: 760px) { .sidebar { display: none; } .two { grid-template-columns: 1fr; } }
+</style>
+
+<div class="mock-bar">
+  <strong>Plot mock-up</strong>
+  <span class="note" id="note"></span>
+</div>
+<div class="app" id="app"></div>
+<div id="layer"></div>
+
+<script>
+const ICONS = {
+  pencil: '<path d="M21.2 6.8a2.6 2.6 0 0 0-3.7-3.7L4 16.5V20h3.5z"/><path d="m15 5 4 4"/>',
+  graph: '<circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M7.5 6h9M6.3 8.2l4.5 7.6M17.7 8.2l-4.5 7.6"/>',
+  table: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/>',
+  more: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  zap: '<path d="M13 2 3 14h9l-1 8 10-12h-9z"/>',
+  pin: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0z"/><circle cx="12" cy="10" r="3"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>',
+  users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/>',
+  swords: '<path d="M14.5 17.5 3 6V3h3l11.5 11.5M13 19l6-6M16 16l4 4M19 21l2-2M14.5 6.5 18 3h3v3l-3.5 3.5M5 14l4 4M7 17l-3 3M3 19l2 2"/>',
+  coins: '<circle cx="8" cy="8" r="6"/><path d="M18.1 10.4A6 6 0 1 1 10.3 18"/><path d="M7 6h1v4"/>',
+  link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
+  chev: '<path d="m9 18 6-6-6-6"/>',
+  arrowr: '<path d="M5 12h14M12 5l7 7-7 7"/>',
+  arrowl: '<path d="M19 12H5M12 19l-7-7 7-7"/>',
+  popout: '<path d="M15 3h6v6M10 14 21 3"/><path d="M21 14v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5"/>',
+  check: '<circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/>',
+  up: '<path d="m18 15-6-6-6 6"/>',
+  scroll: '<path d="M8 21h12a2 2 0 0 0 2-2v-2H10v2a2 2 0 1 1-4 0V5a2 2 0 0 0-2-2 2 2 0 0 0-2 2v3h4"/><path d="M19 17V5a2 2 0 0 0-2-2H4"/>',
+  zin: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/>',
+  zout: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M8 11h6"/>',
+  fit: '<path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3"/>',
+  trash: '<path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/>',
+  image: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>',
+}
+const icon = (n, cls = '') => `<svg class="icon ${cls}" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]}</svg>`
+const DIFF = { Easy: 'var(--diff-easy)', Standard: 'var(--diff-standard)', Hard: 'var(--diff-hard)', Deadly: 'var(--diff-deadly)' }
+const ATTITUDES = ['Helpful', 'Friendly', 'Indifferent', 'Unfriendly', 'Hostile']
+const ATT_COLOR = { Helpful: 'var(--att-helpful)', Friendly: 'var(--att-friendly)', Indifferent: 'var(--att-indifferent)', Unfriendly: 'var(--att-unfriendly)', Hostile: 'var(--att-hostile)' }
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+
+// Invented adventure (the Locations mock-up's Drowned Bell).
+// The adventure's first level and the party it's designed for; a Part's level is its place in the order.
+const ADVENTURE = { name: 'The Drowned Bell', start: 1, size: 5 }
+const ACTIVE_PCS = 4
+const relevel = () => PARTS.forEach((p, i) => { p.level = ADVENTURE.start + i; p.name = `Part ${i + 1}: ${p.base}` })
+const ARCS = [
+  { id: 'a1', name: 'Arc 1: The Bell Tolls' },
+  { id: 'a2', name: 'Arc 2: Blackfen' },
+]
+const PARTS = [
+  { id: 'p1', arc: 'a1', base: 'Strangers in Harrowmere', notes: 'The party arrives as the bell rings at low tide.' },
+  { id: 'p2', arc: 'a1', base: 'The Old Chapel', notes: 'Rumours of the unbarred crypt draw the party to the [Old Chapel](place:chapel). [Maud Callow](npc:maud) wants it shut again before the town panics.' },
+  { id: 'p3', arc: 'a1', base: 'Under the Abbey', notes: 'The drowned rise in town while the party is away; then the way into the [Sunken Abbey](place:abbey) opens.' },
+  { id: 'p4', arc: 'a2', base: 'The Marsh Road', notes: '' },
+]
+const PLACES = {
+  harrow: { name: 'Harrowmere', key: '' }, chapel: { name: 'Old Chapel', key: 'T3', path: 'Harrowmere', part: 'p2' },
+  nave: { name: 'Nave', key: 'C1', path: 'Harrowmere › Old Chapel' }, vestry: { name: 'Vestry', key: 'C2', path: 'Harrowmere › Old Chapel' },
+  stair: { name: 'Crypt Stair', key: 'C3', path: 'Harrowmere › Old Chapel' }, ossuary: { name: 'Ossuary', key: 'C4', path: 'Harrowmere › Old Chapel' },
+  market: { name: 'Market Square', key: 'T1', path: 'Harrowmere' }, harbor: { name: 'Harbor', key: 'T4', path: 'Harrowmere', enc: 'Smugglers on the quay' },
+  inn: { name: 'Tidewatch Inn', key: 'T2', path: 'Harrowmere' }, abbey: { name: 'Sunken Abbey', key: '' },
+}
+const NPCS = [
+  { id: 'maud', name: 'Maud Callow', color: '#7a5a3a', att: 'Friendly', place: 'market', creature: { kind: 'linked', name: 'Town Guard', level: 3, role: 'Soldier' }, desc: 'The reeve. Tired, practical, and frightened of the abbey more than she lets on.' },
+  { id: 'ansel', name: 'Brother Ansel', color: '#3a4a5e', att: 'Hostile', place: 'ossuary', creature: { kind: 'own', name: 'Brother Ansel, Bell-Wight', level: 4, role: 'Elite Controller' }, desc: 'The last bell-ringer, drowned with the abbey. He still keeps the hours.' },
+  { id: 'wenna', name: 'Old Wenna', color: '#6a6f3a', att: 'Indifferent', place: 'harbor', creature: null, desc: 'A fishwife who remembers the abbey above water.' },
+  { id: 'sorrel', name: 'Captain Sorrel', color: '#7a3a3a', att: 'Unfriendly', place: 'harbor', creature: { kind: 'linked', name: 'Human Bandit', level: 2, role: 'Skirmisher' }, desc: 'Smuggler. Uses the drowned crypt as a cache.' },
+  { id: 'ilse', name: 'Ilse Varrow', color: '#4a3a6a', att: null, place: null, creature: null, desc: 'A scholar from the city, not yet written into the story.' },
+]
+// Events: x, y are the node's centre on its Part's canvas (pixels at 100% zoom). `enc` is the event's own encounter.
+const EVENTS = [
+  { id: 'e11', part: 'p1', num: '1', name: 'The low-tide bell', x: 130, y: 120, done: true, notes: 'The party reaches [Harrowmere](place:harrow) as the bell rings.' },
+  { id: 'e12', part: 'p1', num: '2', name: 'The reeve\'s request', x: 360, y: 120, done: true, notes: '[Maud Callow](npc:maud) asks them to look into the [Old Chapel](place:chapel).' },
+  { id: 'e21', part: 'p2', num: '1', name: 'At the chapel door', x: 100, y: 90, done: true, notes: '[Maud Callow](npc:maud) meets the party at the [Old Chapel](place:chapel). The crypt door was found unbarred.' },
+  { id: 'e22', part: 'p2', num: '2', name: 'The flooded nave', x: 290, y: 90, done: false, enc: { name: 'Drowned Acolytes', level: 3, diff: 'Standard', what: '4 drowned acolytes, 1 bell-wight thrall' }, treasure: '40 gp', notes: 'Seawater stands an inch deep in the [Nave](place:nave). The acolytes rise from the pews when the bell rings.' },
+  { id: 'e23', part: 'p2', num: '2a', name: 'Searching the vestry', x: 290, y: 230, done: false, treasure: 'Bell-ringer\'s journal; potion of healing', notes: 'If they search the [Vestry](place:vestry), the locked chest holds the journal of [Brother Ansel](npc:ansel).' },
+  { id: 'e24', part: 'p2', num: '3', name: 'Down the crypt stair', x: 480, y: 160, done: false, enc: { name: 'Descend the Flooded Stair', level: 2, diff: 'Standard', what: 'Skill challenge, complexity 2' }, notes: 'The [Crypt Stair](place:stair) goes down further than it should.' },
+  { id: 'e25', part: 'p2', num: '4', name: 'The ossuary', x: 480, y: 330, done: false, milestone: true, enc: { name: 'The Bell-Wight', level: 5, diff: 'Hard', what: 'Brother Ansel, 6 skull swarms' }, treasure: '+1 magic dagger; 300 gp', image: ['#3a3326', '#a8977a'], notes: '[Brother Ansel](npc:ansel) keeps the hours in the [Ossuary](place:ossuary). He parleys if the journal is returned.' },
+  { id: 'e26', part: 'p2', num: '5', name: 'Smugglers\' cache', x: 250, y: 380, done: false, when: 'If the party lingers in the crypt', enc: { name: 'Sorrel\'s Crew', level: 2, diff: 'Easy', what: 'Captain Sorrel, 4 smugglers' }, notes: '[Captain Sorrel](npc:sorrel) comes down from the [Harbor](place:harbor) tunnel to move his goods.' },
+  { id: 'ei1', part: 'p3', num: '1', name: 'The dead walk', x: 140, y: 300, done: false, when: 'First return to town after the crypt', enc: { name: 'The Dead Walk', level: 3, diff: 'Hard', what: '8 drowned townsfolk' }, image: ['#2c4a5c', '#8fb7c9'], notes: 'The drowned walk up from the [Harbor](place:harbor) into the [Market Square](place:market).' },
+  { id: 'e31', part: 'p3', num: '2', name: 'The flooded undercroft', x: 160, y: 140, done: false, notes: 'Under the [Sunken Abbey](place:abbey).' },
+  { id: 'e32', part: 'p3', num: '3', name: 'The bell', x: 400, y: 140, done: false, notes: '' },
+  { id: 'eu1', part: null, num: '', name: 'Wreckers on the road', done: false, enc: { name: 'Wreckers', level: 3, diff: 'Standard', what: '5 wreckers, 1 lantern-hag' }, notes: 'Anywhere outside the walls of [Harrowmere](place:harrow) after dark.' },
+]
+// Leads-to links. A link to an event in another Part is drawn as a stub on this Part's canvas.
+const LINKS = [
+  { a: 'e11', b: 'e12' }, { a: 'e12', b: 'e21' },
+  { a: 'e21', b: 'e22' }, { a: 'e22', b: 'e23', label: 'if they search' }, { a: 'e22', b: 'e24' }, { a: 'e23', b: 'e24' },
+  { a: 'e24', b: 'e25' }, { a: 'e24', b: 'e26', label: 'if they linger' },
+  { a: 'e25', b: 'e31' },
+  { a: 'e31', b: 'e32' },
+]
+const QUESTS = [
+  { level: 2, name: 'Return the bell-ringer\'s journal', kind: 'Minor', done: false },
+  { level: 2, name: 'Shut the crypt', kind: 'Major', done: false },
+  { level: 1, name: 'Find the bell-ringer', kind: 'Minor', done: true },
+]
+
+const state = { view: 'plot', part: 'p2', partSel: null, sel: null, npcIn: null, mode: 'graph', zoom: 1, pan: [0, 0], connecting: null, castSel: 'maud', rewardsLevel: 2, popped: false, popPos: [0, 0], locPlace: null, nopart: false }
+try { state.mode = localStorage.getItem('plot-mode') || 'graph' } catch {}
+
+const ev = id => EVENTS.find(e => e.id === id)
+const part = id => PARTS.find(p => p.id === id)
+const npc = id => NPCS.find(n => n.id === id)
+const partEvents = id => EVENTS.filter(e => e.part === id).sort((a, b) => a.num.localeCompare(b.num, 'en', { numeric: true }))
+const incoming = id => LINKS.filter(l => l.b === id)
+const outgoing = id => LINKS.filter(l => l.a === id)
+// The frontier: not done, and every event leading to it done (or it has a When).
+const frontier = e => !e.done && e.part && (e.when || incoming(e.id).every(l => ev(l.a).done))
+const currentPart = () => EVENTS.find(e => frontier(e) && !e.when)?.part
+const linksIn = (text, kind) => [...text.matchAll(/\[([^\]]+)\]\((\w+):(\w+)\)/g)].filter(m => m[2] === kind).map(m => m[3])
+const uniq = a => [...new Set(a)]
+const npcEvents = id => EVENTS.filter(e => linksIn(e.notes, 'npc').includes(id))
+const placeLabel = id => { const p = PLACES[id]; return p.key ? `<span class="muted">${p.key}</span> ${p.name}` : p.name }
+
+function prose(text) {
+  if (!text) return ''
+  return text.split(/\n\n/).map(par => `<p>${esc(par).replace(/\[([^\]]+)\]\((\w+):(\w+)\)/g, (m, name, kind, id) => `<a class="elink" data-link="${kind}:${id}" title="${kind === 'place' ? 'Opens on Locations' : 'Opens here'}">${name}</a>`)}</p>`).join('')
+}
+const encLine = enc => `${esc(enc.name)} · Level ${enc.level} <span class="pill" style="background:${DIFF[enc.diff]}">${enc.diff}</span>`
+
+const NOTES = {
+  plot: 'Invented content. <b>Plot</b> opens on the Part where the story is; the back arrow (or Esc) goes up to the adventure\'s Parts table (click a Part to see it in the pane, double click or Enter to open it, Shift+drag to move it, even into another arc: its level follows its place; right click for its menu). In a Part: its storyline at the left, the pane at the right (the Part, or the selected event). Click an event to select it; double click its name to rename; Shift+drag moves it; double click empty canvas for a new event; right click an event for its menu (Connect to…, Level up after it, Done, Delete); Delete removes the selection, Esc steps back. Links in notes: a place opens on Locations, an NPC opens in the pane (Esc goes back). The pop-out icon puts the pane in its own window. A stub leads to another Part. An event\'s menu moves it to another Part (the "No part" row holds the old Location events, and goes away once they are all in Parts; new events are made only inside a Part). Parts cover one unbroken run of levels: a Part\'s level is its place in the order (+ Part adds the next level). An interlude is an event with a When (Part 3, event 1).',
+  cast: 'Invented content. <b>NPCs</b>: every NPC, grouped by the Parts whose events link them; click one to see and edit it in the pane. New and Delete live only here.',
+  rewards: 'Invented content. <b>Rewards</b> as an overview: XP and treasure per level over the whole adventure. XP bar: earned (solid) and planned (light) toward the next level; items and gold: found / placed / budget. Hover any cell for what its numbers mean. Nothing is built here; outcomes (done, found) can be corrected in the level\'s pane, and each Part is a link.',
+  loc: 'Stand-in for the existing Locations page, to show a place link opening there while the event stays in its own window, and a place\'s Part (Old Chapel names Part 2; its rooms inherit it; the Harbor has a fight but no Part).',
+}
+
+function render() {
+  relevel()
+  document.getElementById('note').innerHTML = NOTES[state.view]
+  const app = document.getElementById('app')
+  const nav = (v, label) => `<button data-view="${v}" ${state.view === v ? 'aria-current="page"' : ''}>${label}</button>`
+  app.innerHTML = `
+    <nav class="sidebar"><h1>Drowned Bell</h1><div class="sec">Adventure</div>
+      <button>Home</button>${nav('loc', 'Locations')}${nav('plot', 'Plot')}${nav('cast', 'NPCs')}${nav('rewards', 'Rewards')}<button>PCs</button>
+      <div class="sec">Compendium</div><button>Creatures</button><button>Items</button><button>Traps</button></nav>
+    <main class="main" id="main">${state.view === 'plot' ? plotHtml() : state.view === 'cast' ? castHtml() : state.view === 'rewards' ? rewardsHtml() : locHtml()}</main>`
+  wire()
+  renderPopout()
+  if (state.view === 'plot' && state.mode === 'graph' && !state.nopart) drawEdges()
+}
+
+/* ---------- Plot ---------- */
+function plotHtml() {
+  const top = !state.part && !state.nopart
+  const p = state.part && part(state.part)
+  const arc = p && ARCS.find(a => a.id === p.arc)
+  const size = `<span style="margin-left:auto" title="The adventure is designed for ${ADVENTURE.size} PCs; ${ACTIVE_PCS} are active today (the PCs page)">For ${ADVENTURE.size} PCs · ${ACTIVE_PCS} today</span>`
+  const levels = `Levels ${ADVENTURE.start}-${ADVENTURE.start + PARTS.length - 1}`
+  return `<div class="namebar">
+      <nav class="path">${top ? '' : `<a data-up>${ADVENTURE.name}</a>${icon('chev', 'sm')}<a>${state.nopart ? 'Events in no Part' : esc(arc.name)}</a>`}${size}</nav>
+      <div class="titlerow"><span class="name" ${p ? `data-edit="partname" data-of="${p.id}" title="Double click to rename"` : ''}>${esc(top ? ADVENTURE.name : p ? p.name : 'No part')}</span>
+        <span class="lvl" title="${p ? 'From its place in the order' : ''}">${p ? `Level ${p.level}` : top ? levels : ''}</span></div>
+    </div>
+    <div class="two">
+      ${top ? partsTableHtml() : state.nopart ? noPartHtml() : storyHtml()}
+      <div id="pane">${state.popped ? popPlaceholder() : paneHtml()}</div>
+    </div>`
+}
+
+// The adventure's top level: its Parts as a table, grouped by arc, as a location's places are a table.
+function partsTableHtml() {
+  const cur = currentPart()
+  const unsorted = EVENTS.filter(e => !e.part)
+  return `<div class="panel story">
+    <div class="top"><span class="muted">${PARTS.length} Parts</span><span class="right"><button class="btn" id="add-arc">+ Arc</button><button class="btn" id="add-part" title="A new Part after the last, at level ${ADVENTURE.start + PARTS.length}">+ Part</button></span></div>
+    <div class="tablebox"><div class="rows" style="grid-template-columns: max-content minmax(160px,1.6fr) max-content max-content minmax(90px,1fr) max-content">
+      <div class="head"><span>Level</span><span>Part</span><span title="Done / all">Events</span><span>Encounters</span><span>Places</span><span></span></div>
+      ${ARCS.map(a => `<div class="divider" data-arc="${a.id}" style="color:var(--text);border-color:var(--sb-separator)"><span></span><span data-edit="arcname" data-of="${a.id}" title="Double click to rename">${esc(a.name)}</span></div>
+        ${PARTS.filter(p => p.arc === a.id).map(p => {
+          const evs = partEvents(p.id), places = uniq(evs.flatMap(e => linksIn(e.notes, 'place')))
+          return `<div class="r" data-prow="${p.id}" tabindex="0" aria-selected="${state.partSel === p.id}" title="Double click or Enter opens its storyline; Shift+drag moves it (its level, and its arc, follow where it lands)">
+            <span>${p.level}</span><span>${esc(p.name)}</span><span>${evs.filter(e => e.done).length} / ${evs.length}</span><span>${evs.filter(e => e.enc).length || '<span class="muted">–</span>'}</span>
+            <span class="muted" title="${places.map(id => PLACES[id].name).join(', ')}">${places.slice(0, 2).map(id => PLACES[id].name).join(', ')}${places.length > 2 ? ` +${places.length - 2}` : ''}</span>
+            <span>${p.id === cur ? `<span class="now" title="Where the story is: its next events are here">${icon('pin', 'sm')}</span>` : ''}</span></div>`
+        }).join('')}`).join('')}
+      ${unsorted.length ? `<div class="r" data-nopart tabindex="0" title="Events from before Plot, in no Part yet; double click to see them"><span></span><span class="muted">No part</span><span>${unsorted.length}</span><span></span><span></span><span></span></div>` : ''}
+    </div></div></div>`
+}
+function adventurePaneHtml() {
+  return `<div class="panel"><div class="sb-header"><span class="title">${esc(ADVENTURE.name)}</span><span class="right">Levels ${ADVENTURE.start}-${ADVENTURE.start + PARTS.length - 1}</span></div>
+    <div class="facts"><div class="fact" title="The party size it's designed for">${icon('users')}<span>Designed for <b data-edit="advsize">${ADVENTURE.size}</b> PCs; ${ACTIVE_PCS} active today</span></div>
+    <div class="fact" title="Where the story is">${icon('pin')}<span>${currentPart() ? esc(part(currentPart()).name) : 'Not started'}</span></div></div>
+    <div class="sb-row muted">Select a Part to see it here.</div></div>`
+}
+function partMenu(id, x, y) {
+  const i = PARTS.findIndex(p => p.id === id), p = PARTS[i]
+  menu(x, y, [
+    { label: 'Open', hint: 'Enter', run: () => openPart(id) },
+    ...(i === 0 && ADVENTURE.start > 1 ? [{ label: 'New Part before', hint: `level ${ADVENTURE.start - 1}`, run: () => { ADVENTURE.start--; PARTS.unshift({ id: 'p' + Date.now(), arc: p.arc, base: 'New Part', notes: '' }); render() } }] : []),
+    '-',
+    { label: 'Delete', hint: 'Del', run: () => confirmDeletePart(id) },
+  ])
+}
+function dragPart(row, down) {
+  const id = row.dataset.prow, moving = part(id)
+  let target = null, mark = null
+  row.classList.add('dragging')
+  const clear = () => { mark?.classList.remove('drop-before', 'drop-after'); mark = null }
+  const move = e => {
+    clear(); target = null
+    const el = document.elementFromPoint(e.clientX, e.clientY)
+    const prow = el?.closest('[data-prow]'), arcRow = el?.closest('[data-arc]')
+    const rest = PARTS.filter(p => p !== moving)
+    if (prow && prow.dataset.prow !== id) {
+      const q = part(prow.dataset.prow), r = prow.getBoundingClientRect(), after = e.clientY > r.top + r.height / 2
+      target = { index: rest.indexOf(q) + (after ? 1 : 0), arc: q.arc }
+      mark = prow; mark.classList.add(after ? 'drop-after' : 'drop-before')
+    } else if (arcRow) {
+      const ai = ARCS.findIndex(a => a.id === arcRow.dataset.arc)
+      target = { index: rest.filter(p => ARCS.findIndex(a => a.id === p.arc) < ai).length, arc: arcRow.dataset.arc }
+      mark = arcRow; mark.classList.add('drop-after')
+    }
+  }
+  const up = () => {
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('keydown', esc)
+    clear(); row.classList.remove('dragging')
+    if (!target) return
+    PARTS.splice(PARTS.indexOf(moving), 1); PARTS.splice(target.index, 0, moving); moving.arc = target.arc
+    state.partSel = id; render()
+  }
+  const esc = e => { if (e.key === 'Escape') { target = null; up() } }
+  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('keydown', esc)
+}
+function openPart(id) { state.part = id; state.nopart = false; state.sel = null; state.npcIn = null; render() }
+function upToParts() { state.partSel = state.part; state.part = null; state.nopart = false; state.sel = null; state.npcIn = null; state.connecting = null; render() }
+
+function storyHtml() {
+  const evs = partEvents(state.part)
+  const graph = state.mode === 'graph'
+  return `<div class="panel story">
+    <div class="top">
+      <button class="icon-btn" data-up aria-label="Back to the Parts" title="Back to the Parts">${icon('arrowl')}</button>
+      <button class="icon-btn" id="mode" aria-label="${graph ? 'Show as a table' : 'Show as a graph'}" title="${graph ? 'Show as a table' : 'Show as a graph'}">${icon(graph ? 'table' : 'graph')}</button>
+      <span class="muted">${evs.length} events</span>
+      <span class="right"><button class="btn" id="add-event">+ Event</button></span>
+    </div>
+    ${graph ? canvasHtml(evs) : tableHtml(evs)}
+  </div>`
+}
+
+// Level-up marks: a milestone the DM placed on an event, and where the planned XP reaches the next level (approximate).
+const XP_MARK = { e24: 3 }
+function canvasHtml(evs) {
+  const p = part(state.part)
+  const ids = new Set(evs.map(e => e.id))
+  const stubs = LINKS.filter(l => ids.has(l.a) !== ids.has(l.b)).map(l => {
+    const here = ids.has(l.a) ? ev(l.a) : ev(l.b), far = ids.has(l.a) ? ev(l.b) : ev(l.a), out = ids.has(l.a)
+    return { l, here, far, out }
+  })
+  let o = 0, n = 0
+  stubs.forEach(s => { if (s.out) { s.x = s.here.x + 10; s.y = s.here.y + 72 + (o++) * 26 } else { s.x = s.here.x - 70; s.y = s.here.y - 58 - (n++) * 26 } })
+  const t = ([x, y]) => [x * state.zoom + state.pan[0], y * state.zoom + state.pan[1]]
+  return `<div class="canvas${state.connecting ? ' connecting' : ''}" id="canvas" tabindex="0">
+    <svg class="edges" id="edges"></svg>
+    ${evs.length ? '' : `<div class="empty">No events yet</div>`}
+    ${evs.map(e => {
+      const [x, y] = t([e.x, e.y])
+      const cls = ['node', state.sel === e.id ? 'selected' : '', e.done ? 'done' : '', frontier(e) ? 'frontier' : ''].join(' ')
+      return `<div class="${cls}" data-ev="${e.id}" style="left:${x}px;top:${y}px;transform:translate(-50%,-50%) scale(${state.zoom})" title="${frontier(e) ? 'Next: nothing before it is left' : ''}">
+        <div class="nm"><span class="num">${e.num}</span><span data-edit="evname" data-of="${e.id}">${esc(e.name)}</span></div>
+        ${e.when ? `<div class="meta when">When: ${esc(e.when)}</div>` : ''}
+        ${e.enc ? `<div class="meta"><span class="dot" style="background:${DIFF[e.enc.diff]}"></span>L${e.enc.level} ${e.enc.diff}</div>` : ''}
+      </div>
+      ${e.milestone ? `<span class="lvmark milestone" style="left:${x}px;top:${y + 28 * state.zoom}px" title="Milestone: the party reaches level ${p.level + 1} after this event">${icon('up', 'sm')}Level ${p.level + 1}</span>` : ''}
+      ${XP_MARK[e.id] ? `<span class="lvmark xp" style="left:${x}px;top:${y + 28 * state.zoom}px" title="Approximate: the XP planned up to here reaches level ${XP_MARK[e.id]}">≈ Level ${XP_MARK[e.id]} by XP</span>` : ''}`
+    }).join('')}
+    ${stubs.map(s => { const [x, y] = t([s.x, s.y]); return `<span class="stub" data-stub="${s.far.id}" data-sx="${s.x}" data-sy="${s.y}" data-from="${s.here.id}" data-out="${s.out}" style="left:${x}px;top:${y}px" title="Go to ${esc(part(s.far.part).name)}"><span class="ring"></span>${s.out ? '' : 'from '}${esc(part(s.far.part).name.split(':')[0])} · ${s.far.num} ${esc(s.far.name)}</span>` }).join('')}
+    ${state.connecting ? `<span class="hint">Click the event it leads to (Esc cancels)</span>` : ''}
+    <div class="zoom"><button class="icon-btn" id="zin" aria-label="Zoom in" title="Zoom in">${icon('zin')}</button><button class="icon-btn" id="zout" aria-label="Zoom out" title="Zoom out">${icon('zout')}</button><button class="icon-btn" id="zfit" aria-label="Fit" title="Fit">${icon('fit')}</button></div>
+  </div>`
+}
+
+function tableHtml(evs) {
+  const p = part(state.part)
+  const rows = []
+  for (const e of evs) {
+    const places = uniq(linksIn(e.notes, 'place')).map(id => PLACES[id].name).join(', ')
+    rows.push(`<div class="r${e.done ? ' done' : ''}" data-ev="${e.id}" tabindex="0" aria-selected="${state.sel === e.id}">
+      <span class="num">${e.num}</span><span><span data-edit="evname" data-of="${e.id}">${esc(e.name)}</span>${frontier(e) ? ` <span class="now" title="Next">${icon('pin', 'sm')}</span>` : ''}</span>
+      <span class="muted">${e.when ? esc(e.when) : ''}</span><span>${places}</span>
+      <span>${e.enc ? `L${e.enc.level} <span class="pill" style="background:${DIFF[e.enc.diff]}">${e.enc.diff}</span>` : ''}</span>
+      <span><input type="checkbox" data-done="${e.id}" ${e.done ? 'checked' : ''} aria-label="Done"></span></div>`)
+    if (XP_MARK[e.id]) rows.push(`<div class="divider xp"><span></span><span>≈ Level ${XP_MARK[e.id]} by XP</span></div>`)
+    if (e.milestone) rows.push(`<div class="divider"><span>${icon('up', 'sm')}</span><span>Level ${p.level + 1} (milestone)</span></div>`)
+  }
+  return `<div class="tablebox"><div class="rows" style="grid-template-columns: max-content minmax(140px,1.4fr) minmax(80px,1fr) minmax(80px,1fr) max-content max-content">
+    <div class="head"><span>#</span><span>Event</span><span>When</span><span>Places</span><span>Encounter</span><span>Done</span></div>
+    ${rows.join('')}</div></div>`
+}
+
+function noPartHtml() {
+  const evs = EVENTS.filter(e => !e.part)
+  if (!evs.length) { state.nopart = false; return partsTableHtml() }
+  return `<div class="panel story"><div class="top"><button class="icon-btn" data-up aria-label="Back to the Parts" title="Back to the Parts">${icon('arrowl')}</button><span class="muted">Right click an event to move it into a Part</span></div>
+    <div class="tablebox"><div class="rows" style="grid-template-columns: minmax(140px,1fr) max-content">
+    <div class="head"><span>Event</span><span>Encounter</span></div>
+    ${evs.map(e => `<div class="r" data-ev="${e.id}" tabindex="0" aria-selected="${state.sel === e.id}"><span>${icon('zap', 'sm')} ${esc(e.name)}</span><span>${e.enc ? `L${e.enc.level} <span class="pill" style="background:${DIFF[e.enc.diff]}">${e.enc.diff}</span>` : ''}</span></div>`).join('') || '<div class="r"><span class="muted">None</span></div>'}
+    </div></div></div>`
+}
+
+/* ---------- Pane ---------- */
+function popPlaceholder() {
+  return `<div class="panel"><div class="sb-header"><span class="title">In its own window</span></div><div class="sb-row muted">The pane is open in its own window. <button class="btn" id="unpop">Bring it back</button></div></div>`
+}
+function paneHtml() {
+  if (state.npcIn) return npcPaneHtml(npc(state.npcIn), true)
+  const e = state.sel && ev(state.sel)
+  if (e) return eventPaneHtml(e)
+  if (state.nopart) return `<div class="panel"><div class="sb-header"><span class="title">No part</span></div><div class="sb-row muted">Select an event</div></div>`
+  if (!state.part) return state.partSel ? partPaneHtml(part(state.partSel)) : adventurePaneHtml()
+  return partPaneHtml(part(state.part))
+}
+
+function partPaneHtml(p) {
+  const evs = partEvents(p.id)
+  const places = uniq(evs.flatMap(e => linksIn(e.notes, 'place')).concat(linksIn(p.notes, 'place')))
+  const npcs = uniq(evs.flatMap(e => linksIn(e.notes, 'npc')).concat(linksIn(p.notes, 'npc')))
+  const quests = QUESTS.filter(q => q.level === p.level)
+  return `<div class="stack">
+    <div class="panel"><div class="sb-header"><span class="title">${esc(p.name)}</span>${state.popped ? '' : `<button class="icon-btn" id="pop-ev" aria-label="Open in its own window" title="Open in its own window">${icon('popout')}</button>`}<span class="right">Level ${p.level}</span></div>
+      <div class="prose" data-edit="partnotes" data-of="${p.id}" title="Double click to edit">${prose(p.notes)}</div>
+      <div class="facts">
+        ${places.length ? `<div class="fact" title="Places its events link">${icon('pin')}<span>${places.map(id => `<a data-link="place:${id}">${PLACES[id].name}</a>`).join(', ')}</span></div>` : ''}
+        ${npcs.length ? `<div class="fact" title="NPCs its events link">${icon('users')}<span>${npcs.map(id => `<a data-link="npc:${id}">${npc(id).name}</a>`).join(', ')}</span></div>` : ''}
+      </div></div>
+    <div class="panel"><div class="sb-header"><span class="title">Quests</span><span class="right muted" style="color:inherit">Level ${p.level}</span><button class="icon-btn" aria-label="New quest" title="New quest">${icon('plus')}</button></div>
+      ${quests.length ? quests.map(q => `<div class="sb-row" style="display:flex;gap:8px"><span>${icon('scroll', 'sm')}</span><span>${esc(q.name)}</span><span class="muted" style="margin-left:auto">${q.kind}</span></div>`).join('') : '<div class="sb-row muted">None</div>'}</div>
+    <div class="panel"><div class="sb-header"><span class="title">Treasure</span><span class="right"><select aria-label="How treasure is budgeted" style="background:transparent;border:1px solid currentColor;border-radius:2px;font-size:11px"><option>DMG parcels</option><option>RC rolls</option><option>Free</option></select></span></div>
+      <div class="sb-row">3 of 10 parcels placed <button class="btn" style="margin-left:6px">Suggest</button></div>
+      <div class="sb-row muted">Budget and slots for level ${p.level}, moved here from Rewards.</div></div>
+  </div>`
+}
+
+function eventPaneHtml(e) {
+  const places = uniq(linksIn(e.notes, 'place')), npcs = uniq(linksIn(e.notes, 'npc'))
+  const outs = outgoing(e.id), ins = incoming(e.id)
+  const evLink = id => { const x = ev(id); return `<a data-goev="${id}">${x.part !== e.part && x.part ? esc(part(x.part).name.split(':')[0]) + ' · ' : ''}${x.num} ${esc(x.name)}</a>` }
+  return `<div class="stack">
+    <div class="panel">
+      <div class="sb-header">${e.num ? `<span class="key" data-edit="evnum" data-of="${e.id}" title="Double click to change its number">${e.num}</span>` : icon('zap', 'sm')}<span class="title" data-edit="evname" data-of="${e.id}" title="Double click to rename">${esc(e.name)}</span>
+        ${state.popped ? '' : `<button class="icon-btn" id="pop-ev" aria-label="Open in its own window" title="Open in its own window">${icon('popout')}</button>`}
+        <button class="icon-btn" id="ev-more" data-ev-menu="${e.id}" aria-label="More" title="More">${icon('more')}</button>
+        <span class="right"><button class="icon-btn" data-toggle-done="${e.id}" aria-pressed="${!!e.done}" aria-label="Done" title="${e.done ? 'Done' : 'Not done yet'}">${icon('check')}</button></span></div>
+      ${e.image ? `<div class="thumb" style="background:linear-gradient(160deg, ${e.image[0]}, ${e.image[1]})" title="Its banner: the Player window's background in its fight"></div>` : ''}
+      ${e.when ? `<div class="whenrow"><b>When</b><span data-edit="evwhen" data-of="${e.id}">${esc(e.when)}</span></div>` : ''}
+      <div class="prose" data-edit="evnotes" data-of="${e.id}" title="Double click to edit">${prose(e.notes)}</div>
+      <div class="facts">
+        ${e.enc ? `<div class="fact" title="Its encounter">${icon('swords')}<span style="flex:1">${encLine(e.enc)}<br><span class="muted">${esc(e.enc.what)}</span></span><button class="icon-btn" data-start="${e.id}" aria-label="Start combat" title="Start combat">${icon('swords')}</button></div>` : ''}
+        ${e.treasure ? `<div class="fact" title="Treasure not yet found">${icon('coins')}<span>${esc(e.treasure)}</span></div>` : ''}
+        ${places.length ? `<div class="fact" title="Places its notes link">${icon('pin')}<span>${places.map(id => `<a data-link="place:${id}">${placeLabel(id)}</a>`).join(', ')}</span></div>` : ''}
+        ${npcs.length ? `<div class="fact" title="NPCs its notes link">${icon('users')}<span>${npcs.map(id => `<a data-link="npc:${id}">${npc(id).name}</a>`).join(', ')}</span></div>` : ''}
+        ${ins.length ? `<div class="fact" title="Comes after">${icon('arrowl')}<span>${ins.map(l => evLink(l.a) + (l.label ? ` <span class="muted">(${esc(l.label)})</span>` : '')).join(', ')}</span></div>` : ''}
+        ${outs.length ? `<div class="fact" title="Leads to">${icon('arrowr')}<span>${outs.map(l => evLink(l.b) + (l.label ? ` <span class="muted">(${esc(l.label)})</span>` : '')).join(', ')}</span></div>` : ''}
+        ${e.milestone ? `<div class="fact" title="Milestone">${icon('up')}<span>The party reaches level ${part(e.part).level + 1} after this</span></div>` : ''}
+      </div>
+    </div>
+  </div>`
+}
+
+function npcPaneHtml(n, inEvent) {
+  const evs = npcEvents(n.id)
+  return `<div class="stack"><div class="panel">
+    <div class="sb-header"><span class="title" data-edit="npcname" data-of="${n.id}" title="Double click to rename">${esc(n.name)}</span>
+      ${inEvent ? `<span class="right"><span style="font-size:11px;opacity:.8" title="Esc goes back">Esc: back to the event</span></span>` : `<button class="icon-btn" id="npc-more" aria-label="More" title="More">${icon('more')}</button>`}</div>
+    <div class="npc-top"><span class="portrait" style="background:${n.color}" title="Portrait">${n.name[0]}</span>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <span>Attitude <button class="att" data-att="${n.id}" style="background:${n.att ? ATT_COLOR[n.att] : 'var(--muted)'}" title="Toward the party: Helpful, Friendly, Indifferent, Unfriendly, Hostile (PF2e Player Core pp. 444, 447). Click to change">${n.att ?? 'Not set'}</button></span>
+        <span class="muted">${n.place ? `${icon('pin', 'sm')}` : ''}${n.place ? ` <a class="elink" data-link="place:${n.place}">${PLACES[n.place].name}</a>` : 'No place'}</span>
+      </div></div>
+    <div class="prose" data-edit="npcdesc" data-of="${n.id}" title="Double click to edit">${prose(n.desc)}</div>
+    <div class="facts">
+      <div class="fact" title="Its creature">${icon('swords')}<span>${n.creature ? `${esc(n.creature.name)} · Level ${n.creature.level} ${n.creature.role} <span class="muted">(${n.creature.kind === 'own' ? 'its own' : 'linked'})</span>` : '<span class="muted">No creature</span>'}</span></div>
+      ${evs.length ? `<div class="fact" title="Events that link it">${icon('zap')}<span>${evs.map(e => `<a data-goev="${e.id}">${e.part ? esc(part(e.part).name.split(':')[0]) + ' · ' : ''}${e.num} ${esc(e.name)}</a>`).join(', ')}</span></div>` : ''}
+    </div>
+    ${n.creature ? `<div class="mini-sb"><div class="h"><span>${esc(n.creature.name)}</span><span>Level ${n.creature.level} ${n.creature.role}</span></div><div class="b muted">${n.creature.kind === 'own' ? 'Its own stat block, kept with the NPC (edited here with the creature editor).' : 'A linked creature from the compendium; editing it here makes the NPC its own copy.'}</div></div>` : `<div class="sb-row"><div class="quiet-adds"><button class="btn">+ Creature</button></div></div>`}
+  </div></div>`
+}
+
+/* ---------- Cast ---------- */
+function castHtml() {
+  const groups = PARTS.map(p => ({ title: p.name, ids: uniq(partEvents(p.id).flatMap(e => linksIn(e.notes, 'npc'))) })).filter(g => g.ids.length)
+  const inStory = new Set(groups.flatMap(g => g.ids))
+  const rest = NPCS.filter(n => !inStory.has(n.id)).map(n => n.id)
+  if (rest.length) groups.push({ title: 'Not in the story yet', ids: rest })
+  return `<div class="namebar"><nav class="path"><a>${ADVENTURE.name}</a></nav><div class="titlerow"><span class="name">NPCs</span><span class="lvl" style="font-size:15px">${NPCS.length} NPCs</span></div></div>
+    <div class="two">
+      <div class="panel"><div class="sb-header"><span class="title">NPCs</span><span class="right"><button class="btn" id="new-npc" style="color:var(--text)">+ NPC</button></span></div>
+        <div class="rows" style="grid-template-columns: max-content minmax(120px,1fr) max-content minmax(90px,1fr) max-content">
+          <div class="head"><span></span><span>Name</span><span>Attitude</span><span>Place</span><span>Events</span></div>
+          ${groups.map(g => `<div class="divider" style="color:var(--text);border-color:var(--sb-separator)"><span></span><span>${esc(g.title)}</span></div>
+            ${g.ids.map(id => { const n = npc(id); return `<div class="r" data-npc="${id}" tabindex="0" aria-selected="${state.castSel === id}"><span class="portrait sm" style="background:${n.color}">${n.name[0]}</span><span>${esc(n.name)}</span><span>${n.att ? `<span class="pill" style="background:${ATT_COLOR[n.att]}">${n.att}</span>` : '<span class="muted">–</span>'}</span><span>${n.place ? PLACES[n.place].name : '<span class="muted">–</span>'}</span><span class="muted">${npcEvents(id).length || '–'}</span></div>` }).join('')}`).join('')}
+        </div></div>
+      <div id="pane">${state.castSel ? npcPaneHtml(npc(state.castSel), false) : ''}</div>
+    </div>`
+}
+
+/* ---------- Rewards ---------- */
+// XP to reach each level (PHB; H1 p. 13 confirms 2nd and 3rd).
+const NEXT = { 1: 1000, 2: 2250 }
+const LEVELS = [
+  { level: 1, earned: 640, planned: 980, items: [1, 1, 1], gold: [210, 360, 520], enc: '3 / 3' },
+  { level: 2, earned: 1000, planned: 2300, items: [0, 2, 2], gold: [40, 340, 720], enc: '0 / 4' },
+  { level: 3, earned: 2300, planned: 2500, items: [0, 0, 2], gold: [0, 0, 1040], enc: '0 / 1' },
+  { level: 4, earned: 0, planned: 0, items: [0, 0, 3], gold: [0, 0, 1440], enc: '0 / 0' },
+]
+function rewardsHtml() {
+  const sel = LEVELS.find(l => l.level === state.rewardsLevel)
+  const partsAt = lv => PARTS.filter(p => p.level === lv)
+  const bar = l => { const top = NEXT[l.level]; if (!top) return '<span class="muted">–</span>'; const base = l.level === 1 ? 0 : NEXT[l.level - 1]; const f = v => Math.max(0, Math.min(100, (v - base) / (top - base) * 100)); return `<span class="bar" title="Earned ${l.earned.toLocaleString('en-US')}, planned ${l.planned.toLocaleString('en-US')} of ${top.toLocaleString('en-US')} XP per PC"><i class="planned" style="width:${f(l.planned)}%"></i><i class="earned" style="width:${f(l.earned)}%"></i></span>` }
+  // Found / placed / budget, each cell saying so in its tooltip.
+  const counts = ([found, placed, budget], level, gp) => { const n = v => v.toLocaleString('en-US') + (gp ? ' gp' : ''); const item = gp ? '' : (found === 1 ? ' magic item' : ' magic items'); return `<span title="${n(found)}${item} found by the party, ${n(placed)} placed in the plan, ${n(budget)} budgeted for level ${level}">${found.toLocaleString('en-US')} / ${placed.toLocaleString('en-US')} / ${n(budget)}</span>` }
+  const encs = EVENTS.filter(e => e.enc && e.part && part(e.part).level === sel.level)
+  const quests = QUESTS.filter(q => q.level === sel.level)
+  return `<div class="namebar"><nav class="path"><a>${ADVENTURE.name}</a></nav><div class="titlerow"><span class="name">Rewards</span></div></div>
+    <div class="two">
+      <div class="panel"><div class="sb-header"><span class="title">By level</span></div>
+        <div class="rows" style="grid-template-columns: max-content minmax(120px,1.4fr) minmax(100px,1fr) max-content max-content max-content">
+          <div class="head"><span>Level</span><span>Parts</span><span>XP per PC</span><span title="Found / placed / budget">Magic items</span><span title="Found / placed / budget">Gold</span><span title="Done / planned">Encounters</span></div>
+          ${LEVELS.map(l => `<div class="r" data-level="${l.level}" tabindex="0" aria-selected="${l.level === state.rewardsLevel}"><span>${l.level}</span><span>${partsAt(l.level).map(p => `<a class="elink" data-gopart="${p.id}">${esc(p.name.split(':')[0])}</a>`).join(', ') || '<span class="muted">–</span>'}</span><span>${bar(l)}</span>${counts(l.items, l.level)}${counts(l.gold, l.level, true)}<span>${l.enc}</span></div>`).join('')}
+        </div></div>
+      <div id="pane" class="stack">
+        <div class="panel"><div class="sb-header"><span class="title">Level ${sel.level}</span><span class="right">${partsAt(sel.level).map(p => `<a class="elink" style="color:inherit" data-gopart="${p.id}">${esc(p.name.split(':')[0])}</a>`).join(', ')}</span></div>
+          <div class="sb-row muted">Built in its Parts; here, correct what happened.</div></div>
+        <div class="panel"><div class="sb-header"><span class="title">Encounters</span></div>
+          ${encs.length ? encs.map(e => `<div class="sb-row" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-done="${e.id}" ${e.done ? 'checked' : ''} aria-label="Done"><span>${esc(e.enc.name)}</span><span class="muted" style="margin-left:auto"><a class="elink" data-goev="${e.id}">${esc(part(e.part).name.split(':')[0])} · ${e.num}</a></span></div>`).join('') : '<div class="sb-row muted">None</div>'}</div>
+        <div class="panel"><div class="sb-header"><span class="title">Quests</span></div>
+          ${quests.length ? quests.map(q => `<div class="sb-row" style="display:flex;gap:8px;align-items:center"><input type="checkbox" ${q.done ? 'checked' : ''} aria-label="Done"><span>${esc(q.name)}</span><span class="muted" style="margin-left:auto">${q.kind}</span></div>`).join('') : '<div class="sb-row muted">None</div>'}</div>
+        <div class="panel"><div class="sb-header"><span class="title">Treasure</span></div>
+          ${encs.filter(e => e.treasure).map(e => `<div class="sb-row" style="display:flex;gap:8px;align-items:center"><input type="checkbox" aria-label="Found"><span>${esc(e.treasure)}</span></div>`).join('') || '<div class="sb-row muted">None</div>'}</div>
+      </div>
+    </div>`
+}
+
+/* ---------- Locations stand-in ---------- */
+function placePart(id) {
+  const p = PLACES[id]
+  if (p.part) return { part: part(p.part) }
+  const from = Object.entries(PLACES).find(([, q]) => q.part && p.path?.includes(q.name))
+  return from ? { part: part(from[1].part), from: from[1].name } : null
+}
+function locHtml() {
+  const p = state.locPlace ? PLACES[state.locPlace] : PLACES.harrow
+  const pp = placePart(state.locPlace ?? 'harrow')
+  return `<div class="loc-banner">${p.key ? `<span style="opacity:.8;margin-right:8px">${p.key}</span>` : ''}${esc(p.name)}</div>
+    <div class="panel"><div class="loc-stub">The Location page as built: ${esc(p.path ? p.path + ' › ' : '')}${esc(p.name)}, with its map and pane.<br>${pp ? `Its Part: <b>${esc(pp.part.name.split(':')[0])} · L${pp.part.level}</b>${pp.from ? ` <span class="muted">(from ${esc(pp.from)})</span>` : ''}; its encounter and treasure take that level.` : p.enc ? `<span style="color:var(--diff-hard)" title="It has an encounter but no Part, so no level">⚠</span> No Part; its encounter (${esc(p.enc)}) has no level.` : 'No Part (a place the whole story passes through).'}<br>Places list the events that link them: ${uniq(EVENTS.filter(e => linksIn(e.notes, 'place').includes(state.locPlace ?? 'harrow')).map(e => e.name)).map(n => `${icon('zap', 'sm').replace('class="icon sm"', 'class="icon sm" style="display:inline;vertical-align:-2px"')} ${esc(n)}`).join(', ') || 'none'}.</div></div>`
+}
+
+/* ---------- Edges ---------- */
+function rectExit(cx, cy, tx, ty, hw, hh) {
+  const dx = tx - cx, dy = ty - cy
+  if (!dx && !dy) return [cx, cy]
+  const s = Math.min(hw / Math.abs(dx || 1e-9), hh / Math.abs(dy || 1e-9))
+  return [cx + dx * Math.min(s, 1), cy + dy * Math.min(s, 1)]
+}
+function drawEdges() {
+  const svg = document.getElementById('edges'), canvas = document.getElementById('canvas')
+  if (!svg || !canvas) return
+  canvas.querySelectorAll('.elabel').forEach(x => x.remove())
+  const box = canvas.getBoundingClientRect()
+  const center = el => { const r = el.getBoundingClientRect(); return [r.left - box.left + r.width / 2, r.top - box.top + r.height / 2, r.width / 2, r.height / 2] }
+  const nodes = {}; canvas.querySelectorAll('.node').forEach(n => nodes[n.dataset.ev] = n)
+  const stubs = {}; canvas.querySelectorAll('.stub').forEach(s => stubs[s.dataset.from + '>' + s.dataset.stub] = s)
+  let out = `<defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="var(--edge)"/></marker></defs>`
+  for (const l of LINKS) {
+    let A = nodes[l.a], B = nodes[l.b], dashed = false
+    if (!A && !B) continue
+    if (!A) { A = stubs[l.b + '>' + l.a]; dashed = true }
+    if (!B) { B = stubs[l.a + '>' + l.b]; dashed = true }
+    if (!A || !B) continue
+    const [ax, ay, aw, ah] = center(A), [bx, by, bw, bh] = center(B)
+    const isStubA = A.classList.contains('stub'), isStubB = B.classList.contains('stub')
+    const [sx, sy] = isStubA ? [ax - aw + 6, ay] : rectExit(ax, ay, bx, by, aw + 2, ah + 2)
+    const [ex, ey] = isStubB ? [bx - bw + 6, by] : rectExit(bx, by, ax, ay, bw + 3, bh + 3)
+    out += `<path d="M${sx} ${sy}L${ex} ${ey}" stroke="var(--edge)" stroke-width="1.4" fill="none" ${dashed ? 'stroke-dasharray="4 3"' : ''} marker-end="url(#arr)"/>`
+    if (l.label) {
+      const lab = document.createElement('span'); lab.className = 'elabel'; lab.textContent = l.label
+      lab.style.left = (sx + ex) / 2 + 'px'; lab.style.top = (sy + ey) / 2 + 'px'
+      canvas.appendChild(lab)
+    }
+  }
+  svg.innerHTML = out
+}
+
+/* ---------- Pop-out ---------- */
+function renderPopout() {
+  const layer = document.getElementById('layer')
+  if (!state.popped) { layer.innerHTML = ''; return }
+  if (!state.popPos[0]) state.popPos = [Math.max(16, innerWidth - 380), 90]
+  const body = paneHtml()
+  const title = state.npcIn ? npc(state.npcIn).name : state.sel ? ev(state.sel).name : state.part ? part(state.part).name : state.partSel ? part(state.partSel).name : ADVENTURE.name
+  layer.innerHTML = `<div class="popout" id="popout" style="left:${state.popPos[0]}px;top:${state.popPos[1]}px">
+    <div class="chrome" id="chrome">${esc(title)} — 4e DM Dashboard<button class="x" id="pop-close" aria-label="Close" title="Close: back into the app">×</button></div>
+    <div class="content">${body}</div></div>`
+  wirePane(layer)
+  const chrome = document.getElementById('chrome')
+  chrome.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return
+    const start = [e.clientX - state.popPos[0], e.clientY - state.popPos[1]]
+    const move = m => { state.popPos = [m.clientX - start[0], m.clientY - start[1]]; const p = document.getElementById('popout'); p.style.left = state.popPos[0] + 'px'; p.style.top = state.popPos[1] + 'px' }
+    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up) }
+    addEventListener('pointermove', move); addEventListener('pointerup', up)
+  })
+  document.getElementById('pop-close').addEventListener('click', () => { state.popped = false; render() })
+}
+
+/* ---------- Menus, dialogs, in-place editing ---------- */
+function closeMenus() { document.querySelectorAll('.ctx').forEach(m => m.remove()) }
+function menu(x, y, items) {
+  closeMenus()
+  const m = document.createElement('div'); m.className = 'ctx'; m.setAttribute('role', 'menu')
+  m.innerHTML = items.map((it, i) => it === '-' ? '<hr>' : `<button role="menuitem" data-i="${i}">${it.check !== undefined ? `<span class="ck">${it.check ? '✓' : ''}</span>` : ''}${it.label}${it.hint ? `<span class="hint">${it.hint}</span>` : ''}</button>`).join('')
+  document.body.appendChild(m)
+  m.style.left = Math.min(x, innerWidth - m.offsetWidth - 8) + 'px'; m.style.top = Math.min(y, innerHeight - m.offsetHeight - 8) + 'px'
+  m.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => { closeMenus(); items[b.dataset.i].run() }))
+  m.querySelector('button')?.focus()
+  setTimeout(() => addEventListener('pointerdown', function off(e) { if (!m.contains(e.target)) { closeMenus(); removeEventListener('pointerdown', off) } }), 0)
+}
+function eventMenu(id, x, y) {
+  const e = ev(id)
+  menu(x, y, [
+    { label: 'Connect to…', run: () => { state.connecting = id; render() } },
+    { label: 'Level up after it', check: !!e.milestone, run: () => { e.milestone = !e.milestone; render() } },
+    { label: 'Done', check: !!e.done, run: () => { e.done = !e.done; render() } },
+    { label: 'When…', run: () => { e.when = e.when || 'When?'; render(); startEdit(document.querySelector(`#pane [data-edit="evwhen"]`)) } },
+    { label: e.image ? 'Remove banner' : 'Add banner', run: () => { e.image = e.image ? null : ['#4a3a5e', '#b49ac9']; render() } },
+    '-',
+    ...PARTS.filter(p => p.id !== e.part).map(p => ({ label: `Move to ${esc(p.name.split(':')[0])}`, hint: `L${p.level}`, run: () => { e.part = p.id; e.num = String(partEvents(p.id).length); e.x = 140; e.y = 420; openPart(p.id); state.sel = e.id; render() } })),
+    '-',
+    { label: 'Delete', hint: 'Del', run: () => confirmDelete(id) },
+  ])
+}
+function confirmDeletePart(id) {
+  const i = PARTS.findIndex(p => p.id === id), p = PARTS[i], later = PARTS.slice(i + 1)
+  const d = document.createElement('div'); d.className = 'dialog-backdrop'
+  d.innerHTML = `<div class="panel dialog" role="dialog" aria-label="Delete Part"><div class="sb-header"><span class="title">Delete ${esc(p.name)}?</span></div>
+    <div class="body">Its ${partEvents(id).length} events go under No part.${later.length ? `<br>The Parts after it move down a level, with their encounters, quests and treasure:<ul style="margin:6px 0 0;padding-left:18px">${later.map(q => `<li>${esc(q.name)}: level ${q.level} → ${q.level - 1}</li>`).join('')}</ul>` : ''}</div>
+    <div class="actions"><button class="btn" id="d-cancel">Cancel</button><button class="btn" id="d-ok" style="border-color:var(--danger);color:var(--danger)">Delete</button></div></div>`
+  document.body.appendChild(d)
+  d.querySelector('#d-ok').focus()
+  const close = () => d.remove()
+  d.querySelector('#d-cancel').addEventListener('click', close)
+  d.addEventListener('keydown', k => { if (k.key === 'Escape') { k.stopPropagation(); close() } })
+  d.querySelector('#d-ok').addEventListener('click', () => { partEvents(id).forEach(e => e.part = null); PARTS.splice(i, 1); if (state.part === id) state.part = null; state.partSel = null; state.sel = null; close(); render() })
+}
+function startCombat(e) { notice('Combat started', `${e.enc.name}: in the app, the combat tracker opens.`) }
+function notice(title, text) {
+  const d = document.createElement('div'); d.className = 'dialog-backdrop'
+  d.innerHTML = `<div class="panel dialog" role="alertdialog" aria-label="${esc(title)}"><div class="sb-header"><span class="title">${esc(title)}</span></div><div class="body">${esc(text)}</div><div class="actions"><button class="btn" id="n-ok">OK</button></div></div>`
+  document.body.appendChild(d)
+  const ok = d.querySelector('#n-ok'); ok.focus()
+  ok.addEventListener('click', () => d.remove())
+  d.addEventListener('keydown', k => { if (k.key === 'Escape' || k.key === 'Enter') { k.preventDefault(); k.stopPropagation(); d.remove() } })
+}
+function confirmDelete(id) {
+  const e = ev(id)
+  const d = document.createElement('div'); d.className = 'dialog-backdrop'
+  d.innerHTML = `<div class="panel dialog" role="dialog" aria-label="Delete event"><div class="sb-header"><span class="title">Delete ${esc(e.name)}?</span></div>
+    <div class="body">Its links go too${e.enc ? `, and its encounter (${esc(e.enc.name)})` : ''}.</div>
+    <div class="actions"><button class="btn" id="d-cancel">Cancel</button><button class="btn" id="d-ok" style="border-color:var(--danger);color:var(--danger)">Delete</button></div></div>`
+  document.body.appendChild(d)
+  d.querySelector('#d-ok').focus()
+  const close = () => d.remove()
+  d.querySelector('#d-cancel').addEventListener('click', close)
+  d.addEventListener('keydown', k => { if (k.key === 'Escape') { k.stopPropagation(); close() } })
+  d.querySelector('#d-ok').addEventListener('click', () => {
+    EVENTS.splice(EVENTS.indexOf(e), 1)
+    for (let i = LINKS.length - 1; i >= 0; i--) if (LINKS[i].a === id || LINKS[i].b === id) LINKS.splice(i, 1)
+    state.sel = null; close(); render()
+  })
+}
+// Double click edits text in place: Enter keeps, Esc puts it back, clicking away keeps.
+function startEdit(el) {
+  if (!el || el.isContentEditable) return
+  const before = el.innerText
+  el.contentEditable = 'true'; el.focus()
+  const r = document.createRange(); r.selectNodeContents(el); const s = getSelection(); s.removeAllRanges(); s.addRange(r)
+  const finish = keep => {
+    el.removeEventListener('keydown', key); el.removeEventListener('blur', blur); el.contentEditable = 'false'
+    const v = keep ? el.innerText.trim() : before
+    const of = el.dataset.of, k = el.dataset.edit
+    if (keep && v) {
+      if (k === 'evname') ev(of).name = v
+      if (k === 'evnum') ev(of).num = v
+      if (k === 'evwhen') ev(of).when = v
+      if (k === 'npcname') npc(of).name = v
+      if (k === 'partname') part(of).base = v.replace(/^Part \d+:\s*/, '')
+      if (k === 'arcname') ARCS.find(a => a.id === of).name = v
+      if (k === 'advsize') { const n = parseInt(v); if (n > 0) ADVENTURE.size = n }
+      const relink = old => { let t = v.split(/\n+/).join('\n\n'); for (const m of old.matchAll(/\[([^\]]+)\]\((\w+:\w+)\)/g)) { const i = t.indexOf(m[1]); if (i >= 0 && t.slice(Math.max(0, i - 1), i) !== '[') t = t.slice(0, i) + m[0] + t.slice(i + m[1].length) } return t }
+      if (k === 'evnotes') ev(of).notes = relink(ev(of).notes)
+      if (k === 'npcdesc') npc(of).desc = relink(npc(of).desc)
+      if (k === 'partnotes') part(state.part).notes = relink(part(state.part).notes)
+      if (k === 'partlevel') { const n = parseInt(v.replace(/\D/g, '')); const other = PARTS.find(p => p.level === n && p.id !== state.part); if (n && !other) part(state.part).level = n; if (other) setTimeout(() => notice(`Level ${n} is ${other.name}'s`, 'Each level has one Part. Change that Part\'s level first.')) }
+    }
+    render()
+  }
+  const key = e => { if (e.key === 'Enter' && !e.shiftKey && !['evnotes', 'npcdesc', 'partnotes'].includes(el.dataset.edit)) { e.preventDefault(); finish(true) } if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(false) } }
+  const blur = () => finish(true)
+  el.addEventListener('keydown', key); el.addEventListener('blur', blur)
+}
+
+function select(id) {
+  state.sel = id; state.npcIn = null; state.connecting = null
+  render()
+}
+function openLink(kind, id) {
+  if (kind === 'place') { state.locPlace = id; state.view = 'loc'; render() }
+  if (kind === 'npc') { if (state.view === 'cast') { state.castSel = id; render() } else { state.npcIn = id; render() } }
+}
+function goEvent(id) {
+  const e = ev(id)
+  state.view = 'plot'; state.nopart = !e.part; if (e.part) state.part = e.part
+  state.sel = id; state.npcIn = null; render()
+}
+
+function wirePane(root) {
+  root.querySelectorAll('[data-link]').forEach(a => a.addEventListener('click', e => { e.preventDefault(); const [k, id] = a.dataset.link.split(':'); openLink(k, id) }))
+  root.querySelectorAll('[data-goev]').forEach(a => a.addEventListener('click', () => goEvent(a.dataset.goev)))
+  root.querySelectorAll('[data-edit]').forEach(el => el.addEventListener('dblclick', e => { if (e.target.closest('[data-link]')) return; if (['evnotes', 'npcdesc', 'partnotes'].includes(el.dataset.edit)) return startEdit(el); startEdit(el) }))
+  root.querySelectorAll('[data-toggle-done]').forEach(b => b.addEventListener('click', () => { const e = ev(b.dataset.toggleDone); e.done = !e.done; render() }))
+  root.querySelectorAll('[data-ev-menu]').forEach(b => b.addEventListener('click', () => { const r = b.getBoundingClientRect(); eventMenu(b.dataset.evMenu, r.left, r.bottom + 4) }))
+  root.querySelectorAll('[data-att]').forEach(b => b.addEventListener('click', () => {
+    const n = npc(b.dataset.att), r = b.getBoundingClientRect()
+    menu(r.left, r.bottom + 4, [...ATTITUDES.map(a => ({ label: `<span class="dot" style="background:${ATT_COLOR[a]}"></span> ${a}`, check: n.att === a, run: () => { n.att = a; render() } })), '-', { label: 'Not set', check: !n.att, run: () => { n.att = null; render() } }])
+  }))
+  root.querySelectorAll('[data-start]').forEach(b => b.addEventListener('click', () => startCombat(ev(b.dataset.start))))
+  root.querySelector('#pop-ev')?.addEventListener('click', () => { state.popped = true; render() })
+}
+
+function wire() {
+  closeMenus()
+  document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => { state.view = b.dataset.view; if (b.dataset.view === 'loc') state.locPlace = null; state.npcIn = null; render() }))
+  const main = document.getElementById('main')
+  wirePane(main)
+  document.querySelectorAll('[data-gopart]').forEach(a => a.addEventListener('click', () => { state.view = 'plot'; state.part = a.dataset.gopart; state.nopart = false; state.sel = null; render() }))
+  document.querySelectorAll('[data-level]').forEach(r => r.addEventListener('click', e => { if (e.target.closest('[data-gopart]')) return; state.rewardsLevel = +r.dataset.level; render() }))
+  document.querySelectorAll('#main [data-done]').forEach(c => c.addEventListener('change', () => { ev(c.dataset.done).done = c.checked; render() }))
+  document.querySelectorAll('[data-npc]').forEach(r => r.addEventListener('click', () => { state.castSel = r.dataset.npc; render() }))
+  document.getElementById('new-npc')?.addEventListener('click', () => { const id = 'n' + Date.now(); NPCS.push({ id, name: 'New NPC', color: '#5a5a5a', att: null, place: null, creature: null, desc: '' }); state.castSel = id; render(); startEdit(document.querySelector('#pane [data-edit="npcname"]')) })
+  document.getElementById('npc-more')?.addEventListener('click', e => { const r = e.currentTarget.getBoundingClientRect(); menu(r.left, r.bottom + 4, [{ label: 'Portrait…', run: () => {} }, { label: 'Place…', run: () => {} }, '-', { label: 'Delete', hint: 'Del', run: () => { NPCS.splice(NPCS.findIndex(n => n.id === state.castSel), 1); state.castSel = NPCS[0]?.id; render() } }]) })
+  document.getElementById('unpop')?.addEventListener('click', () => { state.popped = false; render() })
+  if (state.view !== 'plot') return
+
+  document.querySelectorAll('[data-up]').forEach(b => b.addEventListener('click', upToParts))
+  document.querySelectorAll('[data-prow]').forEach(r => {
+    r.addEventListener('click', () => { state.partSel = r.dataset.prow; document.querySelectorAll('[data-prow]').forEach(x => x.setAttribute('aria-selected', x === r)); document.getElementById('pane').innerHTML = state.popped ? popPlaceholder() : paneHtml(); wirePane(document.getElementById('pane')); renderPopout() })
+    r.addEventListener('dblclick', () => openPart(r.dataset.prow))
+    r.addEventListener('pointerdown', e => { if (e.shiftKey && e.button === 0) { e.preventDefault(); dragPart(r, e) } })
+    r.addEventListener('keydown', e => { if (e.key === 'Enter') openPart(r.dataset.prow); if (e.key === 'Delete') confirmDeletePart(r.dataset.prow) })
+    r.addEventListener('contextmenu', e => { e.preventDefault(); state.partSel = r.dataset.prow; render(); partMenu(r.dataset.prow, e.clientX, e.clientY) })
+  })
+  document.querySelector('[data-nopart]')?.addEventListener('dblclick', () => { state.nopart = true; state.sel = null; render() })
+  document.querySelectorAll('[data-edit="arcname"]').forEach(el => el.addEventListener('dblclick', () => startEdit(el)))
+  document.getElementById('add-part')?.addEventListener('click', () => { const id = 'p' + Date.now(); PARTS.push({ id, arc: PARTS.at(-1).arc, base: 'New Part', notes: '' }); state.partSel = id; render() })
+  document.getElementById('add-arc')?.addEventListener('click', () => { ARCS.push({ id: 'a' + Date.now(), name: `Arc ${ARCS.length + 1}` }); render() })
+  document.getElementById('mode')?.addEventListener('click', () => { state.mode = state.mode === 'graph' ? 'table' : 'graph'; try { localStorage.setItem('plot-mode', state.mode) } catch {}; render() })
+  document.getElementById('add-event')?.addEventListener('click', () => newEvent(160 + Math.random() * 300, 420))
+  document.querySelectorAll('.r[data-ev]').forEach(r => {
+    r.addEventListener('click', e => { if (e.target.closest('input')) return; if (state.connecting) return connect(r.dataset.ev); select(r.dataset.ev) })
+    r.addEventListener('contextmenu', e => { e.preventDefault(); state.sel = r.dataset.ev; render(); eventMenu(r.dataset.ev, e.clientX, e.clientY) })
+    r.addEventListener('dragstart', e => e.dataTransfer.setData('text/plain', r.dataset.ev))
+    r.querySelector('[data-edit]')?.addEventListener('dblclick', e => startEdit(e.currentTarget))
+  })
+  const canvas = document.getElementById('canvas')
+  if (!canvas) return
+  canvas.querySelectorAll('.node').forEach(n => {
+    n.addEventListener('click', e => { e.stopPropagation(); if (state.connecting) return connect(n.dataset.ev); if (state.sel !== n.dataset.ev) select(n.dataset.ev) })
+    n.addEventListener('dblclick', e => { e.stopPropagation(); startEdit(n.querySelector('[data-edit]')) })
+    n.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); state.sel = n.dataset.ev; render(); eventMenu(n.dataset.ev, e.clientX, e.clientY) })
+    // An event moves only by Shift+drag, so a plain drag can't move it by accident.
+    n.addEventListener('pointerdown', e => {
+      if (!e.shiftKey || e.button !== 0) return
+      e.preventDefault()
+      const x = ev(n.dataset.ev), start = [e.clientX, e.clientY, x.x, x.y]
+      const move = m => { x.x = start[2] + (m.clientX - start[0]) / state.zoom; x.y = start[3] + (m.clientY - start[1]) / state.zoom; n.style.left = x.x * state.zoom + state.pan[0] + 'px'; n.style.top = x.y * state.zoom + state.pan[1] + 'px'; drawEdges() }
+      const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); render() }
+      addEventListener('pointermove', move); addEventListener('pointerup', up)
+    })
+  })
+  canvas.querySelectorAll('.stub').forEach(s => s.addEventListener('click', e => { e.stopPropagation(); goEvent(s.dataset.stub) }))
+  canvas.addEventListener('click', e => { if (suppressClick) { suppressClick = false; return } if (e.target === canvas || e.target.closest('svg')) { if (state.connecting) { state.connecting = null; return render() } if (state.sel) select(null) } })
+  canvas.addEventListener('dblclick', e => {
+    if (e.target.closest('.node, .stub, .zoom')) return
+    const r = canvas.getBoundingClientRect()
+    newEvent((e.clientX - r.left - state.pan[0]) / state.zoom, (e.clientY - r.top - state.pan[1]) / state.zoom)
+  })
+  // A plain drag on the empty canvas pans; the wheel zooms around the pointer.
+  canvas.addEventListener('pointerdown', e => {
+    if (e.target.closest('.node, .stub, .zoom') || e.button !== 0) return
+    const start = [e.clientX, e.clientY, ...state.pan]
+    let moved = false
+    const move = m => { moved = true; state.pan = [start[2] + m.clientX - start[0], start[3] + m.clientY - start[1]]; reposition() }
+    const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); if (moved) { suppressClick = true; setTimeout(() => suppressClick = false, 0); render() } }
+    addEventListener('pointermove', move); addEventListener('pointerup', up)
+  })
+  canvas.addEventListener('wheel', e => { e.preventDefault(); const r = canvas.getBoundingClientRect(); zoomAt(e.deltaY < 0 ? 1.12 : 1 / 1.12, e.clientX - r.left, e.clientY - r.top) }, { passive: false })
+  document.getElementById('zin').addEventListener('click', () => zoomAt(1.2, canvas.clientWidth / 2, canvas.clientHeight / 2))
+  document.getElementById('zout').addEventListener('click', () => zoomAt(1 / 1.2, canvas.clientWidth / 2, canvas.clientHeight / 2))
+  document.getElementById('zfit').addEventListener('click', () => { state.zoom = 1; state.pan = [0, 0]; render() })
+}
+let suppressClick = false
+function zoomAt(f, cx, cy) {
+  const z = Math.max(0.5, Math.min(2, state.zoom * f)), k = z / state.zoom
+  state.pan = [cx - (cx - state.pan[0]) * k, cy - (cy - state.pan[1]) * k]; state.zoom = z; render()
+}
+function reposition() {
+  document.querySelectorAll('#canvas .node').forEach(n => { const x = ev(n.dataset.ev); n.style.left = x.x * state.zoom + state.pan[0] + 'px'; n.style.top = x.y * state.zoom + state.pan[1] + 'px' })
+  document.querySelectorAll('#canvas .stub').forEach(s => { s.style.left = +s.dataset.sx * state.zoom + state.pan[0] + 'px'; s.style.top = +s.dataset.sy * state.zoom + state.pan[1] + 'px' })
+  document.querySelectorAll('#canvas .lvmark').forEach(m => m.remove())
+  drawEdges()
+}
+function newEvent(x, y) {
+  const evs = partEvents(state.part)
+  const n = String(Math.max(0, ...evs.map(e => parseInt(e.num)).filter(v => !isNaN(v))) + 1)
+  const id = 'ev' + Date.now()
+  EVENTS.push({ id, part: state.part, num: n, name: 'New event', x, y, done: false, notes: '' })
+  state.sel = id; render()
+  startEdit(document.querySelector(`#canvas [data-ev="${id}"] [data-edit], .r[data-ev="${id}"] [data-edit]`))
+}
+function connect(to) {
+  const from = state.connecting
+  state.connecting = null
+  if (from !== to && !LINKS.some(l => l.a === from && l.b === to)) LINKS.push({ a: from, b: to })
+  state.sel = from; render()
+}
+
+addEventListener('keydown', e => {
+  if (e.key === 'Shift') document.body.classList.add('shift-held')
+  if (document.activeElement?.isContentEditable || document.querySelector('.dialog-backdrop')) return
+  if (e.key === 'Escape') {
+    if (document.querySelector('.ctx')) return closeMenus()
+    if (state.connecting) { state.connecting = null; return render() }
+    if (state.npcIn) { state.npcIn = null; return render() }
+    if (state.view === 'plot' && state.sel) return select(null)
+    if (state.view === 'plot' && (state.part || state.nopart)) return upToParts()
+  }
+  if ((e.key === 'Delete') && state.view === 'plot' && state.sel && !e.target.closest('input')) confirmDelete(state.sel)
+})
+addEventListener('keyup', e => { if (e.key === 'Shift') document.body.classList.remove('shift-held') })
+addEventListener('resize', () => { if (state.view === 'plot' && state.mode === 'graph') drawEdges() })
+render()
+</script>
