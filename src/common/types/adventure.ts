@@ -84,6 +84,35 @@ export interface Connection {
   updatedAt: string
 }
 
+/**
+ * An NPC's attitude toward the party. 4e defines none; these are PF2e's attitude conditions (Pathfinder Player Core
+ * pp. 444, 447): Helpful, Friendly, Indifferent, Unfriendly, Hostile. Unset by default.
+ */
+export type NpcAttitude = 'helpful' | 'friendly' | 'indifferent' | 'unfriendly' | 'hostile'
+
+/**
+ * A non-player character: only the name is required. Adventure only (no Shared NPCs yet). One file each in `npcs/`.
+ * (Its creature, linked or its own, comes later: docs/story-and-npcs-plan.md, step 3.)
+ */
+export interface Npc {
+  id: string
+  name: string
+  /** Who they are, as written or as the book prints: a note (Markdown with entity links). */
+  background?: string
+  /** What changed in play: a note (Markdown with entity links). */
+  developments?: string
+  /** Full-body portrait, and the token cut from it (the PC's image editor). */
+  imageId?: string
+  tokenImageId?: string
+  tokenCrop?: { x: number; y: number; size: number }
+  /** Where they usually are (a place). */
+  locationId?: string
+  attitude?: NpcAttitude
+  dead?: boolean
+  createdAt: string
+  updatedAt: string
+}
+
 export type EntityType =
   | 'creature'
   | 'encounter'
@@ -101,3 +130,4 @@ export type EntityType =
   | 'level'
   | 'quest'
   | 'connection'
+  | 'npc'

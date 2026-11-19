@@ -1,6 +1,7 @@
 import { ipcMain, dialog, BrowserWindow } from 'electron'
 import { CMD, SYNC } from '@common/ipc-channels'
-import type { Connection, EntityType, Location, PlayerCharacter } from '@common/types'
+import type { Connection, EntityType, Location, Npc, PlayerCharacter } from '@common/types'
+import { npcsMovedOnDelete } from '@common/npcs'
 import { parentOf, reparentOnDelete } from '@common/location-tree'
 import { connectionsOf } from '@common/location-connections'
 import { applySnapshots, type ImportedFile, type ImportResult } from '@common/character/character-import'
@@ -84,6 +85,10 @@ export function registerAdventureHandlers(): void {
       const pcs = (await store.listEntities('player-character') as PlayerCharacter[]).filter(pc => pc.locationId === entityId)
       for (const pc of pcs) await store.saveEntity('player-character', { ...pc, locationId: up, updatedAt: new Date().toISOString() })
       if (pcs.length) broadcastEntityUpdate('player-character')
+      // So do the NPCs who are usually there.
+      const npcs = npcsMovedOnDelete(await store.listEntities('npc') as Npc[], entityId, up)
+      for (const n of npcs) await store.saveEntity('npc', { ...n, updatedAt: new Date().toISOString() })
+      if (npcs.length) broadcastEntityUpdate('npc')
       // Its connections go with it.
       const connections = connectionsOf(await store.listEntities('connection') as Connection[], entityId)
       for (const c of connections) await store.deleteEntity('connection', c.id)
@@ -187,6 +192,7 @@ const entityTypeToStoreKey: Record<EntityType, string> = {
   level: 'levelPlans',
   quest: 'quests',
   connection: 'connections',
+  npc: 'npcs',
   ...Object.fromEntries(Object.entries(RECORD_STORAGE).map(([type, s]) => [type, s.storeKey])) as Record<RecordType, string>,
 }
 
@@ -227,7 +233,7 @@ async function broadcastAdventureState(): Promise<void> {
   if (!adventureId) return
 
   // Broadcast a summary of current state to DM renderer
-  const [adventure, creatures, encounters, locations, pcs, treasures, levelPlans, quests, connections, annotations, ...records] = await Promise.all([
+  const [adventure, creatures, encounters, locations, pcs, treasures, levelPlans, quests, connections, npcs, annotations, ...records] = await Promise.all([
     store.getActiveAdventure(),
     store.listEntities('creature'),
     store.listEntities('encounter'),
@@ -237,6 +243,7 @@ async function broadcastAdventureState(): Promise<void> {
     store.listEntities('level'),
     store.listEntities('quest'),
     store.listEntities('connection'),
+    store.listEntities('npc'),
     store.loadAnnotations(adventureId),
     ...RECORD_TYPES.map(type => store.listEntities(type)),
   ])
@@ -252,6 +259,7 @@ async function broadcastAdventureState(): Promise<void> {
     levelPlans,
     quests,
     connections,
+    npcs,
     annotations,
     ...Object.fromEntries(RECORD_TYPES.map((type, i) => [RECORD_STORAGE[type].storeKey, records[i]])),
   })
