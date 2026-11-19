@@ -35,15 +35,19 @@ import { isActivePc, partyLevel as derivePartyLevel } from '@common/rules/party'
 import '../creature/statblock.css'
 import { InPlaceText } from '../shared/InPlaceText'
 import { ownName } from './encounter-name'
+import type { Npc } from '@common/types'
+import { encounterRowName, npcCreatureRef } from '@common/npcs'
+import { NpcSelector } from '../npc/NpcSelector'
+import { NpcRowPreview } from '../npc/npc-row-preview'
 
-/** Get a unique key for an encounter creature entry */
+/** Get a unique key for an encounter creature entry (a row naming an NPC: `npc:<id>`) */
 function ecKey(ec: EncounterCreature): string {
-  return ec.creatureId ?? ec.libraryId ?? ec.compendiumId ?? ''
+  return ec.npcId ? `npc:${ec.npcId}` : ec.creatureId ?? ec.libraryId ?? ec.compendiumId ?? ''
 }
 
 /** Check if an encounter creature matches a given key */
 function ecMatches(ec: EncounterCreature, key: string): boolean {
-  return ec.creatureId === key || ec.libraryId === key || ec.compendiumId === key
+  return ecKey(ec) === key
 }
 
 
@@ -57,12 +61,14 @@ function useRowPreviews(rows: EncounterCreature[], creatures: CreatureRecord[]):
   const annotations = useAdventureStore(s => s.annotations)
   // Library entries are used live: a change to one refreshes the rows that use it.
   const library = useLibraryStore()
+  // A row naming an NPC follows the NPC (its name, images, background, creature).
+  const npcs = useAdventureStore(s => s.npcs)
   useEffect(() => {
     let cancelled = false
     Promise.all(rows.map(async ec => [ecKey(ec), await window.api.combat.previewRow(ec) as EncounterRowPreview | null] as const))
       .then(results => { if (!cancelled) setPreviews(Object.fromEntries(results)) })
     return () => { cancelled = true }
-  }, [rows, creatures, templates, themes, annotations, library.creatures, library.templates, library.themes])
+  }, [rows, creatures, templates, themes, annotations, library.creatures, library.templates, library.themes, npcs])
   return previews
 }
 
@@ -133,7 +139,18 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
 
 
   // Resolve creature info from adventure creatures or compendium index
-  const resolveInfo = useCallback((ec: EncounterCreature): { name: string; level: number; role: string; modifier: string; imageId?: string; preview?: EncounterRowPreview | null } | null => {
+  const npcs = useAdventureStore(s => s.npcs)
+  const resolveInfo = useCallback((row: EncounterCreature): { name: string; level: number; role: string; modifier: string; imageId?: string; preview?: EncounterRowPreview | null } | null => {
+    // A row naming an NPC: its creature's level and role, under the NPC's name and with its portrait.
+    const npc = row.npcId ? npcs.find(n => n.id === row.npcId) : undefined
+    if (row.npcId && !npc?.creature) return null
+    const ec: EncounterCreature = npc?.creature ? { ...row, npcId: undefined, ...npcCreatureRef(npc.creature) } : row
+    const info = creatureInfo(ec)
+    if (!info || !npc) return info
+    const preview = rowPreviews[ecKey(row)]
+    return { ...info, name: row.overrideName || preview?.npcName || npc.name || info.name, imageId: preview?.imageId ?? info.imageId, preview }
+  }, [creatures, libraryCreatures, comp.index, rowPreviews, npcs])
+  function creatureInfo(ec: EncounterCreature): { name: string; level: number; role: string; modifier: string; imageId?: string; preview?: EncounterRowPreview | null } | null {
     if (ec.creatureId || ec.libraryId) {
       const record = ec.creatureId ? creatures.find(c => c.id === ec.creatureId) : libraryCreatures.find(c => c.id === ec.libraryId)
       if (!record) return null
@@ -147,7 +164,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
       return { name: ec.overrideName || entry.name, level: entry.level + (ec.levelAdjust ?? 0), role: entry.role, modifier: entry.modifier, preview: rowPreviews[ecKey(ec)] }
     }
     return null
-  }, [creatures, libraryCreatures, comp.index, rowPreviews])
+  }
 
   // Traps noted on the encounter's location join its combat too (once; the encounter's own row wins).
   const locations = useAdventureStore(s => s.locations)
@@ -162,7 +179,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
   // Where the encounter's diseases come from: its creatures (as adjusted) and its traps.
   const encounterTraps = useTraps(allTraps)
   const diseaseSources = useMemo(() => [
-    ...encounter.creatures.flatMap(ec => { const p = rowPreviews[ecKey(ec)]; return p ? [{ from: ec.overrideName || p.monster.name, text: contentText(p.monster) }] : [] }),
+    ...encounter.creatures.flatMap(ec => { const p = rowPreviews[ecKey(ec)]; return p ? [{ from: encounterRowName(ec, p), text: contentText(p.monster) }] : [] }),
     ...encounterTraps.map(t => ({ from: t.name, text: contentText(t) })),
   ], [encounter.creatures, rowPreviews, encounterTraps])
   const [selectedTrapKey, setSelectedTrapKey] = useState<string | null>(null)
@@ -254,6 +271,17 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
       setAdding(null)
     }
   }, [encounter, adding, creatures, libraryCreatures, comp.index])
+
+  // A row naming an NPC (its creature fights as it): one more of it if it's there already.
+  const addNpc = (npc: Npc) => {
+    if (!npc.creature) return
+    const key = ecKey({ npcId: npc.id, count: 1 })
+    save({
+      creatures: encounter.creatures.some(c => ecMatches(c, key))
+        ? encounter.creatures.map(c => ecMatches(c, key) ? { ...c, count: c.count + 1 } : c)
+        : [...encounter.creatures, { npcId: npc.id, count: 1 }],
+    })
+  }
 
   const selectPreview = useCallback(async (entryId: string) => {
     if (entryId === previewId) return
@@ -578,6 +606,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
               const templateBtnDisabled = isMinion || !preview || templateCount >= maxTemplates || availableTemplates.length === 0
 
               const handleNavigate = () => {
+                if (ec.npcId) return
                 if (ec.creatureId || ec.libraryId) onNavigate((ec.creatureId ?? ec.libraryId)!)
                 // Compendium creatures — no navigation (could open preview in future)
               }
@@ -586,7 +615,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
               const xsStyle = { fontSize: 'var(--font-size-xs)' }
               const adjust = ec.levelAdjust ?? 0
               return (
-                <ListRow key={key} selected={isRowSelected} onSelect={() => selectRow(key)}>
+                <ListRow key={key} className={ec.npcId ? 'encounter-npc-row' : undefined} selected={isRowSelected} onSelect={() => selectRow(key)}>
                   <RowCells>
                     <RowName name={info.name} original={ec.overrideName || info.name} renamed={!!ec.overrideName}
                       onRename={name => renameCreature(key, name)}
@@ -774,6 +803,9 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
                     })}
                   </div>
                 )} />
+            : selectorTab === 'npcs'
+              ? <NpcSelector selectedId={selectorPick?.kind === 'npc' ? selectorPick.ref.npcId! : null}
+                  onSelect={n => pickFromSelector({ kind: 'npc', ref: { npcId: n.id, count: 1 }, key: `npc:${n.id}` })} onAdd={addNpc} />
             : selectorTab === 'challenges'
               ? <RecordSelector kind="challenge" list={challengeList} pick={selectorPick} onPick={pickFromSelector}
                   onAdd={r => save({ challenges: withChallenge(encounter.challenges ?? [], challengeRefOf(r)) })}
@@ -788,7 +820,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
 
       {/* ─── Right column: preview ─── */}
       <div ref={previewRef} className="stat-block-4e" style={{ flex: '1 1 320px', minWidth: 280, overflow: 'auto', minHeight: 0, fontSize: 12 }}>
-        {pick ? (pick.kind === 'trap' ? <TrapPreview row={{ ...pick.ref, count: 1 }} /> : pick.kind === 'challenge' ? <ChallengePreview challenge={pick.ref} /> : null)
+        {pick ? (pick.kind === 'trap' ? <TrapPreview row={{ ...pick.ref, count: 1 }} /> : pick.kind === 'challenge' ? <ChallengePreview challenge={pick.ref} /> : pick.kind === 'npc' ? <NpcRowPreview row={pick.ref} tooltip={tooltip} /> : null)
           : selectedChallengeKey && !templateModeKey ? (() => { const row = (encounter.challenges ?? []).find(r => challengeKey(r) === selectedChallengeKey); return row ? <ChallengePreview challenge={row} level={challengeLevel(row, challengeFacts(row), partyLevel)} /> : null })()
           : selectedTrapKey && !templateModeKey ? <TrapPreview row={allTraps.find(t => trapKey(t) === selectedTrapKey)} /> : null}
         {pick || ((selectedTrapKey || selectedChallengeKey) && !templateModeKey) ? null : (() => {
@@ -828,14 +860,16 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
             // While the theme picker is open for this row, preview the theme being picked.
             const targetCurrent = (themePickerKey === selectedRowKey ? themePreview : undefined) ?? rowPreviews[selectedRowKey]
             if (targetEc && targetCurrent) {
+              // A row naming an NPC shows it as it fights (its name and portrait); its art is the NPC's (its pane).
+              const isNpc = !!targetEc.npcId
               const isCustom = !!targetEc?.creatureId
               // A Library creature's art is edited on its compendium page (it is stored with the Library).
               const isLibrary = !!targetEc?.libraryId
-              const entityKey = isLibrary ? undefined : targetEc?.creatureId ?? targetEc?.compendiumId
+              const entityKey = isLibrary || isNpc ? undefined : targetEc?.creatureId ?? targetEc?.compendiumId
               const customCreature = isCustom ? creatures.find(c => c.id === targetEc?.creatureId) : isLibrary ? libraryCreatures.find(c => c.id === targetEc?.libraryId) : undefined
               const synthetic = kitViewCreature(targetCurrent.monster, targetCurrent.attribution, {
-                id: 'selected', name: targetEc.overrideName || targetCurrent.monster.name,
-                ...customCreature?.art,
+                id: 'selected', name: encounterRowName(targetEc, targetCurrent),
+                ...(isNpc ? { imageId: targetCurrent.imageId, tokenImageId: targetCurrent.tokenImageId } : customCreature?.art),
               })
               const chips: TemplateChip[] = (targetEc?.monsterTemplates ?? []).map((name, slot) => ({ name: findByRef(catalog.templates, name)?.name ?? name, slot }))
               return <Dnd4eCreatureViewer creature={synthetic} tooltip={tooltip}

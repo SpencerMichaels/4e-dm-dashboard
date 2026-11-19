@@ -23,6 +23,7 @@ import { encounterDifficulty, encounterLevel } from '../creature/dnd4e-utils'
 import { InPlaceText } from '../shared/InPlaceText'
 import { encounterName, ownName } from './encounter-name'
 import { ListHeader, ListRow, PlainNumber, RowCells, RowName, kindCell, mutedCell, totalCell } from './encounter-rows'
+import { encounterRowName } from '@common/npcs'
 
 const cap = (s: string) => s ? s[0].toUpperCase() + s.slice(1) : s
 
@@ -83,11 +84,13 @@ export function EncounterSelector({ pickId, onPick, onAdd, headerExtra, footer, 
 function useRowPreviews(rows: EncounterCreature[]): (EncounterRowPreview | null)[] | null {
   const [previews, setPreviews] = useState<(EncounterRowPreview | null)[] | null>(null)
   const key = JSON.stringify(rows)
+  // Rows naming an NPC follow it.
+  const npcs = useAdventureStore(s => s.npcs)
   useEffect(() => {
     let cancelled = false
     void Promise.all(rows.map(r => window.api.combat.previewRow(r) as Promise<EncounterRowPreview | null>)).then(p => { if (!cancelled) setPreviews(p) })
     return () => { cancelled = true }
-  }, [key])
+  }, [key, npcs])
   return previews
 }
 
@@ -194,7 +197,7 @@ function EncounterRows({ encounter: e, frame, selectedKey, onSelect }: {
       {e.creatures.map((ec, i) => {
         const p = previews?.[i]
         const m = p?.monster
-        const name = ec.overrideName || m?.name || (previews ? missingName('creature', ec) : 'Loading…')
+        const name = (p && encounterRowName(ec, p)) || ec.overrideName || (previews ? missingName('creature', ec) : 'Loading…')
         const key = `enc:${e.id}:creature:${i}`
         return row(key, p ? { key, kind: 'creature', preview: p, name, compendiumId: ec.compendiumId } : null, <>
           <RowName name={name} />
