@@ -4,7 +4,9 @@
 // NPC with its hover card, "New NPC: <name>" from @, its creature (a published one picked, its stat block opened, Edit
 // making it the NPC's own copy, which the Creatures page does not list, Remove deleting it, New making a blank own one),
 // Delete (the key and the trash, after the app's confirm; an NPC's own creature goes with it), and a
-// deleted location's NPCs moving to the place holding it. Invented content only. Windows are hidden and render
+// deleted location's NPCs moving to the place holding it, and NPCs in combat (the builder's NPCs tab adding a row, the
+// combatant's name, portrait and background with the creature's token as fallback, the Player window, End Combat's Dead
+// or Knocked out) and the NPC pane's portrait on the Player window. Invented content only. Windows are hidden and render
 // offscreen. Run with `npm run test:ui -- npcs` (or `npm run build` and electron on this file).
 process.env.FOUR_E_HIDDEN_WINDOWS = '1'
 const { app, BrowserWindow } = require('electron')
@@ -21,7 +23,7 @@ process.env.FOUR_E_CONTENT_DIR = require('./test-content.cjs').testContentDir()
 require(join(process.env.FOUR_E_OUT_DIR || resolve(__dirname, '../../out'), 'main/index.js'))
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const finish = code => app.exit(code)
-const timeout = setTimeout(() => { console.error('NPCs smoke timed out'); finish(1) }, 120000)
+const timeout = setTimeout(() => { console.error('NPCs smoke timed out'); finish(1) }, 240000)
 
 const now = new Date().toISOString()
 const loc = (id, name, more = {}) => ({ id, name, description: '', tags: [], createdAt: now, updatedAt: now, ...more })
@@ -319,6 +321,119 @@ app.whenReady().then(async () => {
     await js(() => window.api.entity.delete('location', 'nave'))
     await waitNpc('Maud Callow', n => n.locationId === 'chapel', 'Maud moved up to the chapel')
 
+
+    // ── NPCs in combat: the builder's NPCs tab adds a row naming an NPC; it fights as its creature under the NPC's name,
+    //    portrait and background, the creature's token where it has none; End Combat asks Dead or Knocked out ──
+    const pictureOf = color => js(async c => { const cv = document.createElement('canvas'); cv.width = 240; cv.height = 360; const g = cv.getContext('2d'); g.fillStyle = c; g.fillRect(0, 0, 240, 360); g.fillStyle = '#f4ead2'; g.beginPath(); g.arc(120, 90, 50, 0, 7); g.fill(); g.fillRect(70, 150, 100, 190); return window.api.image.saveData(cv.toDataURL('image/png').split(',')[1], 'png') }, color)
+    const portrait = await pictureOf('#4a3a6b'), trollToken = await pictureOf('#3b6b3a')
+    await js(t => window.api.annotation.save('monster9001', { tokenImageId: t }), trollToken)
+    await js(ns => Promise.all(ns.map(n => window.api.entity.save('npc', n))), [
+      { id: 'corvin', name: 'Corvin Hale', attitude: 'hostile', imageId: portrait, creature: { compendiumId: 'monster9001' }, background: 'A **smuggler** who runs the [Old Chapel](location:chapel) crypt.', createdAt: now, updatedAt: now },
+      { id: 'pell', name: 'Pell the Lamplighter', attitude: 'friendly', createdAt: now, updatedAt: now },
+    ])
+    await js(e => window.api.entity.save('encounter', e), { id: 'dock-brawl', name: 'Dock Brawl', creatures: [], tags: [], createdAt: now, updatedAt: now })
+    await sleep(300)
+    await js(() => document.activeElement?.blur())
+    wc.sendInputEvent({ type: 'keyDown', keyCode: 'P', modifiers: ['control'] }); wc.sendInputEvent({ type: 'keyUp', keyCode: 'P', modifiers: ['control'] })
+    await until(() => !!document.querySelector('input[placeholder="Type a command or search..."]'), 'the command palette')
+    await js(() => { const i = document.querySelector('input[placeholder="Type a command or search..."]'); i.focus(); document.execCommand('insertText', false, 'Dock Brawl') })
+    await until(() => [...document.querySelectorAll('[role="option"]')].some(o => o.textContent.endsWith('Dock BrawlEncounter')), 'the encounter in the command palette')
+    await js(() => [...document.querySelectorAll('[role="option"]')].find(o => o.textContent.endsWith('Dock BrawlEncounter')).click())
+    await until(() => [...document.querySelectorAll('.encounter-selector-tabs button')].map(b => b.textContent).join() === 'Monsters,NPCs,Traps,Skill challenges', 'the builder\'s tabs with NPCs after Monsters')
+    await js(() => [...document.querySelectorAll('.encounter-selector-tabs button')].find(b => b.textContent === 'NPCs').click())
+    await until(() => document.querySelectorAll('.encounter-selector-npcs .npc-selector-row').length >= 3 && /Moss Troll/.test(document.querySelector('.npc-selector-row[data-id="corvin"]')?.textContent ?? ''), 'the NPCs tab')
+    const corvinRow = await js(() => [...document.querySelectorAll('.npc-selector-row[data-id="corvin"] > span')].map(s => s.textContent.trim()))
+    if (corvinRow.join('|') !== 'Corvin Hale|Hostile|Moss Troll|Brute|9') fail('The NPCs tab row is wrong: ' + corvinRow.join('|'))
+    // Without a creature it can't fight: disabled, "No creature".
+    if (await js(() => { const r = document.querySelector('.npc-selector-row[data-id="pell"]'); return r.getAttribute('aria-disabled') === 'true' && r.title === 'No creature' }) !== true) fail('An NPC without a creature is not disabled in the NPCs tab')
+    await mouse('.npc-selector-row[data-id="pell"]', 'dblclick')
+    // Click previews its creature as it fights: the NPC's name, its background as the description.
+    await js(() => document.querySelector('.npc-selector-row[data-id="corvin"]').click())
+    await until(() => { const p = document.querySelector('.npc-row-preview .stat-block-4e'); return !!p && p.textContent.includes('Corvin Hale') && p.textContent.includes('A smuggler who runs the Old Chapel crypt.') }, 'the NPC\'s creature previewed')
+    await sleep(300)
+    await screenshot('out/npcs-builder-tab.png')
+    await mouse('.npc-selector-row[data-id="corvin"]', 'dblclick')
+    const waitEncounter = async (test, what) => { for (let i = 0; i < 50; i++) { const e = await js(() => window.api.entity.get('encounter', 'dock-brawl')); if (test(e)) return e; await sleep(100) } fail('Timed out waiting for ' + what) }
+    await waitEncounter(e => e.creatures.length === 1 && e.creatures[0].npcId === 'corvin' && e.creatures[0].count === 1, 'the NPC row saved')
+    await until(() => { const r = document.querySelector('.encounter-npc-row'); return !!r && /Corvin Hale/.test(r.textContent) && /Brute/.test(r.textContent) }, 'the NPC row in the encounter list')
+    const npcCols = await js(() => [...document.querySelector('.encounter-npc-row').firstElementChild.children].map(c => c.innerText.trim()))
+    if (npcCols[0] !== 'Corvin Hale' || npcCols[1] !== '9' || npcCols[2] !== 'Brute') fail('The NPC row\'s columns are wrong: ' + JSON.stringify(npcCols))
+    if ((await js(() => window.api.entity.get('encounter', 'dock-brawl'))).creatures.length !== 1) fail('A disabled NPC was added')
+    await sleep(300)
+    await screenshot('out/npcs-encounter-row.png')
+
+    // Start combat: the NPC's name, portrait and background; the creature's token, as it has none.
+    await js(() => document.querySelector('.encounter-start').click())
+    let fight
+    for (let i = 0; i < 80 && !(fight && Object.keys(fight.combatants).length === 1); i++) { await sleep(100); fight = await js(() => window.api.combat.setInitiativeFocus(null)).catch(() => null) }
+    const corvinC = Object.values(fight?.combatants ?? {})[0]
+    if (!corvinC || corvinC.name !== 'Corvin Hale' || corvinC.npcId !== 'corvin' || corvinC.imageId !== portrait || corvinC.tokenImageId !== trollToken || corvinC.content.name !== 'Moss Troll' || corvinC.content.description !== 'A smuggler who runs the Old Chapel crypt.')
+      fail('The NPC combatant is wrong: ' + JSON.stringify(corvinC && { name: corvinC.name, npcId: corvinC.npcId, imageId: corvinC.imageId, tokenImageId: corvinC.tokenImageId, description: corvinC.content.description }))
+    await js(id => window.api.combat.setInitiative(id, 15), corvinC.id)
+    await js(() => window.api.combat.start())
+    await until(() => document.body.innerText.includes('Corvin Hale') && [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'End Combat'), 'the combat view with Corvin')
+    let player
+    for (let i = 0; i < 50 && !player; i++) { player = BrowserWindow.getAllWindows().find(w => w !== win && !w.webContents.isLoading() && w.webContents.getURL().includes('player')); if (!player) await sleep(100) }
+    if (!player) fail('The Player window did not open')
+    const pjs = fn => player.webContents.executeJavaScript(`(${fn})()`)
+    const untilPlayer = async (fn, what) => { for (let i = 0; i < 60; i++) { if (await pjs(fn)) return; await sleep(100) } fail('The Player window never showed ' + what + ': ' + (await pjs(() => document.body.innerText)).slice(0, 500)) }
+    await untilPlayer(() => document.body.innerText.includes('Corvin Hale') && !document.body.innerText.includes('Moss Troll'), 'the NPC\'s name in combat')
+    await sleep(300)
+    await screenshot('out/npcs-combat.png')
+
+    // Defeated: End Combat asks Dead or Knocked out. Cancel keeps the combat going.
+    await js(id => window.api.combat.damage(id, 999, true), corvinC.id)
+    await sleep(300)
+    await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'End Combat').click())
+    await until(() => document.querySelector('.dialog-shell')?.textContent.includes('Defeated NPCs') && document.querySelectorAll('.npc-fate-row').length === 1, 'the Dead or Knocked out dialog')
+    const fateLabels = await js(() => [...document.querySelectorAll('.npc-fate-row label')].map(l => `${l.textContent}${l.querySelector('input').checked ? '*' : ''}`).join())
+    if (fateLabels !== 'Dead*,Knocked out') fail('The fate choices are wrong: ' + fateLabels)
+    await sleep(200)
+    await screenshot('out/npcs-end-combat.png')
+    await js(() => [...document.querySelectorAll('.dialog-shell button')].find(b => b.textContent === 'Cancel').click())
+    await until(() => !document.querySelector('.dialog-shell'), 'the dialog closed')
+    if ((await js(() => window.api.combat.setInitiativeFocus(null)))?.phase !== 'active') fail('Cancel ended the combat')
+    if ((await npcNamed('Corvin Hale')).dead) fail('Cancel marked the NPC dead')
+    await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'End Combat').click())
+    await until(() => document.querySelectorAll('.npc-fate-row').length === 1, 'the dialog again')
+    await js(() => document.querySelector('.dialog-shell .npc-fates-end').click())
+    await waitNpc('Corvin Hale', n => n.dead === true, 'Dead marking the NPC dead')
+    await until(() => !document.querySelector('.dialog-shell') && ![...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'End Combat'), 'the combat ended')
+
+    // ── The monitor in the NPC's pane shows its portrait and name on the Player window, nothing else ──
+    await nav('NPCs')
+    await until(() => !!document.querySelector('.npc-row[data-id="corvin"]'), 'Corvin in the list')
+    await js(() => document.querySelector('.npc-row[data-id="corvin"]').click())
+    await until(() => document.querySelector('.npc-pane .npc-pane-name')?.textContent === 'Corvin Hale' && !!document.querySelector('.npc-pane .npc-pane-show'), 'Corvin\'s pane with its monitor')
+    if (await js(() => document.querySelector('.npc-pane .npc-pane-show').title) !== 'Show on Player window') fail('The monitor\'s tooltip is wrong')
+    // Over the background shown now (a location's banner), in place of its title.
+    const harbour = await js(async () => { const c = document.createElement('canvas'); c.width = 800; c.height = 450; const g = c.getContext('2d'); const grad = g.createLinearGradient(0, 0, 0, 450); grad.addColorStop(0, '#7a9bb5'); grad.addColorStop(1, '#2d4a5e'); g.fillStyle = grad; g.fillRect(0, 0, 800, 450); return window.api.image.saveData(c.toDataURL('image/png').split(',')[1], 'png') })
+    await js(b => window.api.scene.set({ mode: 'story', locationId: 'town', backgroundImageId: b, title: 'Harrowmere' }), harbour)
+    await untilPlayer(() => document.body.innerText.includes('Harrowmere'), 'the town')
+    await js(() => document.querySelector('.npc-pane .npc-pane-show').click())
+    await untilPlayer(() => document.querySelector('.player-portrait figcaption')?.textContent === 'Corvin Hale' && document.querySelector('.player-portrait img')?.complete === true && !document.body.innerText.includes('Harrowmere'), 'the NPC\'s portrait')
+    const scene = await js(p => window.api.scene.set({ mode: 'story', portrait: { name: 'Corvin Hale', imageId: p } }), portrait)
+    if (scene.backgroundImageId !== harbour || scene.locationId !== 'town') fail('The portrait did not keep the background: ' + JSON.stringify(scene))
+    await sleep(300)
+    await screenshot('out/npcs-pane-monitor.png')
+    await untilPlayer(() => document.querySelector('.player-portrait img')?.complete === true, 'the portrait image again')
+    if (await pjs(() => /Hostile|smuggler|Moss Troll/.test(document.body.innerText))) fail('The Player window shows more than the portrait and name')
+    await sleep(300)
+    let frame = null
+    const onPaint = (_e, _dirty, image) => { frame = image }
+    player.webContents.on('paint', onPaint)
+    player.webContents.invalidate()
+    for (let i = 0; i < 50 && !frame; i++) await sleep(100)
+    player.webContents.off('paint', onPaint)
+    if (frame && !frame.isEmpty()) writeFileSync(join(process.cwd(), 'out/npcs-player-portrait.png'), frame.toPNG())
+    // Showing a location replaces it.
+    await js(() => window.api.scene.set({ mode: 'story', locationId: 'town', title: 'Harrowmere' }))
+    await untilPlayer(() => !document.querySelector('.player-portrait') && document.body.innerText.includes('Harrowmere'), 'the location in place of the portrait')
+    // So does a map.
+    await js(() => document.querySelector('.npc-pane .npc-pane-show').click())
+    await untilPlayer(() => !!document.querySelector('.player-portrait'), 'the portrait again')
+    await js(() => window.api.scene.set({ mode: 'story', mapOf: { locationId: null } }))
+    await untilPlayer(() => !document.querySelector('.player-portrait') && !!document.querySelector('.player-map'), 'the map in place of the portrait')
     clearTimeout(timeout)
     console.log('NPCs smoke passed')
     finish(0)
