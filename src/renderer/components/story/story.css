@@ -34,7 +34,7 @@
 .story-parts .drop-before { box-shadow: inset 0 3px 0 var(--accent); }
 .story-parts .drop-after { box-shadow: inset 0 -3px 0 var(--accent); }
 
-/* Level-up marks between a storyline's rows: a milestone the DM placed, and where the planned XP reaches a level. */
+/* A faint dashed divider between a storyline's rows where the planned XP reaches a level. */
 .story-divider { padding: 1px var(--space-2); font-size: 11px; font-weight: 700; color: var(--accent); border-top: 1px solid var(--accent); border-bottom: 1px solid var(--accent); }
 .story-divider > span:last-child { display: inline-flex; align-items: center; gap: 4px; }
 .story-divider.xp { color: var(--muted); font-weight: 400; border-top-style: dashed; border-bottom-style: dashed; border-color: var(--muted); }
@@ -77,10 +77,7 @@
 .story-graph.shift .story-link .map-connection-hit { cursor: move; }
 .story-graph-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-style: italic; pointer-events: none; }
 
-/* Level-up marks under a card: a milestone's solid accent pill (a second in the Part outlined, with the warning), the planned XP's faint dashed one. */
+/* Under a card, a faint dashed pill where the planned XP reaches a level. */
 .story-lvmarks { position: absolute; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: default; }
 .story-lvmark { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font: 700 11px/1.4 var(--font-ui); white-space: nowrap; }
-.story-lvmark.milestone { background: var(--accent); color: var(--on-fill); }
-.story-lvmark.milestone.extra { background: var(--pin-paper); color: var(--pin-ink); border: 1px solid var(--accent); }
 .story-lvmark.xp { border: 1px dashed var(--pin-face); color: var(--pin-face); background: var(--pin-paper); font-weight: 400; }
-.story-divider.extra > span:last-child .level-warning { margin-right: 2px; }

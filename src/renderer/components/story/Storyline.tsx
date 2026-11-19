@@ -3,8 +3,7 @@
 // (StoryGraph.tsx) or a table (one choice for every Part, remembered in this window: the icon after the back arrow; the
 // events in no Part are always a table), and the pane at the right: the selected event's (EventPane.tsx), its Connect
 // to… picker, an NPC shown in place, or with nothing selected the Part's (StoryPanes.tsx). The table: #, Event, When,
-// Places its notes link, Encounter, Done; a pin on an event of the frontier; a divider after a milestone, "Level N+1
-// (milestone)" (a second one in the Part is flagged: a Part is one level), and a faint dashed one where the XP planned
+// Places its notes link, Encounter, Done; a pin on an event of the frontier; a faint dashed divider where the XP planned
 // so far, in story order across the adventure, reaches a level, "≈ Level N by XP". The box's top row: the way back up
 // to the Parts table (also Esc with nothing selected), the graph/table toggle, the event count, "+ Event" (new events
 // only in a Part, numbered next; its name typed at once). Click selects an event (or, on the graph, a link), right click
@@ -14,7 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { EventLink, StoryEvent } from '@common/types'
 import { orderedArcs, partOwnName, partTitle, type PartInfo } from '@common/story'
-import { canLinkEvents, eventsOfPart, frontier, linkedIds, milestoneMarks, storyOrder, type MilestoneMark } from '@common/story-events'
+import { canLinkEvents, eventsOfPart, frontier, linkedIds, storyOrder } from '@common/story-events'
 import { reversedLink } from '@common/story-graph'
 import { xpLevelUps } from '@common/rules/rewards'
 import { useAdventureStore } from '../../stores/adventure-store'
@@ -29,7 +28,6 @@ import { EntityOpenContext } from '../entities/entity-open'
 import { NpcPane } from '../npc/NpcPane'
 import { Menu, type MenuItem } from '../adventure/location-menus'
 import { EncounterCell } from '../adventure/location-places'
-import { WarningIcon } from '../adventure/level-warnings'
 import type { Pos } from '../adventure/use-map-view'
 import { useEncounterXp } from '../rewards/encounter-xp'
 import { useParty } from '../treasure/treasure-data'
@@ -102,7 +100,6 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
     const fightOf = new Map(encounters.filter(e => e.eventId).map(e => [e.eventId!, e.id]))
     return xpLevelUps(ordered, id => (xp[fightOf.get(id) ?? ''] ?? 0) / partySize, story.startLevel)
   }, [events, encounters, xp, story, partySize])
-  const milestones = useMemo(() => info ? milestoneMarks(rows, info.level) : new Map<string, MilestoneMark>(), [rows, info])
 
   const select = (id: string | null) => { setSelectedId(id); setSelectedLinkId(null); setPane({ kind: 'event' }); setNpc(null) }
   const selectLink = (id: string) => { setSelectedId(null); setSelectedLinkId(id); setPane({ kind: 'event' }); setNpc(null) }
@@ -237,14 +234,6 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
                   <div key={`${ev.id}:xp${level}`} className="story-divider xp story-xp-mark" title="Approximate: the XP planned up to here (events in story order, for the designed party size) reaches this level">
                     <span /><span>≈ Level {level} by XP</span>
                   </div>)
-                const mark = milestones.get(ev.id)
-                if (mark) out.push(mark.extra
-                  ? <div key={`${ev.id}:milestone`} className="story-divider story-milestone extra">
-                      <span><Icon name="chevrons-up" /></span><span><WarningIcon icon="triangle-exclamation-point" text="Two level-ups in one Part: Parts are one level each" />Level up (milestone)</span>
-                    </div>
-                  : <div key={`${ev.id}:milestone`} className="story-divider story-milestone" title={`Milestone: the party reaches level ${mark.level} after this event`}>
-                      <span><Icon name="chevrons-up" /></span><span>Level {mark.level} (milestone)</span>
-                    </div>)
                 return out
               })}
             </div>}
@@ -264,7 +253,7 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
       </div>
       {graph && info
         ? <div className="story-graph-body">
-            <StoryGraph info={info} rows={rows} selectedId={selectedId} selectedLinkId={selectedLinkId} ahead={ahead} xpMarks={xpMarks} milestones={milestones}
+            <StoryGraph info={info} rows={rows} selectedId={selectedId} selectedLinkId={selectedLinkId} ahead={ahead} xpMarks={xpMarks}
               renamingId={renamingId} onRenameEnd={() => setRenamingId(null)} labellingId={labellingId} onLabelling={setLabellingId} shift={shift}
               onSelect={select} onSelectLink={selectLink} onMenu={(id, x, y) => setMenu({ kind: 'event', id, x, y })} onLinkMenu={(id, x, y) => { selectLink(id); setMenu({ kind: 'link', id, x, y }) }}
               onMoved={(id, pos) => undo.current.push({ id, pos })} onNewAt={pos => void addEvent(pos)} onGo={go} onConnect={(a, b) => void connect(a, b)} />

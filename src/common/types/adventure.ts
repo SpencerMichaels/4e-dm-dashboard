@@ -135,8 +135,6 @@ export interface StoryEvent {
   /** A trigger ("first return to town"): an event with one needs no incoming link to be reachable. */
   when?: string
   done?: boolean
-  /** The party levels up after it. */
-  milestone?: boolean
   /** Its banner: the Player window's background for its encounter's fight unless the encounter has its own. */
   bannerImageId?: string
   /** Its position on its Part's canvas, 0-1 of its width and height (as a pin's `mapPos`). */

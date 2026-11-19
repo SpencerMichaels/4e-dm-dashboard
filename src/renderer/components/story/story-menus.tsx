@@ -1,6 +1,6 @@
 // The Story page's menus (in the Location page's style, location-menus.tsx) and its Connect to… picker: a Part's (right
 // click on its row: Open, New Part before, Delete), an Arc's (right click on its header: Delete), and an event's (right
-// click on its row, or ⋯ in its pane: Connect to…, Level up after it, Done, When…, its banner, Move to Part, Delete).
+// click on its row, or ⋯ in its pane: Connect to…, Done, When…, its banner, Move to Part, Delete).
 
 import { useMemo, useState } from 'react'
 import type { StoryEvent } from '@common/types'
@@ -30,8 +30,6 @@ export function eventMenu(ev: StoryEvent, story: Story, actions: EventMenuAction
   const others = story.parts.filter(p => p.part.id !== ev.partId)
   return [
     { label: 'Connect to…', icon: 'link', title: 'An event it leads to', onSelect: () => actions.connect(ev.id) },
-    { label: 'Level up after it', icon: 'chevrons-up', checked: !!ev.milestone, title: 'A milestone: the party reaches the next level after this event',
-      onSelect: () => void saveEvent({ ...latest(ev), milestone: ev.milestone ? undefined : true }) },
     { label: 'Done', icon: 'circle-check', checked: !!ev.done, onSelect: () => void saveEvent({ ...latest(ev), done: ev.done ? undefined : true }) },
     { label: 'When…', icon: 'clock', title: 'What sets it off ("first return to town"): it needs no event before it', onSelect: () => actions.when(ev.id) },
     { label: ev.bannerImageId ? 'Replace banner' : 'Add banner', icon: 'image', title: 'Its banner: the Player window\'s background in its fight', separated: true, onSelect: () => void pickBanner() },

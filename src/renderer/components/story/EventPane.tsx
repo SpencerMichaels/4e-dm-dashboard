@@ -2,12 +2,12 @@
 // place by double click), ⋯ (its menu: story-menus.tsx; a right click on the header too), Done, its Part at the right.
 // Then its banner; its When line (edited in place; When… in its menu adds it); its notes (edited in place); one icon-led
 // line per fact it has (the places and NPCs its notes link, the events it comes after and leads to with their labels,
-// its milestone, its traps); its encounter as the Location page shows a place's (edit in the builder, Start combat);
+// its traps); its encounter as the Location page shows a place's (edit in the builder, Start combat);
 // its treasure. A link to another event selects it (in its own Part); a right click on one offers Label… and Remove.
 
 import { useState } from 'react'
 import type { EventLink, StoryEvent } from '@common/types'
-import { eventLabel, eventsOfPart, linkedIds, milestoneMarks } from '@common/story-events'
+import { eventLabel, linkedIds } from '@common/story-events'
 import { partLabel, partTitle } from '@common/story'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useImage } from '../../hooks/use-image'
@@ -23,7 +23,6 @@ import { TreasureSection } from '../treasure/TreasureSection'
 import { Description } from '../adventure/location-pane'
 import { EncounterSection } from '../adventure/location-encounters'
 import { Menu } from '../adventure/location-menus'
-import { WarningIcon } from '../adventure/level-warnings'
 import { saveEventLink } from './story-data'
 
 export function Fact({ kind, icon, label, children }: { kind: string; icon: string; label: string; children: React.ReactNode }) {
@@ -64,8 +63,6 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
   const art = useImage(ev.bannerImageId)
   const traps = useTraps(ev.traps ?? [])
   const part = story.byId(ev.partId)
-  // A second milestone in its Part is flagged (milestoneMarks).
-  const mark = part && ev.milestone ? milestoneMarks(eventsOfPart(events, part.part.id), part.level).get(ev.id) : undefined
   const places = linkedIds(ev.notes, 'location').filter(id => locations.some(l => l.id === id))
   const people = linkedIds(ev.notes, 'npc').filter(id => npcs.some(n => n.id === id))
   const live = (l: EventLink, other: string) => events.some(e => e.id === other) && l.a !== l.b
@@ -82,7 +79,7 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
           style={{ flex: '0 1 auto', minWidth: 0 }} onCommit={name => { if (name) save({ name }) }} />
         <span className="sb-header-actions" style={{ marginLeft: 2 }}>
           {onPopout && <PopoutButton onClick={onPopout} />}
-          <button className="sb-icon-btn story-event-more" aria-label="More" aria-haspopup="menu" title="Connect, level up, When, banner, move, delete"
+          <button className="sb-icon-btn story-event-more" aria-label="More" aria-haspopup="menu" title="Connect, When, banner, move, delete"
             onMouseDown={e => e.stopPropagation()} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.left, r.bottom + 4) }}><Icon name="ellipsis" /></button>
           <button className="sb-icon-btn story-event-done" aria-pressed={!!ev.done} aria-label={ev.done ? 'Done' : 'Not done'}
             title={ev.done ? 'Done (click to undo)' : 'Not done yet (click when it has happened)'} onClick={() => save({ done: ev.done ? undefined : true })}>
@@ -110,10 +107,6 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
           <Chips kind="npc" ids={people} name={id => npcs.find(n => n.id === id)?.name ?? ''} /></Fact>}
         {after.length > 0 && <Fact kind="after" icon="arrow-left" label="Comes after"><EventLinks links={after} end="a" here={ev} onGo={onGo} /></Fact>}
         {leads.length > 0 && <Fact kind="leads" icon="arrow-right" label="Leads to"><EventLinks links={leads} end="b" here={ev} onGo={onGo} /></Fact>}
-        {ev.milestone && <Fact kind="milestone" icon="chevrons-up" label="Milestone">
-          {!part ? 'The party levels up after this'
-            : mark?.extra ? <><WarningIcon icon="triangle-exclamation-point" text="Two level-ups in one Part: Parts are one level each" /> Another level-up in this Part</>
-            : `The party reaches level ${part.level + 1} after this`}</Fact>}
         {traps.length > 0 && <Fact kind="traps" icon="triangle-exclamation-point" label="Traps (they join its encounter's combat, hidden)">{traps.map(t => t.name).join(', ')}</Fact>}
       </div>
     </div>

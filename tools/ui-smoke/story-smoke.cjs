@@ -8,11 +8,11 @@
 // Location event migrated when it opens: the story event on the Story page, "Events here" on the place it links, its
 // encounter on Rewards, its fight on the event's banner, End Combat granting its treasure; and (step 6b) the Story page: the
 // Parts table by Arc with the pin, select, open and back, + Part, New Part before, Shift+drag into another Arc, the delete
-// confirm's level changes, + Arc; a Part's storyline with + Event, renames in place, When, Done, the milestone and XP
+// confirm's level changes, + Arc; a Part's storyline with + Event, renames in place, When, Done, the XP
 // dividers, Connect to… with Leads to and Comes after, Move to Part, an NPC's link in place with Esc back; the NPCs page
 // grouped by Part; the button audit on it; and (step 7) where the story is (Locations falling back to a frontier
 // event's place, Home's Part, Story opening on it) and the storyline graph (the toggle, cards, labelled links, the
-// milestone and XP pills, Shift+drag and Ctrl+Z, a new event by double click, Shift+right drag connecting, a stub to
+// XP pills, Shift+drag and Ctrl+Z, a new event by double click, Shift+right drag connecting, a stub to
 // another Part), and (step 9) the event pane popped out into its own window (the placeholder, the window following
 // the selection, an NPC in place there with Esc back, its menu, an event link selecting on the page, a place link
 // opening Locations in the main window, closing it) and a Part's pane brought back. Invented content only. Windows
@@ -327,7 +327,7 @@ app.whenReady().then(async () => {
 
     // ── The Story page (step 6b): the Parts table by Arc with the pin, select / open / back, + Part, New Part before,
     // Shift+drag into another Arc, the delete confirm's level changes, + Arc; a Part's storyline: + Event named in place,
-    // When, Done, the milestone and XP dividers, Connect to… with Leads to / Comes after, Move to Part, an NPC's link in
+    // When, Done, the XP divider, Connect to… with Leads to / Comes after, Move to Part, an NPC's link in
     // place with Esc back; the NPCs page grouped by Part ──
     const bellId = await js(async () => { const c = await window.api.adventure.create('The Drowned Bell'); await window.api.adventure.open(c.id); return c.id })
     await sleep(600)
@@ -346,6 +346,7 @@ app.whenReady().then(async () => {
     for (const e of [
       event('door', p2.id, '1', 'At the chapel door', { done: true, notes: '[Maud Callow](npc:maud) meets the party at the [Old Chapel](location:chapel).' }),
       event('nave', p2.id, '2', 'The flooded nave', { notes: 'Seawater in the [Old Chapel](location:chapel).' }),
+      // An old file's `milestone` (dropped 2026-11-19: a Part's end is its level-up) loads, ignored; its next save drops it.
       event('ossuary', p2.id, '3', 'The ossuary', { milestone: true }),
       event('wreckers', undefined, '1', 'Wreckers on the road', { notes: '[Old Wenna](npc:wenna) saw them.' }),
     ]) await js(x => window.api.entity.save('event', x), e)
@@ -442,11 +443,11 @@ app.whenReady().then(async () => {
     await typeInPlace('The Sunken Abbey')
     await until(() => window.api.entity.list('arc').then(as => as.some(a => a.name === 'The Sunken Abbey')), 'the new Arc named')
 
-    // Open Part 1 (The Old Chapel, now level 2): its storyline, the milestone and XP dividers; back with Esc.
+    // Open Part 1 (The Old Chapel, now level 2): its storyline, the XP divider; back with Esc.
     await mouse(`.story-part-row[data-id="${p2.id}"]`, 'dblclick')
     await until(() => document.querySelectorAll('.story-event-row').length === 3, "the Old Chapel's storyline")
     if (await js(() => document.querySelector('.story-bar .story-title')?.textContent) !== 'Part 1: The Old Chapel' || await js(() => document.querySelector('.story-bar .story-path-arc')?.textContent) !== 'Arc 1') fail('The name bar is wrong: ' + await js(() => document.querySelector('.story-bar').textContent))
-    await until(() => document.querySelector('.story-milestone')?.textContent === 'Level 3 (milestone)' && document.querySelector('.story-xp-mark')?.textContent === '≈ Level 3 by XP', 'the milestone and XP dividers')
+    await until(() => !document.querySelector('.story-milestone') && document.querySelector('.story-xp-mark')?.textContent === '≈ Level 3 by XP', 'the XP divider')
     // The nave is on the frontier (pin); the door is done.
     if (!(await js(() => !!document.querySelector('.story-event-row[data-id="nave"] .story-event-now') && !document.querySelector('.story-event-row[data-id="door"] .story-event-now') && document.querySelector('.story-event-row[data-id="door"]').classList.contains('done')))) fail('The frontier pins are wrong')
     await until(() => /Level \d+/.test(document.querySelector('.story-event-row[data-id="nave"] .location-tree-encounter')?.textContent ?? ''), "the nave's encounter cell")
@@ -466,7 +467,7 @@ app.whenReady().then(async () => {
     await rightClick(`.story-event-row[data-id="${stair.id}"]`)
     await until(() => !!document.querySelector('.location-menu'), "the event's menu")
     const items = await js(() => [...document.querySelectorAll('.location-menu > button, .location-menu > .location-menu-sub > button')].map(b => b.textContent).join(','))
-    if (!items.startsWith('Connect to…,Level up after it,Done,When…,Add banner,Move to Part') || !items.endsWith('DeleteDel')) fail('The event menu is wrong: ' + items)
+    if (!items.startsWith('Connect to…,Done,When…,Add banner,Move to Part') || !items.endsWith('DeleteDel')) fail('The event menu is wrong: ' + items)
     await menuItem('When…')
     await until(() => document.activeElement?.classList.contains('story-event-when'), 'the When being typed')
     await typeInPlace('If they linger')
@@ -475,14 +476,6 @@ app.whenReady().then(async () => {
     await js(id => document.querySelector(`.story-event-row[data-id="${id}"] .story-row-done`).click(), stair.id)
     await until(id => window.api.entity.get('event', id).then(e => e.done === true), 'the event done', stair.id)
     await until(() => document.querySelector('.story-event-pane .story-event-done')?.getAttribute('aria-pressed') === 'true', 'Done in the pane')
-    // Level up after it: a milestone divider after it.
-    await rightClick(`.story-event-row[data-id="${stair.id}"]`)
-    await until(() => !!document.querySelector('.location-menu'), "the event's menu again")
-    await menuItem('Level up after it')
-    await until(() => document.querySelectorAll('.story-milestone').length === 2, 'the second milestone')
-    // A second milestone in the Part: a Part is one level, so it is flagged rather than reading Level 4.
-    const dividers = await js(() => [...document.querySelectorAll('.story-milestone')].map(d => d.textContent + (d.querySelector('.level-warning')?.title ?? '')).join(' | '))
-    if (dividers !== 'Level 3 (milestone) | Level up (milestone)Two level-ups in one Part: Parts are one level each') fail('The milestone dividers are wrong: ' + dividers)
     // Connect to…: the picker in the pane; the nave leads to the stair; Leads to and Comes after.
     await rightClick('.story-event-row[data-id="nave"]')
     await until(() => !!document.querySelector('.location-menu'), "the nave's menu")
@@ -516,7 +509,7 @@ app.whenReady().then(async () => {
     await js(() => document.querySelector('.location-menu .story-menu-move').click())
     await until(() => document.querySelectorAll('.location-menu .story-move-choice').length === 4, 'the other Parts')
     await js(() => [...document.querySelectorAll('.location-menu .story-move-choice')].find(b => b.textContent.startsWith('Part 2 ')).click())
-    await until(id => window.api.entity.get('event', 'ossuary').then(e => e.partId === id && e.number === '1'), 'the ossuary in Part 2', p3.id)
+    await until(id => window.api.entity.get('event', 'ossuary').then(e => e.partId === id && e.number === '1' && !('milestone' in e)), 'the ossuary in Part 2, its old milestone dropped', p3.id)
     await until(() => document.querySelector('.story-bar .story-title')?.textContent === 'Part 2: Under the Abbey' && document.querySelector('.story-event-row[data-id="ossuary"]')?.getAttribute('aria-selected') === 'true', 'Part 2 open on the ossuary')
     // Esc steps back: the selection (the Part's pane), then up to the Parts table with this Part selected.
     await js(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
@@ -540,8 +533,8 @@ app.whenReady().then(async () => {
     await screenshot('out/story-npcs-by-part.png')
 
     // ── The storyline graph (step 7) and where the story is: the sidebar's Locations falls back to the place a frontier
-    // event links; Home names the current Part; Story opens on it; the graph's cards, a labelled link, the milestone
-    // pill and the second milestone's warning, the ≈ XP pill, Shift+drag moving a card (Ctrl+Z puts it back), a new
+    // event links; Home names the current Part; Story opens on it; the graph's cards, a labelled link, the
+    // ≈ XP pill, Shift+drag moving a card (Ctrl+Z puts it back), a new
     // event by double click, Shift+right drag connecting two cards, a stub to another Part going there ──
     // No PC has a place: Locations opens at the Old Chapel, which the nave (on the frontier) links.
     await nav('Locations')
@@ -561,17 +554,13 @@ app.whenReady().then(async () => {
     await js(() => document.querySelector('.story-view-toggle').click())
     await until(() => document.querySelectorAll('.story-graph .story-node').length === 3, 'the graph')
     if (await js(() => localStorage.getItem('story-storyline-view')) !== 'graph') fail('The graph view is not remembered')
-    // Cards: done faded, the frontier outlined; a label on the door's link; a second milestone on the nave.
+    // Cards: done faded, the frontier outlined; a label on the door's link.
     await js(l => window.api.entity.save('event-link', l), { id: 'door-nave', a: 'door', b: 'nave', label: 'They push inside', createdAt: now, updatedAt: now })
-    await js(() => window.api.entity.get('event', 'nave').then(e => window.api.entity.save('event', { ...e, milestone: true })))
     await until(() => document.querySelector('.story-link-label[data-id="door-nave"]')?.textContent === 'They push inside' && !!document.querySelector('.story-link[data-id="door-nave"] .map-connection-line'), 'the labelled link')
     if (!(await js(() => document.querySelector('.story-node[data-id="door"]').classList.contains('done') && document.querySelector('.story-node[data-id="nave"]').classList.contains('frontier') && !document.querySelector('.story-node[data-id="door"]').classList.contains('frontier'))))
       fail('The done and frontier cards are not marked')
-    await until(() => document.querySelector('.story-node[data-id="nave"] .story-graph-milestone')?.textContent === 'Level 3' && !document.querySelector('.story-node[data-id="nave"] .story-graph-milestone.extra'), "the nave's milestone pill")
     await until(() => document.querySelector('.story-node[data-id="nave"] .story-graph-xp')?.textContent === '≈ Level 3 by XP', "the nave's XP pill")
     if (await js(() => document.querySelector('.story-node[data-id="nave"] .story-node-encounter')?.textContent ?? '') === '') fail("The nave's card does not show its encounter")
-    const crypt = (await js(() => window.api.entity.list('event'))).find(e => e.name === 'Down the crypt stair').id
-    if (await js(id => document.querySelector(`.story-node[data-id="${id}"] .story-graph-milestone.extra .level-warning`)?.title, crypt) !== 'Two level-ups in one Part: Parts are one level each') fail('The second milestone is not flagged')
     // A link to another Part's event: a stub with its Part, number and name.
     await js(l => window.api.entity.save('event-link', l), { id: 'nave-ossuary', a: 'nave', b: 'ossuary', createdAt: now, updatedAt: now })
     await until(() => document.querySelector('.story-stub-label[data-far="ossuary"]')?.textContent === 'Part 2 · 1 The ossuary', 'the stub to the ossuary')

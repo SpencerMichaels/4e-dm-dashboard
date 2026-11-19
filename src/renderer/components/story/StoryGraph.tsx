@@ -5,8 +5,8 @@
 // pins do. A card: its number and name (double click the name to rename it), its When, its encounter's difficulty dot
 // with "L5 Hard"; done ones faded with a check, those on the frontier outlined in the accent, the selected one ringed.
 // Click selects, right click opens the event's menu, Shift+drag moves a card (saved on release; Ctrl+Z, the page's,
-// puts it back), double click on the empty canvas makes an event there. Under a card, its level-up marks: a milestone's
-// solid pill and the faint dashed "≈ Level N by XP". Leads-to links are drawn as the map's connections
+// puts it back), double click on the empty canvas makes an event there. Under a card, the faint dashed "≈ Level N by
+// XP" where the planned XP reaches a level. Leads-to links are drawn as the map's connections
 // (location-connections.tsx): a line from card edge to card edge with an arrowhead at its end, its label beside its
 // middle (double click edits it, or adds one), an arc through a free point (Shift+drag on the line), a right click for
 // its menu (the page's); Shift+right drag from a card to another connects them. A link to an event in another Part is a
@@ -16,7 +16,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { ConnectionArc, EventLink, StoryEvent } from '@common/types'
 import type { PartInfo } from '@common/story'
-import type { MilestoneMark } from '@common/story-events'
 import { STORY_CANVAS, eventPositions, inRect, rectExit, storylineLinks, stubText } from '@common/story-graph'
 import { arcControl, arcPoint, arcThrough, curveTangent, distanceToSegment, stubDirections, trimCurveOutside } from '@common/location-connections'
 import { toImage, toScreen } from '@common/location-map'
@@ -24,7 +23,6 @@ import { useAdventureStore } from '../../stores/adventure-store'
 import { useStory } from '../../hooks/use-story'
 import { Icon } from '../shared/Icon'
 import { InPlaceText } from '../shared/InPlaceText'
-import { WarningIcon } from '../adventure/level-warnings'
 import { MapImage } from '../adventure/location-pin'
 import { useEncounterFacts } from '../adventure/location-places'
 import { Arrow, SNAP, beside, past } from '../adventure/location-connections'
@@ -49,7 +47,6 @@ export interface StoryGraphProps {
   ahead: Set<string>
   /** The levels the planned XP reaches after each event. */
   xpMarks: Map<string, number[]>
-  milestones: Map<string, MilestoneMark>
   /** The event whose name is being typed (a new one). */
   renamingId: string | null
   onRenameEnd: () => void
@@ -306,7 +303,7 @@ export function StoryGraph(props: StoryGraphProps) {
         })}
         {rows.map(ev => {
           const c = project(posOf(ev))
-          const marks = props.milestones.get(ev.id), xp = props.xpMarks.get(ev.id) ?? []
+          const xp = props.xpMarks.get(ev.id) ?? []
           return (
             <Card key={ev.id} ev={ev} at={c} selected={selectedId === ev.id} frontier={ahead.has(ev.id)} target={linking?.over === ev.id}
               renaming={props.renamingId === ev.id} onRenameEnd={props.onRenameEnd}
@@ -314,11 +311,8 @@ export function StoryGraph(props: StoryGraphProps) {
               onClick={e => { e.stopPropagation(); onSelect(ev.id) }}
               onDoubleClick={e => e.stopPropagation()}
               onContextMenu={e => { e.preventDefault(); e.stopPropagation(); if (!e.shiftKey && !linking && Date.now() - quietMenu.current > 250) { onSelect(ev.id); props.onMenu(ev.id, e.clientX, e.clientY) } }}>
-              {(marks || xp.length > 0) && (
+              {xp.length > 0 && (
                 <div className="story-lvmarks" style={{ top: `calc(100% + 5px)` }} onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
-                  {marks && (marks.extra
-                    ? <span className="story-lvmark milestone extra story-graph-milestone"><WarningIcon icon="triangle-exclamation-point" text="Two level-ups in one Part: Parts are one level each" />Level up</span>
-                    : <span className="story-lvmark milestone story-graph-milestone" title={`Milestone: the party reaches level ${marks.level} after this event`}><Icon name="chevrons-up" />Level {marks.level}</span>)}
                   {xp.map(level => <span key={level} className="story-lvmark xp story-graph-xp" title="Approximate: the XP planned up to here (events in story order, for the designed party size) reaches this level">≈ Level {level} by XP</span>)}
                 </div>
               )}

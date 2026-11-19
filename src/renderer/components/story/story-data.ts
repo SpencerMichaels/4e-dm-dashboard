@@ -8,7 +8,11 @@ import { useAdventureStore } from '../../stores/adventure-store'
 
 const now = () => new Date().toISOString()
 
-export const saveEvent = (ev: StoryEvent) => window.api.entity.save('event', { ...ev, updatedAt: now() } as unknown as Record<string, unknown>)
+/** Saves an event. A file may still have `milestone` (dropped 2026-11-19: a Part's end is its level-up): it goes on this save. */
+export const saveEvent = (ev: StoryEvent) => {
+  const { milestone: _dropped, ...rest } = ev as StoryEvent & { milestone?: unknown }
+  return window.api.entity.save('event', { ...rest, updatedAt: now() } as unknown as Record<string, unknown>)
+}
 
 /** A new event in a Part, numbered after its last (`pos`: where it is on the Part's graph). */
 export async function createEvent(partId: string, name = 'New event', pos?: { x: number; y: number }): Promise<StoryEvent> {

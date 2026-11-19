@@ -111,22 +111,6 @@ export const canLinkEvents = (links: readonly Pick<EventLink, 'a' | 'b'>[], a: s
 /** A new "leads to" link from `a` to `b`. */
 export const newEventLink = (id: string, a: string, b: string, at: string): EventLink => ({ id, a, b, createdAt: at, updatedAt: at })
 
-// ─── Level-up marks ───
-
-/** A milestone's mark: the level the party reaches after it, or `extra` for a second one in a Part (a warning). */
-export type MilestoneMark = { level: number; extra?: boolean }
-
-/**
- * The milestones of a Part's events (in storyline order) at `partLevel`: a Part is one level, and a milestone means
- * the party reaches the next Part's level after it, so the first reads `partLevel + 1` and any later one in the same
- * Part is `extra` (two level-ups in one Part), never a level past the next Part's.
- */
-export function milestoneMarks(events: readonly Pick<StoryEvent, 'id' | 'milestone'>[], partLevel: number): Map<string, MilestoneMark> {
-  const marks = new Map<string, MilestoneMark>()
-  for (const e of events) if (e.milestone) marks.set(e.id, marks.size ? { level: partLevel + 1, extra: true } : { level: partLevel + 1 })
-  return marks
-}
-
 // ─── Where the story is, on the Locations page ───
 
 /**

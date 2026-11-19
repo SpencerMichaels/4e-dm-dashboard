@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { EventLink, Location, Part, PlayerCharacter, StoryEvent } from './types'
 import { eventPositions, gridPos, inRect, rectExit, reversedLink, storylineLinks, stubText } from './story-graph'
-import { frontierPlace, locationsStart, milestoneMarks } from './story-events'
+import { frontierPlace, locationsStart } from './story-events'
 import { trimCurve, trimCurveOutside } from './location-connections'
 
 const ev = (id: string, partId: string | undefined, number: string, more: Partial<StoryEvent> = {}): StoryEvent =>
@@ -68,16 +68,6 @@ describe('card edges', () => {
     expect(trimCurveOutside(a, { x: 30, y: 0 }, { x: 60, y: 0 }, inRect(a, { w: 75, h: 20 }), inRect({ x: 60, y: 0 }, { w: 75, h: 20 }))).toBeNull()
     // The markers' circles still trim as before.
     expect(trimCurve(a, { x: 150, y: 0 }, b, 18)!.p.x).toBeCloseTo(18, 0)
-  })
-})
-
-describe('level-up marks', () => {
-  it('reads the next level on a Part\'s first milestone and flags any further one', () => {
-    const marks = milestoneMarks([ev('a', 'p', '1'), ev('b', 'p', '2', { milestone: true }), ev('c', 'p', '3', { milestone: true }), ev('d', 'p', '4', { milestone: true })], 3)
-    expect(marks.get('a')).toBeUndefined()
-    expect(marks.get('b')).toEqual({ level: 4 })
-    expect(marks.get('c')).toEqual({ level: 4, extra: true })
-    expect(marks.get('d')).toEqual({ level: 4, extra: true })
   })
 })
 
