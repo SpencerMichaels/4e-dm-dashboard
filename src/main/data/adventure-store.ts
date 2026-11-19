@@ -25,6 +25,7 @@ import { migrateEncounterVariants } from './legacy-encounter-variants'
 import { migrateCampaignRefs } from './legacy-campaign-refs'
 import { migrateEncounterTreasure } from './legacy-encounter-treasure'
 import { migrateLevelFrames } from './legacy-level-frames'
+import { migrateLocationEvents, repointEventLinks } from './legacy-location-events'
 import { DEFAULT_PARTY_SIZE, firstStory } from '@common/story'
 import { RECORD_STORAGE, checkRecord, isLibrary, isRecordType } from '@common/adventure-records'
 import { monsterIndexRow } from '@common/compendium-index'
@@ -104,6 +105,9 @@ export async function openAdventure(adventureId: string): Promise<Adventure | nu
       const { startLevel, partySize } = await migrateLevelFrames(getAdventureDir(adventureId))
       Object.assign(meta, { startLevel, partySize })
     }
+    // Events moved from the location tree into the story (2026-11-19).
+    const { ids } = await migrateLocationEvents(getAdventureDir(adventureId))
+    if (ids.length) Object.assign(meta, repointEventLinks(meta, ids))
     delete meta.partyLevel
   })
 

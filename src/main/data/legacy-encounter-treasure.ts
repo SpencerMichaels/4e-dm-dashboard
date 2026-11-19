@@ -1,5 +1,5 @@
 // Encounters could hold treasure (`Treasure.encounterId`) until 2026-11-18; now treasure belongs to a place (a location
-// or an event, `Location.event`) or a quest. When an adventure opens, an encounter's treasure moves to the encounter's
+// or an event, then a location with `event: true`, a story event since 2026-11-19: legacy-location-events.ts) or a quest. When an adventure opens, an encounter's treasure moves to the encounter's
 // location; an encounter with no location (or one that is gone) first gets an event of its own, at the top level and
 // named after it, as its place. The treasure keeps the level frame it had: its encounter's level, else its own.
 
@@ -34,7 +34,7 @@ export async function migrateEncounterTreasure(treasureDir: string, encounterDir
   // The place of an encounter's treasure: its location, or an event made for it (once).
   const placeOf = async (e: Encounter): Promise<string> => {
     if (e.locationId && locationIds.has(e.locationId)) return e.locationId
-    const event: Location = { id: generateId(), name: e.name || 'Event', description: '', tags: [], event: true, createdAt: now, updatedAt: now }
+    const event: Location & { event: true } = { id: generateId(), name: e.name || 'Event', description: '', tags: [], event: true, createdAt: now, updatedAt: now }
     await atomicWriteJson(join(locationDir, `${event.id}.json`), event)
     locationIds.add(event.id)
     e.locationId = event.id
