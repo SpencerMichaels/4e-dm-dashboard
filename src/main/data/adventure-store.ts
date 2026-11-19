@@ -24,6 +24,8 @@ import { migrateLocationEncounters } from './legacy-location-encounters'
 import { migrateEncounterVariants } from './legacy-encounter-variants'
 import { migrateCampaignRefs } from './legacy-campaign-refs'
 import { migrateEncounterTreasure } from './legacy-encounter-treasure'
+import { migrateLevelFrames } from './legacy-level-frames'
+import { DEFAULT_PARTY_SIZE, firstStory } from '@common/story'
 import { RECORD_STORAGE, checkRecord, isLibrary, isRecordType } from '@common/adventure-records'
 import { monsterIndexRow } from '@common/compendium-index'
 import { listedCreatures } from '@common/npcs'
@@ -54,7 +56,9 @@ export async function createAdventure(name: string): Promise<Adventure> {
   const id = generateId()
   const now = new Date().toISOString()
   // systemId is kept in adventure.json for compatibility; the app is 4e-only.
-  const adventure: Adventure = { id, name, systemId: 'dnd-4e', createdAt: now, lastOpenedAt: now }
+  // One Arc and one Part at level 1 (a new adventure has no PCs yet), so there is always a Part to plan in.
+  const story = firstStory(1, { arc: generateId(), part: generateId() }, now)
+  const adventure: Adventure = { id, name, systemId: 'dnd-4e', createdAt: now, lastOpenedAt: now, startLevel: story.startLevel, partySize: DEFAULT_PARTY_SIZE }
 
   const dir = getAdventureDir(id)
   await ensureDir(dir)
@@ -66,6 +70,8 @@ export async function createAdventure(name: string): Promise<Adventure> {
   for (const { dir: sub } of Object.values(RECORD_STORAGE)) await ensureDir(join(dir, sub))
   await ensureDir(join(dir, 'assets', 'images'))
 
+  await atomicWriteJson(join(getEntityDir(id, 'arc'), `${story.arc.id}.json`), story.arc)
+  await atomicWriteJson(join(getEntityDir(id, 'part'), `${story.part.id}.json`), story.part)
   await atomicWriteJson(getAdventureMetaPath(id), adventure)
 
   activeAdventureId = id
@@ -82,6 +88,7 @@ export async function openAdventure(adventureId: string): Promise<Adventure | nu
   // A location's list of encounters became at most one encounter, derived from Encounter.locationId (2026-11-17).
   // Encounters lost their level variants, and their treasure moved to their places (2026-11-18).
   // Campaigns became adventures, and encounters' "campaign:<id>" template and theme refs "adventure:<id>" (2026-11-19).
+  // Level frames became the story's Parts (2026-11-19).
   await withWriteLock(getAdventureMetaPath(adventureId), async () => {
     await migrateLegacyItems(getEntityDir(adventureId, 'item'))
     await migrateLegacyCreatures(getEntityDir(adventureId, 'creature'))
@@ -92,6 +99,11 @@ export async function openAdventure(adventureId: string): Promise<Adventure | nu
     await migrateEncounterVariants(getEntityDir(adventureId, 'encounter'))
     await migrateCampaignRefs(getEntityDir(adventureId, 'encounter'))
     await migrateEncounterTreasure(getEntityDir(adventureId, 'treasure'), getEntityDir(adventureId, 'encounter'), getEntityDir(adventureId, 'location'))
+    // Levels moved into the story's Parts: encounters, quests and treasure belong to Parts (2026-11-19).
+    if (meta.startLevel == null) {
+      const { startLevel, partySize } = await migrateLevelFrames(getAdventureDir(adventureId))
+      Object.assign(meta, { startLevel, partySize })
+    }
     delete meta.partyLevel
   })
 

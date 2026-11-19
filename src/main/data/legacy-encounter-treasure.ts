@@ -8,7 +8,9 @@ import type { Encounter, Location, Treasure } from '@common/types'
 import { generateId } from '@common/utils/id'
 import { atomicWriteJson, listJsonFiles, readJson } from './file-io'
 
-type Legacy = Treasure & { encounterId?: string }
+// The level frames they had then (encounters, quests and treasure lost them to the story's Parts on 2026-11-19, legacy-level-frames.ts).
+type Legacy = Treasure & { encounterId?: string; level?: number }
+type OldEncounter = Encounter & { level?: number }
 
 /** Migrates the treasure in `treasureDir`. Returns how many treasures moved. */
 export async function migrateEncounterTreasure(treasureDir: string, encounterDir: string, locationDir: string): Promise<number> {
@@ -18,9 +20,9 @@ export async function migrateEncounterTreasure(treasureDir: string, encounterDir
     if (t && 'encounterId' in t) legacy.push({ path: join(treasureDir, file), t })
   }
   if (!legacy.length) return 0
-  const encounters = new Map<string, { path: string; e: Encounter }>()
+  const encounters = new Map<string, { path: string; e: OldEncounter }>()
   for (const file of await listJsonFiles(encounterDir)) {
-    const e = await readJson<Encounter>(join(encounterDir, file))
+    const e = await readJson<OldEncounter>(join(encounterDir, file))
     if (e) encounters.set(e.id, { path: join(encounterDir, file), e })
   }
   const locationIds = new Set<string>()
