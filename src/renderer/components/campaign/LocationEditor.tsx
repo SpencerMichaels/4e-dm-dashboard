@@ -270,7 +270,8 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
                   placing={placing} renamingId={renamingAt === 'row' || renamingAt === 'pin' ? renamingId : null} onRenameEnd={() => setRenamingId(null)}
                   onSave={(l, patch) => void saveLocation(latest(l.id) ?? l, patch)} onMoved={moved} onNewAt={newAt} onNewPlace={newPlace}
                   onSetMap={onSetMap} onRotate={rotate} canSketch={!!here.location} shift={shift} onBack={here.up ? back : undefined}
-                  selectedConnectionId={mode.kind === 'connection' ? mode.id : null} onConnect={(a, b) => void connect(a, b)} />
+                  selectedConnectionId={mode.kind === 'connection' ? mode.id : null} onConnect={(a, b) => void connect(a, b)}
+                  onKeyPrefix={here.location ? keyPrefix => onSaveHere({ keyPrefix }) : undefined} />
               </div>
               <div className="location-side" style={{ flex: '0 1 520px', minWidth: 360, overflowY: 'auto', overflowX: 'hidden', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
                 <LocationPane {...paneProps} />

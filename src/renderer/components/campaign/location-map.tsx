@@ -87,6 +87,8 @@ export interface PlacesProps {
   selectedConnectionId: string | null
   /** Shift+right drag from one pin to another. */
   onConnect: (a: string, b: string) => void
+  /** A new letter for this map's keys (a place's map; the top level has none). */
+  onKeyPrefix?: (letter: string) => void
 }
 
 /**
@@ -130,9 +132,31 @@ export function PlacesBox(props: PlacesProps) {
           ))}
         </span>}
       </div>
-      <button className="btn btn-sm location-new-place" onClick={props.onNewPlace} onDoubleClick={e => e.stopPropagation()}
-        title={map ? 'A new place in this one (or double click the map where it is)' : 'A new place in this one'}>+ Place</button>
+      <span className="location-map-corner" onDoubleClick={e => e.stopPropagation()}>
+        {map && props.onKeyPrefix && <KeyLetter here={here} onChange={props.onKeyPrefix} />}
+        <button className="btn btn-sm location-new-place" onClick={props.onNewPlace}
+          title={map ? 'A new place in this one (or double click the map where it is)' : 'A new place in this one'}>+ Place</button>
+      </span>
     </div>
+  )
+}
+
+/**
+ * The map's key letter ("T" of T1, T2, …), before + Place: double click to change it (one letter, A-Z, upper-cased;
+ * anything else puts it back). Places store their numbers alone, so their keys follow. Letters are picked distinct
+ * across the campaign (nextKeyPrefix) so a key names one place; one another map has too is flagged, as a key used twice is.
+ */
+function KeyLetter({ here, onChange }: { here: Here; onChange: (letter: string) => void }) {
+  const locations = useCampaignStore(s => s.locations)
+  const letter = here.keyPrefix ?? ''
+  const other = letter ? locations.find(l => l.id !== here.id && l.keyPrefix?.toUpperCase() === letter.toUpperCase()) : undefined
+  return (
+    <span className="location-key-letter">
+      {other && <WarningIcon icon="triangle-exclamation-point" text={`${other.name || 'Another place'}'s map has ${letter} too`} />}
+      <InPlaceText className="location-key" value={letter} label="Key letter" title={`Key letter${letter ? ` (${letter}1, ${letter}2, …)` : ''}: double click to change`}
+        shown={letter || <span style={{ color: 'var(--muted)' }}>–</span>}
+        onCommit={text => { const c = text.toUpperCase(); if (/^[A-Z]$/.test(c)) onChange(c) }} />
+    </span>
   )
 }
 

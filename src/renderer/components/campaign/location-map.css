@@ -19,9 +19,12 @@
   width: 28px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text);
   box-shadow: var(--shadow-sm); cursor: pointer; }
 .location-map-up:hover { background: var(--hover); }
-.location-map-strip { position: absolute; top: 8px; right: 92px; z-index: 3; display: flex; align-items: flex-start; gap: 6px; pointer-events: none; }
+.location-map-strip { position: absolute; top: 8px; right: 128px; z-index: 3; display: flex; align-items: flex-start; gap: 6px; pointer-events: none; }
 .location-map-strip > * { pointer-events: auto; }
-.location-places-box > .location-new-place { position: absolute; top: 10px; right: 8px; z-index: 3; }
+.location-map-corner { position: absolute; top: 10px; right: 8px; z-index: 3; display: flex; align-items: center; gap: 8px; }
+/* The map's key letter, in the keys' red, before + Place. */
+.location-key-letter { display: inline-flex; align-items: center; justify-content: center; gap: 3px; min-width: 1.6em; padding: 0 4px; border-radius: var(--radius-sm);
+  background: var(--surface); box-shadow: var(--shadow-sm); color: var(--danger); font: 700 var(--font-size-sm)/26px var(--font-card); }
 /* The map's own buttons: zoom, fit and turn, in its bottom right corner. */
 .location-map-tools { position: absolute; right: 8px; bottom: 8px; z-index: 3; display: flex; flex-direction: column; gap: 4px; cursor: default; }
 .location-map-tool { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--border);
