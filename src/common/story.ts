@@ -239,3 +239,39 @@ export const partOwnName = (part: Pick<Part, 'name'>): string | undefined => {
 
 /** "Part 2: The Old Chapel", or "Part 2" for a Part with no name of its own. */
 export const partTitle = (p: PartInfo) => { const own = partOwnName(p.part); return own ? `${partLabel(p)}: ${own}` : partLabel(p) }
+
+// ─── The Parts table (the Story page) ───
+
+/** The later Parts' levels when `partId` is deleted: each moves down one (its delete confirm lists them). */
+export function levelShiftsOnDelete<P extends Ordered>(story: Story<P>, partId: string): { info: PartInfo<P>; from: number; to: number }[] {
+  const i = story.parts.findIndex(p => p.part.id === partId)
+  return i < 0 ? [] : story.parts.slice(i + 1).map(info => ({ info, from: info.level, to: info.level - 1 }))
+}
+
+/** Where a Part dragged in the Parts table is over: a Part's row (its top or bottom half), or an Arc's header row. */
+export type PartDropOver = { partId: string; after: boolean } | { arcId: string }
+
+/**
+ * Where a dragged Part lands (`movePart`'s index and Arc): before or after the Part it is over, in that Part's Arc, so
+ * between two Parts of another Arc it joins that Arc; over an Arc's header, first in that Arc. Undefined when it would
+ * land where it is (or over itself).
+ */
+export function partDropTarget(parts: readonly Pick<Part, 'id' | 'order' | 'arcId'>[], arcs: readonly Ordered[], movingId: string, over: PartDropOver): { index: number; arcId: string } | undefined {
+  const ordered = orderedParts(parts)
+  const moving = ordered.find(p => p.id === movingId)
+  if (!moving) return undefined
+  const rest = ordered.filter(p => p.id !== movingId)
+  let target: { index: number; arcId: string }
+  if ('partId' in over) {
+    if (over.partId === movingId) return undefined
+    const i = rest.findIndex(p => p.id === over.partId)
+    if (i < 0) return undefined
+    target = { index: i + (over.after ? 1 : 0), arcId: rest[i].arcId }
+  } else {
+    const rank = new Map(orderedArcs(arcs).map((a, i) => [a.id, i]))
+    const r = rank.get(over.arcId)
+    if (r === undefined) return undefined
+    target = { index: rest.filter(p => (rank.get(p.arcId) ?? -1) < r).length, arcId: over.arcId }
+  }
+  return target.index === ordered.indexOf(moving) && target.arcId === moving.arcId ? undefined : target
+}

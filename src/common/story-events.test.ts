@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { EventLink, Part, StoryEvent } from './types'
-import { byNumber, eventsAt, eventsOfPart, frontier, incomingEvents, linkedIds, linksOfEvent, nextEventNumber, repointLinks, storyOrder, storyPart, unlinkFromEvent } from './story-events'
+import { byNumber, canLinkEvents, eventsAt, linkedByEvents, newEventLink, eventsOfPart, frontier, incomingEvents, linkedIds, linksOfEvent, nextEventNumber, repointLinks, storyOrder, storyPart, unlinkFromEvent } from './story-events'
 import { encounterPart, storyOf, treasurePart } from './story'
 import { encounterFrame, treasureFrame } from './rules/rewards'
 
@@ -112,5 +112,21 @@ describe('an event\'s encounter and treasure take its Part', () => {
     expect(treasurePart({ questId: 'q', eventId: 'ambush' }, locations, quests, events)).toBe('p1')
     expect(treasureFrame({ eventId: 'ambush' }, story, locations, quests, events)).toBe(4)
     expect(treasureFrame({ eventId: 'gone', partId: 'p1' }, story, locations, quests, events)).toBe(3)
+  })
+})
+
+describe('what a Part\'s events link', () => {
+  it('lists the places or NPCs its events link, in event order, each once', () => {
+    const events = [ev('a', 'p1', '1', { notes: 'At [Chapel](location:chapel) with [Maud](npc:maud).' }), ev('b', 'p1', '2', { notes: '[Nave](location:nave), then [Chapel](location:chapel).' })]
+    expect(linkedByEvents(events, 'location')).toEqual(['chapel', 'nave'])
+    expect(linkedByEvents(events, 'npc')).toEqual(['maud'])
+  })
+
+  it('links two events once each way, never an event to itself', () => {
+    const links = [newEventLink('l', 'a', 'b', '')]
+    expect(links[0]).toMatchObject({ a: 'a', b: 'b' })
+    expect(canLinkEvents(links, 'a', 'b')).toBe(false)
+    expect(canLinkEvents(links, 'b', 'a')).toBe(true)
+    expect(canLinkEvents(links, 'a', 'a')).toBe(false)
   })
 })

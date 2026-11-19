@@ -92,3 +92,21 @@ export function recordChallengeCheck<P extends ChallengeProgress>(complexity: nu
   const n = Math.max(0, (p[key] ?? 0) + delta)
   return { ...p, [key]: n || undefined }
 }
+
+/**
+ * Where the XP planned so far reaches each next level, approximately (the Story page's "≈ Level N by XP"): walking the
+ * events in story order from the total XP of `startLevel`, each adding its XP per PC, the event after which the total
+ * first reaches a level's (PHB p. 29) gets that level. Returns the levels reached after each event that reaches one.
+ */
+export function xpLevelUps(events: readonly { id: string }[], xpPerPc: (id: string) => number, startLevel: number): Map<string, number[]> {
+  const marks = new Map<string, number[]>()
+  let total = ADVANCEMENT_XP[Math.min(30, Math.max(1, startLevel))]
+  let next = startLevel + 1
+  for (const e of events) {
+    total += Math.max(0, xpPerPc(e.id) || 0)
+    const reached: number[] = []
+    while (next <= 30 && total >= ADVANCEMENT_XP[next]) reached.push(next++)
+    if (reached.length) marks.set(e.id, reached)
+  }
+  return marks
+}

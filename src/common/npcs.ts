@@ -99,3 +99,23 @@ export function asNpc<T extends { monster: Monster; imageId?: string; tokenImage
 /** An encounter row's name: its rename, else its NPC's name, else its creature's. */
 export const encounterRowName = (ec: Pick<EncounterCreature, 'overrideName'>, row: { npcName?: string; monster: Pick<Monster, 'name'> }) =>
   ec.overrideName || row.npcName || row.monster.name
+
+/**
+ * The NPCs page's groups: the Parts in story order, each with the NPCs its events' notes link that no earlier Part's
+ * do (each NPC listed once, under the first Part linking it), then the events in no Part ("No part"), then the NPCs no
+ * event links ("Not in the story yet"). Empty groups are left out; each group is by name.
+ */
+export function npcsByPart<T extends Pick<Npc, 'id' | 'name'>>(npcs: readonly T[], partEvents: readonly { partId: string | undefined; events: readonly { notes: string }[] }[]):
+  { partId: string | undefined; rest?: true; npcs: T[] }[] {
+  const seen = new Set<string>()
+  const byId = new Map(npcs.map(n => [n.id, n]))
+  const groups: { partId: string | undefined; rest?: true; npcs: T[] }[] = []
+  for (const g of partEvents) {
+    const ids = [...new Set(g.events.flatMap(e => [...e.notes.matchAll(/\]\(npc:([^)\s]+)\)/g)].map(m => m[1])))].filter(id => byId.has(id) && !seen.has(id))
+    ids.forEach(id => seen.add(id))
+    if (ids.length) groups.push({ partId: g.partId, npcs: ids.map(id => byId.get(id)!).sort(byName) })
+  }
+  const rest = npcs.filter(n => !seen.has(n.id))
+  if (rest.length) groups.push({ partId: undefined, rest: true, npcs: [...rest].sort(byName) })
+  return groups
+}

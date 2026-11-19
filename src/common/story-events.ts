@@ -95,3 +95,17 @@ export function unlinkFromEvent<T extends { eventId?: string; partId?: string; u
   const { eventId: _, ...rest } = x
   return { ...rest, ...(partId ? { partId } : {}), updatedAt: at } as T
 }
+
+// ─── What a Part's events link ───
+
+/** The ids of one kind the events' notes link, in event order, each once (a Part's places, its NPCs). */
+export function linkedByEvents(events: readonly Pick<StoryEvent, 'notes'>[], kind: string): string[] {
+  return [...new Set(events.flatMap(e => linkedIds(e.notes, kind)))]
+}
+
+/** Whether `a` may lead to `b`: two events, no link from `a` to `b` yet. */
+export const canLinkEvents = (links: readonly Pick<EventLink, 'a' | 'b'>[], a: string, b: string): boolean =>
+  a !== b && !links.some(l => l.a === a && l.b === b)
+
+/** A new "leads to" link from `a` to `b`. */
+export const newEventLink = (id: string, a: string, b: string, at: string): EventLink => ({ id, a, b, createdAt: at, updatedAt: at })

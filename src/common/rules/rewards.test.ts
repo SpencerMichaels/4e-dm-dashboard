@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChallengeProgress } from './rewards'
-import { ADVANCEMENT_XP, challengeDc, challengeLevel, challengeOutcome, challengeSuccesses, challengeXp, encounterFrame, isSkillChallenge, questFrame, questXp, recordChallengeCheck, treasureFrame, xpToNextLevel } from './rewards'
+import { ADVANCEMENT_XP, challengeDc, challengeLevel, challengeOutcome, challengeSuccesses, challengeXp, encounterFrame, isSkillChallenge, questFrame, questXp, recordChallengeCheck, treasureFrame, xpLevelUps, xpToNextLevel } from './rewards'
 import { storyOf } from '../story'
 
 const at = '2026-11-19T00:00:00.000Z'
@@ -104,5 +104,19 @@ describe('treasure level frame', () => {
     expect(treasureFrame({ questId: 'deleted', partId: 'p2' }, story, locations, quests)).toBe(5)
     expect(treasureFrame({ locationId: 'deleted', partId: 'p2' }, story, locations, quests)).toBe(5)
     expect(treasureFrame({ locationId: 'wild' }, story, locations, quests)).toBeUndefined()
+  })
+})
+
+describe('level-ups by XP', () => {
+  it('marks the event after which the planned XP reaches each next level, from the start level\'s total', () => {
+    // From level 2 (1,000 XP): level 3 at 2,250 (after b: 2,300), levels 4 and 5 at 3,750 and 5,500 (after d: 5,600).
+    const xp: Record<string, number> = { a: 700, b: 600, c: 0, d: 3300 }
+    const marks = xpLevelUps(['a', 'b', 'c', 'd'].map(id => ({ id })), id => xp[id], 2)
+    expect([...marks]).toEqual([['b', [3]], ['d', [4, 5]]])
+  })
+
+  it('stops at level 30 and ignores events without XP', () => {
+    expect([...xpLevelUps([{ id: 'x' }], () => 10_000_000, 29)]).toEqual([['x', [30]]])
+    expect(xpLevelUps([{ id: 'x' }], () => NaN, 1).size).toBe(0)
   })
 })

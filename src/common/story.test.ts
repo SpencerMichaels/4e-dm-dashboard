@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Arc, Location, Part } from './types'
-import { addPart, currentPart, deleteArc, deletePart, effectivePart, encounterPart, firstStory, isConsistent, movePart, nextArcOrder, partOwnName, partTitle, storyOf, treasurePart } from './story'
+import { addPart, currentPart, deleteArc, deletePart, effectivePart, encounterPart, firstStory, isConsistent, levelShiftsOnDelete, movePart, nextArcOrder, partDropTarget, partOwnName, partTitle, storyOf, treasurePart } from './story'
 
 const at = '2026-11-19T00:00:00.000Z'
 const arc = (id: string, order: number): Arc => ({ id, name: id, order, createdAt: at, updatedAt: at })
@@ -144,5 +144,40 @@ describe('story: names', () => {
     const s = storyOf({ startLevel: 3 }, [{ ...part('a', 0), name: 'Level 1' }, { ...part('b', 1), name: 'The Old Chapel' }, { ...part('c', 2), name: ' ' }])
     expect(s.parts.map(p => partOwnName(p.part))).toEqual([undefined, 'The Old Chapel', undefined])
     expect(s.parts.map(partTitle)).toEqual(['Part 1', 'Part 2: The Old Chapel', 'Part 3'])
+  })
+})
+
+describe('story: the Parts table', () => {
+  const arcs = [arc('a1', 0), arc('a2', 1), arc('a3', 2)]
+  // Arc 1: p1 p2 p3; Arc 2: p4; Arc 3 empty.
+  const parts = [part('p1', 0), part('p2', 1), part('p3', 2), part('p4', 3, 'a2')]
+
+  it('lists the later Parts\' level changes when one is deleted', () => {
+    const s = storyOf({ startLevel: 2 }, parts)
+    expect(levelShiftsOnDelete(s, 'p2').map(x => [x.info.part.id, x.from, x.to])).toEqual([['p3', 4, 3], ['p4', 5, 4]])
+    expect(levelShiftsOnDelete(s, 'p4')).toEqual([])
+    expect(levelShiftsOnDelete(s, 'gone')).toEqual([])
+  })
+
+  it('drops a dragged Part before or after the row it is over, in that row\'s Arc', () => {
+    expect(partDropTarget(parts, arcs, 'p1', { partId: 'p3', after: true })).toEqual({ index: 2, arcId: 'a1' })
+    expect(partDropTarget(parts, arcs, 'p3', { partId: 'p1', after: false })).toEqual({ index: 0, arcId: 'a1' })
+    // Between two Parts of another Arc, or before its first: it joins that Arc.
+    expect(partDropTarget(parts, arcs, 'p1', { partId: 'p4', after: false })).toEqual({ index: 2, arcId: 'a2' })
+    expect(partDropTarget(parts, arcs, 'p4', { partId: 'p2', after: false })).toEqual({ index: 1, arcId: 'a1' })
+    // Where it already is, or over itself: nowhere.
+    expect(partDropTarget(parts, arcs, 'p2', { partId: 'p1', after: true })).toBeUndefined()
+    expect(partDropTarget(parts, arcs, 'p2', { partId: 'p2', after: true })).toBeUndefined()
+  })
+
+  it('drops a Part on an Arc\'s header first in that Arc, an empty one too', () => {
+    expect(partDropTarget(parts, arcs, 'p1', { arcId: 'a2' })).toEqual({ index: 2, arcId: 'a2' })
+    expect(partDropTarget(parts, arcs, 'p3', { arcId: 'a3' })).toEqual({ index: 3, arcId: 'a3' })
+    expect(partDropTarget(parts, arcs, 'p1', { arcId: 'a1' })).toBeUndefined()
+    // Every landing keeps the Arcs over consecutive Parts.
+    for (const over of [{ arcId: 'a2' }, { arcId: 'a3' }, { partId: 'p4', after: true }]) {
+      const t = partDropTarget(parts, arcs, 'p2', over)!
+      expect(() => movePart(parts, arcs, 'p2', t.index, t.arcId)).not.toThrow()
+    }
   })
 })

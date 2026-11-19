@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ATTITUDES, attitudeOf, creatureSourceKey, listedCreatures, newNpc, npcsAt, npcsMovedOnDelete, ownCreatureId, ownCreaturesOf } from './npcs'
+import { ATTITUDES, attitudeOf, creatureSourceKey, listedCreatures, newNpc, npcsAt, npcsByPart, npcsMovedOnDelete, ownCreatureId, ownCreaturesOf } from './npcs'
 
 const now = '2026-11-19T00:00:00.000Z'
 const npc = (id: string, name: string, locationId?: string) => newNpc(id, name, now, locationId ? { locationId } : {})
@@ -50,5 +50,27 @@ describe('an NPC\'s creature', () => {
     const records = [{ id: 'c1' }, { id: 'c2', npcId: 'a' }, { id: 'c3', npcId: 'b' }, { id: 'c4', npcId: 'a' }]
     expect(ownCreaturesOf('a', records)).toEqual(['c2', 'c4'])
     expect(ownCreaturesOf('z', records)).toEqual([])
+  })
+})
+
+describe('the NPCs page by Part', () => {
+  const maud = npc('maud', 'Maud'), ansel = npc('ansel', 'Ansel'), sorrel = npc('sorrel', 'Sorrel'), ilse = npc('ilse', 'Ilse'), wenna = npc('wenna', 'Wenna')
+  const notes = (...ids: string[]) => ({ notes: ids.map(id => `[${id}](npc:${id})`).join(' ') })
+
+  it('lists each NPC once, under the first Part whose events link it, then No part, then the rest', () => {
+    const groups = npcsByPart([maud, ansel, sorrel, ilse, wenna], [
+      { partId: 'p1', events: [notes('maud')] },
+      { partId: 'p2', events: [notes('sorrel', 'maud'), notes('ansel', 'gone')] },
+      { partId: 'p3', events: [notes('maud')] },
+      { partId: undefined, events: [notes('wenna')] },
+    ])
+    expect(groups.map(g => [g.partId ?? (g.rest ? 'rest' : 'none'), g.npcs.map(n => n.id)])).toEqual([
+      ['p1', ['maud']], ['p2', ['ansel', 'sorrel']], ['none', ['wenna']], ['rest', ['ilse']],
+    ])
+  })
+
+  it('leaves out empty groups', () => {
+    expect(npcsByPart([maud], [{ partId: 'p1', events: [] }])).toEqual([{ partId: undefined, rest: true, npcs: [maud] }])
+    expect(npcsByPart([], [{ partId: 'p1', events: [notes('maud')] }])).toEqual([])
   })
 })
