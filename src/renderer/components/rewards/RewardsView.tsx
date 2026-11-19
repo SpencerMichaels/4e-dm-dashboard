@@ -1,233 +1,300 @@
-// The Rewards page: experience and treasure by Part (one level each, @common/story). Like the Home board it shows
-// records kept elsewhere in one place: encounters (in a place, at its Part's level; in none, at their own Part's), quests
-// and treasure (placed in a location or a quest, or in neither with a Part of its own), against each Part's budget: the
-// XP the next level takes (PHB p. 29) and the treasure mode the DM picks for the Part: DMG parcels (slots derived from
-// the level and the adventure's party size), RC rolls (rolled treasures as slots), or free (no slots; the bars use the
-// DMG's numbers as a guide). Suggest fills the empty slots: money as rolled or printed, items at random from those of
-// the slot's level. "+ Part" adds the next level's Part (the Story page, later, does the rest).
+// The Rewards page: an overview of experience and treasure by Part (one level each, @common/story), like the Home
+// board a view of records kept elsewhere. The table has a row per Part (`partOverview`): XP per PC earned and planned
+// against what the next level takes (PHB p. 29), magic items and gold as found / placed / budget (the budget from the
+// Part's treasure mode, for the party size the adventure is designed for), and encounters done / planned; the Part
+// links to its storyline, where it is built. The selected level's pane only corrects outcomes: an encounter or quest
+// done (offering its treasure, as ending a combat does), a treasure found.
 
 import { useMemo, useState } from 'react'
-import type { Encounter, Part, Treasure, TreasureSlot } from '@common/types'
-import { MODE_LABELS, type ItemFacts, type TreasureTally } from '@common/rules/treasure'
-import { isSkillChallenge, questXp, xpToNextLevel } from '@common/rules/rewards'
-import { currentPart, partLabel, partOwnName, partTitle, type PartInfo } from '@common/story'
-import { eventLabel } from '@common/story-events'
+import type { Encounter, Quest, Treasure } from '@common/types'
+import { MODE_LABELS } from '@common/rules/treasure'
+import { isSkillChallenge, QUEST_KIND_LABELS, questXp } from '@common/rules/rewards'
+import { partOverview, type FoundPlacedBudget, type PartOverview } from '@common/rules/rewards-overview'
+import { currentPart, partLabel, partTitle, type PartInfo } from '@common/story'
+import { eventLabel, storyPart } from '@common/story-events'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
-import { useAdventureActions } from '../../hooks/use-adventure'
 import { useFrames } from '../../hooks/use-story'
 import { Icon } from '../shared/Icon'
-import { InPlaceText } from '../shared/InPlaceText'
+import { missingName } from '../shared/missing'
 import { useItemFacts } from '../treasure/item-refs'
-import { gp, levelTreasure, planMode, useParty, usePlaces } from '../treasure/treasure-data'
-import { PartTreasure } from './PartTreasure'
-import { RewardsMeter } from './RewardsMeter'
+import { gp, levelTreasure, planMode, useLiveRecord, useLiveTreasure, useParty, usePlaces } from '../treasure/treasure-data'
+import { SectionHeader } from '../adventure/location-rows'
+import { WarningIcon } from '../adventure/level-warnings'
+import { useActivePcs } from '../adventure/location-places'
 import { useEncounterXp } from './encounter-xp'
-import { QuestSection } from './Quests'
 import '../creature/statblock.css'
-import { askGrantEncounter } from '../treasure/grant'
+import { askGrant, askGrantEncounter } from '../treasure/grant'
 import { encounterName, holdersNow, useEncounterHolders } from '../adventure/encounter-name'
 
-const LIST_COLUMNS = 'max-content 1fr 1fr 1fr max-content'
+const COLUMNS = 'max-content minmax(120px, 1.4fr) minmax(100px, 1fr) max-content max-content max-content max-content'
 const small = { fontSize: 'var(--font-size-xs)' }
-
-/** "Level 4 · The Old Chapel"; a Part with no name of its own shows its number ("Level 4 · Part 2"). */
-export const partRowLabel = (p: PartInfo) => `Level ${p.level} · ${partOwnName(p.part) ?? partLabel(p)}`
+const muted = { color: 'var(--muted)' }
+const num = (n: number) => Math.round(n).toLocaleString('en-US')
+const pcs = (n: number) => `${n} ${n === 1 ? 'PC' : 'PCs'}`
+/** DMG p. 126: "Don't give out more than about three to five potions over the course of a level." */
+const POTION_GUIDE = 5
 
 interface LevelSummary {
-  level: number
   info: PartInfo
+  overview: PartOverview
   encounters: Encounter[]
-  /** XP per PC from the Part's encounters and quests (each divided among the adventure's party size), and the part already earned (done). */
-  xpPerPc: number
-  earnedPerPc: number
-  slots: TreasureSlot[]
-  budget: { items: number; gp: number }
-  tally: TreasureTally
+  quests: Quest[]
   treasures: Treasure[]
+  potions: number
+  /** What the budget is: "DMG parcels for 5 PCs". */
+  budgetNote: string
 }
 
 export function RewardsView({ initialLevel }: { initialLevel?: number }) {
   const treasures = useAdventureStore(s => s.treasures)
   const encounters = useAdventureStore(s => s.encounters)
   const quests = useAdventureStore(s => s.quests)
-  const party = useParty()
+  const events = useAdventureStore(s => s.events)
+  const links = useAdventureStore(s => s.eventLinks)
+  const activePcs = useParty()
+  const today = useActivePcs().length
   const frames = useFrames()
   const { story, partySize } = frames
   const facts = useItemFacts()
   const encounterXp = useEncounterXp()
+  const setView = useUiStore(s => s.setView)
   const { placeOf, frameOf: treasureFrameOf } = usePlaces()
-  const [selected, setSelected] = useState<string | undefined>(() => (initialLevel != null ? story.atLevel(initialLevel) : undefined)?.part.id ?? currentPart(story, party.level)?.part.id)
+  const now = storyPart(story, events, links)
+  const [selected, setSelected] = useState<string | undefined>(() =>
+    (initialLevel != null ? story.atLevel(initialLevel) : undefined)?.part.id ?? now?.part.id ?? currentPart(story, activePcs.level)?.part.id)
 
-  const summaries = useMemo(() => {
-    const perPc = (e: Encounter) => (encounterXp[e.id] ?? 0) / partySize
-    const questPerPc = (kind: Parameters<typeof questXp>[0], level: number) => questXp(kind, level, partySize) / partySize
-    return story.parts.map((info): LevelSummary => {
-      const l = info.level
-      const { treasures: here, slots, budget, tally } = levelTreasure(l, info.part, treasures, partySize, t => t.item ? facts(t.item) : undefined, t => !!placeOf(t), treasureFrameOf)
-      const fights = encounters.filter(e => frames.encounterPart(e)?.part.id === info.part.id)
-      const own = quests.filter(q => q.partId === info.part.id)
-      return {
-        level: l, info, treasures: here, encounters: fights,
-        xpPerPc: fights.reduce((sum, e) => sum + perPc(e), 0) + own.reduce((sum, q) => sum + questPerPc(q.kind, l), 0),
-        earnedPerPc: fights.filter(e => e.done).reduce((sum, e) => sum + perPc(e), 0) + own.filter(q => q.done).reduce((sum, q) => sum + questPerPc(q.kind, l), 0),
-        slots, budget, tally,
-      }
-    })
-  }, [treasures, encounters, quests, encounterXp, partySize, story, frames, facts, placeOf, treasureFrameOf])
+  const summaries = useMemo(() => story.parts.map((info): LevelSummary => {
+    const level = info.level
+    const t = levelTreasure(level, info.part, treasures, partySize, x => x.item ? facts(x.item) : undefined, x => !!placeOf(x), treasureFrameOf)
+    const fights = encounters.filter(e => frames.encounterPart(e)?.part.id === info.part.id)
+    const own = quests.filter(q => q.partId === info.part.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+    const mode = planMode(info.part)
+    return {
+      info, encounters: fights, quests: own, treasures: t.treasures, potions: t.tally.potions,
+      overview: partOverview({ level, partySize, encounters: fights.map(e => ({ done: e.done, xp: encounterXp[e.id] })), quests: own, tally: t.tally, budget: t.budget }),
+      budgetNote: `${mode === 'free' ? 'Free: the DMG parcels\' numbers' : MODE_LABELS[mode]} for ${pcs(partySize)}, the party size the adventure is designed for`,
+    }
+  }), [treasures, encounters, quests, encounterXp, partySize, story, frames, facts, placeOf, treasureFrameOf])
   const current = summaries.find(s => s.info.part.id === selected) ?? summaries[0]
   const noPart = encounters.filter(e => !frames.encounterPart(e))
-  const addPart = async () => {
-    const part = await window.api.story.addPart('end') as unknown as Part
-    setSelected(part.id)
-  }
+  const openPart = (info: PartInfo) => setView({ type: 'story', partId: info.part.id })
 
   return (
-    <div className="stat-block-4e compendium-split rewards-page">
-      <div className="compendium-list" style={{ flex: '0 0 auto', minWidth: 380 }}>
+    <div className="compendium-split rewards-page">
+      <div className="stat-block-4e compendium-list rewards-overview" style={{ flex: '3 1 560px' }}>
         <div className="sb-header" style={{ flexShrink: 0 }}>
           <span className="sb-name" style={{ flex: 1 }}>Rewards</span>
-          {/* The adventure's first level and the party size it's designed for, each changed by double click. */}
-          <span className="rewards-design" style={{ fontSize: 'var(--font-size-xs)', fontWeight: 'normal', display: 'inline-flex', gap: 4, whiteSpace: 'nowrap' }}>
-            From level <InPlaceText className="rewards-start-level" value={String(story.startLevel)} label="First level"
-              title="The first Part's level; every Part moves with it (double click to change)"
-              onCommit={t => { const n = Math.round(Number(t)); if (n >= 1 && n + story.parts.length - 1 <= 30) void window.api.adventure.update({ startLevel: n }) }} />
-            · For <InPlaceText className="rewards-party-size" value={String(partySize)} label="Party size"
-              title="The party size the adventure is designed for: budgets and difficulty use it (double click to change)"
-              onCommit={t => { const n = Math.round(Number(t)); if (n >= 1 && n <= 12) void window.api.adventure.update({ partySize: n }) }} /> {partySize === 1 ? 'PC' : 'PCs'}
+          <span className="rewards-size" style={{ ...small, fontWeight: 'normal', whiteSpace: 'nowrap' }}
+            title={`XP per PC and the treasure budgets are for the ${pcs(partySize)} the adventure is designed for (set on the Story page); ${today} active today`}>
+            For {pcs(partySize)}
           </span>
         </div>
-        <div className="sb-subheader" style={{ flexShrink: 0, minHeight: 18 }} aria-hidden />
         <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-          <div className="sb-columns" style={{ gridTemplateColumns: LIST_COLUMNS }}>
-            <span>Part</span><span title="XP per PC from the Part's encounters and quests, of what the next level takes">XP per PC</span><span>Magic items</span><span>Currency</span><span>Treasure</span>
+          <div className="sb-columns" style={{ gridTemplateColumns: COLUMNS, columnGap: 'var(--space-4)' }}>
+            <span>Level</span><span>Part</span>
+            <span title="XP per PC: earned (done) solid, planned light, against what the next level takes (PHB p. 29)">XP per PC</span>
+            <span title="Found / placed / budget">Magic items</span>
+            <span title="Found / placed / budget">Gold</span>
+            <span title="Done / planned">Encounters</span>
+            <span />
           </div>
           <div className="striped-rows" role="list">
             {summaries.map(s => {
-              const items = s.tally.items.found + s.tally.items.placed + s.tally.items.planned
-              const money = s.tally.gp.found + s.tally.gp.placed + s.tally.gp.planned
-              const need = xpToNextLevel(s.level)
               const on = s === current
+              const { level } = s.info
+              const o = s.overview
               return (
-                <div key={s.info.part.id} role="listitem" className="sb-list-row rewards-level-row" aria-selected={on} onClick={() => setSelected(s.info.part.id)}
-                  title={partTitle(s.info)}
-                  style={{ gridTemplateColumns: LIST_COLUMNS, cursor: 'pointer', padding: '3px var(--space-2)', background: on ? 'var(--active)' : undefined, fontWeight: on ? 600 : undefined }}>
-                  <span>{partRowLabel(s.info)}{s.level === party.level ? ' (party)' : ''}</span>
-                  <span>{Math.round(s.xpPerPc).toLocaleString('en-US')}{need != null ? ` / ${need.toLocaleString('en-US')}` : ''}</span>
-                  <span>{items} / {s.budget.items}</span>
-                  <span>{gp(money)} / {gp(s.budget.gp)}</span>
-                  <span style={{ color: 'var(--muted)' }}>{MODE_LABELS[planMode(s.info.part)]}</span>
+                <div key={s.info.part.id} role="listitem" tabIndex={0} className="sb-list-row rewards-level-row" data-id={s.info.part.id} aria-selected={on}
+                  onClick={() => setSelected(s.info.part.id)}
+                  onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelected(s.info.part.id) } }}
+                  style={{ gridTemplateColumns: COLUMNS, columnGap: 'var(--space-4)', alignItems: 'center', cursor: 'pointer', padding: '3px var(--space-2)', background: on ? 'var(--active)' : undefined }}>
+                  <span className="rewards-cell-level" title={`Level ${level}`}>{level}</span>
+                  <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <a href="#" className="rewards-part-link" title={`Open ${partLabel(s.info)} on the Story page`}
+                      onClick={e => { e.preventDefault(); e.stopPropagation(); openPart(s.info) }}>{partTitle(s.info)}</a>
+                  </span>
+                  <XpBar xp={o.xp} level={level} />
+                  <Counts className="rewards-cell-items" counts={o.items} level={level} budgetNote={s.budgetNote}
+                    unit={n => n === 1 ? 'magic item' : 'magic items'} />
+                  <Counts className="rewards-cell-gold" counts={o.gp} level={level} budgetNote={s.budgetNote} gp
+                    note={s.potions > POTION_GUIDE ? <WarningIcon icon="triangle-exclamation-point" text={`${s.potions} potions at level ${level}: the DMG suggests about three to five a level (p. 126)`} /> : undefined} />
+                  <span className="rewards-cell-encounters" title={`${o.encounters.done} of the ${o.encounters.planned} ${o.encounters.planned === 1 ? 'encounter' : 'encounters'} planned in ${partLabel(s.info)} done`}>
+                    {o.encounters.done} / {o.encounters.planned}
+                  </span>
+                  <span style={{ display: 'inline-flex', color: 'var(--accent)' }}>
+                    {now?.part.id === s.info.part.id && <span className="rewards-now" title="Where the story is: its next event is in this Part"><Icon name="map-pin" label="Where the story is" /></span>}
+                  </span>
                 </div>
               )
             })}
           </div>
-          {story.nextLevel <= 30 && (
-            <div style={{ padding: 'var(--space-2)' }}>
-              <button className="btn btn-sm rewards-add-part" onClick={() => void addPart()} title={`A new Part at level ${story.nextLevel}, after the last`}>+ Part</button>
-            </div>
-          )}
         </div>
-        <div style={{ color: 'var(--muted)', padding: 'var(--space-2)', flexShrink: 0, fontSize: 'var(--font-size-xs)' }}>
-          {encounters.length} {encounters.length === 1 ? 'encounter' : 'encounters'}; {treasures.length} {treasures.length === 1 ? 'treasure' : 'treasures'}, {treasures.filter(t => t.found).length} found
-          {noPart.length > 0 && <span className="rewards-no-part" title={noPart.map(e => encounterName(e, holdersNow()) || 'Untitled').join('\n')}>; {noPart.length} {noPart.length === 1 ? 'encounter' : 'encounters'} in no Part</span>}
-        </div>
+        {noPart.length > 0 && (
+          <div className="rewards-no-part" style={{ ...small, ...muted, padding: 'var(--space-2)', flexShrink: 0, display: 'flex', alignItems: 'center', gap: 4 }}>
+            <WarningIcon icon="triangle-exclamation-point" text={`In no Part, so at no level: ${noPart.map(e => encounterName(e, holdersNow()) || 'Untitled').join(', ')}`} />
+            {noPart.length} {noPart.length === 1 ? 'encounter' : 'encounters'} in no Part
+          </div>
+        )}
       </div>
 
-      <div className="compendium-preview">
-        {current && <LevelPane key={current.info.part.id} summary={current} encounterXp={encounterXp} partySize={partySize} isPartyLevel={current.level === party.level} facts={facts}
+      <div className="compendium-preview" style={{ flex: '2 1 340px' }}>
+        {current && <LevelPane key={current.info.part.id} summary={current} encounterXp={encounterXp} partySize={partySize} onOpen={() => openPart(current.info)}
           prev={summaries[summaries.indexOf(current) - 1]?.info.part.id} next={summaries[summaries.indexOf(current) + 1]?.info.part.id} onSelect={setSelected} />}
       </div>
     </div>
   )
 }
 
-function LevelPane({ summary: s, encounterXp, partySize, isPartyLevel, facts, prev, next, onSelect }: {
+/** XP per PC as a bar toward the next level: earned solid, planned light. */
+function XpBar({ xp, level }: { xp: PartOverview['xp']; level: number }) {
+  if (xp.need == null) return <span style={muted} title="Level 30 is the last">–</span>
+  const pct = (n: number) => `${Math.min(100, (n / xp.need!) * 100)}%`
+  return (
+    <span className="rewards-xp" data-earned={xp.earned} data-planned={xp.planned} data-need={xp.need}
+      title={`Earned ${num(xp.earned)}, planned ${num(xp.planned)} of ${num(xp.need)} XP per PC (level ${level} to ${level + 1}, PHB p. 29)`}
+      style={{ display: 'block', position: 'relative', height: 10, minWidth: 90, background: 'var(--sb-row-alt)', border: '1px solid var(--sb-separator)' }}>
+      <i style={{ position: 'absolute', inset: '0 auto 0 0', width: pct(xp.planned), background: 'color-mix(in srgb, var(--accent) 35%, transparent)' }} />
+      <i style={{ position: 'absolute', inset: '0 auto 0 0', width: pct(xp.earned), background: 'var(--accent)' }} />
+    </span>
+  )
+}
+
+/** "40 / 340 / 720 gp", its tooltip saying what each number is. */
+function Counts({ counts: c, level, budgetNote, gp: isGp, unit, note, className }: {
+  counts: FoundPlacedBudget; level: number; budgetNote: string; gp?: boolean; unit?: (n: number) => string; note?: React.ReactNode; className: string
+}) {
+  const n = (v: number) => isGp ? gp(v) : `${num(v)} ${unit!(v)}`
+  return (
+    <span className={className} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}
+      title={`${n(c.found)} found by the party, ${isGp ? gp(c.placed) : num(c.placed)} placed in the plan, ${isGp ? gp(c.budget) : num(c.budget)} budgeted for level ${level} (${budgetNote})`}>
+      {num(c.found)} / {num(c.placed)} / {num(c.budget)}{isGp ? ' gp' : ''}{note}
+    </span>
+  )
+}
+
+/** The selected level: what happened (done, found), corrected here; built in its Part on the Story page. */
+function LevelPane({ summary: s, encounterXp, partySize, onOpen, prev, next, onSelect }: {
   summary: LevelSummary
   encounterXp: Record<string, number>
   partySize: number
-  isPartyLevel: boolean
-  facts: (item: Treasure['item']) => ItemFacts | null | undefined
+  onOpen: () => void
   prev?: string
   next?: string
   onSelect: (partId: string) => void
 }) {
-  const part = s.info.part
-  const mode = planMode(part)
-  const need = xpToNextLevel(s.level)
+  const level = s.info.level
   return (
-    <div className="stat-block-4e rewards-level">
-      <div className="sb-header" style={{ alignItems: 'center' }}>
-        <span style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1 }}>
-          <span className="sb-name">Level {s.level}</span>
+    <div className="rewards-level" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
+      <div className="stat-block-4e" style={{ flexShrink: 0 }}>
+        <div className="sb-header" style={{ alignItems: 'center', gap: 6 }}>
+          <span className="sb-name">Level {level}</span>
           <span className="sb-header-actions">
             <button className="sb-icon-btn" onClick={() => prev && onSelect(prev)} disabled={!prev} aria-label="Previous Part" title="Previous Part"><Icon name="chevron-left" /></button>
             <button className="sb-icon-btn" onClick={() => next && onSelect(next)} disabled={!next} aria-label="Next Part" title="Next Part"><Icon name="chevron-right" /></button>
           </span>
-        </span>
-        <span className="rewards-part-name" style={{ fontSize: 'var(--font-size-xs)', fontWeight: 'normal' }}>
-          {partTitle(s.info)}{isPartyLevel ? ' · the party\'s level' : ''}
-        </span>
-      </div>
-      <div className="sb-subheader" style={{ gap: 8, alignItems: 'center' }}>
-        <span>For {partySize} {partySize === 1 ? 'PC' : 'PCs'}{need != null ? `; the next level takes ${need.toLocaleString('en-US')} XP per PC (PHB p. 29)` : ''}</span>
+          <a href="#" className="rewards-open-part" style={{ marginLeft: 'auto', ...small, fontWeight: 'normal', color: 'inherit' }}
+            title={`Build ${partTitle(s.info)} on the Story page: its events, encounters, quests and treasure plan`}
+            onClick={e => { e.preventDefault(); onOpen() }}>Open {partLabel(s.info)}</a>
+        </div>
       </div>
 
-      <RewardsMeter xp={need != null ? { perPc: s.xpPerPc, earnedPerPc: s.earnedPerPc, need } : undefined} tally={s.tally} budget={s.budget} budgetLabel={mode === 'free' ? 'DMG budget' : 'budget'} />
+      <div className="stat-block-4e level-encounters" style={{ flexShrink: 0 }}>
+        <SectionHeader title="Encounters" />
+        <div className="striped-rows" role="list">
+          {s.encounters.map(e => <EncounterRow key={e.id} encounter={e} xp={encounterXp[e.id]} partySize={partySize} />)}
+        </div>
+        {s.encounters.length === 0 && <None />}
+      </div>
 
-      <LevelEncounters partId={part.id} level={s.level} encounters={s.encounters} encounterXp={encounterXp} partySize={partySize} />
+      <div className="stat-block-4e level-quests" style={{ flexShrink: 0 }}>
+        <SectionHeader title="Quests" />
+        <div className="striped-rows" role="list">
+          {s.quests.map(q => <QuestRow key={q.id} quest={q} level={level} partySize={partySize} />)}
+        </div>
+        {s.quests.length === 0 && <None />}
+      </div>
 
-      <QuestSection partId={part.id} level={s.level} />
-
-      <PartTreasure info={s.info} />
+      <div className="stat-block-4e level-treasure" style={{ flexShrink: 0 }}>
+        <SectionHeader title="Treasure" />
+        <div className="striped-rows" role="list">
+          {[...s.treasures].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)).map(t => <TreasureLine key={t.id} treasure={t} />)}
+        </div>
+        {s.treasures.length === 0 && <None />}
+      </div>
     </div>
   )
 }
 
-/**
- * The Part's encounters (its events', its places', or in none with it as their Part): each opens its editor; an event's
- * names its event, a link to it on the Story page.
- */
-function LevelEncounters({ partId, level, encounters, encounterXp, partySize }: { partId: string; level: number; encounters: Encounter[]; encounterXp: Record<string, number>; partySize: number }) {
+const None = () => <div className="sb-row" style={{ ...small, ...muted }}>None</div>
+const rowStyle = { display: 'flex', alignItems: 'center', gap: 'var(--space-2)', padding: '2px var(--space-2)', ...small }
+const fill = { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const }
+
+/** An encounter: done (marking it offers its place's or event's treasure, as ending its combat does), and where it is. */
+function EncounterRow({ encounter: e, xp, partySize }: { encounter: Encounter; xp: number | undefined; partySize: number }) {
   const setView = useUiStore(s => s.setView)
   const locations = useAdventureStore(s => s.locations)
   const events = useAdventureStore(s => s.events)
   const holders = useEncounterHolders()
-  const { createEncounter } = useAdventureActions()
-  const add = async () => { const e = await createEncounter('New Encounter', partId); setView({ type: 'encounter', encounterId: e.id }) }
+  const event = e.eventId ? events.find(x => x.id === e.eventId) : undefined
+  const place = event ? undefined : locations.find(l => l.id === e.locationId)
+  const name = encounterName(e, holders) || 'Untitled'
   return (
-    <div className="level-encounters" style={{ borderTop: '1px solid var(--sb-separator)' }}>
-      <div className="sb-row" style={{ justifyContent: 'space-between', gap: 6 }}>
-        <b className="sb-label">Encounters</b>
-        <button className="btn btn-sm" onClick={() => void add()} title={`A new encounter planned for level ${level}`}>+ New encounter</button>
-      </div>
-      <div className="striped-rows" role="list">
-        {encounters.map(e => {
-          const xp = encounterXp[e.id]
-          const event = e.eventId ? events.find(x => x.id === e.eventId) : undefined
-          const location = event ? undefined : locations.find(l => l.id === e.locationId)
-          return (
-            <div key={e.id} role="listitem" className="sb-list-row sb-row-link level-encounter-row" style={{ height: 22, display: 'flex', alignItems: 'center' }}>
-              <input type="checkbox" checked={!!e.done} aria-label="Done" title="The party has overcome this encounter (set when its combat ends)" style={{ margin: '0 0 0 var(--space-2)' }}
-                onChange={async ev => {
-                  const done = ev.target.checked
-                  // Marking it done offers its treasure (Cancel leaves it as it was).
-                  if (done && await askGrantEncounter(e, `Grant treasure: ${encounterName(e, holders) || 'the encounter'}`) === 'cancel') return
-                  void window.api.entity.save('encounter', { ...e, done: done || undefined, updatedAt: new Date().toISOString() } as unknown as Record<string, unknown>)
-                }} />
-              <button className="sb-row-button" onClick={() => setView({ type: 'encounter', encounterId: e.id })}
-                style={{ display: 'flex', gap: 'var(--space-2)' }}>
-                <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{encounterName(e, holders) || 'Untitled'}{isSkillChallenge(e) ? ' (skill challenge)' : ''}</span>
-                {location && <span style={{ color: 'var(--muted)' }}>{location.name}</span>}
-                <span style={{ color: 'var(--muted)', whiteSpace: 'nowrap' }}>{xp != null ? `${xp.toLocaleString('en-US')} XP (${Math.round(xp / partySize).toLocaleString('en-US')} each for ${partySize} ${partySize === 1 ? 'PC' : 'PCs'})` : ''}</span>
-              </button>
-              {event && <button className="sb-icon-btn level-encounter-event" onClick={() => setView({ type: 'story', eventId: event.id })}
-                aria-label={`Open the event ${event.name || 'Unnamed event'}`} title={`Its event: ${eventLabel(event)} (open it)`}
-                style={{ marginRight: 'var(--space-2)' }}><Icon name="zap" /></button>}
-            </div>
-          )
-        })}
-      </div>
-      {encounters.length === 0 && <div style={{ ...small, color: 'var(--muted)', padding: '2px var(--space-2)' }}>No encounters in this Part.</div>}
+    <div role="listitem" className="sb-list-row level-encounter-row" data-id={e.id} style={rowStyle}>
+      <input type="checkbox" checked={!!e.done} aria-label="Done" title="The party has overcome this encounter (set when its combat ends)" style={{ margin: 0 }}
+        onChange={async ev => {
+          const done = ev.target.checked
+          // Marking it done offers its treasure (Cancel leaves it as it was).
+          if (done && await askGrantEncounter(e, `Grant treasure: ${name}`) === 'cancel') return
+          void window.api.entity.save('encounter', { ...e, done: done || undefined, updatedAt: new Date().toISOString() } as unknown as Record<string, unknown>)
+        }} />
+      <span style={fill}>{name}{isSkillChallenge(e) ? ' (skill challenge)' : ''}</span>
+      {xp != null && <span style={{ ...muted, whiteSpace: 'nowrap' }} title={`${num(xp)} XP for the party, ${num(xp / partySize)} each for ${pcs(partySize)}`}>{num(xp / partySize)} XP each</span>}
+      {event && <a href="#" className="level-encounter-event" title={`Its event: ${eventLabel(event)} (open it on the Story page)`}
+        onClick={ev => { ev.preventDefault(); setView({ type: 'story', eventId: event.id }) }}>{eventLabel(event)}</a>}
+      {place && <a href="#" className="level-encounter-place" title={`Its place: ${place.name} (open its page)`}
+        onClick={ev => { ev.preventDefault(); setView({ type: 'location', locationId: place.id }) }}>{place.name}</a>}
+      {!event && !place && <span style={muted} title="In neither an event nor a place">–</span>}
+    </div>
+  )
+}
+
+/** A quest: done (offering its reward). */
+function QuestRow({ quest, level, partySize }: { quest: Quest; level: number; partySize: number }) {
+  const [q, update] = useLiveRecord(quest, 'quest')
+  return (
+    <div role="listitem" className="sb-list-row level-quest-row" data-id={q.id} style={rowStyle}>
+      <input type="checkbox" checked={!!q.done} aria-label="Done" title="The party has completed this quest (offers its reward treasure)" style={{ margin: 0 }}
+        onChange={async e => {
+          const done = e.target.checked
+          if (done && await askGrant({ questId: q.id }, `Grant the reward: ${q.name || 'the quest'}`) === 'cancel') return
+          update({ done: done || undefined })
+        }} />
+      <span style={fill}>{q.name || 'Unnamed quest'}</span>
+      <span style={{ ...muted, whiteSpace: 'nowrap' }}>{QUEST_KIND_LABELS[q.kind]} · {num(questXp(q.kind, level, partySize) / partySize)} XP each</span>
+    </div>
+  )
+}
+
+/** A treasure: found, what it is, its value and where. */
+function TreasureLine({ treasure }: { treasure: Treasure }) {
+  const [t, update] = useLiveTreasure(treasure)
+  const facts = useItemFacts()
+  const { placeOf } = usePlaces()
+  const item = t.item ? facts(t.item) : undefined
+  const place = placeOf(t)
+  const what = t.money ? (t.money.text || 'Monetary treasure') : item === undefined ? 'Loading…' : item === null ? missingName('item', t.item ?? {}) : item.name
+  const value = t.money ? gp(t.money.gp) : item ? `L${item.level}${item.consumable && item.priceGp != null ? ` · ${gp(item.priceGp)}` : ''}` : ''
+  return (
+    <div role="listitem" className="sb-list-row level-treasure-row" data-id={t.id} style={rowStyle}>
+      <input type="checkbox" checked={!!t.found} aria-label="Found" title="The party has found this" style={{ margin: 0 }}
+        onChange={e => update({ found: e.target.checked || undefined })} />
+      <span style={{ ...fill, fontWeight: 600 }}>{what}</span>
+      <span style={{ ...muted, whiteSpace: 'nowrap' }}>{value}</span>
+      <span style={{ ...muted, whiteSpace: 'nowrap', maxWidth: '40%', overflow: 'hidden', textOverflow: 'ellipsis' }}
+        title={place ? `${place.kind === 'quest' ? 'The reward of' : 'In'} ${place.name || 'an unnamed ' + place.kind}` : 'Not placed yet'}>
+        {place ? place.kind === 'quest' ? `Reward: ${place.name}` : place.name : 'Not placed'}
+      </span>
     </div>
   )
 }

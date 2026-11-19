@@ -113,11 +113,8 @@ app.whenReady().then(async () => {
     await audit('location page (picker)')
 
     await clickButton('Rewards')
-    await until(() => !!document.querySelector('.rewards-level'), 'the Rewards page')
+    await until(() => !!document.querySelector('.rewards-level') && !!document.querySelector('.rewards-level-row .rewards-part-link'), 'the Rewards page')
     await audit('rewards page')
-    await js(() => [...document.querySelectorAll('.rewards-level button')].find(b => b.textContent.trim() === 'Suggest').click())
-    await until(() => !!document.querySelector('.treasure-slot .treasure-row'), 'the suggested treasure')
-    await audit('rewards page with treasure')
 
     await clickButton('PCs')
     await until(() => !!document.querySelector('.pc-library'), 'the PCs page')
@@ -148,6 +145,18 @@ app.whenReady().then(async () => {
     await js(() => document.querySelector('.story-part-row').click())
     await until(() => !!document.querySelector('.story-part-pane'), 'a Part selected')
     await audit('Story (a Part selected)')
+    await js(() => [...document.querySelectorAll('.story-part-treasure button')].find(b => b.textContent.trim() === 'Suggest').click())
+    await until(() => !!document.querySelector('.story-part-treasure .treasure-slot .treasure-row'), 'the suggested treasure')
+    await audit('Story (a Part with treasure)')
+    await clickButton('Rewards')
+    await until(() => !!document.querySelector('.rewards-level .level-treasure-row'), 'the Rewards page with treasure')
+    await audit('rewards page with treasure')
+    await clickButton('Story')
+    await until(() => !!document.querySelector('.story-page'), 'the Story page again')
+    if (await js(() => !document.querySelector('.story-part-row'))) {
+      await js(() => document.querySelector('.story-up').click())
+      await until(() => !!document.querySelector('.story-parts .story-part-row'), 'the Parts table again')
+    }
     await js(() => document.querySelector('.story-part-row').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
     await until(() => !!document.querySelector('.story-view-toggle'), 'a Part\'s storyline')
     await js(() => document.querySelector('.story-view-toggle').click())

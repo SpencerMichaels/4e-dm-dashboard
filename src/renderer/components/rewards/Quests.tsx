@@ -1,6 +1,6 @@
 // Quests: an XP (and treasure) reward for reaching a goal, at their Part's level. Their XP comes from their kind
 // and level (`questXp`: Minor shares one monster's XP, Moderate gives each PC half a monster's, Major a whole
-// one's). Listed by Part on the Rewards page (not on locations: a quest is rarely tied to one place); each row's
+// one's). Listed in their Part's pane on the Story page (not on locations: a quest is rarely tied to one place); each row's
 // reward treasure opens under it (the same treasure records, placed on the quest).
 
 import { useState } from 'react'
@@ -18,7 +18,7 @@ const KINDS = Object.keys(QUEST_KIND_LABELS) as QuestKind[]
 const xpEach = (kind: QuestKind, level: number, size: number) => Math.round(questXp(kind, level, size) / size).toLocaleString('en-US')
 
 /**
- * The quests of a Part at its level (Rewards, the Story page's Part pane); adding one puts it in that Part. `header`:
+ * The quests of a Part at its level (the Story page's Part pane); adding one puts it in that Part. `header`:
  * under a section header of its own, with + Quest in it (the Part pane).
  */
 export function QuestSection({ partId, level, header }: { partId: string; level: number; header?: (add: () => void) => React.ReactNode }) {

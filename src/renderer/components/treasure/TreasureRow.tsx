@@ -1,6 +1,6 @@
 // One treasure as a row: found (or, for a quest's, granted), what it is (an item, or monetary treasure as text and gp),
 // its value, where it is placed, and remove. Its level frame is its Part's (its quest's, its place's, or its own).
-// Shared by the Rewards page and the location page.
+// Shared by the Story page's Part pane and the location page.
 
 import type { Treasure, TreasureSlot } from '@common/types'
 import type { ItemFacts } from '@common/rules/treasure'
@@ -16,11 +16,11 @@ export function TreasureRow({ treasure, facts, showPlace = true, slots }: {
   /** The item's facts (undefined for money; null when the item no longer exists). */
   facts?: ItemFacts | null
   showPlace?: boolean
-  /** Empty slots this treasure could fill, for a slot picker (on the Rewards page). */
+  /** Empty slots this treasure could fill, for a slot picker (in the Part pane). */
   slots?: TreasureSlot[]
 }) {
   const [t, update] = useLiveTreasure(treasure)
-  // A quest's reward is granted when it's done (grant.tsx), so it shows only whether it was; the Rewards page's list
+  // A quest's reward is granted when it's done (grant.tsx), so it shows only whether it was; the Part pane's list
   // (where places show) keeps the checkbox, to correct a grant.
   const granted = !!t.questId && !showPlace
   return (

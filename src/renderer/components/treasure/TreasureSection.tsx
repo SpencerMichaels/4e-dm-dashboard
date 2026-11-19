@@ -1,5 +1,5 @@
 // The treasure placed in a location, a story event or a quest (its reward): its rows, and adding an item or monetary treasure here.
-// The same records the Rewards page budgets, each at its place's or quest's Part's level (`treasureFrame`).
+// The same records the Rewards page counts, each at its place's or quest's Part's level (`treasureFrame`).
 
 import type { Treasure } from '@common/types'
 import { useAdventureStore } from '../../stores/adventure-store'
@@ -15,7 +15,7 @@ type Place = { locationId: string } | { eventId: string } | { questId: string }
 /**
  * `level`: the level item searches here start at (default this place's or quest's Part's).
  * `search`: an item search here. Rows have no place
- * picker: the place is this one (moving treasure elsewhere is the Rewards page's).
+ * picker: the place is this one (moving treasure elsewhere is the Part pane's, on the Story page).
  */
 export function TreasureSection({ place, label, encounterStyle, level: frame, search = true }: { place: Place; label?: React.ReactNode; encounterStyle?: boolean; level?: number; search?: boolean }) {
   const treasures = useAdventureStore(s => s.treasures)

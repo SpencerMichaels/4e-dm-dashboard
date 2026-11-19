@@ -517,69 +517,107 @@ app.whenReady().then(async () => {
     await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Remove banner').click())
     await until(() => !!document.querySelector('.location-banner .sb-header .location-name'), 'the plain name bar')
     await sleep(300)
+    // ── Rewards: an overview, a row per Part; the Part is built in its pane on the Story page ──
     await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Rewards')).click())
-    await until(() => document.querySelector('.rewards-level-row[aria-selected="true"]')?.textContent.startsWith('Level 4 · Part 1 (party)'), 'the Rewards page at the party level')
-    // DMG parcels for one PC (DMG p. 125): parcel 3 (a level 6 item) and parcels 6-10 (420 + 280 + 280 + 140 + 90 gp).
-    if (await js(() => [...document.querySelectorAll('.treasure-slot')].map(s => s.dataset.slot).join()) !== 'dmg:3,dmg:6,dmg:7,dmg:8,dmg:9,dmg:10') throw new Error('The DMG slots for a party of one are wrong')
-    const meter = () => js(() => [...document.querySelectorAll('.rewards-bar:not([aria-label="Experience"])')].map(b => `${b.getAttribute('aria-valuenow')}/${b.getAttribute('aria-valuemax')}`).join())
-    // The Lantern of Paths (a level 4 item) at level 4 counts toward currency at its 840 gp, not as one of the level's magic
-    // items (those are above the party's level, DMG pp. 125-126); with the 250 gp idol, 1,090 gp.
-    if (await meter() !== '0/1,1090/1210') throw new Error('The treasure meter is wrong: ' + await meter())
-    // The location's treasure shows here, placed in its location.
-    if (!await js(() => [...document.querySelectorAll('.treasure-others .treasure-row')].some(r => r.textContent.includes('Lantern of Paths') && r.querySelector('select[aria-label="Placed in"]').selectedOptions[0].textContent === 'Smoke Vault'))) throw new Error('The location treasure is not on the Rewards page')
-    // The Part's encounters: the vault's encounter (unnamed: called Smoke Vault) takes the vault's Part; the XP bar
-    // compares its XP per PC (one PC), with the bridge challenge's 525, with the 1,750 XP from level 4 to 5 (PHB p. 29).
-    await until(() => [...document.querySelectorAll('.level-encounter-row')].some(r => r.textContent.includes('Smoke Vault')), "the Part's encounters")
-    await until(() => Number(document.querySelector('.rewards-bar[aria-label="Experience"]')?.getAttribute('aria-valuenow')) > 0, 'the experience bar')
+    await until(() => document.querySelector('.rewards-level-row[aria-selected="true"] .rewards-cell-level')?.textContent === '4', 'the Rewards page on Part 1 (level 4)')
+    const cell = sel => js(s => { const c = document.querySelector(`.rewards-level-row[aria-selected="true"] ${s}`); return c ? { text: c.textContent, title: c.title, ...c.dataset } : null }, sel)
+    const designed = '(DMG parcels for 1 PC, the party size the adventure is designed for)'
+    // The Lantern of Paths (a level 4 item) at level 4 counts toward gold at its 840 gp, not as one of the level's magic
+    // items (those are above the party's level, DMG pp. 125-126); with the 250 gp idol, 1,090 gp placed. DMG parcels for
+    // one PC (DMG p. 125): parcel 3 (a level 6 item) and parcels 6-10 (420 + 280 + 280 + 140 + 90 gp).
+    await until(() => document.querySelector('.rewards-level-row[aria-selected="true"] .rewards-cell-gold')?.textContent === '0 / 1,090 / 1,210 gp', 'the gold counts')
+    const items = await cell('.rewards-cell-items')
+    if (items.text !== '0 / 0 / 1' || items.title !== `0 magic items found by the party, 0 placed in the plan, 1 budgeted for level 4 ${designed}`) throw new Error('The magic items cell is wrong: ' + JSON.stringify(items))
+    const gold = await cell('.rewards-cell-gold')
+    if (gold.title !== `0 gp found by the party, 1,090 gp placed in the plan, 1,210 gp budgeted for level 4 ${designed}`) throw new Error('The gold cell\'s tooltip is wrong: ' + gold.title)
+    if (await js(() => [...document.querySelectorAll('.rewards-overview .sb-columns span')].filter(s => s.title === 'Found / placed / budget').map(s => s.textContent).join()) !== 'Magic items,Gold') throw new Error('The count columns do not say what their numbers are')
+    if (await js(() => document.querySelector('.rewards-overview .sb-columns span:nth-child(6)').title) !== 'Done / planned') throw new Error('The Encounters column does not say what its numbers are')
+    // The Part's encounters: the vault's encounter (unnamed: called Smoke Vault) takes the vault's Part, its place linked.
+    await until(() => [...document.querySelectorAll('.level-encounter-row')].some(r => r.textContent.includes('Smoke Vault') && r.querySelector('.level-encounter-place')?.textContent === 'Smoke Vault'), "the Part's encounters with their places")
+    const fights = await js(() => document.querySelectorAll('.level-encounter-row').length)
+    const encCell = await cell('.rewards-cell-encounters')
+    if (encCell.text !== `0 / ${fights}` || encCell.title !== `0 of the ${fights} ${fights === 1 ? 'encounter' : 'encounters'} planned in Part 1 done`) throw new Error('The encounters cell is wrong: ' + JSON.stringify(encCell))
+    // XP per PC (one PC): the vault's fight with the bridge challenge's 525, against the 1,750 XP from level 4 to 5 (PHB p. 29).
     const fightXp = (await js(() => window.api.combat.encounterXp()))['smoke-fight'] + 525
-    await until(want => { const b = document.querySelector('.rewards-bar[aria-label="Experience"]'); return `${b.getAttribute('aria-valuenow')}/${b.getAttribute('aria-valuemax')}` === want }, 'the encounters\' XP per PC against the next level in the experience bar', `${fightXp}/1750`)
-    // A quest on the level: Major gives each PC one standard monster of its level, 175 XP at level 4 (DMG p. 122);
-    // its reward treasure is placed on it.
-    await js(() => [...document.querySelectorAll('.rewards-level .quest-section button')].find(b => b.textContent.trim() === '+ Quest').click())
-    await until(() => !!document.querySelector('.rewards-level .quest-row'), 'the new quest')
-    await setInput('.rewards-level .quest-row input[aria-label="Quest name"]', 'Find the idol')
-    await setInput('.rewards-level .quest-row select[aria-label="Quest kind"]', 'major')
-    await until(xp => document.querySelector('.rewards-bar[aria-label="Experience"]')?.getAttribute('aria-valuenow') === String(xp), 'the quest XP in the experience bar', fightXp + 175)
-    await js(() => [...document.querySelectorAll('.rewards-level .quest-row button')].find(b => b.textContent.trim().startsWith('Reward')).click())
-    await js(() => [...document.querySelectorAll('.rewards-level .quest-row-wrap .treasure-section button')].find(b => b.textContent.trim() === '+ Currency').click())
-    await until(() => [...document.querySelectorAll('.rewards-level .quest-row button')].some(b => b.textContent.trim() === 'Reward (1)'), 'the quest reward')
+    const xpOf = want => until((w) => { const b = document.querySelector('.rewards-level-row[aria-selected="true"] .rewards-xp'); return b && `${b.dataset.earned}/${b.dataset.planned}/${b.dataset.need}` === w }, 'XP per PC ' + want, want)
+    await xpOf(`0/${fightXp}/1750`)
+    if ((await cell('.rewards-xp')).title !== `Earned 0, planned ${fightXp.toLocaleString('en-US')} of 1,750 XP per PC (level 4 to 5, PHB p. 29)`) throw new Error('The XP bar\'s tooltip is wrong: ' + (await cell('.rewards-xp')).title)
+    // Nothing here builds: no + buttons, mode picker, Suggest or Roll.
+    if (await js(() => [...document.querySelectorAll('.rewards-page button, .rewards-page select')].some(b => /^\+|Suggest|Roll/.test(b.textContent.trim()) || b.tagName === 'SELECT'))) throw new Error('The Rewards page still has building controls')
+
+    // "Open Part 1" builds it on the Story page: its quests and treasure plan in the Part's pane.
+    await js(() => document.querySelector('.rewards-open-part').click())
+    await until(() => document.querySelector('.story-part-pane .story-part-pane-name')?.textContent.startsWith('Part 1') && !!document.querySelector('.story-part-treasure .treasure-slot'), "Part 1's pane on the Story page")
+    if (await js(() => [...document.querySelectorAll('.story-part-treasure .treasure-slot')].map(s => s.dataset.slot).join()) !== 'dmg:3,dmg:6,dmg:7,dmg:8,dmg:9,dmg:10') throw new Error('The DMG slots for a party of one are wrong')
+    // The location's treasure shows here, placed in its location.
+    if (!await js(() => [...document.querySelectorAll('.story-part-treasure .treasure-others .treasure-row')].some(r => r.textContent.includes('Lantern of Paths') && r.querySelector('select[aria-label="Placed in"]').selectedOptions[0].textContent === 'Smoke Vault'))) throw new Error('The location treasure is not in the Part\'s treasure')
+    // A quest in the Part: Major gives each PC one standard monster of its level, 175 XP at level 4 (DMG p. 122); its
+    // reward treasure is placed on it.
+    await js(() => document.querySelector('.story-part-quests .story-add-quest').click())
+    await until(() => !!document.querySelector('.story-part-quests .quest-row'), 'the new quest')
+    await setInput('.story-part-quests .quest-row input[aria-label="Quest name"]', 'Find the idol')
+    await setInput('.story-part-quests .quest-row select[aria-label="Quest kind"]', 'major')
+    await js(() => [...document.querySelectorAll('.story-part-quests .quest-row button')].find(b => b.textContent.trim().startsWith('Reward')).click())
+    await js(() => [...document.querySelectorAll('.story-part-quests .quest-row-wrap .treasure-section button')].find(b => b.textContent.trim() === '+ Currency').click())
+    await until(() => [...document.querySelectorAll('.story-part-quests .quest-row button')].some(b => b.textContent.trim() === 'Reward (1)'), 'the quest reward')
+    await sleep(300)
     const quest = (await js(() => window.api.entity.list('quest')))[0]
     if (quest?.name !== 'Find the idol' || quest.kind !== 'major' || quest.partId !== partId || 'level' in quest || !(await treasures()).some(t => t.questId === quest.id)) throw new Error('The quest or its reward was not saved: ' + JSON.stringify(quest))
-    await js(() => [...document.querySelectorAll('.rewards-level .quest-row button')].find(b => b.textContent.trim().startsWith('Reward')).click())
+    await js(() => [...document.querySelectorAll('.story-part-quests .quest-row button')].find(b => b.textContent.trim().startsWith('Reward')).click())
     // Suggest fills the money parcels as printed; the fixture pack has no permanent level 6 item, so parcel 3 stays open.
-    await js(() => [...document.querySelectorAll('.rewards-level button')].find(b => b.textContent.trim() === 'Suggest').click())
-    try { await until(() => document.querySelectorAll('.treasure-slot .treasure-row').length === 5, 'the suggested money parcels') } catch (e) {
+    await js(() => [...document.querySelectorAll('.story-part-treasure button')].find(b => b.textContent.trim() === 'Suggest').click())
+    try { await until(() => document.querySelectorAll('.story-part-treasure .treasure-slot .treasure-row').length === 5, 'the suggested money parcels') } catch (e) {
       // Main's records against the page's, to tell a lost save from a stale page.
       const dir = join(root, 'user', 'adventures', adventureId, 'treasure')
       const files = readdirSync(dir).map(n => n + ' ' + readFileSync(join(dir, n), 'utf8').replace(/\s+/g, ' ').slice(0, 160))
       throw new Error(e.message.split('\n')[0] + '; files ' + JSON.stringify(files) + '; main has ' + JSON.stringify((await treasures()).map(t => t.slot ?? t.money?.text ?? t.item?.compendiumId)) + ', the page ' + JSON.stringify(await js(() => [...document.querySelectorAll('.treasure-slot')].map(s => s.dataset.slot + (s.querySelector('.treasure-row') ? '+' : '')))))
     }
-    // The parcels' 1,210 gp, the idol's 250 and the Lantern's 840 (a level 4 item at level 4 counts as currency).
-    if (await meter() !== '0/1,2300/1210') throw new Error('The meter does not count the suggested parcels: ' + await meter())
-    await js(() => document.querySelector('.treasure-others .treasure-row input[aria-label="Found"]').click())
-    await until(() => document.querySelector('.treasure-others .treasure-row input[aria-label="Found"]').checked, 'the found mark')
     await sleep(300)
     await screenshot('out/treasure-dmg.png')
-    // More potions at a level than the DMG suggests (about three to five, p. 126) draws a warning after Currency.
-    if (await js(() => !!document.querySelector('.rewards-bar[aria-label="Currency"]')?.previousElementSibling?.querySelector('.level-warning'))) throw new Error('A potion warning with no potions')
+
+    // Back on Rewards: the quest's XP planned; the parcels' 1,210 gp, the idol's 250 and the Lantern's 840 placed.
+    await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Rewards')).click())
+    await xpOf(`0/${fightXp + 175}/1750`)
+    await until(() => document.querySelector('.rewards-level-row[aria-selected="true"] .rewards-cell-gold')?.textContent === '0 / 2,300 / 1,210 gp', 'the suggested parcels counted')
+    // The pane corrects outcomes: the idol found, the quest done (offering its reward, as ending a combat does).
+    await until(() => [...document.querySelectorAll('.level-treasure-row')].some(r => r.textContent.includes('a silver idol')) && !!document.querySelector('.level-quest-row'), "the level's treasure and quests")
+    await js(() => [...document.querySelectorAll('.level-treasure-row')].find(r => r.textContent.includes('a silver idol')).querySelector('input[aria-label="Found"]').click())
+    await until(() => document.querySelector('.rewards-level-row[aria-selected="true"] .rewards-cell-gold')?.textContent === '250 / 2,300 / 1,210 gp', 'the idol found')
+    if (!(await treasures()).find(t => t.money?.text === 'a silver idol')?.found) throw new Error('Found was not saved from the Rewards pane')
+    await js(() => document.querySelector('.level-quest-row input[aria-label="Done"]').click())
+    await until(() => [...document.querySelectorAll('.grant-treasure-row')].length === 1, "the quest's reward offered")
+    await js(() => [...document.querySelectorAll('.dialog-shell button')].find(b => b.textContent.trim() === 'Grant treasure').click())
+    await xpOf(`175/${fightXp + 175}/1750`)
+    if (!(await js(id => window.api.entity.get('quest', id), quest.id)).done || !(await treasures()).find(t => t.questId === quest.id)?.found) throw new Error('Done on the Rewards pane did not mark the quest done and grant its reward')
+    if (await js(() => !document.querySelector('.level-quest-row input[aria-label="Done"]').checked)) throw new Error('The quest\'s Done box is not ticked')
+    await sleep(300)
+    await screenshot('out/rewards-overview.png')
+    await js(() => document.querySelector('.level-quest-row input[aria-label="Done"]').click())
+    await xpOf(`0/${fightXp + 175}/1750`)
+    // More potions at a level than the DMG suggests (about three to five, p. 126) draws a warning in its Gold cell.
+    if (await js(() => !!document.querySelector('.rewards-level-row[aria-selected="true"] .rewards-cell-gold .level-warning'))) throw new Error('A potion warning with no potions')
     const draughts = Array.from({ length: 6 }, (_, i) => ({ id: `draught${i}`, createdAt: now, updatedAt: now, partId, item: { compendiumId: 'item9001' } }))
     for (const d of draughts) await js(r => window.api.entity.save('treasure', r), d)
-    await until(() => document.querySelector('.rewards-bar[aria-label="Currency"]')?.previousElementSibling?.querySelector('.level-warning')?.title.startsWith('6 potions at this level'), 'the potion warning')
+    await until(() => document.querySelector('.rewards-level-row[aria-selected="true"] .rewards-cell-gold .level-warning')?.title.startsWith('6 potions at level 4'), 'the potion warning')
     for (const d of draughts) await js(id => window.api.entity.delete('treasure', id), d.id)
-    await until(() => !document.querySelector('.rewards-bar[aria-label="Currency"]')?.previousElementSibling?.querySelector('.level-warning'), 'the potion warning gone')
-    // RC rolls: ten rolled treasures become the slots; the DMG-slotted treasure stays at the level, outside them.
-    await setInput('.rewards-level select[aria-label="Budget"]', 'rc')
-    await until(() => [...document.querySelectorAll('.rewards-level button')].some(b => b.textContent.trim() === 'Roll'), 'the Roll button')
+    await until(() => !document.querySelector('.rewards-level-row[aria-selected="true"] .rewards-cell-gold .level-warning'), 'the potion warning gone')
+    // The Part's link opens its storyline.
+    await js(() => document.querySelector('.rewards-level-row[aria-selected="true"] .rewards-part-link').click())
+    await until(() => document.querySelector('.story-bar .story-title')?.textContent.startsWith('Part 1') && !!document.querySelector('.story-part-pane'), "Part 1's storyline from its link")
+
+    // RC rolls, in the Part's pane: ten rolled treasures become the slots; the DMG-slotted treasure stays at the level, outside them.
+    await setInput('.story-part-treasure select[aria-label="Budget"]', 'rc')
+    await until(() => [...document.querySelectorAll('.story-part-treasure button')].some(b => b.textContent.trim() === 'Roll'), 'the Roll button')
     // A party of one rolls at -8 (RC p. 299), so a level can come up empty (about 1 in 14): every die rolls its highest here,
     // a natural 20 on each line: 5d6 x 10 gp, three 100 gp gems, two 250 gp art objects, and a rare item of level 1d4 + 4 = 8.
     await js(() => { window.__random = Math.random; Math.random = () => 0.999 })
-    await js(() => [...document.querySelectorAll('.rewards-level button')].find(b => b.textContent.trim() === 'Roll').click())
-    await until(() => document.querySelectorAll('.treasure-slot[data-slot^="rc:"]').length > 0, 'the rolled slots')
+    await js(() => [...document.querySelectorAll('.story-part-treasure button')].find(b => b.textContent.trim() === 'Roll').click())
+    await until(() => document.querySelectorAll('.story-part-treasure .treasure-slot[data-slot^="rc:"]').length > 0, 'the rolled slots')
     const plan = (await js(id => window.api.entity.get('part', id), partId))
     await js(() => { Math.random = window.__random })
     if (plan?.treasure?.mode !== 'rc' || plan.treasure.rolled?.length !== 20 || plan.treasure.rolled.some(s => s.kind === 'item' ? s.itemLevel !== 8 || s.rarity !== 'rare' : s.gp !== 5 * 6 * 10 + 3 * 100 + 2 * 250)) throw new Error('The rolled plan was not saved: ' + JSON.stringify(plan))
     // Seven from before the roll and the quest's reward (at this level, outside the slots).
-    if (await js(() => document.querySelectorAll('.treasure-others .treasure-row').length) !== 8) throw new Error('The DMG-slotted treasure is not listed outside the rolled slots')
+    if (await js(() => document.querySelectorAll('.story-part-treasure .treasure-others .treasure-row').length) !== 8) throw new Error('The DMG-slotted treasure is not listed outside the rolled slots')
     await sleep(300)
     await screenshot('out/treasure-rc.png')
 
@@ -934,7 +972,7 @@ app.whenReady().then(async () => {
 
     const confirms = await js(() => window.__confirms)
     clearTimeout(timeout)
-    console.log('COMBAT_SMOKE_OK: a Library creature resolving live in an encounter row, legacy creature converted on open, encounter row preview (template, level adjustment), the session board and level warnings, combat start in main with kit combatants (elite captain, troll regeneration, grouped minions), combat panel, recharge prompt, live pinned card, location trap stat blocks and search, rewards (an encounter planned for a level and a party size, a major quest with its XP and a reward treasure, ending a combat marking its encounter done (earned XP), a skill challenge on a location (a new adventure challenge following the party, edited in place, its own encounter, counted on Rewards, run to success and reset), a skill challenge in the fight (from the Skill challenges tab, one line, its statblock with DCs at the party level, complexity warning, counted in combat), the builder\'s Traps and Items tabs (preview, double click adds; treasure without a place picker), treasure added on a location, the Rewards page: the level\'s encounters and XP per PC against the next level, DMG slots for a party of one, meter, Suggest, found, RC rolls), location traps joining the encounter, encounter diseases, disease name in a power applied to a PC like a condition, the PCs library (search, sort, detail pane), PC lasting conditions (carried into combat, the encounter\'s on top on the Home board, disease stages, adding a condition), PC sheet import (row defenses, panel, PCs page), pinned cards popped out to an OS window and back, trap rows with XP and preview, hidden trap with initiative, triggered trap (Trigger, Disable), trap countermeasures from content-repo clauses (checks, action, part, strip actions, a skill challenge disabling the trap, logged), click-to-apply from effect clauses (a save ends both group highlighted and applied together); confirms: ' + confirms.length + '; screenshots out/home.png, out/pcs-levels.png, out/combat-encounter-preview.png, out/combat-panel.png, out/combat-trap.png, out/combat-trap-countermeasures.png, out/combat-save-group.png, out/location-traps.png, out/treasure-dmg.png, out/treasure-rc.png, out/combat-disease.png, out/pc-diseases.png, out/combat-pc-sheet.png, out/popout-pinned.png')
+    console.log('COMBAT_SMOKE_OK: a Library creature resolving live in an encounter row, legacy creature converted on open, encounter row preview (template, level adjustment), the session board and level warnings, combat start in main with kit combatants (elite captain, troll regeneration, grouped minions), combat panel, recharge prompt, live pinned card, location trap stat blocks and search, rewards (an encounter planned for a level and a party size, a major quest with its XP and a reward treasure, ending a combat marking its encounter done (earned XP), a skill challenge on a location (a new adventure challenge following the party, edited in place, its own encounter, counted on Rewards, run to success and reset), a skill challenge in the fight (from the Skill challenges tab, one line, its statblock with DCs at the party level, complexity warning, counted in combat), the builder\'s Traps and Items tabs (preview, double click adds; treasure without a place picker), treasure added on a location, the Rewards overview: a row per Part with XP per PC, found / placed / budget and encounters done / planned, each cell\'s tooltip, the potion warning, the Part link, the pane\'s Found and Done (granting the reward); the Part\'s pane on the Story page: DMG slots for a party of one, a quest, Suggest, RC rolls), location traps joining the encounter, encounter diseases, disease name in a power applied to a PC like a condition, the PCs library (search, sort, detail pane), PC lasting conditions (carried into combat, the encounter\'s on top on the Home board, disease stages, adding a condition), PC sheet import (row defenses, panel, PCs page), pinned cards popped out to an OS window and back, trap rows with XP and preview, hidden trap with initiative, triggered trap (Trigger, Disable), trap countermeasures from content-repo clauses (checks, action, part, strip actions, a skill challenge disabling the trap, logged), click-to-apply from effect clauses (a save ends both group highlighted and applied together); confirms: ' + confirms.length + '; screenshots out/home.png, out/pcs-levels.png, out/combat-encounter-preview.png, out/combat-panel.png, out/combat-trap.png, out/combat-trap-countermeasures.png, out/combat-save-group.png, out/location-traps.png, out/treasure-dmg.png, out/rewards-overview.png, out/treasure-rc.png, out/combat-disease.png, out/pc-diseases.png, out/combat-pc-sheet.png, out/popout-pinned.png')
     finish(0)
   } catch (err) {
     console.error(err)

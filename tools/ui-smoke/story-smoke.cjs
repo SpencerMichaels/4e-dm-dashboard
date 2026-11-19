@@ -1,8 +1,8 @@
 // Story data (docs/story-and-npcs-plan.md, step 5), end to end: a new adventure's one Arc and Part; a place's Part as a
 // line of its summary ("No Part" and the warning for a place with an encounter and none, the chevron's menu of Parts,
 // Part ▸ in a place's menu, a place inside one taking its Part "from" it, Inherit); the Rewards page's rows as Parts
-// ("Level N · …"), + Part, a quest and a new encounter going into the selected Part, the first level and designed party
-// size changed in place; the encounter builder's frame from its Part ("Part 2 · level 2, for 5 PCs") with today's PCs
+// (level, Part link) and the pane's encounters, quest and treasure, + Part, a quest and loose treasure going into the Part from its
+// pane on the Story page, the first level and designed party size changed in place; the encounter builder's frame from its Part ("Part 2 · level 2, for 5 PCs") with today's PCs
 // beside it; the main commands that reorder Parts (add before the first, move, delete with the content going to the
 // Part taking its level); an adventure from before Parts migrated when it opens; and (step 6) an adventure with a
 // Location event migrated when it opens: the story event on the Story page, "Events here" on the place it links, its
@@ -61,7 +61,7 @@ app.whenReady().then(async () => {
     const menuItem = label => js(l => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent.startsWith(l)).click(), label)
     const parts = async () => (await js(() => window.api.entity.list('part'))).sort((a, b) => a.order - b.order)
     const partLine = () => js(() => document.querySelector('.location-summary .location-fact-part .location-fact-text')?.textContent)
-    const rows = () => js(() => [...document.querySelectorAll('.rewards-level-row')].map(r => r.firstElementChild.textContent).join(' | '))
+    const rows = () => js(() => [...document.querySelectorAll('.rewards-level-row')].map(r => r.querySelector('.rewards-cell-level').textContent + ' ' + r.querySelector('.rewards-part-link').textContent).join(' | '))
 
     await js(() => { window.__confirms = []; window.confirm = m => { window.__confirms.push(m); return true } })
     const adventureId = await js(async () => { const c = await window.api.adventure.create('Bell of Harrowmere'); await window.api.adventure.open(c.id); return c.id })
@@ -127,47 +127,67 @@ app.whenReady().then(async () => {
     await sleep(200)
     await screenshot('out/story-place-part.png')
 
-    // ── Rewards: a row per Part; + Part adds the next level; a quest and a new encounter go into the selected Part ──
+    // ── Rewards: a row per Part; a Part is built on the Story page (+ Part, a quest and loose treasure in its pane) ──
     await nav('Rewards')
     await until(() => !!document.querySelector('.rewards-level-row'), 'the Rewards page')
-    if (await rows() !== 'Level 1 · Part 1') fail('The Rewards rows are wrong: ' + await rows())
-    // The chapel's fight is in Part 1, through the town.
-    await until(() => [...document.querySelectorAll('.level-encounter-row')].some(r => r.textContent.includes('Old Chapel')), "Part 1's encounter")
-    await js(() => document.querySelector('.rewards-add-part').click())
-    await until(() => document.querySelectorAll('.rewards-level-row').length === 2 && document.querySelector('.rewards-level-row[aria-selected="true"]')?.textContent.startsWith('Level 2 · Part 2'), 'the new Part, selected')
+    if (await rows() !== '1 Part 1') fail('The Rewards rows are wrong: ' + await rows())
+    // The chapel's fight is in Part 1, through the town; its place links to its page.
+    await until(() => [...document.querySelectorAll('.level-encounter-row')].some(r => r.textContent.includes('Old Chapel') && r.querySelector('.level-encounter-place')?.textContent === 'Old Chapel'), "Part 1's encounter")
+    if (await js(() => [...document.querySelectorAll('.rewards-page button')].some(b => b.textContent.trim().startsWith('+')))) fail('The Rewards page still builds')
+    await nav('Story')
+    await until(() => !!document.querySelector('.story-add-part'), 'the Parts table')
+    await js(() => document.querySelector('.story-add-part').click())
+    await until(() => document.querySelectorAll('.story-part-row').length === 2 && document.querySelector('.story-part-pane .story-part-pane-name')?.textContent === 'Part 2', 'the new Part, selected')
     const second = (await parts())[1]
     if (second?.name !== 'Level 2' || second.arcId !== arcs[0].id) fail('+ Part did not add the next level in the Arc: ' + JSON.stringify(second))
-    if (await js(() => [...document.querySelectorAll('.level-encounter-row')].length)) fail('The new Part lists another Part\'s encounter')
-    await js(() => [...document.querySelectorAll('.rewards-level .quest-section button')].find(b => b.textContent.trim() === '+ Quest').click())
-    await until(() => !!document.querySelector('.rewards-level .quest-row'), 'the new quest')
+    await js(() => document.querySelector('.story-part-quests .story-add-quest').click())
+    await until(() => !!document.querySelector('.story-part-quests .quest-row'), 'the new quest')
     const quest = (await js(() => window.api.entity.list('quest')))[0]
     if (quest?.partId !== second.id || 'level' in quest) fail('The quest is not in the selected Part: ' + JSON.stringify(quest))
     // Its own treasure goes into the Part too.
-    await js(() => [...document.querySelectorAll('.rewards-level .treasure-others button')].find(b => b.textContent.trim() === '+ Currency').click())
+    await js(() => [...document.querySelectorAll('.story-part-treasure .treasure-others button')].find(b => b.textContent.trim() === '+ Currency').click())
     await until(() => window.api.entity.list('treasure').then(ts => ts.length === 1), 'the treasure')
     const loose = (await js(() => window.api.entity.list('treasure')))[0]
     if (loose.partId !== second.id || 'level' in loose) fail('Loose treasure is not in the selected Part: ' + JSON.stringify(loose))
+    // On Rewards: its row, its quest and treasure in its pane, no other Part's encounter.
+    await nav('Rewards')
+    await until(() => document.querySelectorAll('.rewards-level-row').length === 2, 'two Parts on Rewards')
+    if (await rows() !== '1 Part 1 | 2 Part 2') fail('The Rewards rows with Part 2 are wrong: ' + await rows())
+    await js(id => document.querySelector(`.rewards-level-row[data-id="${id}"]`).click(), second.id)
+    await until(() => !!document.querySelector('.rewards-level .level-quest-row') && !!document.querySelector('.rewards-level .level-treasure-row'), "Part 2's quest and treasure on Rewards")
+    if (await js(() => document.querySelectorAll('.level-encounter-row').length)) fail('The new Part lists another Part\'s encounter')
     await sleep(300)
     await screenshot('out/story-rewards-parts.png')
 
-    // The first level and the designed size change in place: every Part moves with the first.
-    await mouse('.rewards-start-level', 'dblclick')
+    // The first level and the designed size change in place in the adventure's pane: every Part moves with the first.
+    await nav('Story')
+    await until(() => !!document.querySelector('.story-parts'), 'the Parts table again')
+    await js(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    await until(() => !!document.querySelector('.story-adventure-pane .story-start-level'), "the adventure's pane")
+    await mouse('.story-start-level', 'dblclick')
     await until(() => document.activeElement?.getAttribute('aria-label') === 'First level', 'the first level being edited')
     await typeInPlace('3')
-    await until(() => document.querySelector('.rewards-level-row')?.firstElementChild.textContent === 'Level 3 · Part 1', 'the Parts at levels 3 and 4')
-    if (await rows() !== 'Level 3 · Part 1 | Level 4 · Part 2') fail('The rows after the first level changed are wrong: ' + await rows())
-    await mouse('.rewards-party-size', 'dblclick')
+    await until(() => document.querySelector('.story-part-row')?.firstElementChild.textContent === '3', 'the Parts from level 3')
+    await mouse('.story-party-size', 'dblclick')
     await until(() => document.activeElement?.getAttribute('aria-label') === 'Party size', 'the party size being edited')
     await typeInPlace('4')
     await until(() => window.api.adventure.list().then(l => l[0].partySize === 4), 'the designed size saved')
+    await nav('Rewards')
+    await until(() => document.querySelectorAll('.rewards-level-row').length === 2, 'Rewards again')
+    if (await rows() !== '3 Part 1 | 4 Part 2') fail('The rows after the first level changed are wrong: ' + await rows())
+    if (await js(() => document.querySelector('.rewards-size')?.textContent) !== 'For 4 PCs') fail('Rewards does not say the designed party size')
 
     // ── The builder's frame: its Part's level and the designed size; today's PCs beside it when they differ ──
-    await js(() => [...document.querySelectorAll('.rewards-level-row')].find(r => r.textContent.startsWith('Level 4')).click())
-    await until(() => document.querySelector('.rewards-level-row[aria-selected="true"]')?.textContent.startsWith('Level 4'), 'Part 2 selected')
-    await js(() => [...document.querySelectorAll('.level-encounters button')].find(b => b.textContent.trim() === '+ New encounter').click())
+    await js(e => window.api.entity.save('encounter', e), { id: 'vigil', name: 'Chapel Vigil', tags: [], creatures: [], partId: second.id, createdAt: now, updatedAt: now })
+    await js(() => document.activeElement?.blur())
+    wc.sendInputEvent({ type: 'keyDown', keyCode: 'P', modifiers: ['control'] }); wc.sendInputEvent({ type: 'keyUp', keyCode: 'P', modifiers: ['control'] })
+    await until(() => !!document.querySelector('input[placeholder="Type a command or search..."]'), 'the command palette')
+    await js(() => { const i = document.querySelector('input[placeholder="Type a command or search..."]'); i.focus(); document.execCommand('insertText', false, 'Chapel Vigil') })
+    await until(() => [...document.querySelectorAll('[role="option"]')].some(o => o.textContent.endsWith('Chapel VigilEncounter')), 'the encounter in the command palette')
+    await js(() => [...document.querySelectorAll('[role="option"]')].find(o => o.textContent.endsWith('Chapel VigilEncounter')).click())
     await until(() => document.querySelector('.encounter-frame')?.textContent.trim() === 'Part 2 · level 4, for 4 PCs', 'the builder\'s frame from its Part')
     if (await js(() => !!document.querySelector('.encounter-level-note'))) fail('The builder shows today\'s party with no PCs')
-    const made = (await js(() => window.api.entity.list('encounter'))).find(e => e.id !== 'chapel-fight')
+    const made = await js(() => window.api.entity.get('encounter', 'vigil'))
     if (made?.partId !== second.id || 'level' in made || 'partySize' in made) fail('The new encounter is not in the Part: ' + JSON.stringify(made))
     await js(p => window.api.entity.save('player-character', p), { id: 'brannoc', name: 'Brannoc', playerName: '', level: 3, active: true, createdAt: now, updatedAt: now })
     await until(() => document.querySelector('.encounter-level-note')?.textContent.trim() === '· today 1 PC at level 3', "today's PCs beside the frame")
@@ -217,8 +237,8 @@ app.whenReady().then(async () => {
     if (!existsSync(join(dir, 'encounters', '_legacy-gate.json')) || !existsSync(join(dir, 'levels', '_legacy-4.json'))) fail('The originals were not kept')
     await nav('Rewards')
     await until(() => document.querySelectorAll('.rewards-level-row').length === 2, 'the migrated Parts on Rewards')
-    if (await rows() !== 'Level 3 · Part 1 | Level 4 · Part 2') fail('The migrated rows are wrong: ' + await rows())
-    if (await js(() => document.querySelectorAll('.rewards-level-row')[1].lastElementChild.textContent) !== 'Free') fail('The level plan\'s mode is not its Part\'s')
+    if (await rows() !== '3 Part 1 | 4 Part 2') fail('The migrated rows are wrong: ' + await rows())
+    if (!(await js(() => document.querySelectorAll('.rewards-level-row')[1].querySelector('.rewards-cell-gold').title)).includes('(Free: the DMG parcels\' numbers for ')) fail('The level plan\'s mode is not its Part\'s')
     // With no event in it, the sidebar's Story opens the Parts table.
     await nav('Story')
     await until(() => !!document.querySelector('.story-parts .story-part-row') && !document.querySelector('.story-part-page'), 'the Parts table (no story yet)')

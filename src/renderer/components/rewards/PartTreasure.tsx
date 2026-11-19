@@ -1,6 +1,6 @@
 // A Part's treasure plan: how its level's treasure is budgeted (DMG parcels, RC rolls, or free), its slots with the
 // treasure filling each, Suggest for the empty ones, and the treasure at its level outside the slots. Shown in the
-// Rewards page's level pane and the Story page's Part pane.
+// Story page's Part pane (the Rewards page only counts it).
 
 import type { Treasure, TreasureMode, TreasureSlot } from '@common/types'
 import { MODE_LABELS, rollRcLevel, treasureShare } from '@common/rules/treasure'
