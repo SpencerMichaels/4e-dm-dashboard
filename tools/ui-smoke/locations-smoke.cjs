@@ -126,7 +126,7 @@ app.whenReady().then(async () => {
     // ── The top level: the campaign's map with the top-level places as pins, placed from mapPos; one not placed waits in the tray ──
     await until(() => !!document.querySelector('.location-map .location-map-image') && document.querySelectorAll('.location-map .map-pin').length === 2, 'the campaign map and its pins')
     if (await js(() => !!document.querySelector('.location-map-up'))) fail('The top level has a back arrow')
-    if (await js(() => !!document.querySelector('.location-banner .location-party-here, .location-banner .location-show'))) fail('The top level has Show to players or The party is here')
+    if (await js(() => !!document.querySelector('.location-banner .location-party-here, .location-banner .location-show'))) fail('The top level has Show on Player window or The party is here')
     // The map box fits the window under the banner (the page never scrolls), the whole map fitted and centred in it.
     const fit = await js(() => {
       const main = document.querySelector('.location-page').parentElement, m = document.querySelector('.location-map').getBoundingClientRect(), l = document.querySelector('.location-map-layer').getBoundingClientRect()
@@ -539,7 +539,7 @@ app.whenReady().then(async () => {
     await js(c => window.api.entity.save('connection', c), { id: 'shed-path', a: 'shed', b: 'market', createdAt: now, updatedAt: now })
     await until(() => !!document.querySelector('.location-tray-place[data-id="shed"]'), 'the shed in the strip')
     await js(() => document.querySelector('.map-connection[data-a="inn"] .map-connection-hit').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300, button: 2 })))
-    await until(() => [...document.querySelectorAll('.location-menu button')].some(b => b.textContent === 'RemoveDel'), 'Del beside Remove in the connection\'s menu')
+    await until(() => [...document.querySelectorAll('.location-menu button')].some(b => b.textContent === 'DeleteDel'), 'Del beside Delete in the connection\'s menu')
     await js(() => window.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))
     // Typing in its note: Delete is the note's.
     await js(() => document.querySelector('.map-connection[data-a="inn"] .map-connection-hit').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })))
@@ -569,7 +569,7 @@ app.whenReady().then(async () => {
     await until(() => Promise.all([window.api.entity.get('location', 'shed'), window.api.entity.list('connection')]).then(([l, cs]) => !l && cs.length === 1 && cs[0].b === 'abbey'), 'the shed and its connection deleted')
     await until(() => !document.querySelector('.location-summary') && !document.querySelector('.location-tray-place[data-id="shed"]'), 'the shed gone from the page')
 
-    // ── Show map to players: only pins revealed or with PCs there, named, with PC chips; it follows as PCs move ──
+    // ── Show map on Player window: only pins revealed or with PCs there, named, with PC chips; it follows as PCs move ──
     await js(() => document.querySelector('.location-show-map').click())
     let player
     for (let i = 0; i < 50 && !player; i++) { player = BrowserWindow.getAllWindows().find(w => w !== win && !w.webContents.isLoading() && w.webContents.getURL().includes('player')); if (!player) await sleep(100) }
@@ -588,7 +588,7 @@ app.whenReady().then(async () => {
     await mouse(pin('inn'), 'contextmenu')
     await until(() => !!document.querySelector('.location-menu'), 'the pin\'s menu')
     const items = await js(() => [...document.querySelectorAll('.location-menu > button, .location-menu > .location-menu-sub > button')].map(b => b.textContent).join('|'))
-    if (items !== 'Open Tidewatch InnEnter|Move PCs|Show to players|Connect to…|Move pinShift+drag|Remove from map|DeleteDel') fail('The pin\'s menu is wrong: ' + items)
+    if (items !== 'Open Tidewatch InnEnter|Move PCs|Hidden|Connect to…|Move pinShift+drag|Remove from map|DeleteDel') fail('The pin\'s menu is wrong: ' + items)
     await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Move PCs').click())
     await until(() => document.querySelectorAll('.location-menu .location-menu-sub .record-menu button').length === 3, 'the Move PCs submenu')
     if (await js(() => [...document.querySelectorAll('.location-menu-sub .record-menu button')].map(b => b.textContent).join('|')) !== 'All PCs|Brannocin Nave|Ilsain Nave') fail('The Move PCs submenu is wrong')
@@ -606,10 +606,11 @@ app.whenReady().then(async () => {
     await mouse('.location-menu [aria-haspopup="menu"]', 'dblclick')
     await until(() => Promise.all(['brannoc', 'ilsa'].map(id => window.api.entity.get('player-character', id))).then(ps => ps.every(p => p.locationId === 'market')), 'all PCs moved to the market')
     await untilPlayer('chapel:Old Chapel, market:BIMarket Square', 'the PCs at the market, the inn hidden again')
-    // Show to players from the menu reveals the inn.
+    // Unticking Hidden in the menu reveals the inn (a checked item while hidden, with the eye-off's box).
     await mouse(pin('inn'), 'contextmenu')
     await until(() => !!document.querySelector('.location-menu'), 'the inn\'s menu')
-    await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Show to players').click())
+    if (await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Hidden')?.getAttribute('aria-checked')) !== 'true') fail('Hidden is not checked for the hidden inn')
+    await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Hidden').click())
     await untilPlayer('chapel:Old Chapel, market:BIMarket Square, inn:Tidewatch Inn', 'the inn revealed')
     await until(s => !document.querySelector(s).classList.contains('hidden-pin'), 'the inn no longer faded', pin('inn'))
     // The party's PC chips drag onto a pin.

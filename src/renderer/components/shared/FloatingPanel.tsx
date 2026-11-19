@@ -134,7 +134,7 @@ export function FloatingPanel({
         {popoutKey && (
           <button onClick={() => setInWindow(true)} title="Open in its own window" aria-label="Open in its own window"
             style={{ background: 'none', border: 'none', cursor: 'pointer', lineHeight: 1, color: 'var(--muted)', padding: 0, display: 'inline-flex' }}>
-            <Icon name="app-window" size={12} />
+            <Icon name="square-arrow-up-right-exit" size={12} />
           </button>
         )}
         {onClose && (

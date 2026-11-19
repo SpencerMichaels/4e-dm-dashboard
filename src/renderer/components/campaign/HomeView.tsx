@@ -150,7 +150,7 @@ export function HomeView() {
                   display: 'inline-flex',
                 }}
               >
-                <Icon name="x" />
+                <Icon name="trash" />
               </button>
             </div>
           ))}

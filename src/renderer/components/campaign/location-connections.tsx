@@ -62,7 +62,7 @@ export interface ConnectionActions {
 
 export const ConnectionActionsContext = createContext<ConnectionActions>({ follow: () => {}, select: () => {}, menu: () => {} })
 
-/** A connection's menu: Secret, One-way (and Reverse direction), Note…, Remove. */
+/** A connection's menu: Secret, One-way (and Reverse direction), Straighten, Note…, Delete. */
 export function connectionMenu(c: Connection, actions: ConnectionActions): MenuItem[] {
   return [
     { label: 'Secret', checked: !!c.secret, title: 'The players don\'t know of it (drawn dashed)', onSelect: () => void saveConnection(c, { secret: c.secret ? undefined : true }) },
@@ -70,7 +70,7 @@ export function connectionMenu(c: Connection, actions: ConnectionActions): MenuI
     ...(arcOf(c) ? [{ label: 'Straighten', icon: 'minus', title: 'A straight line again', onSelect: () => void saveConnection(c, { arc: undefined }) } as MenuItem] : []),
     ...(c.oneWay ? [{ label: 'Reverse direction', icon: 'arrow-left-right', onSelect: () => { const r = reversed(c); void saveConnection(c, { a: r.a, b: r.b, arc: r.arc }) } } as MenuItem] : []),
     { label: 'Note…', icon: 'notebook-pen', separated: true, onSelect: () => actions.select(c.id, true) },
-    { label: 'Remove', icon: 'trash', hint: 'Del', danger: true, separated: true, onSelect: () => void window.api.entity.delete('connection', c.id) },
+    { label: 'Delete', icon: 'trash', hint: 'Del', danger: true, separated: true, onSelect: () => void window.api.entity.delete('connection', c.id) },
   ]
 }
 
@@ -148,7 +148,7 @@ export function ConnectionPane({ connection: stored, editNote }: { connection: C
         </span>
         <span className="sb-header-actions">
           <button className="sb-icon-btn location-connection-remove" onClick={() => void window.api.entity.delete('connection', c.id)}
-            aria-label="Remove connection" title="Remove this connection (Del)"><Icon name="trash" /></button>
+            aria-label="Remove connection" title="Remove this connection (Del)"><Icon name="x" /></button>
         </span>
       </div>
       <dl className="location-facts">

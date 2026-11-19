@@ -1,7 +1,7 @@
 // A location's page, one level of the campaign's places at a time (location-tree.ts, location-map.ts): the place to
 // read and run at the table. The campaign's top level is the same page (its name, the campaign's map, the top-level
-// places). A banner (its image, the path of places holding it, its name; icons after the name: Show to players, Show map
-// to players, map or table, The party is here, ⋯), then at the left the places in it, as pins on its map or as a table
+// places). A banner (its image, the path of places holding it, its name; icons after the name: Show on Player window, Show map
+// on Player window, map or table, The party is here, ⋯), then at the left the places in it, as pins on its map or as a table
 // (location-map.tsx), and at the right one location at a time (location-pane.tsx): this one, or the place or event
 // selected. No edit mode: text is edited in place by double click, pins move by Shift+drag, a menu (right click, or ⋯)
 // holds the rest. Esc steps back one thing at a time: a field, a menu or dialog, a picker, Move pin, the selection.
@@ -215,7 +215,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
     const away = pcs.filter(pc => pc.locationId !== id)
     const where = (pc: typeof pcs[number]) => locations.find(x => x.id === pc.locationId)?.name
     return [
-      { label: `Open ${l.name || 'it'}`, icon: 'square-arrow-up-right-exit', hint: 'Enter', onSelect: () => open(id) },
+      { label: `Open ${l.name || 'it'}`, icon: 'arrow-right', hint: 'Enter', onSelect: () => open(id) },
       ...(!l.event && away.length ? [{
         label: 'Move PCs', icon: 'users', title: 'Double click: all PCs', onDoubleClick: () => void movePcs(pcs.map(pc => pc.id), id),
         submenu: [
@@ -223,7 +223,8 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
           ...away.map((pc, i): MenuItem => ({ label: pc.name || '?', dot: pc.color ?? 'var(--muted)', hint: where(pc) ? `in ${where(pc)}` : undefined, separated: i === 0, onSelect: () => void movePcs([pc.id], id) })),
         ],
       } as MenuItem] : []),
-      ...(!l.event ? [{ label: l.revealed ? 'Hide from players' : 'Show to players', icon: l.revealed ? 'eye-off' : 'eye', separated: true, onSelect: () => void saveLocation(l, { revealed: l.revealed ? undefined : true }) } as MenuItem] : []),
+      // Visible or hidden to players is the eye's (Player window sends are the monitor's): a checked item.
+      ...(!l.event ? [{ label: 'Hidden', icon: 'eye-off', checked: !l.revealed, title: 'Hidden from players (a hidden place shows on the Player window\'s map while PCs are there)', separated: true, onSelect: () => void saveLocation(l, { revealed: l.revealed ? undefined : true }) } as MenuItem] : []),
       ...(!l.event ? [{ label: 'Connect to…', icon: 'link', title: 'A way from here to another place (or Shift+right drag to a pin)', onSelect: () => connectFrom(id) } as MenuItem] : []),
       ...(!l.event && l.mapPos && map && !table ? [{ label: 'Move pin', icon: 'move', hint: 'Shift+drag', onSelect: () => { select(id); setPlacing(id) } } as MenuItem] : []),
       ...(!l.event && l.mapPos ? [{ label: 'Remove from map', icon: 'map-pin-off', onSelect: () => { undo.current.push({ id, pos: l.mapPos }); void saveLocation(l, { mapPos: undefined }) } } as MenuItem] : []),
@@ -237,7 +238,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
     ] : []),
     ...(!mapOnly && here.location && !isEvent ? [{ label: 'Connect to…', icon: 'link', title: 'A way from here to another place', onSelect: () => connectFrom(here.location!.id) } as MenuItem] : []),
     ...(!isEvent ? [
-      { label: here.mapImageId ? 'Replace map' : 'Add map', icon: 'map', title: 'A map of this place, seen from above: its places are pins on it', separated: !mapOnly && !!here.location, onSelect: () => void pickMap() },
+      { label: here.mapImageId ? 'Replace map' : 'Add map', icon: 'image', title: 'A map of this place, seen from above: its places are pins on it', separated: !mapOnly && !!here.location, onSelect: () => void pickMap() },
       ...(map ? [{ label: 'Remove map', icon: 'image-off', onSelect: () => onSetMap({ mapImageId: undefined, mapSketch: undefined, mapRotation: undefined }) }] : []),
       ...(map ? [{ label: 'Rotate', icon: 'rotate-cw', title: 'Turn the map a quarter turn clockwise', onSelect: rotate }] : []),
       ...(map ? [{ label: 'Renumber', icon: 'hash', title: 'Number the places on the map in reading order', onSelect: () => setRenumbering(true) }] : []),
@@ -326,13 +327,13 @@ function PartyMark({ here }: { here: Here }) {
   const name = (id: string) => locations.find(l => l.id === id)?.name ?? '?'
   const text = at.length === 1 ? (at[0] === here.id ? 'The party is here' : `Party: ${name(at[0])}`) : `Party split: ${at.map(name).join(', ')}`
   const title = pcs.map(pc => `${pc.name || '?'}: ${pc.locationId && locations.some(l => l.id === pc.locationId) ? name(pc.locationId) : 'nowhere'}`).join('\n')
-  return <span className="location-party-mark" title={title}><Icon name="users" />{text}</span>
+  return <span className="location-party-mark" title={title}><Icon name="map-pin" />{text}</span>
 }
 
 /**
  * The banner: its image (also the Player window's background) about 180px tall with the path and the name over a dark
  * gradient at its foot, or a plain name bar without one. Double click the name to rename. Icons, same size, right after
- * the name: Show to players, Show map to players and map or table (with a map), The party is here, ⋯ (images, the map,
+ * the name: Show on Player window, Show map on Player window and map or table (with a map), The party is here, ⋯ (images, the map,
  * Renumber; also on a right click). Where the party is, at the right. Nothing under it scrolls, so it keeps its height.
  */
 function LocationBanner({ here, imageId, onRename, table, onToggleView, onPartyHere, onMenu }: {
@@ -355,10 +356,10 @@ function LocationBanner({ here, imageId, onRename, table, onToggleView, onPartyH
   const eventMark = location?.event && <span className="location-event-mark" title="An event: something that happens in the place holding it" style={{ display: 'inline-flex', flexShrink: 0 }}><Icon name="zap" label="Event" /></span>
   const icons = (
     <span className="sb-header-actions location-banner-icons" style={url ? { margin: 0, flexShrink: 0, fontFamily: 'var(--font-ui)', textShadow: 'none', filter: 'drop-shadow(0 1px 2px var(--overlay))' } : undefined}>
-      {location && <button className="sb-icon-btn location-show" onClick={() => showLocation(location)} aria-label="Show to players"
-        title="Show this location on the Player window (its banner and name)"><Icon name="eye" /></button>}
-      {map && <button className="sb-icon-btn location-show-map" onClick={() => showMap(here.id ?? null)} aria-label="Show map to players"
-        title="Show the map on the Player window (revealed places and the PCs only)"><Icon name="monitor" /></button>}
+      {location && <button className="sb-icon-btn location-show" onClick={() => showLocation(location)} aria-label="Show on Player window"
+        title="Show on Player window (its banner and name)"><Icon name="monitor" /></button>}
+      {map && <button className="sb-icon-btn location-show-map" onClick={() => showMap(here.id ?? null)} aria-label="Show map on Player window"
+        title="Show map on Player window (revealed places and the PCs only)"><Icon name="monitor-play" /></button>}
       {map && <button className="sb-icon-btn location-view-toggle" onClick={onToggleView} aria-label={table ? 'Show the map' : 'Show as a table'}
         title={table ? 'Show the map' : 'Show the places as a table'}><Icon name={table ? 'map' : 'table'} /></button>}
       {location && !location.event && <button className="sb-icon-btn location-party-here" onClick={onPartyHere} aria-label="The party is here"

@@ -413,7 +413,7 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: 
         {/* Right after the name, as an entry's controls are (key, name, icons; nothing centred). */}
         <span className="sb-header-actions" style={{ marginLeft: 2 }}>
           <button className="sb-icon-btn location-summary-open" onClick={() => onOpen(place.id)} aria-label="Open its page" title="Open its page (Enter, or double click)">
-            <Icon name="square-arrow-up-right-exit" /></button>
+            <Icon name="arrow-right" /></button>
           {!place.event && <button className="sb-icon-btn location-summary-hidden" aria-pressed={!place.revealed} aria-label={hiddenTitle} title={hiddenTitle}
             onClick={() => save({ revealed: place.revealed ? undefined : true })}><Icon name={place.revealed ? 'eye' : 'eye-off'} /></button>}
         </span>
@@ -437,7 +437,7 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: 
             </span>
           ))}
         </Fact>}
-        {!place.event && connected && <Fact kind="connected" icon="route" label="Connected to"><span className="location-summary-connected"><ConnectedTo id={place.id} /></span></Fact>}
+        {!place.event && connected && <Fact kind="connected" icon="link" label="Connected to"><span className="location-summary-connected"><ConnectedTo id={place.id} /></span></Fact>}
         {!place.event && (inside.length > 0 || hasMap) && <Fact kind="inside" icon="layers" label="Inside">
           <a href="#" className="location-fact-inside-link" title={`Open ${place.name || 'it'}`} onClick={e => { e.preventDefault(); onOpen(place.id) }}>
             {inside.length ? `${inside.length} ${inside.length === 1 ? 'place' : 'places'}` : 'Map'}

@@ -9,7 +9,7 @@ import { Icon } from '../shared/Icon'
 export interface MenuItem {
   label: React.ReactNode
   icon?: string
-  /** A toggle (Secret, One-way): a checkbox in place of its icon. */
+  /** A toggle (Secret, One-way): a checkbox in place of its icon; with an icon (Hidden: eye-off), a check after its label. */
   checked?: boolean
   /** A color dot before the label (a PC's). */
   dot?: string
@@ -68,10 +68,11 @@ function MenuList({ items, onClose, sub, style, className, label }: {
             aria-haspopup={item.submenu ? 'menu' : undefined} aria-expanded={item.submenu ? open === i : undefined}
             onClick={() => { if (item.submenu) { openSub(i); return } onClose(); item.onSelect?.() }}
             onDoubleClick={item.onDoubleClick && (() => { onClose(); item.onDoubleClick!() })}>
-            {item.checked !== undefined ? <Icon name={item.checked ? 'square-check' : 'square'} /> : item.icon && <Icon name={item.icon} />}
+            {item.checked !== undefined && !item.icon ? <Icon name={item.checked ? 'square-check' : 'square'} /> : item.icon && <Icon name={item.icon} />}
             {item.dot && <span className="location-menu-dot" style={{ background: item.dot }} />}
             <span>{item.label}</span>
             {item.hint && <span className="location-menu-hint">{item.hint}</span>}
+            {item.checked !== undefined && item.icon && <span className="location-menu-hint" style={{ visibility: item.checked ? 'visible' : 'hidden' }}><Icon name="check" label={item.checked ? 'on' : undefined} /></span>}
             {item.submenu && <span className="location-menu-hint"><Icon name="chevron-right" /></span>}
           </button>
         )

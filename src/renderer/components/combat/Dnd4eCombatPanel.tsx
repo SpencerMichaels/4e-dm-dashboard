@@ -87,7 +87,7 @@ export function Dnd4eCombatPanel({
                 background: 'transparent', border: 'none', cursor: 'pointer',
                 color: 'inherit', padding: 2, fontSize: 12, lineHeight: 1,
                 display: 'inline-flex', alignItems: 'center',
-              }}><Icon name="external-link" /></button>
+              }}><Icon name="square-arrow-up-right-exit" /></button>
           )}
         </span>
         {c.isPC ? <span>{sheet ? sheetSubtitle(sheet) : c.playerName}</span> : <span>Level {sb.level} {(() => {
