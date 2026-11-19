@@ -30,9 +30,10 @@ export function InPlaceText({ value, shown, onCommit, autoEdit, onEditEnd, class
     if (!editing || !el) return
     el.textContent = value
     el.focus()
-    const range = document.createRange()
+    // In its own window (a popped-out pane's, or the DM window's).
+    const range = el.ownerDocument.createRange()
     range.selectNodeContents(el)
-    const sel = window.getSelection()
+    const sel = el.ownerDocument.getSelection()
     sel?.removeAllRanges()
     sel?.addRange(range)
   }, [editing])

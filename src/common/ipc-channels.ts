@@ -108,6 +108,8 @@ export const CMD = {
   // Scene
   SCENE_SET: 'scene:set',
   PLAYER_WINDOW_SHOW: 'player-window:show',
+  /** Raises the DM window (a link in a popped-out pane opens its page there). */
+  DM_WINDOW_FOCUS: 'dm-window:focus',
 } as const
 
 // Broadcasts (main process → all renderers via send)

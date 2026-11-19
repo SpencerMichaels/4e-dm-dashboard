@@ -26,6 +26,7 @@ import { RecordHeaderContext } from '../shared/record-header'
 import { ConfirmDialog } from '../shared/ConfirmDialog'
 import { Modal } from '../shared/Modal'
 import { Icon } from '../shared/Icon'
+import { useHostWindow } from '../shared/host-window'
 import { Menu } from '../adventure/location-menus'
 
 type Save = (patch: Partial<Npc>) => void
@@ -87,6 +88,7 @@ const typingIn = (t: HTMLElement | null) => !!t && (['INPUT', 'TEXTAREA', 'SELEC
 /** Its creature's state and actions, shared by its line among the facts and its block under them. */
 export function useCreatureControls(npc: Npc, save: Save) {
   const info = useNpcCreature(npc)
+  const win = useHostWindow()
   const adventureId = useAdventureStore(s => s.adventureId)
   const [open, setOpenState] = useState(readOpen)
   const [picking, setPicking] = useState(false)
@@ -174,13 +176,15 @@ export function useCreatureControls(npc: Npc, save: Save) {
   useEffect(() => {
     if (!info || picking) return
     const key = (e: KeyboardEvent) => {
-      if (e.key !== 'e' || e.ctrlKey || e.metaKey || e.altKey || typingIn(e.target as HTMLElement) || document.querySelector('[role="dialog"], [role="menu"]')) return
+      if (e.key !== 'e' || e.ctrlKey || e.metaKey || e.altKey || typingIn(e.target as HTMLElement) || win.document.querySelector('[role="dialog"], [role="menu"]')) return
       e.preventDefault()
       void toggle.current()
     }
-    window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
-  }, [!!info, picking])
+    // On its own window; in a popped-out pane before the key would go on to the DM window.
+    const popped = win !== window
+    win.addEventListener('keydown', key, popped)
+    return () => win.removeEventListener('keydown', key, popped)
+  }, [!!info, picking, win])
 
   // The agent's current_entry: its own creature, while it shows (only with the agent connection on).
   const agent = useUiStore(s => s.agentConnection)

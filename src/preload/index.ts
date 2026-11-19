@@ -178,6 +178,11 @@ const api = {
     show: () => ipcRenderer.invoke(CMD.PLAYER_WINDOW_SHOW),
   },
 
+  // The DM window (a link in a popped-out pane opens its page there)
+  dmWindow: {
+    focus: () => ipcRenderer.invoke(CMD.DM_WINDOW_FOCUS),
+  },
+
   // Sync listeners
   on: {
     adventureState: (callback: (state: Record<string, unknown> | null) => void) => {

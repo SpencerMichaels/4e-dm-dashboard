@@ -94,7 +94,7 @@ export function NotesEditor({ value, onChange, editable, placeholder, label, cla
   }, [editor, value])
   return <>
     <EditorContent editor={editor} className={`notes-editor${editable ? ' editing' : ''}${className ? ' ' + className : ''}`} style={style} />
-    {linkBox && editor && <LinkBox {...linkBox} onClose={() => { setLinkBox(null); editor.commands.focus() }}
+    {linkBox && editor && <LinkBox doc={editor.view.dom.ownerDocument} {...linkBox} onClose={() => { setLinkBox(null); editor.commands.focus() }}
       onApply={href => { applyLink(editor, href); setLinkBox(null) }} />}
   </>
 }
@@ -114,12 +114,12 @@ function applyLink(editor: Editor, address: string) {
 }
 
 /** The link box under the selection: Enter applies, Escape or leaving it cancels. */
-function LinkBox({ top, left, href, onApply, onClose }: { top: number; left: number; href: string; onApply: (href: string) => void; onClose: () => void }) {
+function LinkBox({ doc, top, left, href, onApply, onClose }: { doc: Document; top: number; left: number; href: string; onApply: (href: string) => void; onClose: () => void }) {
   const [value, setValue] = useState(href)
   // The clipboard's address arrives a moment later; it fills the box unless something was typed.
   useEffect(() => setValue(v => v || href), [href])
   return createPortal(
-    <div className="stat-block-4e link-box" style={{ position: 'fixed', top, left: Math.min(left, window.innerWidth - 336) }}>
+    <div className="stat-block-4e link-box" style={{ position: 'fixed', top, left: Math.min(left, (doc.defaultView ?? window).innerWidth - 336) }}>
       <input autoFocus className="ghost" value={value} onChange={e => setValue(e.target.value)} placeholder="https://…" aria-label="Link address"
         onKeyDown={e => {
           if (e.key === 'Enter') { e.preventDefault(); onApply(value) }
@@ -128,5 +128,6 @@ function LinkBox({ top, left, href, onApply, onClose }: { top: number; left: num
         onBlur={onClose} />
       <div className="link-box-hint">Enter to link · empty to unlink · Esc to cancel</div>
     </div>,
-    document.body)
+    // In the note's own window (a popped-out pane's, or the DM window's).
+    doc.body)
 }

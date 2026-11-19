@@ -54,10 +54,14 @@ function mirrorDocument(child: Document): () => void {
   return () => { headObserver.disconnect(); themeObserver.disconnect() }
 }
 
-/** Keys the popout's own elements didn't handle go to the DM window, where the hotkeys listen. */
-function forwardKeys(child: Window): () => void {
+/**
+ * Keys the popout's own elements didn't handle go to the DM window, where the hotkeys listen; the window's own keys
+ * (`own`: true when it took the key) come first.
+ */
+function forwardKeys(child: Window, own: { current?: (e: KeyboardEvent) => boolean }): () => void {
   const onKey = (e: KeyboardEvent) => {
     if (e.defaultPrevented) return
+    if (own.current?.(e)) { e.preventDefault(); return }
     const t = e.target as HTMLElement | null
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable) && e.key !== 'Escape') return
     const forwarded = new KeyboardEvent('keydown', {
@@ -75,7 +79,11 @@ function forwardKeys(child: Window): () => void {
  * While `open`, keeps an OS window for `key` and returns the element to portal into (null until ready).
  * `onClosed` runs when the DM closes the window (not when `open` turns false).
  */
-export function usePopoutWindow(key: string, open: boolean, opts: { title: string; width?: number; height?: number; onClosed: () => void; boundsKey?: string }): HTMLElement | null {
+export function usePopoutWindow(key: string, open: boolean, opts: {
+  title: string; width?: number; height?: number; onClosed: () => void; boundsKey?: string
+  /** The window's own keys, after its elements' and before the DM window's: true when it took the key (not forwarded). */
+  onKey?: (e: KeyboardEvent) => boolean
+}): HTMLElement | null {
   const [container, setContainer] = useState<HTMLElement | null>(null)
   const { title, width = 420, height = 600, onClosed } = opts
   // Several windows of one sort (stat blocks) share where the last one was.
@@ -83,6 +91,8 @@ export function usePopoutWindow(key: string, open: boolean, opts: { title: strin
   // The latest callback: the window outlives renders.
   const closedRef = useRef(onClosed)
   closedRef.current = onClosed
+  const keyRef = useRef(opts.onKey)
+  keyRef.current = opts.onKey
 
   useEffect(() => {
     if (!open) return
@@ -98,7 +108,7 @@ export function usePopoutWindow(key: string, open: boolean, opts: { title: strin
     root.style.cssText = 'height: 100vh; overflow: auto;'
     doc.body.appendChild(root)
     const stopMirror = mirrorDocument(doc)
-    const stopKeys = forwardKeys(child)
+    const stopKeys = forwardKeys(child, keyRef)
 
     let closing = false
     const onUnload = () => {

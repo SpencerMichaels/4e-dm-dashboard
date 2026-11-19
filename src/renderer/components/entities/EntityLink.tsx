@@ -9,6 +9,7 @@ import { Node } from '@tiptap/core'
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
 import { entityKind, type EntityKind } from './entity-kinds'
 import { missingName } from '../shared/missing'
+import { windowOf } from '../shared/host-window'
 import { useOpenEntity } from './entity-open'
 
 /** `kind:id`, the target of an entity link. */
@@ -99,10 +100,11 @@ export function EntityChip({ kind, id, label, editable }: { kind: EntityKind; id
         open(kind.key, id)
       }}>{name}</a>
     {card && Card && info && createPortal(
-      <div className="stat-block-4e entity-card" role="tooltip" style={{ position: 'fixed', top: card.bottom + 4, left: Math.min(card.left, window.innerWidth - 336) }}>
+      <div className="stat-block-4e entity-card" role="tooltip" style={{ position: 'fixed', top: card.bottom + 4, left: Math.min(card.left, windowOf(ref.current).innerWidth - 336) }}>
         <div className="sb-header"><span className="sb-name">{info.name}</span><span style={{ fontWeight: 'normal' }}>{kind.label[0].toUpperCase() + kind.label.slice(1)}</span></div>
         <Card info={info} />
       </div>,
-      document.body)}
+      // In the link's own window (a popped-out pane's, or the DM window's).
+      ref.current?.ownerDocument.body ?? document.body)}
   </>
 }

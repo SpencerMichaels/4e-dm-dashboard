@@ -1,5 +1,6 @@
 import { useEffect, useCallback, useId } from 'react'
 import { X } from 'lucide-react'
+import { useHostWindow } from './host-window'
 
 interface ModalProps {
   /** The header title (4ecb's dialog contract: branded header with the title and a close x). */
@@ -31,10 +32,12 @@ export function Modal({
     [onClose],
   )
 
+  // Its own window's keys (a dialog in a popped-out pane listens there).
+  const win = useHostWindow()
   useEffect(() => {
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [handleKeyDown])
+    win.addEventListener('keydown', handleKeyDown)
+    return () => win.removeEventListener('keydown', handleKeyDown)
+  }, [handleKeyDown, win])
 
   const handleOverlayClick = useCallback(() => {
     if (closeOnOverlayClick) onClose()

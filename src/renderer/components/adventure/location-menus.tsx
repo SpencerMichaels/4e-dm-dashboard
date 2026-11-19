@@ -5,6 +5,7 @@
 
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Icon } from '../shared/Icon'
+import { windowOf } from '../shared/host-window'
 
 export interface MenuItem {
   label: React.ReactNode
@@ -28,7 +29,7 @@ export interface MenuItem {
 /** Moves focus among a menu's own items (not its submenu's). */
 function stepFocus(menu: HTMLElement, delta: number) {
   const items = [...menu.querySelectorAll<HTMLButtonElement>(':scope > button, :scope > .location-menu-sub > button')]
-  const i = items.indexOf(document.activeElement as HTMLButtonElement)
+  const i = items.indexOf(menu.ownerDocument.activeElement as HTMLButtonElement)
   items[(i + delta + items.length) % items.length]?.focus()
 }
 
@@ -46,7 +47,7 @@ function MenuList({ items, onClose, sub, style, className, label }: {
   const [left, setLeft] = useState(false)
   useEffect(() => { ref.current?.querySelector<HTMLButtonElement>(':scope > button, :scope > .location-menu-sub > button')?.focus() }, [])
   // A submenu that would leave the window opens to the left.
-  useLayoutEffect(() => { if (sub && ref.current && ref.current.getBoundingClientRect().right > window.innerWidth) setLeft(true) }, [])
+  useLayoutEffect(() => { if (sub && ref.current && ref.current.getBoundingClientRect().right > windowOf(ref.current).innerWidth) setLeft(true) }, [])
   const openSub = (i: number) => setOpen(i)
   return (
     <div ref={ref} role="menu" aria-label={label} className={`record-menu location-menu${left ? ' left' : ''}${className ? ' ' + className : ''}`} style={style}
@@ -97,12 +98,15 @@ export function Menu({ items, x, y, onClose, label }: { items: MenuItem[]; x: nu
   const [at, setAt] = useState({ left: x, top: y })
   useLayoutEffect(() => {
     const r = ref.current?.firstElementChild?.getBoundingClientRect()
-    if (r) setAt({ left: Math.max(4, Math.min(x, window.innerWidth - r.width - 8)), top: Math.max(4, Math.min(y, window.innerHeight - r.height - 8)) })
+    const win = windowOf(ref.current)
+    if (r) setAt({ left: Math.max(4, Math.min(x, win.innerWidth - r.width - 8)), top: Math.max(4, Math.min(y, win.innerHeight - r.height - 8)) })
   }, [x, y])
   useEffect(() => {
+    // Its own window's (the DM window's, or a popped-out pane's).
+    const win = windowOf(ref.current)
     const close = () => onClose()
-    window.addEventListener('mousedown', close)
-    return () => window.removeEventListener('mousedown', close)
+    win.addEventListener('mousedown', close)
+    return () => win.removeEventListener('mousedown', close)
   }, [onClose])
   return <div ref={ref} style={{ position: 'fixed', left: at.left, top: at.top, zIndex: 1000 }}>
     <MenuList items={items} onClose={onClose} label={label} style={{ position: 'static' }} />

@@ -3,7 +3,7 @@ import { CMD, SYNC } from '@common/ipc-channels'
 import dnd4e from '../../common/rules/dnd4e'
 import { withConditionText } from '@common/rules/condition-text'
 import { playerMap } from '@common/location-map'
-import { broadcastToAll, getPlayerWindow, createPlayerWindow } from '../windows'
+import { broadcastToAll, getDmWindow, getPlayerWindow, createPlayerWindow } from '../windows'
 import * as store from '../data/adventure-store'
 import type { Location, PlayerCharacter, SceneState } from '@common/types'
 
@@ -26,6 +26,12 @@ export function registerSystemHandlers(): void {
   ipcMain.handle(CMD.PLAYER_WINDOW_SHOW, async () => {
     if (!getPlayerWindow()) createPlayerWindow()
     else getPlayerWindow()?.focus()
+  })
+
+  // A hidden window (the UI tests') stays hidden: focus would show it.
+  ipcMain.handle(CMD.DM_WINDOW_FOCUS, async () => {
+    const win = getDmWindow()
+    if (win?.isVisible()) { if (win.isMinimized()) win.restore(); win.focus() }
   })
 
   ipcMain.handle(CMD.SCENE_SET, async (_e, scene: SceneState) => {

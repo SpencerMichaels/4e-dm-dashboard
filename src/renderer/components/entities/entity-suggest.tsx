@@ -15,7 +15,7 @@ let creating = false
 
 interface ListHandle { onKeyDown: (props: SuggestionKeyDownProps) => boolean }
 
-const EntityList = forwardRef<ListHandle, SuggestionProps<EntityHit, EntityHit>>(function EntityList({ items, command, clientRect }, ref) {
+const EntityList = forwardRef<ListHandle, SuggestionProps<EntityHit, EntityHit>>(function EntityList({ items, command, clientRect, editor }, ref) {
   const [selected, setSelected] = useState(0)
   useEffect(() => setSelected(0), [items])
   useImperativeHandle(ref, () => ({
@@ -30,7 +30,7 @@ const EntityList = forwardRef<ListHandle, SuggestionProps<EntityHit, EntityHit>>
   if (!rect) return null
   return (
     <div className="stat-block-4e entity-suggest" role="listbox" aria-label="Link to"
-      style={{ position: 'fixed', top: rect.bottom + 4, left: Math.min(rect.left, window.innerWidth - 300) }}>
+      style={{ position: 'fixed', top: rect.bottom + 4, left: Math.min(rect.left, (editor.view.dom.ownerDocument.defaultView ?? window).innerWidth - 300) }}>
       {items.length === 0
         ? <div className="sb-row" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>No matches</div>
         : <div className="striped-rows">{items.map((hit, i) => (
@@ -84,7 +84,8 @@ export const EntitySuggest = Extension.create({
         return {
           onStart: props => {
             list = new ReactRenderer(EntityList, { props, editor: props.editor })
-            document.body.appendChild(list.element)
+            // In the note's own window (a popped-out pane's, or the DM window's).
+            props.editor.view.dom.ownerDocument.body.appendChild(list.element)
           },
           onUpdate: props => list?.updateProps(props),
           onKeyDown: props => {
