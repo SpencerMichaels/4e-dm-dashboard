@@ -1,5 +1,5 @@
 // Button affordance smoke test: tours the DM window (home, settings, encounters, combat, rewards, PCs,
-// locations, maps, every compendium page in preview and edit) and fails if any button with text reads as
+// locations, every compendium page in preview and edit) and fails if any button with text reads as
 // plain text before it is hovered (see button-audit.cjs). Windows are hidden and render offscreen.
 // Run with `npm run test:buttons:ui` after `npm run build`.
 process.env.FOUR_E_HIDDEN_WINDOWS = '1'
@@ -86,15 +86,20 @@ app.whenReady().then(async () => {
     await openDialog('Command palette', 'command palette')
 
     await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Locations')).click())
-    await until(() => !!document.querySelector('.locations-tree [data-id="vault"]'), 'the location list')
-    await audit('location list')
-    await js(() => document.querySelector('.locations-tree [data-id="vault"]').click())
-    await js(() => document.querySelector('.locations-open').click())
+    await until(() => !!document.querySelector('.location-table .location-row[data-id="vault"]'), 'the top level')
+    await js(() => document.querySelector('.location-table .location-row[data-id="vault"]').click())
+    await until(() => !!document.querySelector('.location-summary'), 'the vault selected')
+    await audit('locations (top level, a place selected)')
+    await js(() => { const r = document.querySelector('.location-table .location-row[data-id="vault"]'), b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 5 })) })
+    await until(() => !!document.querySelector('.location-menu'), "a place's menu")
+    await audit("locations (a place's menu)")
+    await escape()
+    await js(() => document.querySelector('.location-table .location-row[data-id="vault"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
     await until(() => !!document.querySelector('.location-trap-row'), 'the location page')
     await audit('location page')
-    await js(() => document.querySelector('.location-edit').click())
-    await until(() => !!document.querySelector('.location-selectors'), 'the location page in edit mode')
-    await audit('location page (editing)')
+    await js(() => document.querySelector('.location-traps-section .location-section-add').click())
+    await until(() => !!document.querySelector('.location-picker .record-row'), "the location page's trap picker")
+    await audit('location page (picker)')
 
     await clickButton('Rewards')
     await until(() => !!document.querySelector('.rewards-level'), 'the Rewards page')
@@ -102,10 +107,6 @@ app.whenReady().then(async () => {
     await js(() => [...document.querySelectorAll('.rewards-level button')].find(b => b.textContent.trim() === 'Suggest').click())
     await until(() => !!document.querySelector('.treasure-slot .treasure-row'), 'the suggested treasure')
     await audit('rewards page with treasure')
-
-    await clickButton('Maps')
-    await sleep(300)
-    await audit('maps')
 
     await clickButton('PCs')
     await until(() => !!document.querySelector('.pc-library'), 'the PCs page')

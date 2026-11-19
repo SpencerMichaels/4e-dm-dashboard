@@ -3,7 +3,6 @@ import { useCampaignStore } from '../../stores/campaign-store'
 import { HomeView } from '../campaign/HomeView'
 import { EncounterEditor } from '../campaign/EncounterEditor'
 import { LocationEditor } from '../campaign/LocationEditor'
-import { MapEditor } from '../campaign/MapEditor'
 import { EntityList } from '../campaign/EntityList'
 import { CombatView } from '../combat/CombatView'
 import { RewardsView } from '../rewards/RewardsView'
@@ -28,9 +27,7 @@ export function ContentArea() {
     case 'encounter':
       return <EncounterEditor encounterId={view.encounterId} key={view.encounterId} />
     case 'location':
-      return <LocationEditor locationId={view.locationId} key={view.locationId} />
-    case 'map':
-      return <MapEditor mapId={view.mapId} key={view.mapId} />
+      return <LocationEditor locationId={view.locationId} selectId={view.selectId} key={view.locationId ?? ':top'} />
     case 'rewards':
       return <RewardsView initialLevel={view.level} key={view.level ?? ''} />
     case 'combat':

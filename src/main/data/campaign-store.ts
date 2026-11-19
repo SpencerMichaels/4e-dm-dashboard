@@ -61,7 +61,6 @@ export async function createCampaign(name: string): Promise<Campaign> {
   await ensureDir(join(dir, 'locations'))
   await ensureDir(join(dir, 'items'))
   await ensureDir(join(dir, 'player-characters'))
-  await ensureDir(join(dir, 'maps'))
   for (const { dir: sub } of Object.values(RECORD_STORAGE)) await ensureDir(join(dir, sub))
   await ensureDir(join(dir, 'assets', 'images'))
 

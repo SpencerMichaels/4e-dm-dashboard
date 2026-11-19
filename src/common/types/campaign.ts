@@ -8,6 +8,8 @@ export interface Campaign {
   bannerImageId?: string
   /** The campaign's description on the Home board: a note (Markdown, with entity links), like a location's. */
   description?: string
+  /** The adventure's widest map, holding the top-level places as pins (the Locations page's top level). */
+  mapImageId?: string
 }
 
 /** A trap by reference: a campaign trap record, a Library one, or a published trap. */
@@ -32,28 +34,22 @@ export interface Location {
    */
   event?: boolean
   traps?: TrapRef[]         // Traps and hazards here, the location's own
+  /** Its map, seen from above (apart from its banner `sceneImageId`): the places directly in it are pins on it. */
+  mapImageId?: string
+  /** A blank canvas for its places' pins instead of a map image (a place without one). */
+  mapSketch?: boolean
+  /** Its pin on the map of the place holding it (the campaign's map at the top level), 0-1 of its width and height; none: not on it. */
+  mapPos?: { x: number; y: number }
+  /** The letter of its map's keys ("C"), on the place holding the map. */
+  keyPrefix?: string
+  /** Its key on the map holding it ("3", "3a"), shown after that map's letter ("C3"). Keys never nest: a keyed place with its own map gets a letter of its own. */
+  key?: string
+  /** Its pin is shown to players (on the Player window's map); hidden by default. */
+  revealed?: boolean
   // Its encounter (at most one) is the one whose `locationId` is this location.
   tags: string[]
   createdAt: string
   updatedAt: string
-}
-
-export interface MapData {
-  id: string
-  name: string
-  imageId: string
-  pins: MapPin[]
-  createdAt: string
-  updatedAt: string
-}
-
-export interface MapPin {
-  id: string
-  x: number               // 0-1 normalized
-  y: number               // 0-1 normalized
-  label: string
-  linkedEntityType?: EntityType
-  linkedEntityId?: string
 }
 
 export type EntityType =
@@ -62,7 +58,6 @@ export type EntityType =
   | 'location'
   | 'item'
   | 'player-character'
-  | 'map'
   // Kit-native records in a CampaignRecord envelope
   | 'trap'
   | 'disease'

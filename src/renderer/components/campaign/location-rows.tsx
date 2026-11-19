@@ -1,8 +1,7 @@
 // A location's encounter and traps. By the books' convention a location has at most one encounter (a fight, a skill
 // challenge, or both): the one whose `locationId` is the location (derived, not listed on the
 // location). It shows the location's name (encounter-name.ts) and keeps its own, never overwritten. Its traps are its
-// own, apart from the encounter's (its encounters take them into combat, hidden). Used by the location page and the
-// map's sidebar.
+// own, apart from the encounter's (its encounters take them into combat, hidden). Used by the location page's right pane (location-pane.tsx).
 
 import { useState } from 'react'
 import type { Encounter, EncounterChallenge, EncounterRowPreview, EncounterTrap, ItemRef, Location, TrapRef } from '@common/types'
@@ -92,7 +91,7 @@ export async function addChallengeHere(location: Location, ref: EncounterChallen
 
 /**
  * The location's traps on the encounter builder's rows (name, level, kind, XP): click selects it for the page's detail
- * pane (`onSelect`; without one, as in the map's sidebar, its stat block opens under it), click again deselects; while
+ * pane (`onSelect`; without one, its stat block opens under it), click again deselects; while
  * editing, x removes it. A trap here has no count or name of its own (its encounters take it as it is).
  */
 export function LocationTraps({ location, onLocation, editing, selectedKey, onSelect }: {

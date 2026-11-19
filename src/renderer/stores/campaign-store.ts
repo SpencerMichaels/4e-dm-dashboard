@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Campaign, CreatureRecord, Encounter, Location, PlayerCharacter, CompendiumAnnotation, MapData, ItemRecord, TrapRecord, DiseaseRecord, TemplateRecord, ThemeRecord, ChallengeRecord, Treasure, LevelPlan, Quest } from '@common/types'
+import type { Campaign, CreatureRecord, Encounter, Location, PlayerCharacter, CompendiumAnnotation, ItemRecord, TrapRecord, DiseaseRecord, TemplateRecord, ThemeRecord, ChallengeRecord, Treasure, LevelPlan, Quest } from '@common/types'
 
 export interface CampaignState {
   campaignId: string | null
@@ -7,7 +7,6 @@ export interface CampaignState {
   creatures: CreatureRecord[]
   encounters: Encounter[]
   locations: Location[]
-  maps: MapData[]
   items: ItemRecord[]
   playerCharacters: PlayerCharacter[]
   // Treasure by level frame, and per-level plans (treasure mode, rolled slots)
@@ -33,7 +32,6 @@ const initialState = {
   creatures: [] as CreatureRecord[],
   encounters: [] as Encounter[],
   locations: [] as Location[],
-  maps: [] as MapData[],
   items: [] as ItemRecord[],
   playerCharacters: [] as PlayerCharacter[],
   treasures: [] as Treasure[],

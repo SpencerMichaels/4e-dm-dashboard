@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import type { EntityType, CreatureRecord, Encounter, Location, ItemRecord, PlayerCharacter, MapData } from '@common/types'
+import type { EntityType, CreatureRecord, Encounter, Location, ItemRecord, PlayerCharacter } from '@common/types'
 import type { Item as KitItem, Monster } from '@kit'
 import { newRecord } from '@common/campaign-records'
 import { scaffold } from '@common/authoring/core'
@@ -79,20 +79,6 @@ export function useCampaignActions() {
     return pc
   }, [])
 
-  const createMap = useCallback(async (name: string, imageId: string): Promise<MapData> => {
-    const now = new Date().toISOString()
-    const map: MapData = {
-      id: generateId(),
-      name,
-      imageId,
-      pins: [],
-      createdAt: now,
-      updatedAt: now,
-    }
-    await window.api.entity.save('map', map)
-    return map
-  }, [])
-
   return {
     saveEntity,
     deleteEntity,
@@ -101,6 +87,5 @@ export function useCampaignActions() {
     createLocation,
     createItem,
     createPC,
-    createMap,
   }
 }

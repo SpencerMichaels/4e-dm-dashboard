@@ -1,6 +1,6 @@
 // The encounter builder's selectors, as tabs under the encounter: Monsters (the creature search), Traps and Skill
 // challenges (the compendium pages' lists: published, Shared and campaign entries). Click previews on the right; double
-// click adds to the encounter (a creature row, a trap row, a skill challenge row). The location page's selectors add
+// click adds to the encounter (a creature row, a trap row, a skill challenge row). The location page's pickers (location-pane.tsx) add
 // Encounters and Items (its treasure; an encounter holds none, its place does).
 
 import { useEffect, useState } from 'react'

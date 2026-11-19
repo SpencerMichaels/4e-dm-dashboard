@@ -8,6 +8,8 @@ export interface PlayerCharacter {
   color?: string                  // Characteristic chip color (CSS color string)
   active?: boolean                // Whether this PC counts toward the active party (default true)
   level?: number                  // The PC's level when no sheet is imported (a sheet's level wins; see pcLevel in src/common/rules/party.ts)
+  /** Where the PC is (a location); none: nowhere in particular. */
+  locationId?: string
   markType?: string               // Class mark id (e.g. 'hunter-quarry') — see src/common/rules/class-marks.ts
   /** What lasts between encounters: diseases, standard conditions, and the DM's named effects (src/common/rules/pc-conditions.ts). */
   conditions?: PcCondition[]

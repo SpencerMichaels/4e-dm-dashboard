@@ -2,8 +2,10 @@ import { ipcMain } from 'electron'
 import { CMD, SYNC } from '@common/ipc-channels'
 import dnd4e from '../../common/rules/dnd4e'
 import { withConditionText } from '@common/rules/condition-text'
+import { playerMap } from '@common/location-map'
 import { broadcastToAll, getPlayerWindow, createPlayerWindow } from '../windows'
-import type { SceneState } from '@common/types'
+import * as store from '../data/campaign-store'
+import type { Location, PlayerCharacter, SceneState } from '@common/types'
 
 let currentScene: SceneState = { mode: 'story' }
 
@@ -27,12 +29,34 @@ export function registerSystemHandlers(): void {
   })
 
   ipcMain.handle(CMD.SCENE_SET, async (_e, scene: SceneState) => {
-    currentScene = scene
+    currentScene = scene.mapOf ? await withMap(scene) : scene
     // Open the player window if it isn't already
     if (!getPlayerWindow()) createPlayerWindow()
     broadcastToAll(SYNC.SCENE_STATE, currentScene)
     return currentScene
   })
+}
+
+/** A map scene with what players may see of its map now (location-map.ts `playerMap`). */
+async function withMap(scene: SceneState): Promise<SceneState> {
+  const [locations, pcs, campaign] = await Promise.all([
+    store.listEntities<Location>('location'), store.listEntities<PlayerCharacter>('player-character'), store.getActiveCampaign(),
+  ])
+  const id = scene.mapOf?.locationId ?? undefined
+  const place = id ? locations.find(l => l.id === id) : undefined
+  if (id && !place) return { mode: scene.mode }
+  const map = place ? { name: place.name, imageId: place.mapImageId, sketch: place.mapSketch } : { name: campaign?.name ?? '', imageId: campaign?.mapImageId }
+  return { ...scene, title: map.name, map: playerMap(locations, pcs, id, map) }
+}
+
+/** After a location, a PC or the campaign changed: a map shown to players follows (PCs moved, pins revealed or moved). */
+export async function refreshSceneMap(): Promise<void> {
+  if (!currentScene.mapOf) return
+  const before = JSON.stringify(currentScene)
+  const next = await withMap(currentScene)
+  if (JSON.stringify(next) === before) return
+  currentScene = next
+  broadcastToAll(SYNC.SCENE_STATE, currentScene)
 }
 
 export function getCurrentScene(): SceneState {

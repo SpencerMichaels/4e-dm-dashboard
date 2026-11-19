@@ -1,5 +1,6 @@
 import type { SceneState } from '@common/types'
 import { useImage } from '@renderer/hooks/use-image'
+import { PlayerMap } from './PlayerMap'
 
 interface Props {
   scene: SceneState
@@ -7,6 +8,7 @@ interface Props {
 
 export function StoryDisplay({ scene }: Props) {
   const bgUrl = useImage(scene.backgroundImageId)
+  if (scene.map) return <PlayerMap map={scene.map} />
 
   return (
     <div style={{

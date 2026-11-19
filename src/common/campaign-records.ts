@@ -51,7 +51,6 @@ export const ENTITY_DIRS: Record<EntityType, string> = {
   location: 'locations',
   item: RECORD_STORAGE.item.dir,
   'player-character': 'player-characters',
-  map: 'maps',
   trap: RECORD_STORAGE.trap.dir,
   disease: RECORD_STORAGE.disease.dir,
   template: RECORD_STORAGE.template.dir,

@@ -14,6 +14,8 @@ import { useImage } from '../../hooks/use-image'
 import { useHotkeys } from '../../hooks/use-hotkeys'
 import { NotesEditor } from '../entities/NotesEditor'
 import { isActivePc, partyLevel, pcLevel } from '@common/rules/party'
+import { partyPlaces } from '@common/location-map'
+import { ancestorsOf } from '@common/location-tree'
 import { PcLevelWarning } from './level-warnings'
 import { PcConditionsDialog } from './PcConditions'
 import { encounterName } from './encounter-name'
@@ -66,7 +68,7 @@ export function HomeView() {
         4e DM Dashboard
       </h1>
       <p style={{ color: 'var(--text-secondary)', marginBottom: 'var(--space-4)' }}>
-        No campaign is open. {campaigns.length > 0 ? 'Open one below or create a new one' : 'Create one to start'}: encounters, maps and PCs belong to a campaign. The compendium pages and shared entries work without one.
+        No campaign is open. {campaigns.length > 0 ? 'Open one below or create a new one' : 'Create one to start'}: encounters, locations and PCs belong to a campaign. The compendium pages and shared entries work without one.
       </p>
 
       {creating ? (
@@ -333,6 +335,7 @@ function Party() {
         <span className="sb-name" style={{ flex: 1 }}>Party{level != null && ` (Level ${level})`}</span>
         <span>{active.length} {active.length === 1 ? 'Player' : 'Players'}</span>
       </div>
+      <PartyWhere />
       {active.length === 0 ? (
         <div style={{ padding: 'var(--space-2)', color: 'var(--muted)', fontSize: 'var(--font-size-xs)' }}>
           No active PCs. Add or import them on the <button className="btn btn-sm" onClick={toPcs}>PCs</button> page.
@@ -391,6 +394,32 @@ function Party() {
   )
 }
 
+/**
+ * Where the party is, under the Party panel's title: the path of places to the active PCs' place, or each PC's place
+ * when they are split; each place a link to its page. Nothing while no PC has a place.
+ */
+function PartyWhere() {
+  const locations = useCampaignStore((s) => s.locations)
+  const pcs = useCampaignStore((s) => s.playerCharacters)
+  const setView = useUiStore((s) => s.setView)
+  const at = partyPlaces(locations, pcs)
+  if (!at.length) return null
+  const link = (id: string, key?: string) => (
+    <a key={key ?? id} href="#" className="home-party-place" onClick={e => { e.preventDefault(); setView({ type: 'location', locationId: id }) }}
+      style={{ color: 'inherit' }}>{locations.find(l => l.id === id)?.name || 'Unnamed location'}</a>
+  )
+  const parts = at.length === 1
+    ? [...ancestorsOf(locations, at[0]).map(l => l.id), at[0]].map((id, i) => <span key={id}>{i > 0 && ' › '}{link(id)}</span>)
+    : at.map((id, i) => <span key={id}>{i > 0 && ' · '}{pcs.filter(isActivePc).filter(pc => pc.locationId === id).map(pc => pc.name || '?').join(', ')}: {link(id)}</span>)
+  return (
+    <div className="sb-subheader home-party-where" style={{ justifyContent: 'flex-start', gap: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+      title={at.length === 1 ? 'Where the party is' : 'Where the PCs are (the party is split)'}>
+      <Icon name="map-pin" style={{ verticalAlign: '-0.125em', flexShrink: 0 }} />
+      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{parts}</span>
+    </div>
+  )
+}
+
 /** A chip for one of a PC's lasting conditions; it opens the PC's conditions dialog. */
 function LastingCondition({ condition, onOpen }: { condition: PcCondition; onOpen: () => void }) {
   const chip = (className: string, title: string, label: React.ReactNode) => (
@@ -431,7 +460,6 @@ function RecentlyChanged() {
     const all: RecentColumn[] = [
       { label: 'Encounters', rows: state.encounters.map(e => ({ key: e.id, name: encounterName(e, state.locations), updatedAt: e.updatedAt, view: { type: 'encounter', encounterId: e.id } })) },
       { label: 'Locations', rows: state.locations.map(l => ({ key: l.id, name: l.name, updatedAt: l.updatedAt, view: { type: 'location', locationId: l.id } })) },
-      { label: 'Maps', rows: state.maps.map(m => ({ key: m.id, name: m.name, updatedAt: m.updatedAt, view: { type: 'map', mapId: m.id } })) },
       ...RECORD_TYPES.map((type): RecentColumn => ({
         label: RECORD_LABELS[type],
         rows: (state[RECORD_STORAGE[type].storeKey as keyof CampaignState] as CampaignRecord<{ name: string }>[])

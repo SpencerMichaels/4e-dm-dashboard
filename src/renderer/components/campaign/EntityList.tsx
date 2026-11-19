@@ -9,7 +9,6 @@ import type { Encounter, EntityType } from '@common/types'
 import { ConfirmDialog } from '../shared/ConfirmDialog'
 import { Icon } from '../shared/Icon'
 import { PCListView } from './PCListView'
-import { LocationsView } from './LocationsView'
 import { isSkillChallenge } from '@common/rules/rewards'
 import { encounterName } from './encounter-name'
 
@@ -23,20 +22,18 @@ const labels: Record<string, string> = {
   location: 'Locations',
   item: 'Items',
   'player-character': 'Player Characters',
-  map: 'Maps',
 }
 
 export function EntityList({ entityType }: Props) {
   const { setView } = useUiStore()
-  const { creatures, encounters, locations, maps, items, playerCharacters } = useCampaignStore()
-  const { createEncounter, createLocation, createPC, createMap } = useCampaignActions()
+  const { creatures, encounters, locations, items, playerCharacters } = useCampaignStore()
+  const { createEncounter, createPC } = useCampaignActions()
   const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null)
 
   const entitiesMap: Record<string, { id: string; name?: string }[]> = {
     creature: creatures,
     encounter: encounters,
     location: locations,
-    map: maps,
     item: items,
     'player-character': playerCharacters,
   }
@@ -53,15 +50,6 @@ export function EntityList({ entityType }: Props) {
   const handleCreate = async () => {
     switch (entityType) {
       case 'encounter': { const e = await createEncounter('New Encounter'); setView({ type: 'encounter', encounterId: e.id }); break }
-      case 'location': { const l = await createLocation('New Location'); setView({ type: 'location', locationId: l.id }); break }
-      case 'map': {
-        // Prompt user to pick an image first — maps require a background image
-        const imageId = await window.api.image.importDialog()
-        if (!imageId) break
-        const m = await createMap('New Map', imageId)
-        setView({ type: 'map', mapId: m.id })
-        break
-      }
       case 'player-character': { await createPC('New PC', ''); break }
     }
   }
@@ -71,18 +59,12 @@ export function EntityList({ entityType }: Props) {
       case 'creature': case 'item': setView({ type: 'compendium', kind: entityType, id }); break
       case 'encounter': setView({ type: 'encounter', encounterId: id }); break
       case 'location': setView({ type: 'location', locationId: id }); break
-      case 'map': setView({ type: 'map', mapId: id }); break
     }
   }
 
   // Player characters get their own dedicated inline-edit list view
   if (entityType === 'player-character') {
     return <PCListView />
-  }
-
-  // Locations are a tree of places (a room in a crypt in a town)
-  if (entityType === 'location') {
-    return <LocationsView />
   }
 
   // Creatures and items get the shared compendium page

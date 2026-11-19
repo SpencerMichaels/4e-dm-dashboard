@@ -3,7 +3,7 @@
 // runs the suites with that folder as their working directory (screenshots land in <run>/out/), and
 // deletes the build afterwards. The screenshots stay until a later run prunes runs over a day old.
 //
-// Run in the Nix shell: npm run test:ui [-- authoring compendium combat buttons]   (default: all four)
+// Run in the Nix shell: npm run test:ui [-- authoring compendium combat buttons]   (default: all five)
 
 const { spawnSync } = require('child_process')
 const { mkdirSync, readdirSync, rmSync, statSync } = require('fs')
@@ -16,6 +16,7 @@ const SUITES = {
   compendium: 'tools/ui-smoke/compendium-smoke.cjs',
   combat: 'tools/ui-smoke/combat-smoke.cjs',
   buttons: 'tools/ui-smoke/button-smoke.cjs',
+  locations: 'tools/ui-smoke/locations-smoke.cjs',
 }
 const names = process.argv.slice(2)
 const unknown = names.filter(n => !SUITES[n])
@@ -35,7 +36,7 @@ mkdirSync(join(run, 'out'), { recursive: true })
 // Wayland locally; CI runs X11 under xvfb (FOUR_E_OZONE_PLATFORM=x11).
 const ozone = process.env.FOUR_E_OZONE_PLATFORM || 'wayland'
 const bin = name => join(root, 'node_modules', '.bin', name)
-// Per suite (FOUR_E_SUITE_TIMEOUT_MS overrides it); a whole run of all four takes about six minutes here.
+// Per suite (FOUR_E_SUITE_TIMEOUT_MS overrides it); a whole run of all of them takes about six minutes here.
 const SUITE_TIMEOUT_MS = Number(process.env.FOUR_E_SUITE_TIMEOUT_MS) || 10 * 60 * 1000
 const step = (cmd, args, opts) => spawnSync(cmd, args, { stdio: 'inherit', ...opts }).status ?? 1
 

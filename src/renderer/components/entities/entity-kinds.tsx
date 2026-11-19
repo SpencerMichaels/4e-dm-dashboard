@@ -39,8 +39,8 @@ export interface EntityKind {
 const matches = (name: string, q: string) => name.toLowerCase().includes(q.toLowerCase())
 const setView = (...args: Parameters<ReturnType<typeof useUiStore.getState>['setView']>) => useUiStore.getState().setView(...args)
 
-/** A kind kept in the campaign store (locations, encounters, PCs, maps). */
-function campaignKind<T extends { id: string; name: string }>(key: string, label: string, storeKey: 'locations' | 'encounters' | 'playerCharacters' | 'maps',
+/** A kind kept in the campaign store (locations, encounters, PCs). */
+function campaignKind<T extends { id: string; name: string }>(key: string, label: string, storeKey: 'locations' | 'encounters' | 'playerCharacters',
   info: (e: T) => EntityInfo, open: (id: string) => void, Card?: EntityKind['Card'], nameOf: (e: T) => string = e => e.name): EntityKind {
   const all = () => (useCampaignStore.getState() as unknown as Record<string, T[]>)[storeKey] ?? []
   return {
@@ -106,7 +106,6 @@ export const ENTITY_KINDS: EntityKind[] = [
     undefined, e => encounterName(e, useCampaignStore.getState().locations)),
   // The PCs page has no per-PC address yet: a PC link opens the page.
   campaignKind('pc', 'PC', 'playerCharacters', p => ({ name: p.name }), () => setView({ type: 'entity-list', entityType: 'player-character' })),
-  campaignKind('map', 'map', 'maps', m => ({ name: m.name }), id => setView({ type: 'map', mapId: id })),
   recordKind('creature', 'creature'),
   recordKind('item', 'item'),
   recordKind('trap', 'trap'),

@@ -3,6 +3,7 @@ import { THEME_PREFERENCE_LABELS } from '@kit/theme'
 import { useUiStore, type ViewMode } from '../../stores/ui-store'
 import { useCampaignStore } from '../../stores/campaign-store'
 import { useCombatStore } from '../../stores/combat-store'
+import { partyLocation } from '@common/location-map'
 import styles from './Sidebar.module.css'
 
 interface NavItem {
@@ -19,9 +20,9 @@ const navSections: { title: string; campaign?: true; items: NavItem[] }[] = [
     items: [
       { icon: '🏠', label: 'Home', view: { type: 'home' } },
       { icon: '⚔️', label: 'Encounters', view: { type: 'entity-list', entityType: 'encounter' } },
-      { icon: '📍', label: 'Locations', view: { type: 'entity-list', entityType: 'location' } },
+      // Where the party is (partyLocation), or the campaign's top level.
+      { icon: '📍', label: 'Locations', view: { type: 'location' } },
       { icon: '🏆', label: 'Rewards', view: { type: 'rewards' } },
-      { icon: '🗺️', label: 'Maps', view: { type: 'entity-list', entityType: 'map' } },
       { icon: '🧑', label: 'PCs', view: { type: 'entity-list', entityType: 'player-character' } },
     ],
   },
@@ -114,7 +115,7 @@ export function Sidebar({ onShowHotkeys, onShowSettings }: SidebarProps) {
             <button
               key={item.label}
               className={`${styles.item} ${isActive(item.view) ? styles.active : ''}`}
-              onClick={() => setView(item.view)}
+              onClick={() => setView(item.view.type === 'location' ? { type: 'location', locationId: partyLocation(useCampaignStore.getState().locations, useCampaignStore.getState().playerCharacters) } : item.view)}
             >
               <span className={styles.itemIcon}>{item.icon}</span>
               {item.label}

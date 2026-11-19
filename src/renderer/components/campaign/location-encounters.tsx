@@ -1,5 +1,5 @@
-// The location page's encounter (location-rows.tsx): its section, and in edit mode the Encounters selector tab, which
-// lists the campaign's encounters that no location has, like the compendium lists the other tabs show: double click
+// The location page's encounter (location-rows.tsx): its section in the right pane, and the Encounters picker (its + Encounter),
+// which lists the campaign's encounters that no location has, like the compendium lists the other pickers show: double click
 // makes it the location's encounter (shown with its name; the one it replaces stays in the campaign). Another
 // location's encounter is not offered: it belongs there.
 
@@ -36,10 +36,11 @@ export function useUnplacedEncounters() {
 }
 
 /** The campaign's encounters that no location has. `footer`, `style`: as the record lists'. */
-export function EncounterSelector({ pickId, onPick, onAdd, footer, style }: {
+export function EncounterSelector({ pickId, onPick, onAdd, headerExtra, footer, style }: {
   pickId: string | null
   onPick: (encounter: Encounter) => void
   onAdd: (encounter: Encounter) => void
+  headerExtra?: React.ReactNode
   footer?: React.ReactNode
   style?: React.CSSProperties
 }) {
@@ -56,6 +57,7 @@ export function EncounterSelector({ pickId, onPick, onAdd, footer, style }: {
     <div className="stat-block-4e record-compendium encounter-selector encounter-selector-encounters" style={{ flex: '1 1 0', display: 'flex', flexDirection: 'column', minHeight: 0, fontSize: 12, ...style }}>
       <div className="sb-header" style={{ flexShrink: 0 }}>
         <input className="ghost sb-name" value={search} placeholder="Search..." aria-label="Search encounters" onChange={e => setSearch(e.target.value)} style={{ color: 'inherit', flex: 1 }} />
+        {headerExtra && <span style={{ display: 'flex', alignItems: 'baseline', gap: 4, whiteSpace: 'nowrap' }}>{headerExtra}</span>}
       </div>
       <div className="record-columns" style={{ gridTemplateColumns: cols }}>
         <span>Name</span><span>XP</span><span>Level</span>
@@ -91,8 +93,8 @@ function useRowPreviews(rows: EncounterCreature[]): (EncounterRowPreview | null)
  * The location's encounter as a section of its page, with no name of its own (it follows the location's): the party it's
  * planned for and its XP, then a skill challenge standing alone where it runs (statblock, counter, Done), or
  * what a fight holds as the builder's rows, read only. Its header has same-size icons after its title, like an
- * entry's Edit: edit it in the builder, Start Combat, and (editing) unlink. Without one there is no section (the
- * location's add row has + Encounter, which makes one and opens the builder). On the page, `onToggle` collapses it from its header, and its rows select for the detail pane.
+ * entry's Edit: edit it in the builder, Start Combat, and (`editing`) unlink. Without one there is no section (the
+ * pane has + Encounter). `onToggle` collapses it from its header; with `onSelect` its rows select for the pane.
  */
 export function EncounterSection({ location, editing, collapsed, onToggle, selectedKey, onSelect }: {
   location: Location
@@ -117,7 +119,7 @@ export function EncounterSection({ location, editing, collapsed, onToggle, selec
       </span>}
     </SectionHeader>
   )
-  // No section without an encounter (its + Encounter is in the location's add row, location-places.tsx).
+  // No section without an encounter (its + Encounter is in the pane, location-pane.tsx).
   if (!e) return null
   const frame = encounterFrame(e, party.level)
   const start = async () => {

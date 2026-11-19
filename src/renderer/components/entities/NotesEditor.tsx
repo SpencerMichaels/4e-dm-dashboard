@@ -85,7 +85,8 @@ export function NotesEditor({ value, onChange, editable, placeholder, label, cla
       onChangeRef.current(markdown)
     },
   }, [])
-  useEffect(() => { editor?.setEditable(editable) }, [editor, editable])
+  // Not an edit: switching between reading and editing saves nothing.
+  useEffect(() => { editor?.setEditable(editable, false) }, [editor, editable])
   useEffect(() => {
     if (!editor || value === lastSaved.current) return
     lastSaved.current = value

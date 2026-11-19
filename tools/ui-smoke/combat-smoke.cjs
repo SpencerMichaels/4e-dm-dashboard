@@ -175,73 +175,59 @@ app.whenReady().then(async () => {
     await screenshot('out/pcs-levels.png')
     await js(() => window.api.entity.delete('player-character', 'squire'))
     await sleep(300)
-    // ── The Locations page is a tree of places: a place inside another is listed under it, indented; its page shows
-    // the path of places holding it, and the place holding it lists it under Places; deleting a place moves the places
-    // inside it up ──
+    // ── Locations, one level at a time: the top level lists the campaign's places (no PC has a place, so Locations
+    // opens there); a place's page shows the path of places holding it and the places in it; deleting a place moves the
+    // places inside it up ──
     await js(ls => Promise.all(ls.map(l => window.api.entity.save('location', l))), [
       { id: 'smoke-hall', name: 'Smoke Hall', parentId: 'vault', description: '', tags: [], createdAt: now, updatedAt: now },
       { id: 'smoke-cell', name: 'Smoke Cell', parentId: 'smoke-hall', description: '', tags: [], createdAt: now, updatedAt: now },
-      // An event, listed after the places beside it, holding none.
+      // An event: listed in the right pane, never a place or a pin.
       { id: 'smoke-ambush', name: 'Smoke Ambush', parentId: 'smoke-hall', event: true, description: '', tags: [], createdAt: now, updatedAt: now },
     ])
-    await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Locations')).click())
-    await until(() => document.querySelector('.locations-tree [data-id="smoke-cell"]')?.getAttribute('aria-level') === '3', 'the tree of places')
-    const treeOrder = await js(() => [...document.querySelectorAll('.locations-tree [role="treeitem"]')].map(r => r.getAttribute('aria-level') + ' ' + r.querySelector('.location-tree-name').textContent).join(', '))
-    if (!treeOrder.includes('1 Smoke Vault, 2 Smoke Hall, 3 Smoke Cell, 3 Smoke Ambush')) throw new Error('The tree does not nest the places: ' + treeOrder)
-    if (!await js(() => !!document.querySelector('.locations-tree [data-id="smoke-ambush"] [aria-label="Event"]'))) throw new Error('The event is not marked as one')
-    // No treasure here yet: the Treasure column shows a dash.
-    if (await js(() => document.querySelector('.locations-tree [data-id="smoke-hall"] .location-tree-treasure')?.textContent) !== '–') throw new Error('A place without treasure does not show a dash in the Treasure column')
-    // h collapses the selected place (the list's own keys), l expands it again.
-    await js(() => document.querySelector('.locations-tree [data-id="smoke-hall"]').click())
-    await js(() => document.querySelector('.locations-tree').dispatchEvent(new KeyboardEvent('keydown', { key: 'h', bubbles: true })))
-    await until(() => !document.querySelector('.locations-tree [data-id="smoke-cell"]'), 'the collapsed place')
-    await js(() => document.querySelector('.locations-tree').dispatchEvent(new KeyboardEvent('keydown', { key: 'l', bubbles: true })))
-    await until(() => !!document.querySelector('.locations-tree [data-id="smoke-cell"]'), 'the expanded place')
-    await sleep(500)
-    await screenshot('out/locations-tree.png')
-    await js(() => document.querySelector('.locations-tree [data-id="smoke-cell"]').click())
-    await js(() => document.querySelector('.locations-open').click())
-    await until(() => document.querySelector('.location-page .location-banner .location-name')?.textContent === 'Smoke Cell', 'the place\'s page')
+    const setInput = (sel, value) => js((s, v) => { const i = document.querySelector(s); i.focus(); const proto = i instanceof HTMLSelectElement ? HTMLSelectElement.prototype : i instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value').set.call(i, v); i.dispatchEvent(new Event(i instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true })) }, sel, value)
+    const treasures = () => js(() => window.api.entity.list('treasure'))
+    const dbl = sel => js(s => document.querySelector(s).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })), sel)
+    const toLocations = () => js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Locations')).click())
+    const pageName = n => until(n => document.querySelector('.location-page .location-banner .location-name')?.textContent === n, 'the page of ' + n, n)
+    await toLocations()
+    await pageName('Combat smoke')
+    await until(() => !!document.querySelector('.location-table .location-row[data-id="vault"]'), 'the top level\'s table')
+    await dbl('.location-table .location-row[data-id="vault"]')
+    await pageName('Smoke Vault')
+    await until(() => !!document.querySelector('.location-table .location-row[data-id="smoke-hall"]'), 'the vault\'s places')
+    await dbl('.location-table .location-row[data-id="smoke-hall"]')
+    await pageName('Smoke Hall')
     const path = await js(() => [...document.querySelectorAll('.location-page .location-path-link')].map(a => a.textContent).join(' > '))
-    if (path !== 'Smoke Vault > Smoke Hall') throw new Error('The page does not show the places holding it: ' + path)
-    await js(() => [...document.querySelectorAll('.location-path-link')].find(a => a.textContent === 'Smoke Hall').click())
-    await until(() => document.querySelector('.location-page .location-banner .location-name')?.textContent === 'Smoke Hall' && [...document.querySelectorAll('.location-places.location-places .location-place-row')].some(r => r.textContent.includes('Smoke Cell')) && [...document.querySelectorAll('.location-events .location-place-row')].some(r => r.textContent.includes('Smoke Ambush')), 'the place holding it, listing it under Places and the event under Events')
-    await sleep(500)
+    if (path !== 'Combat smoke > Smoke Vault') throw new Error('The location path is wrong: ' + path)
+    await until(() => !!document.querySelector('.location-table .location-row[data-id="smoke-cell"]') && [...document.querySelectorAll('.location-events .location-event-row')].some(r => r.textContent.includes('Smoke Ambush')), 'the cell in the table and the ambush under Events')
+    if (await js(() => !!document.querySelector('.location-table .location-row[data-id="smoke-ambush"]'))) throw new Error('An event is listed as a place')
+    await sleep(300)
     await screenshot('out/location-places.png')
     await js(() => window.api.entity.delete('location', 'smoke-hall'))
     const moved = await js(() => window.api.entity.get('location', 'smoke-cell'))
     if (moved?.parentId !== 'vault') throw new Error('Deleting a place did not move the places inside it up: ' + JSON.stringify(moved))
     await js(() => window.api.entity.delete('location', 'smoke-cell'))
     await js(() => window.api.entity.delete('location', 'smoke-ambush'))
-    await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Locations')).click())
-    await until(() => !!document.querySelector('.locations-tree [data-id="vault"]'), 'the location list')
-    await js(() => document.querySelector('.locations-tree [data-id="vault"]').click())
-    await js(() => document.querySelector('.locations-open').click())
-    await until(() => !!document.querySelector('.location-page'), 'the location page')
-    const setInput = (sel, value) => js((s, v) => { const i = document.querySelector(s); i.focus(); const proto = i instanceof HTMLSelectElement ? HTMLSelectElement.prototype : i instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value').set.call(i, v); i.dispatchEvent(new Event(i instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true })) }, sel, value)
-    const treasures = () => js(() => window.api.entity.list('treasure'))
-    const locTab = name => js(n => [...document.querySelectorAll('.location-selectors .encounter-selector-tabs button')].find(b => b.textContent === n).click(), name)
-    const dbl = sel => js(s => document.querySelector(s).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })), sel)
-    // ── A location reads at the table: its name bar (no image), its description, then its one encounter (no name of
-    // its own, its rows read only) and its own traps; no selectors or remove buttons until Edit ──
-    await until(() => document.querySelector('.location-banner .location-name')?.textContent === 'Smoke Vault' && document.querySelector('.location-encounter')?.innerText.includes('Smoke Captain') && document.querySelectorAll('.location-trap-row').length === 2, 'the location page')
-    if (await js(() => !!document.querySelector('.location-selectors') || !!document.querySelector('.location-trap-row button[aria-label="Remove from this location"]'))) throw new Error('The location page shows editing controls before Edit')
+    await toLocations()
+    await pageName('Combat smoke')
+    await dbl('.location-table .location-row[data-id="vault"]')
+    await pageName('Smoke Vault')
+
+    // ── A location reads at the table: in the right pane its name, its description, then its one encounter (no name
+    // of its own, its rows read only) and its own traps ──
+    await until(() => document.querySelector('.location-encounter')?.innerText.includes('Smoke Captain') && document.querySelectorAll('.location-trap-row').length === 2, 'the location page')
     // Its header has same-size icons after its title (edit it in the builder, Start Combat), no text buttons.
     if (!(await js(() => !!document.querySelector('.location-encounter .sb-header .location-encounter-open.sb-icon-btn') && !!document.querySelector('.location-encounter .sb-header .location-encounter-start.sb-icon-btn')))) throw new Error('The location encounter header has no edit and Start Combat icons')
     if (await js(() => [...document.querySelectorAll('.location-encounter button')].some(b => /Start Combat|Open in builder/.test(b.textContent)))) throw new Error('The location encounter still has text buttons for the builder or combat')
     if (await js(() => document.querySelector('.location-encounter .sb-name').textContent !== 'Encounter')) throw new Error('The location encounter shows a name of its own')
-    // Its text is edited only in edit mode: an empty description says so (keeping its column), and the name doesn't rename.
-    if (await js(() => document.querySelector('.location-notes-empty')?.textContent) !== 'This location has no description.') throw new Error('An empty description does not say so outside edit mode')
-    await js(() => document.querySelector('.location-banner .location-name').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
-    await sleep(100)
-    if (await js(() => !!document.querySelector('.location-banner input[aria-label="Location name"]'))) throw new Error('The name renames outside edit mode')
-    // The name bar's icons follow the name, Edit first; Set an image only while editing.
-    if (await js(() => { const n = document.querySelector('.location-banner .location-name').getBoundingClientRect(), e = document.querySelector('.location-edit').getBoundingClientRect(); return e.left - n.right < 0 || e.left - n.right > 16 })) throw new Error('The name bar\'s Edit is not right after the name')
-    if (await js(() => !!document.querySelector('.location-banner button[aria-label="Set an image"]'))) throw new Error('The name bar shows Set an image outside edit mode')
-    await js(() => document.querySelector('.location-edit').click())
+    // No edit mode: no pencil, and the text is edited in place by double click. An empty description says so.
+    if (await js(() => !!document.querySelector('.location-banner button[aria-label="Edit"]'))) throw new Error('The location page still has Edit')
+    if (await js(() => document.querySelector('.location-here .location-description-empty')?.textContent) !== 'No description') throw new Error('An empty description does not say so')
+    // The banner's icons follow the name.
+    if (await js(() => { const n = document.querySelector('.location-banner .location-name').getBoundingClientRect(), e = document.querySelector('.location-banner .location-show').getBoundingClientRect(); return e.left - n.right < 0 || e.left - n.right > 16 })) throw new Error('The banner\'s icons are not right after the name')
+    await dbl('.location-here .location-description')
     const prose = '.location-notes .ProseMirror'
-    await until(s => document.querySelector(s)?.getAttribute('contenteditable') === 'true', 'the description editor in edit mode', prose)
-    if (await js(() => { const b = document.querySelector('.location-banner button[aria-label="Set an image"]'), e = document.querySelector('.location-edit'); return !b || !(e.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) })) throw new Error('Set an image does not show after Edit while editing')
+    await until(s => document.querySelector(s)?.getAttribute('contenteditable') === 'true', 'the description editable on double click', prose)
     // A formatted text editor storing Markdown: no box, no drag handle, no spellcheck (fantasy names aren't misspellings); it grows with its text.
     if (await js(s => document.querySelector(s).getAttribute('spellcheck'), prose) !== 'false') throw new Error('The description is spellchecked')
     if (await js(s => { const st = getComputedStyle(document.querySelector(s)); return [st.borderTopStyle, st.borderBottomStyle, st.outlineStyle, st.resize].some(v => v !== 'none') }, prose))
@@ -321,10 +307,9 @@ app.whenReady().then(async () => {
       return { text: document.querySelector('.location-encounter .location-encounter-level')?.textContent, label: pill?.textContent, colored: !!pill && getComputedStyle(pill).backgroundColor === deadly }
     })
     if (levelInfo.text !== 'Level 17Deadly' || levelInfo.label !== 'Deadly' || !levelInfo.colored) throw new Error('The location encounter does not show its level and difficulty: ' + JSON.stringify(levelInfo))
-    // Out of edit mode it reads formatted, and can't be typed in.
-    await js(() => document.querySelector('.location-edit').click())
-    await until(() => !document.querySelector('.location-selectors'), 'read mode again')
-    if (await js(s => document.querySelector(s)?.getAttribute('contenteditable'), prose) !== 'false') throw new Error('The description is editable outside edit mode')
+    // A click anywhere else ends editing: it reads formatted, and can't be typed in.
+    await js(() => document.querySelector('.location-banner').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))
+    await until(s => document.querySelector(s)?.getAttribute('contenteditable') === 'false', 'the description read only again', prose)
     if (await js(() => document.querySelector('.location-notes h2')?.textContent) !== 'The vault') throw new Error('The description\'s Markdown is not shown formatted')
     // Hovering a location link shows its card: its name and the start of its description.
     const linkAt = await js(() => { const r = [...document.querySelectorAll('.location-notes .entity-link')].find(a => a.dataset.entityKind === 'location').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } })
@@ -334,102 +319,53 @@ app.whenReady().then(async () => {
     await screenshot('out/location-link-card.png')
     wc.sendInputEvent({ type: 'mouseMove', x: 5, y: 5 })
     await until(() => !document.querySelector('.entity-card'), 'the hover card gone')
-    // A trap row shows its stat block in the detail pane at the right; click again deselects it (a quiet empty pane).
-    if (!(await js(() => !!document.querySelector('.location-detail .location-detail-empty')))) throw new Error('The detail pane is not empty before a selection')
+    // A trap row shows its stat block in the pane, with the way back to the location in its header.
     await js(() => document.querySelector('.location-trap-row').click())
-    await until(() => document.querySelector('.location-detail')?.innerText.includes('Countermeasures'), 'the trap stat block in the detail pane')
-    if (await js(() => !!document.querySelector('.location-trap'))) throw new Error('The trap stat block opened under its row on the page')
-    // So does a creature row of its encounter.
+    await until(() => document.querySelector('.location-detail')?.innerText.includes('Countermeasures') && !!document.querySelector('.location-detail .sb-header .location-back'), 'the trap stat block in the pane')
+    await js(() => document.querySelector('.location-detail .location-back').click())
+    await until(() => !!document.querySelector('.location-here'), 'the location again')
+    // So does a creature row of its encounter; Esc goes back.
     await js(() => document.querySelector('.location-encounter-row').click())
-    await until(() => document.querySelector('.location-detail .sb-name')?.textContent.includes('Smoke Captain'), 'the creature in the detail pane')
-    await js(() => document.querySelector('.location-trap-row').click())
-    await until(() => document.querySelector('.location-detail')?.innerText.includes('Countermeasures'), 'the trap stat block again')
+    await until(() => document.querySelector('.location-detail .sb-name')?.textContent.includes('Smoke Captain'), 'the creature in the pane')
     await sleep(300)
     await screenshot('out/location-page.png')
-    await js(() => document.querySelector('.location-trap-row').click())
-    await until(() => !!document.querySelector('.location-detail .location-detail-empty'), 'the detail pane empty again')
-    // Each section collapses from its header (but not from its icons), and expands again.
-    await js(() => document.querySelector('.location-traps-section .sb-header').click())
-    await until(() => !document.querySelector('.location-trap-row'), 'the traps collapsed')
-    if (await js(() => document.querySelector('.location-traps-section .location-section-toggle').getAttribute('aria-expanded')) !== 'false') throw new Error('The collapsed section\'s chevron says it is expanded')
-    await js(() => document.querySelector('.location-traps-section .location-section-toggle').click())
-    await until(() => document.querySelectorAll('.location-trap-row').length === 2, 'the traps expanded')
-    await js(() => document.querySelector('.location-encounter .sb-header').click())
-    await until(() => !document.querySelector('.location-encounter-row') && !!document.querySelector('.location-encounter .sb-subheader'), 'the encounter collapsed to its header and subheader')
-    if (!(await js(() => !!document.querySelector('.location-encounter .location-encounter-start')))) throw new Error('A collapsed encounter lost its header icons')
-    await js(() => document.querySelector('.location-encounter .sb-header').click())
-    await until(() => !!document.querySelector('.location-encounter-row'), 'the encounter expanded')
-    // Edit brings the selector tabs; the Traps tab adds a trap by double click, x removes it.
-    // The page scrolls in the main area, not a container of its own, and Edit moves nothing: the selector tabs come in
-    // under the detail pane, which keeps its place and width, and what is here stays as it was, not even a short
-    // description growing to push the encounter down (the main area keeps
-    // its width; its scrollbar's room is kept whether it scrolls or not).
-    const pageBox = () => js(() => {
-      const main = document.querySelector('.location-page').parentElement
-      const r = s => { const b = document.querySelector(s).getBoundingClientRect(); return [b.left, b.width].map(Math.round).join('/') }
-      const b = document.querySelector('.location-banner').getBoundingClientRect()
-      return `${main.clientWidth},${Math.round(b.left)},${Math.round(b.top)},${r('.location-encounter')}/${Math.round(document.querySelector('.location-encounter').getBoundingClientRect().top)},${r('.location-traps-section')},${r('.location-detail')},${Math.round(document.querySelector('.location-detail').getBoundingClientRect().top)}`
-    })
-    const pageBefore = await pageBox()
-    await js(() => document.querySelector('.location-edit').click())
-    await until(() => !!document.querySelector('.location-selectors'), 'edit mode')
-    if (await pageBox() !== pageBefore) throw new Error('Edit shifted the page: ' + pageBefore + ' -> ' + await pageBox())
-    // The banner stays put: only what is under it scrolls (above the selectors), with room for its scrollbar always.
-    if (await js(() => [document.querySelector('.location-page').parentElement, document.querySelector('.location-page'), document.querySelector('.location-view')].some(el => /auto|scroll/.test(getComputedStyle(el).overflowY))
-      || getComputedStyle(document.querySelector('.location-content')).overflowY !== 'auto'))
-      throw new Error('Something other than the content under the banner scrolls')
-    if (!(await js(() => { const c = document.querySelector('.location-detail').getBoundingClientRect(), s = document.querySelector('.location-selectors').getBoundingClientRect(); return s.top >= c.bottom && Math.round(s.left) === Math.round(c.left) })))
-      throw new Error('The selectors are not under the detail pane')
-    // The Encounters tab lists only encounters no location has (Smoke Fight is this vault's), counted like the others.
-    await until(() => !!document.querySelector('.encounter-selector-encounters .record-count'), 'the Encounters tab')
-    if (await js(() => [...document.querySelectorAll('.encounter-selector-encounters .record-row')].some(r => /Smoke (Fight|Vault)/.test(r.textContent)))) throw new Error('The Encounters tab lists a location\'s encounter')
-    if (!/^\d+ of \d+$/.test(await js(() => document.querySelector('.encounter-selector-encounters .record-count-text').textContent))) throw new Error('The Encounters tab is not counted "N of M"')
-    // A row at the left closes the list (no tab selected), so its stat block has the column; a tab opens it again.
-    await js(() => document.querySelector('.location-encounter-row').click())
-    await until(() => !document.querySelector('.location-selectors .encounter-selector') && document.querySelector('.location-detail .sb-name')?.textContent.includes('Smoke Captain'), 'the list closed for a creature')
-    if (await js(() => [...document.querySelectorAll('.location-selectors [role="tab"]')].some(t => t.getAttribute('aria-selected') === 'true'))) throw new Error('A tab stays selected with the list closed')
-    if (await js(() => Math.round(document.querySelector('.location-detail').getBoundingClientRect().bottom) < Math.round(document.querySelector('.location-selectors').getBoundingClientRect().top) - 20)) throw new Error('The detail pane did not take the column')
-    await sleep(200)
-    await screenshot('out/location-edit-closed.png')
-    // A tab clicked opens its list and shows its first row in the detail pane.
-    await locTab('Traps')
-    await until(() => { const first = document.querySelector('.encounter-selector-traps .record-row'); return !!first && first.classList.contains('active') && document.querySelector('.location-detail .sb-name')?.textContent === first.querySelector('.record-name').textContent }, 'the Traps tab\'s first row in the detail pane')
-    // An empty list shows nothing selected.
-    await setInput('.encounter-selector-traps input[aria-label="Search traps"]', 'zzzz')
-    await until(() => document.querySelectorAll('.encounter-selector-traps .record-row').length === 0, 'the empty trap search')
-    await locTab('Traps')
-    await until(() => !!document.querySelector('.location-detail .location-detail-empty'), 'nothing selected for an empty list')
-    await setInput('.encounter-selector-traps input[aria-label="Search traps"]', '')
-    await locTab('Traps')
-    await until(() => document.querySelectorAll('.encounter-selector-traps .record-row').length > 0, 'the Traps tab')
-    await setInput('.encounter-selector-traps input[aria-label="Search traps"]', 'Spark')
-    await until(() => document.querySelectorAll('.encounter-selector-traps .record-row').length === 1, 'the trap search')
-    // A click in a tab shows the row in the same detail pane.
-    await js(() => document.querySelector('.encounter-selector-traps .record-row').click())
-    await until(() => !document.querySelector('.location-detail .location-detail-empty') && document.querySelector('.location-detail .sb-name')?.textContent.includes('Spark'), 'the picked trap in the detail pane')
+    await js(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    await until(() => !!document.querySelector('.location-here'), 'Esc back to the location')
+    // The Traps header's + opens the traps in the pane: click previews under the list, double click adds and closes; x removes.
+    const addTrap = async () => {
+      await js(() => document.querySelector('.location-traps-section .location-section-add').click())
+      await until(() => document.querySelectorAll('.location-picker-trap .record-row').length > 0, 'the trap picker')
+      await setInput('.location-picker-trap input[aria-label="Search traps"]', 'Spark')
+      await until(() => document.querySelectorAll('.location-picker-trap .record-row').length === 1, 'the trap search')
+    }
+    await addTrap()
+    await js(() => document.querySelector('.location-picker-trap .record-row').click())
+    await until(() => document.querySelector('.location-picker .location-detail .sb-name')?.textContent.includes('Spark'), 'the picked trap previewed')
     await sleep(300)
-    await screenshot('out/location-edit.png')
-    await dbl('.encounter-selector-traps .record-row')
-    await until(() => document.querySelectorAll('.location-trap-row').length === 3, 'the added trap')
+    await screenshot('out/location-picker.png')
+    await dbl('.location-picker-trap .record-row')
+    await until(() => document.querySelectorAll('.location-trap-row').length === 3 && !document.querySelector('.location-picker'), 'the added trap, the picker closed')
     await sleep(300)
     const vault = await js(() => window.api.entity.get('location', 'vault'))
     if (JSON.stringify(vault.traps) !== JSON.stringify([{ compendiumId: 'trap41' }, { compendiumId: 'trap9002' }, { compendiumId: 'trap9001' }])) throw new Error('Location traps were not saved: ' + JSON.stringify(vault.traps))
     await js(() => [...document.querySelectorAll('.location-trap-row')][2].querySelector('button[aria-label="Remove from this location"]').click())
     await until(() => document.querySelectorAll('.location-trap-row').length === 2, 'the trap removed')
-    await dbl('.encounter-selector-traps .record-row')
+    await addTrap()
+    await dbl('.location-picker-trap .record-row')
     await until(() => document.querySelectorAll('.location-trap-row').length === 3, 'the trap added again')
     await sleep(300)
     await screenshot('out/location-traps.png')
 
-    // ── Treasure: the Items tab adds the location's own treasure, budgeted on the Rewards page (party of one at level 4) ──
-    await locTab('Items')
-    await setInput('.encounter-selector-items input[aria-label="Search items"]', 'Lantern')
-    await until(() => document.querySelectorAll('.encounter-selector-items .record-row').length === 1, 'the item search')
-    await dbl('.encounter-selector-items .record-row')
+    // ── Treasure: + Treasure opens the items in the pane, with + Currency in its header; budgeted on the Rewards page (party of one at level 4) ──
+    await js(() => document.querySelector('.location-add-treasure').click())
+    await until(() => document.querySelectorAll('.location-picker-treasure .record-row').length > 0, 'the item picker')
+    await setInput('.location-picker-treasure input[aria-label="Search items"]', 'Lantern')
+    await until(() => document.querySelectorAll('.location-picker-treasure .record-row').length === 1, 'the item search')
+    await dbl('.location-picker-treasure .record-row')
     await until(() => document.querySelectorAll('.location-treasure-list .treasure-row').length === 1, 'the added item treasure')
-    // + Currency sits in the Treasure header while editing, not in the Items tab.
-    if (await js(() => [...document.querySelectorAll('.encounter-selector-items button')].some(b => /Money|Currency/.test(b.textContent)))) throw new Error('The Items tab still has the currency button')
-    await js(() => document.querySelector('.location-treasure-list .sb-header .location-add-currency').click())
+    await js(() => document.querySelector('.location-treasure-list .location-section-add').click())
+    await until(() => !!document.querySelector('.location-picker-treasure .location-add-currency'), 'the item picker from the Treasure header')
+    await js(() => document.querySelector('.location-picker-treasure .location-add-currency').click())
     await until(() => document.querySelectorAll('.location-treasure-list .treasure-row').length === 2, 'the added money treasure')
     await js(() => [...document.querySelectorAll('.location-treasure-list .treasure-row .row-name')].find(n => n.textContent.trim() === 'Currency').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
     await until(() => !!document.querySelector('.location-treasure-list .row-name input'), 'the money rename field')
@@ -454,21 +390,18 @@ app.whenReady().then(async () => {
     const lantern = placed.find(t => t.item?.compendiumId === 'wondrous9001')
     if (placed.length !== 2 || !lantern || lantern.level !== 4 || lantern.item.itemLevel !== 4 || placed.some(t => t.locationId !== 'vault' || t.found) || !placed.some(t => t.money?.text === 'a silver idol' && t.money.gp === 250))
       throw new Error('Location treasure was not saved: ' + JSON.stringify(placed))
-    await js(() => document.querySelector('.location-edit').click())
-    await until(() => !document.querySelector('.location-selectors'), 'edit mode off')
-    // In read mode a click on a link opens what it links to.
+    // A click on a link opens what it links to.
     await js(() => [...document.querySelectorAll('.location-notes .entity-link')].find(a => a.dataset.entityKind === 'encounter').click())
     await until(() => document.querySelector('input[aria-label="Encounter name"]')?.value === 'Smoke Vault' && !!document.querySelector('.encounter-frame'), 'the linked encounter, opened from the description')
-    // A web link opens in the system browser (main sends window.open there; stubbed here so no browser starts).
-    await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Locations')).click())
-    await until(() => !!document.querySelector('.locations-tree [data-id="vault"]'), 'the location list')
+    await toLocations()
+    await pageName('Combat smoke')
     // The Treasure column: what the vault's treasure not yet found is worth, as the Rewards page counts it (the level 4
     // Lantern at level 4 is currency at its 840 gp, with the idol's 250 gp).
-    await until(() => document.querySelector('.locations-tree [data-id="vault"] .location-tree-treasure')?.textContent === '1,090 gp', 'the vault\'s treasure worth in the tree')
-    await js(() => document.querySelector('.locations-tree [data-id="vault"]').click())
-    await js(() => document.querySelector('.locations-open').click())
-    await until(() => !!document.querySelector('.location-page'), 'the location page')
-    await until(() => !!document.querySelector('.location-notes a.web-link'), 'the web link in read mode')
+    await until(() => document.querySelector('.location-table .location-row[data-id="vault"] .location-row-treasure')?.textContent === '1,090 gp', 'the vault\'s treasure worth in the table')
+    await dbl('.location-table .location-row[data-id="vault"]')
+    await pageName('Smoke Vault')
+    // A web link opens in the system browser (main sends window.open there; stubbed here so no browser starts).
+    await until(() => !!document.querySelector('.location-notes a.web-link'), 'the web link')
     const opened = await js(() => { const urls = []; const open = window.open; window.open = u => { urls.push(String(u)); return null }; document.querySelector('.location-notes a.web-link').click(); window.open = open; return urls })
     if (JSON.stringify(opened) !== JSON.stringify(['https://example.org/4e']) || await js(() => !!document.querySelector('.location-page')) !== true) throw new Error('The web link did not open in the browser: ' + JSON.stringify(opened))
     // The command palette is Ctrl+P (Ctrl+K is a note's link).
@@ -478,16 +411,14 @@ app.whenReady().then(async () => {
     wc.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' }); wc.sendInputEvent({ type: 'keyUp', keyCode: 'Escape' })
     await until(() => !document.querySelector('input[placeholder="Type a command or search..."]'), 'the command palette closed')
 
-    // ── A location without an encounter: a skill challenge from its Skill challenges tab becomes its encounter (named
-    // after the location), run on the page; renaming the location renames it ──
-    // It has a background image: its banner (the name over the image's foot, the icons in a corner).
+    // ── A location without an encounter: + Skill challenge, New: the challenge becomes its encounter (named after the
+    // location), run on the page; renaming the location renames it ──
+    // It has a banner image (the name over the image's foot, the icons after the name).
     const bridgeImage = await js(async () => { const c = document.createElement('canvas'); c.width = 600; c.height = 200; const g = c.getContext('2d'); const grad = g.createLinearGradient(0, 0, 600, 200); grad.addColorStop(0, '#4a6b8a'); grad.addColorStop(1, '#c9a46b'); g.fillStyle = grad; g.fillRect(0, 0, 600, 200); return window.api.image.saveData(c.toDataURL('image/png').split(',')[1], 'png') })
     await js(l => window.api.entity.save('location', l), { id: 'bridge', name: 'Smoke Bridge', description: '', tags: [], createdAt: now, updatedAt: now, sceneImageId: bridgeImage })
-    await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Locations')).click())
-    await until(() => !!document.querySelector('.locations-tree [data-id="bridge"]'), 'the second location')
-    await js(() => document.querySelector('.locations-tree [data-id="bridge"]').click())
-    await js(() => document.querySelector('.locations-open').click())
-    await until(() => !!document.querySelector('.location-page'), 'the location page')
+    await toLocations()
+    await until(() => !!document.querySelector('.location-table .location-row[data-id="bridge"]'), 'the second location')
+    await dbl('.location-table .location-row[data-id="bridge"]')
     await until(() => !!document.querySelector('.location-page .location-add-encounter') && !document.querySelector('.location-page .location-encounter .sb-header'), 'no encounter section, only + Encounter')
     await until(() => { const b = document.querySelector('.location-banner'); return !!b && getComputedStyle(b).backgroundImage.startsWith('url(') && b.getBoundingClientRect().height === 180 && b.querySelector('.location-name')?.textContent === 'Smoke Bridge' }, 'the image banner')
     await sleep(300)
@@ -495,18 +426,11 @@ app.whenReady().then(async () => {
     // The image reaches the main area's edges (left, top, right: no padding around it).
     const flush = await js(() => { const main = document.querySelector('.location-page').parentElement.getBoundingClientRect(); const mainEl = document.querySelector('.location-page').parentElement; const b = document.querySelector('.location-banner').getBoundingClientRect(); return [b.left - main.left, b.top - main.top, main.left + mainEl.clientWidth - b.right].map(Math.round).join() })
     if (flush !== '0,0,0') throw new Error('The banner image has padding around it (left, top, right): ' + flush)
-    // Its icons follow the name, Edit first; the image icons show only while editing. Edit keeps the banner's height,
-    // and the banner, its width and the Edit button stay where they were.
-    if (await js(() => { const n = document.querySelector('.location-banner .location-name').getBoundingClientRect(), e = document.querySelector('.location-edit').getBoundingClientRect(); return e.left - n.right < 0 || e.left - n.right > 16 || Math.abs((e.top + e.bottom) / 2 - (n.top + n.bottom) / 2) > 12 })) throw new Error('The location banner\'s Edit is not right after the name')
-    if (await js(() => !!document.querySelector('.location-banner button[aria-label="Replace the image"], .location-banner button[aria-label="Remove the image"]') || !document.querySelector('.location-banner button[aria-label="Show to players"]'))) throw new Error('The image banner shows its image icons outside edit mode, or no Show to players')
-    const editAt = () => js(() => { const r = document.querySelector('.location-edit').getBoundingClientRect(); const b = document.querySelector('.location-banner').getBoundingClientRect(); return `${Math.round(r.left)},${Math.round(r.top)},${Math.round(b.width)},${Math.round(b.height)}` })
-    const editBefore = await editAt()
-    await js(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'e', bubbles: true })))
-    await until(() => !!document.querySelector('.location-selectors') && !!document.querySelector('.location-banner button[aria-label="Remove the image"]') && !!document.querySelector('.location-banner button[aria-label="Replace the image"]'), 'edit mode by e, with the image icons')
-    await sleep(200)
-    if (await editAt() !== editBefore) throw new Error('Edit moved or shrank the banner, or moved its Edit button: ' + editBefore + ' -> ' + await editAt())
-    await locTab('Skill challenges')
-    await js(() => [...document.querySelectorAll('.encounter-selector-challenges button')].find(b => b.textContent.trim() === 'New').click())
+    // Its icons follow the name, on its line.
+    if (await js(() => { const n = document.querySelector('.location-banner .location-name').getBoundingClientRect(), e = document.querySelector('.location-banner .location-show').getBoundingClientRect(); return e.left - n.right < 0 || e.left - n.right > 16 || Math.abs((e.top + e.bottom) / 2 - (n.top + n.bottom) / 2) > 12 })) throw new Error('The location banner\'s icons are not right after the name')
+    await js(() => document.querySelector('.location-add-challenge').click())
+    await until(() => !!document.querySelector('.location-picker-challenge'), 'the skill challenge picker')
+    await js(() => [...document.querySelectorAll('.location-picker-challenge button')].find(b => b.textContent.trim() === 'New').click())
     await until(() => !!document.querySelector('.location-encounter .location-challenge .challenge-statblock') && document.querySelector('.location-encounter .sb-name')?.textContent === 'Skill challenge', 'the new skill challenge as the encounter')
     await js(() => [...document.querySelectorAll('.location-challenge button')].find(b => b.textContent.trim() === 'Edit').click())
     await until(() => !!document.querySelector('.location-challenge input[aria-label="Skill challenge name"]'), 'the challenge editor')
@@ -534,72 +458,62 @@ app.whenReady().then(async () => {
       throw new Error('The challenge did not reset: ' + JSON.stringify(reset.challenges))
     await sleep(300) // let the page paint before the frame is taken
     await screenshot('out/location-challenge.png')
-    // In a short window what is under the banner scrolls, and the image banner shrinks as it does: its height follows
-    // the column's scroll, down to a 32px bar, steady at the bottom (no shrinking and growing back), and back to full
+    // In a short window the right pane scrolls, and the image banner shrinks as it does: its height follows the
+    // column's scroll, down to a 32px bar, steady at the bottom (no shrinking and growing back), and back to full
     // height at the top.
     const [bridgeW, bridgeH] = win.getContentSize()
-    win.setContentSize(bridgeW, 420)
-    await until(() => { const c = document.querySelector('.location-content'); return c.scrollHeight - c.clientHeight > 40 }, 'the location column overflowing in a short window')
+    win.setContentSize(bridgeW, 340)
+    const col = '.location-side'
+    await until(s => { const c = document.querySelector(s); return c.scrollHeight - c.clientHeight > 40 }, 'the right pane overflowing in a short window', col)
     const bannerHeight = () => js(() => Math.round(document.querySelector('.location-banner').getBoundingClientRect().height))
     if (await bannerHeight() !== 180) throw new Error('The banner is not at full height before scrolling: ' + await bannerHeight())
-    await js(() => { document.querySelector('.location-content').scrollTop = 20 })
+    await js(s => { document.querySelector(s).scrollTop = 20 }, col)
     await until(() => Math.round(document.querySelector('.location-banner').getBoundingClientRect().height) === 160, 'the banner 20px shorter after 20px of scroll')
-    await js(() => { document.querySelector('.location-content').scrollTop = 100000 })
+    await js(s => { document.querySelector(s).scrollTop = 100000 }, col)
     await sleep(400)
     const atBottom = []
-    for (let i = 0; i < 5; i++) { atBottom.push(await js(() => { const c = document.querySelector('.location-content'); return `${Math.round(document.querySelector('.location-banner').getBoundingClientRect().height)}/${Math.round(c.scrollTop)}` })); await sleep(100) }
+    for (let i = 0; i < 5; i++) { atBottom.push(await js(s => { const c = document.querySelector(s); return `${Math.round(document.querySelector('.location-banner').getBoundingClientRect().height)}/${Math.round(c.scrollTop)}` }, col)); await sleep(100) }
     if (new Set(atBottom).size !== 1 || +atBottom[0].split('/')[0] >= 160 || +atBottom[0].split('/')[0] < 32) throw new Error('The banner does not shrink steadily at the bottom of the column: ' + atBottom.join())
-    if (await js(() => { const c = document.querySelector('.location-content'); return c.scrollHeight - c.clientHeight - c.scrollTop > 1 })) throw new Error('The column cannot be scrolled to its bottom')
+    if (await js(s => { const c = document.querySelector(s); return c.scrollHeight - c.clientHeight - c.scrollTop > 1 }, col)) throw new Error('The column cannot be scrolled to its bottom')
     await screenshot('out/location-banner-scrolled.png')
-    await js(() => { document.querySelector('.location-content').scrollTop = 0 })
+    await js(s => { document.querySelector(s).scrollTop = 0 }, col)
     await until(() => Math.round(document.querySelector('.location-banner').getBoundingClientRect().height) === 180, 'the banner back at full height at the top')
     win.setContentSize(bridgeW, bridgeH)
     await sleep(300)
-    // Renaming the location (double click its name) renames its encounter as shown, never in its file: an encounter
-    // keeps its own name, which it shows again when unlinked.
-    await js(() => document.querySelector('.location-banner .location-name').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
-    await until(() => !!document.querySelector('.location-banner input[aria-label="Location name"]'), 'the rename field')
-    await js(() => { const i = document.querySelector('.location-banner input[aria-label="Location name"]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'Old Bridge'); i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
+    // Renaming the location (double click its name, in place) renames its encounter as shown, never in its file: an
+    // encounter keeps its own name, which it shows again when unlinked.
+    await dbl('.location-banner .location-name')
+    await until(() => document.activeElement?.getAttribute('aria-label') === 'Location name', 'the name being edited in place')
+    await js(() => { const el = document.activeElement; document.execCommand('insertText', false, 'Old Bridge'); el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
     for (let i = 0; i < 30 && (await js(() => window.api.entity.get('location', 'bridge'))).name !== 'Old Bridge'; i++) await sleep(100)
+    if ((await js(() => window.api.entity.get('location', 'bridge'))).name !== 'Old Bridge') throw new Error('The location was not renamed in place')
     if ((await js(id => window.api.entity.get('encounter', id), bridge.id)).name !== 'Smoke Bridge') throw new Error('Renaming the location overwrote its encounter\'s own name')
-    // The Encounters tab: double click makes another encounter the location's (shown with its name); the one it replaces
-    // stays in the campaign, unlinked. Unlink takes it off again.
+    // Unlink takes the encounter off (it stays in the campaign); + Encounter then offers the encounters no location
+    // has, by their own names, and double click makes one this location's.
     await js(e => window.api.entity.save('encounter', e), { id: 'spare-fight', name: 'Spare Fight', creatures: [], tags: [], level: 4, createdAt: now, updatedAt: now })
-    await locTab('Encounters')
-    await until(() => [...document.querySelectorAll('.encounter-selector-encounters .record-row')].some(r => r.textContent.includes('Spare Fight')), 'the Encounters tab')
-    await js(() => [...document.querySelectorAll('.encounter-selector-encounters .record-row')].find(r => r.textContent.includes('Spare Fight')).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
-    await until(() => document.querySelector('.location-encounter .sb-name')?.textContent === 'Encounter', 'the attached encounter')
-    await sleep(300)
-    const spare = await js(() => window.api.entity.get('encounter', 'spare-fight'))
-    const replaced = await js(id => window.api.entity.get('encounter', id), bridge.id)
-    if (spare.locationId !== 'bridge' || spare.name !== 'Spare Fight' || !replaced || replaced.locationId || replaced.name !== 'Smoke Bridge') throw new Error('Attaching did not replace the location\'s encounter, keeping both names: ' + JSON.stringify({ spare, replaced }))
-    // The one replaced is offered again under its own name.
-    await until(() => [...document.querySelectorAll('.encounter-selector-encounters .record-row')].some(r => r.textContent.includes('Smoke Bridge')), 'the replaced encounter under its own name')
     await js(() => document.querySelector('.location-encounter button[aria-label="Unlink the encounter"]').click())
     await until(() => !!document.querySelector('.location-page .location-add-encounter'), 'the unlinked encounter')
+    await js(() => document.querySelector('.location-add-encounter').click())
+    await until(() => [...document.querySelectorAll('.encounter-selector-encounters .record-row')].some(r => r.textContent.includes('Spare Fight')) && [...document.querySelectorAll('.encounter-selector-encounters .record-row')].some(r => r.textContent.includes('Smoke Bridge')), 'the Encounters picker')
+    if (await js(() => [...document.querySelectorAll('.encounter-selector-encounters .record-row')].some(r => /Smoke (Fight|Vault)/.test(r.textContent)))) throw new Error('The Encounters picker lists another location\'s encounter')
+    if (!/^\d+ of \d+$/.test(await js(() => document.querySelector('.encounter-selector-encounters .record-count').textContent))) throw new Error('The Encounters picker is not counted "N of M"')
+    await js(() => [...document.querySelectorAll('.encounter-selector-encounters .record-row')].find(r => r.textContent.includes('Spare Fight')).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
+    await until(() => document.querySelector('.location-encounter .sb-name')?.textContent === 'Encounter' && !document.querySelector('.location-picker'), 'the attached encounter')
+    await sleep(300)
+    const spare = await js(() => window.api.entity.get('encounter', 'spare-fight'))
+    const unlinked = await js(id => window.api.entity.get('encounter', id), bridge.id)
+    if (spare.locationId !== 'bridge' || spare.name !== 'Spare Fight' || !unlinked || unlinked.locationId || unlinked.name !== 'Smoke Bridge') throw new Error('Attaching did not make it the location\'s encounter, keeping both names: ' + JSON.stringify({ spare, unlinked }))
+    await js(() => document.querySelector('.location-encounter button[aria-label="Unlink the encounter"]').click())
+    await until(() => !!document.querySelector('.location-page .location-add-encounter'), 'the spare fight unlinked')
     await sleep(300)
     if ((await js(() => window.api.entity.get('encounter', 'spare-fight'))).locationId) throw new Error('Unlink did not clear the encounter\'s location')
     await js(() => window.api.entity.delete('encounter', 'spare-fight'))
-    // Removing the image leaves the plain name bar.
-    await js(() => document.querySelector('.location-banner button[aria-label="Remove the image"]').click())
+    // ⋯ Remove banner leaves the plain name bar.
+    await js(() => document.querySelector('.location-banner .location-more').click())
+    await until(() => [...document.querySelectorAll('.location-menu button')].some(b => b.textContent === 'Remove banner'), 'the page menu')
+    await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Remove banner').click())
     await until(() => !!document.querySelector('.location-banner .sb-header .location-name'), 'the plain name bar')
-    await js(() => document.querySelector('.location-edit').click())
     await sleep(300)
-    // ── The map's location sidebar reads as the location page does (compact): banner, description, encounter, traps ──
-    await js(m => window.api.entity.save('map', m), { id: 'smoke-map', name: 'Smoke Map', imageId: '', createdAt: now, updatedAt: now, pins: [{ id: 'vault-pin', x: 0.5, y: 0.5, label: 'Smoke Vault', linkedEntityType: 'location', linkedEntityId: 'vault' }] })
-    await sleep(300)
-    await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Maps')).click())
-    await until(() => [...document.querySelectorAll('*')].some(el => el.children.length === 0 && el.textContent.trim() === 'Smoke Map'), 'the map list')
-    await js(() => [...document.querySelectorAll('*')].find(el => el.children.length === 0 && el.textContent.trim() === 'Smoke Map').click())
-    await until(() => !!document.querySelector('[data-pin-id="vault-pin"]'), 'the map pin')
-    const pinAt = await js(() => { const r = document.querySelector('[data-pin-id="vault-pin"]').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } })
-    wc.sendInputEvent({ type: 'mouseDown', x: pinAt.x, y: pinAt.y, button: 'left', clickCount: 1 })
-    wc.sendInputEvent({ type: 'mouseUp', x: pinAt.x, y: pinAt.y, button: 'left', clickCount: 1 })
-    await until(() => document.querySelector('.location-sidebar .location-encounter')?.innerText.includes('Smoke Captain') && document.querySelectorAll('.location-sidebar .location-trap-row').length === 3 && document.querySelector('.location-sidebar .location-notes')?.textContent.includes('A vault of soot'), 'the location sidebar')
-    if (await js(() => !!document.querySelector('.location-sidebar .location-edit'))) throw new Error('The sidebar has Edit (editing is the page\'s)')
-    await sleep(300)
-    await screenshot('out/map-location.png')
-    await js(() => window.api.entity.delete('map', 'smoke-map'))
     await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Rewards')).click())
     await until(() => document.querySelector('.rewards-level-row[aria-selected="true"]')?.textContent.startsWith('Level 4 (party)'), 'the Rewards page at the party level')
     // DMG parcels for one PC (DMG p. 125): parcel 3 (a level 6 item) and parcels 6-10 (420 + 280 + 280 + 140 + 90 gp).

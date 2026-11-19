@@ -7,8 +7,8 @@ import { DEFAULT_THEME_PREFERENCE, nextThemePreference, type ResolvedTheme, type
 export type ViewMode =
   | { type: 'home' }
   | { type: 'encounter'; encounterId?: string }
-  | { type: 'location'; locationId?: string }
-  | { type: 'map'; mapId?: string }
+  /** A location's page, or the campaign's top level without `locationId`; `selectId` selects a place in it (coming back from that place). */
+  | { type: 'location'; locationId?: string; selectId?: string }
   | { type: 'combat' }
   /** Rewards (experience and treasure) by level frame; `level` selects a level. */
   | { type: 'rewards'; level?: number }

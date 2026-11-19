@@ -1,7 +1,7 @@
 import { ipcMain, dialog, BrowserWindow } from 'electron'
 import { CMD, SYNC } from '@common/ipc-channels'
 import type { EntityType, Location, PlayerCharacter } from '@common/types'
-import { reparentOnDelete } from '@common/location-tree'
+import { parentOf, reparentOnDelete } from '@common/location-tree'
 import { applySnapshots, type ImportedFile, type ImportResult } from '@common/character/character-import'
 import { generateId } from '@common/utils/id'
 import { dirname } from 'path'
@@ -11,6 +11,7 @@ import { moveEntry } from '../data/move-entry'
 import * as store from '../data/campaign-store'
 import * as library from '../data/library-store'
 import { broadcastToDm } from '../windows'
+import { refreshSceneMap } from './system-handlers'
 import { invalidateCreatureIndex } from './compendium-handlers'
 
 export function registerCampaignHandlers(): void {
@@ -40,6 +41,7 @@ export function registerCampaignHandlers(): void {
   ipcMain.handle(CMD.CAMPAIGN_UPDATE, async (_e, patch: Record<string, unknown>) => {
     const updated = await store.updateCampaign(patch)
     broadcastCampaignState()
+    void refreshSceneMap()
     return updated
   })
 
@@ -58,6 +60,7 @@ export function registerCampaignHandlers(): void {
     if (campaignId && isRecordType(entityType)) authoringEntryChanged(campaignId, entity.id)
     if (entityType === 'creature') invalidateCreatureIndex()
     broadcastEntityUpdate(entityType)
+    if (entityType === 'location' || entityType === 'player-character') void refreshSceneMap()
     return entity
   })
 
@@ -74,12 +77,19 @@ export function registerCampaignHandlers(): void {
     if (entityType === 'location') {
       const locations = await store.listEntities('location') as Location[]
       for (const l of reparentOnDelete(locations, entityId)) await store.saveEntity('location', { ...l, updatedAt: new Date().toISOString() })
+      // The PCs there move out to the place holding it.
+      const gone = locations.find(l => l.id === entityId)
+      const up = gone ? parentOf(locations, gone) : undefined
+      const pcs = (await store.listEntities('player-character') as PlayerCharacter[]).filter(pc => pc.locationId === entityId)
+      for (const pc of pcs) await store.saveEntity('player-character', { ...pc, locationId: up, updatedAt: new Date().toISOString() })
+      if (pcs.length) broadcastEntityUpdate('player-character')
     }
     await store.deleteEntity(entityType, entityId)
     const campaign = store.getActiveCampaignId()
     if (campaign && isRecordType(entityType)) authoringEntryDeleted(campaign, entityId)
     if (entityType === 'creature') invalidateCreatureIndex()
     broadcastEntityUpdate(entityType)
+    if (entityType === 'location') void refreshSceneMap()
   })
 
   ipcMain.handle(CMD.LIBRARY_STATE, async () => {
@@ -168,7 +178,6 @@ const entityTypeToStoreKey: Record<EntityType, string> = {
   encounter: 'encounters',
   location: 'locations',
   'player-character': 'playerCharacters',
-  map: 'maps',
   treasure: 'treasures',
   level: 'levelPlans',
   quest: 'quests',
@@ -212,12 +221,11 @@ async function broadcastCampaignState(): Promise<void> {
   if (!campaignId) return
 
   // Broadcast a summary of current state to DM renderer
-  const [campaign, creatures, encounters, locations, maps, pcs, treasures, levelPlans, quests, annotations, ...records] = await Promise.all([
+  const [campaign, creatures, encounters, locations, pcs, treasures, levelPlans, quests, annotations, ...records] = await Promise.all([
     store.getActiveCampaign(),
     store.listEntities('creature'),
     store.listEntities('encounter'),
     store.listEntities('location'),
-    store.listEntities('map'),
     store.listEntities('player-character'),
     store.listEntities('treasure'),
     store.listEntities('level'),
@@ -232,7 +240,6 @@ async function broadcastCampaignState(): Promise<void> {
     creatures,
     encounters,
     locations,
-    maps,
     playerCharacters: pcs,
     treasures,
     levelPlans,
