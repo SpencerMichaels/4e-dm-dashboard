@@ -20,6 +20,8 @@ import { missingName } from '../shared/missing'
 import { StandaloneChallenge } from './SkillChallenges'
 import { SectionHeader, detachEncounter, useLocationEncounter, type LocationDetail } from './location-rows'
 import { encounterDifficulty, encounterLevel } from '../creature/dnd4e-utils'
+import { InPlaceText } from '../shared/InPlaceText'
+import { encounterName, ownName } from './encounter-name'
 import { ListHeader, ListRow, PlainNumber, RowCells, RowName, kindCell, mutedCell, totalCell } from './encounter-rows'
 
 const cap = (s: string) => s ? s[0].toUpperCase() + s.slice(1) : s
@@ -50,7 +52,7 @@ export function EncounterSelector({ pickId, onPick, onAdd, headerExtra, footer, 
   const unplaced = useUnplacedEncounters()
   const rows = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return unplaced.filter(e => !q || e.name.toLowerCase().includes(q))
+    return unplaced.filter(e => !q || encounterName(e, []).toLowerCase().includes(q))
   }, [unplaced, search])
   const cols = '1fr 60px 34px'
   return (
@@ -67,7 +69,7 @@ export function EncounterSelector({ pickId, onPick, onAdd, headerExtra, footer, 
         : <VirtualizedList items={rows} renderRow={e => (
           <div className={`record-row${e.id === pickId ? ' active' : ''}`} style={{ gridTemplateColumns: cols }}
             onClick={() => onPick(e)} onDoubleClick={() => onAdd(e)} title="Double-click to make it this location's encounter">
-            <span className="record-name">{e.name}</span>
+            <span className="record-name">{encounterName(e, [])}</span>
             <span className="record-cell">{xp[e.id]?.toLocaleString('en-US') ?? ''}</span>
             <span>{encounterFrame(e, party.level) ?? ''}</span>
           </div>
@@ -108,8 +110,15 @@ export function EncounterSection({ location, editing, collapsed, onToggle, selec
   const party = useParty()
   const setView = useUiStore(s => s.setView)
   const xp = useEncounterXp()
+  const locations = useCampaignStore(s => s.locations)
+  // Its own name, double click to rename (cleared, it is called after the location again); unnamed, what it is, muted.
+  const named = (title: string) => e && (
+    <InPlaceText className="sb-name location-encounter-name" value={ownName(e, locations) ?? ''} label="Encounter name" title="Double click to name it (empty: called after the location)"
+      shown={ownName(e, locations) ?? <span style={{ opacity: 0.6, fontStyle: 'italic' }}>{title}</span>}
+      onCommit={name => void window.api.entity.save('encounter', { ...e, name, updatedAt: new Date().toISOString() })} />
+  )
   const header = (title: string, actions?: React.ReactNode, level?: number, difficulty?: { label: string; color: string }) => (
-    <SectionHeader title={title} collapsed={collapsed} onToggle={onToggle}>
+    <SectionHeader title={title} titleNode={named(title)} collapsed={collapsed} onToggle={onToggle}>
       {actions}
       {/* Its encounter level, as the builder's header shows it (the level whose XP per PC is nearest its own). */}
       {level != null && <span className="location-encounter-level" style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -232,7 +241,7 @@ export function EncounterPickPreview({ encounter: e }: { encounter: Encounter })
   const frame = encounterFrame(e, party.level)
   return (
     <div className="stat-block-4e location-encounter-pick">
-      <div className="sb-header"><span className="sb-name">{e.name}</span></div>
+      <div className="sb-header"><span className="sb-name">{encounterName(e, [])}</span></div>
       <div className="sb-subheader" style={{ gap: 8 }}>
         <span>Party of {encounterPartySize(e, party.size)} at level {frame ?? '–'}</span>
         <span style={{ whiteSpace: 'nowrap' }}>{xp[e.id] != null ? `${xp[e.id].toLocaleString('en-US')} XP` : ''}</span>

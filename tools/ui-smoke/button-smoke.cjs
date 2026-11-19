@@ -22,7 +22,7 @@ const timeout = setTimeout(() => { console.error('Button smoke timed out'); fini
 
 const now = new Date().toISOString()
 const encounter = {
-  id: 'smoke-fight', name: 'Smoke Fight', tags: [], createdAt: now, updatedAt: now, locationId: 'vault',
+  id: 'smoke-fight', name: '', tags: [], createdAt: now, updatedAt: now, locationId: 'vault',
   creatures: [{ compendiumId: 'monster9001', count: 1 }, { compendiumId: 'monster9002', count: 2 }, { compendiumId: 'monster9003', count: 1 }],
   traps: [{ compendiumId: 'trap9001', count: 1 }, { compendiumId: 'trap41', count: 1, visible: true }],
 }

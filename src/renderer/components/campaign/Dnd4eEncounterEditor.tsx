@@ -33,6 +33,8 @@ import { useLibraryStore } from '@renderer/stores/library-store'
 import { capitalize } from '@common/utils/format'
 import { isActivePc, partyLevel as derivePartyLevel } from '@common/rules/party'
 import '../creature/statblock.css'
+import { InPlaceText } from '../shared/InPlaceText'
+import { ownName } from './encounter-name'
 
 /** Get a unique key for an encounter creature entry */
 function ecKey(ec: EncounterCreature): string {
@@ -464,12 +466,17 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
       <div className="stat-block-4e" style={{ flex: '1 1 0', display: 'flex', flexDirection: 'column', minHeight: 0, fontSize: 12, lineHeight: 1.5 }}>
         {/* Header */}
         <div className="sb-header" style={{ gap: 6 }}>
-          {/* A location's encounter is named after it, live (encounter-name.ts): its own name is kept for when it's unlinked. */}
-          <input className="ghost sb-name" value={location ? location.name : encounter.name}
-            onChange={e => save({ name: e.target.value })} readOnly={!!location}
-            title={location ? `Named after its location, ${location.name} (rename the location to rename it)` : undefined}
-            placeholder="Encounter Name" aria-label="Encounter name"
-            style={{ color: 'inherit', width: 'auto', fieldSizing: 'content' as any }} />
+          {/* A location's encounter without a name of its own is called after the location, live (encounter-name.ts):
+              its name is edited in place by double click, the location's shown muted while it has none. */}
+          {location
+            ? <InPlaceText className="sb-name encounter-name" value={ownName(encounter, locations) ?? ''} label="Encounter name"
+                title={`Double click to name it (empty: called after its location, ${location.name})`}
+                shown={ownName(encounter, locations) ?? <span style={{ opacity: 0.6, fontStyle: 'italic' }}>{location.name}</span>}
+                onCommit={name => save({ name })} />
+            : <input className="ghost sb-name" value={encounter.name}
+                onChange={e => save({ name: e.target.value })}
+                placeholder="Encounter Name" aria-label="Encounter name"
+                style={{ color: 'inherit', width: 'auto', fieldSizing: 'content' as any }} />}
           {/* Same-size icons after the name, as on the location's encounter: the player-screen background, Start Combat. */}
           <span className="sb-header-actions">
             <button className="sb-icon-btn encounter-background" onClick={async () => { const id = await window.api.image.importDialog(); if (id) save({ backgroundImageId: id }) }}

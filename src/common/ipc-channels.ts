@@ -56,6 +56,7 @@ export const CMD = {
   COMBAT_REORDER: 'combat:reorder',
   COMBAT_PREVIEW_ROW: 'combat:preview-row',
   COMBAT_ENCOUNTER_XP: 'combat:encounter-xp',
+  COMBAT_ENCOUNTER_CONTENTS: 'combat:encounter-contents',
 
   // System
   SYSTEM_GET_RULES: 'system:get-rules',

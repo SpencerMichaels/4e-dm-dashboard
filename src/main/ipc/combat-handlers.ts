@@ -10,7 +10,7 @@ import { getActiveCampaignId, getEntity, listEntities, saveEntity } from '../dat
 import { broadcastToAll, broadcastToPlayer, getPlayerWindow, createPlayerWindow } from '../windows'
 import { setCurrentScene } from './system-handlers'
 import { broadcastEntityUpdate } from './campaign-handlers'
-import { campaignSources, encounterCombatants, encounterXp, resolveRow, type RowTheme } from '../combat/encounter-combatants'
+import { campaignSources, encounterCombatants, encounterContents, encounterXp, resolveRow, type RowTheme } from '../combat/encounter-combatants'
 
 function handlePostResolve(): void {
   const state = engine.getCombatState()
@@ -183,6 +183,12 @@ export function registerCombatHandlers(): void {
   // The encounter editor's preview of a row: the adjusted kit monster and what each adjustment changed.
   ipcMain.handle(CMD.COMBAT_PREVIEW_ROW, async (_e, row: EncounterCreature, theme?: RowTheme) =>
     resolveRow(row, await campaignSources(), theme === undefined ? row.monsterTheme : theme))
+
+  // What one encounter holds, resolved as combat would (sources read once): a selected place's summary line.
+  ipcMain.handle(CMD.COMBAT_ENCOUNTER_CONTENTS, async (_e, encounterId: string) => {
+    const encounter = await getEntity<Encounter>('encounter', encounterId)
+    return encounter ? encounterContents(encounter, await campaignSources(encounter.locationId)) : null
+  })
 
   // Every encounter's XP, by id, for the Rewards page (sources read once; each encounter gets its location's traps).
   ipcMain.handle(CMD.COMBAT_ENCOUNTER_XP, async () => {

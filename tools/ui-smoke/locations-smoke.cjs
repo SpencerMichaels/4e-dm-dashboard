@@ -632,10 +632,41 @@ app.whenReady().then(async () => {
       level: document.querySelector('.location-summary .sb-header .location-encounter-level')?.textContent,
       chips: [...document.querySelectorAll('.location-summary .location-fact-pcs .party-chip')].map(c => c.dataset.pc).join(),
     }))
-    if (chapelFacts.lines !== 'Encounter: 2 creatures | Treasure not yet found: 75 gp | PCs: I | Connected to: Market Square (Lane) | Inside: 2 places' || !/^Level \d+\w+$/.test(chapelFacts.level ?? '') || chapelFacts.chips !== 'ilsa')
+    if (chapelFacts.lines !== 'Encounter: Chapel · 2× Gutter Knifer | Treasure not yet found: 75 gp | PCs: I | Connected to: Market Square (Lane) | Inside: 2 places' || !/^Level \d+\w+$/.test(chapelFacts.level ?? '') || chapelFacts.chips !== 'ilsa')
       fail('The chapel\'s summary is wrong: ' + JSON.stringify(chapelFacts))
     await sleep(200)
     await screenshot('out/locations-summary-full.png')
+    // ── Encounter names: its own name leads the line, then what it holds by XP each (the troll, then the rats, the
+    // minions last), three creature groups and "+N more" counting the creatures left out, then the trap by name ──
+    const original = await js(() => window.api.entity.get('encounter', 'chapel-fight'))
+    await js(e => window.api.entity.save('encounter', { ...e, name: 'Gutter Ambush', updatedAt: new Date().toISOString(),
+      creatures: [{ compendiumId: 'monster9002', count: 6 }, { compendiumId: 'monster9003', count: 2 }, { compendiumId: 'monster9001', count: 1 }, { compendiumId: 'monster9003', count: 3, overrideName: 'Bog Rat' }],
+      traps: [{ compendiumId: 'trap9001', count: 1 }] }), original)
+    await until(() => document.querySelector('.location-summary .location-fact-encounter .location-fact-text')?.textContent === 'Gutter Ambush · Moss Troll, 3× Bog Rat, 2× Mire Rat, +6 more · Spark Jets', 'the named encounter\'s line: creatures by XP, +6 more creatures, the trap by name')
+    await sleep(200)
+    await screenshot('out/locations-summary-named.png')
+    // Renamed by double click in its section header on the chapel's page; cleared, it is called after the chapel again.
+    await js(() => document.querySelector('.location-summary .location-summary-open').click())
+    await onPage('Old Chapel')
+    await until(() => document.querySelector('.location-encounter .location-encounter-name')?.textContent === 'Gutter Ambush', 'the encounter\'s name in its section header')
+    await mouse('.location-encounter .location-encounter-name', 'dblclick')
+    await until(() => document.activeElement?.getAttribute('aria-label') === 'Encounter name', 'the encounter\'s name being edited')
+    await typeInPlace('Knife Alley')
+    await until(() => window.api.entity.get('encounter', 'chapel-fight').then(e => e.name === 'Knife Alley') && document.querySelector('.location-encounter .location-encounter-name')?.textContent === 'Knife Alley', 'the encounter renamed')
+    await mouse('.location-encounter .location-encounter-name', 'dblclick')
+    await until(() => document.activeElement?.getAttribute('aria-label') === 'Encounter name', 'the encounter\'s name being edited again')
+    await js(() => { const el = document.activeElement; document.execCommand('delete'); el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
+    await until(() => window.api.entity.get('encounter', 'chapel-fight').then(e => e.name === '') && document.querySelector('.location-encounter .location-encounter-name')?.textContent === 'Encounter', 'the name cleared (the section says Encounter)')
+    // The builder's header: unnamed, the chapel's name, muted; named there by double click too.
+    await js(() => document.querySelector('.location-encounter-open').click())
+    await until(() => document.querySelector('.encounter-name')?.textContent === 'Old Chapel', 'the builder called after the chapel')
+    await mouse('.encounter-name', 'dblclick')
+    await until(() => document.activeElement?.getAttribute('aria-label') === 'Encounter name', 'the builder\'s name being edited')
+    await typeInPlace('Gutter Ambush')
+    await until(() => window.api.entity.get('encounter', 'chapel-fight').then(e => e.name === 'Gutter Ambush') && document.querySelector('.encounter-name')?.textContent === 'Gutter Ambush', 'named in the builder')
+    await js(e => window.api.entity.save('encounter', { ...e, updatedAt: new Date().toISOString() }), original)
+    await nav('Locations')
+    await onPage('Harrowmere')
     await js(() => Promise.all([window.api.entity.delete('treasure', 'chapel-cup'), window.api.entity.delete('connection', 'chapel-lane')]))
     await until(() => !document.querySelector('.location-summary .location-fact-connected'), 'the chapel\'s extras gone')
     await key('Escape')

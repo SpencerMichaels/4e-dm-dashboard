@@ -1,12 +1,11 @@
-// What an encounter is called: a location's encounter is named after its location, live, so
-// renaming the location renames it; its own `name` is never overwritten and is what it is called again when unlinked.
+// What an encounter is called (@common/encounter-name): its own name if it has one, else its location's, live, so
+// renaming the location renames an unnamed one. Every list, link, pane and header names encounters through this.
 
-import type { Encounter, Location } from '@common/types'
+import type { Encounter } from '@common/types'
+import { encounterName } from '@common/encounter-name'
 import { useCampaignStore } from '../../stores/campaign-store'
 
-export function encounterName(e: Encounter, locations: Location[]): string {
-  return (e.locationId && locations.find(l => l.id === e.locationId)?.name) || e.name
-}
+export { encounterName, ownName } from '@common/encounter-name'
 
 /** `encounterName` with the open campaign's locations. */
 export function useEncounterName(): (e: Encounter) => string {

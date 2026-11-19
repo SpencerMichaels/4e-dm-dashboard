@@ -6,6 +6,7 @@
 import type { Monster, MonsterTemplate, MonsterTheme, SkillChallenge, Trap } from '@kit'
 import type { CampaignRecord, ChallengeRecord, CombatantState, CompendiumAnnotation, CreatureRecord, Encounter, EncounterChallenge, EncounterCreature, EncounterRowPreview, EncounterTrap, Location, PlayerCharacter, TrapRef } from '@common/types'
 import { generateId } from '@common/utils/id'
+import type { EncounterContents } from '@common/encounter-name'
 import { adjustMonster, templateAllowed } from '@common/rules/adjust-monster'
 import { challengeLevel, challengeXp, isSkillChallenge } from '@common/rules/rewards'
 import { partyLevel } from '@common/rules/party'
@@ -115,6 +116,20 @@ export function rowChallenge(row: EncounterChallenge, s: EncounterSources): Skil
   if (row.challengeId) return s.challenges?.find(r => r.id === row.challengeId)?.content ?? null
   if (row.libraryId) return s.libraryChallenges?.find(r => r.id === row.libraryId)?.content ?? null
   return row.compendiumId ? s.publishedChallenge?.(row.compendiumId) ?? null : null
+}
+
+/** What an encounter holds, each row resolved as for its XP: creature and trap groups (name, XP each, count), skill challenges by name. */
+export function encounterContents(encounter: Encounter, s: EncounterSources): EncounterContents {
+  const creatures = encounter.creatures.flatMap(ec => {
+    const m = resolveRow(ec, s)?.monster
+    return m ? [{ name: ec.overrideName || m.name, xp: m.xp ?? 0, count: ec.count }] : []
+  })
+  const traps = encounterTrapRows(encounter, isSkillChallenge(encounter) ? [] : s.locationTraps ?? []).flatMap(et => {
+    const t = rowTrap(et, s)
+    return t ? [{ name: et.overrideName || t.name, xp: t.xp ?? 0, count: et.count }] : []
+  })
+  const challenges = (encounter.challenges ?? []).flatMap(row => { const c = rowChallenge(row, s); return c ? [c.name] : [] })
+  return { creatures, traps, challenges }
 }
 
 /** An encounter's XP: each creature row's adjusted monster's and each of its traps' (its own and its location's), times the row's count, and its skill challenge's. */

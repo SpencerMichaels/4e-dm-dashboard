@@ -36,7 +36,7 @@ const captain = {
   },
 }
 const encounter = {
-  id: 'smoke-fight', name: 'Smoke Fight', tags: [], createdAt: now, updatedAt: now,
+  id: 'smoke-fight', name: '', tags: [], createdAt: now, updatedAt: now,
   creatures: [
     { creatureId: 'captain', count: 1, monsterTemplates: ['Drillmaster'], levelAdjust: 1 },
     { compendiumId: 'monster9001', count: 1 },
@@ -392,7 +392,7 @@ app.whenReady().then(async () => {
       throw new Error('Location treasure was not saved: ' + JSON.stringify(placed))
     // A click on a link opens what it links to.
     await js(() => [...document.querySelectorAll('.location-notes .entity-link')].find(a => a.dataset.entityKind === 'encounter').click())
-    await until(() => document.querySelector('input[aria-label="Encounter name"]')?.value === 'Smoke Vault' && !!document.querySelector('.encounter-frame'), 'the linked encounter, opened from the description')
+    await until(() => document.querySelector('.encounter-name')?.textContent === 'Smoke Vault' && !!document.querySelector('.encounter-frame'), 'the linked encounter, opened from the description')
     await toLocations()
     await pageName('Combat smoke')
     // The Treasure column: what the vault's treasure not yet found is worth, as the Rewards page counts it (the level 4
@@ -444,7 +444,7 @@ app.whenReady().then(async () => {
     const bridgeChallenge = (await js(() => window.api.entity.list('challenge'))).find(r => r.content.name === 'Cross the bridge')
     const bridge = (await js(() => window.api.entity.list('encounter'))).find(e => e.locationId === 'bridge')
     if (!bridgeChallenge || bridgeChallenge.content.complexity !== 3 || bridgeChallenge.content.level !== null || !bridge || bridge.creatures.length
-      || bridge.challenges?.[0]?.challengeId !== bridgeChallenge.id || bridge.name !== 'Smoke Bridge' || bridge.level !== 4)
+      || bridge.challenges?.[0]?.challengeId !== bridgeChallenge.id || bridge.name !== '' || bridge.level !== 4)
       throw new Error('The skill challenge was not saved as the location\'s encounter: ' + JSON.stringify({ bridge, bridgeChallenge }))
     // Running it: eight successes end a complexity 3 challenge, which marks it done (XP either way, RC p. 158).
     for (let i = 0; i < 8; i++) await js(() => [...document.querySelectorAll('.location-challenge .challenge-counter button')].find(b => b.textContent.startsWith('Successes')).click())
@@ -458,29 +458,29 @@ app.whenReady().then(async () => {
       throw new Error('The challenge did not reset: ' + JSON.stringify(reset.challenges))
     await sleep(300) // let the page paint before the frame is taken
     await screenshot('out/location-challenge.png')
-    // Renaming the location (double click its name, in place) renames its encounter as shown, never in its file: an
-    // encounter keeps its own name, which it shows again when unlinked.
+    // Renaming the location (double click its name, in place) renames its unnamed encounter as shown, never in its file.
     await dbl('.location-banner .location-name')
     await until(() => document.activeElement?.getAttribute('aria-label') === 'Location name', 'the name being edited in place')
     await js(() => { const el = document.activeElement; document.execCommand('insertText', false, 'Old Bridge'); el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
     for (let i = 0; i < 30 && (await js(() => window.api.entity.get('location', 'bridge'))).name !== 'Old Bridge'; i++) await sleep(100)
     if ((await js(() => window.api.entity.get('location', 'bridge'))).name !== 'Old Bridge') throw new Error('The location was not renamed in place')
-    if ((await js(id => window.api.entity.get('encounter', id), bridge.id)).name !== 'Smoke Bridge') throw new Error('Renaming the location overwrote its encounter\'s own name')
-    // Unlink takes the encounter off (it stays in the campaign); + Encounter then offers the encounters no location
-    // has, by their own names, and double click makes one this location's.
+    if ((await js(id => window.api.entity.get('encounter', id), bridge.id)).name !== '') throw new Error('Renaming the location overwrote its encounter\'s own name')
+    // Unlink takes the encounter off (it stays in the campaign, called what it was: unnamed, it takes the location's
+    // name); + Encounter then offers the encounters no location has, by their own names, and double click makes one
+    // this location's (its own name in the section header).
     await js(e => window.api.entity.save('encounter', e), { id: 'spare-fight', name: 'Spare Fight', creatures: [], tags: [], level: 4, createdAt: now, updatedAt: now })
     await js(() => document.querySelector('.location-encounter button[aria-label="Unlink the encounter"]').click())
     await until(() => !!document.querySelector('.location-page .location-add-encounter'), 'the unlinked encounter')
     await js(() => document.querySelector('.location-add-encounter').click())
-    await until(() => [...document.querySelectorAll('.encounter-selector-encounters .record-row')].some(r => r.textContent.includes('Spare Fight')) && [...document.querySelectorAll('.encounter-selector-encounters .record-row')].some(r => r.textContent.includes('Smoke Bridge')), 'the Encounters picker')
+    await until(() => [...document.querySelectorAll('.encounter-selector-encounters .record-row')].some(r => r.textContent.includes('Spare Fight')) && [...document.querySelectorAll('.encounter-selector-encounters .record-row')].some(r => r.textContent.includes('Old Bridge')), 'the Encounters picker')
     if (await js(() => [...document.querySelectorAll('.encounter-selector-encounters .record-row')].some(r => /Smoke (Fight|Vault)/.test(r.textContent)))) throw new Error('The Encounters picker lists another location\'s encounter')
     if (!/^\d+ of \d+$/.test(await js(() => document.querySelector('.encounter-selector-encounters .record-count').textContent))) throw new Error('The Encounters picker is not counted "N of M"')
     await js(() => [...document.querySelectorAll('.encounter-selector-encounters .record-row')].find(r => r.textContent.includes('Spare Fight')).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
-    await until(() => document.querySelector('.location-encounter .sb-name')?.textContent === 'Encounter' && !document.querySelector('.location-picker'), 'the attached encounter')
+    await until(() => document.querySelector('.location-encounter .sb-name')?.textContent === 'Spare Fight' && !document.querySelector('.location-picker'), 'the attached encounter')
     await sleep(300)
     const spare = await js(() => window.api.entity.get('encounter', 'spare-fight'))
     const unlinked = await js(id => window.api.entity.get('encounter', id), bridge.id)
-    if (spare.locationId !== 'bridge' || spare.name !== 'Spare Fight' || !unlinked || unlinked.locationId || unlinked.name !== 'Smoke Bridge') throw new Error('Attaching did not make it the location\'s encounter, keeping both names: ' + JSON.stringify({ spare, unlinked }))
+    if (spare.locationId !== 'bridge' || spare.name !== 'Spare Fight' || !unlinked || unlinked.locationId || unlinked.name !== 'Old Bridge') throw new Error('Attaching did not make it the location\'s encounter, keeping both names: ' + JSON.stringify({ spare, unlinked }))
     await js(() => document.querySelector('.location-encounter button[aria-label="Unlink the encounter"]').click())
     await until(() => !!document.querySelector('.location-page .location-add-encounter'), 'the spare fight unlinked')
     await sleep(300)
@@ -502,7 +502,7 @@ app.whenReady().then(async () => {
     if (await meter() !== '0/1,1090/1210') throw new Error('The treasure meter is wrong: ' + await meter())
     // The location's treasure shows here, placed in its location.
     if (!await js(() => [...document.querySelectorAll('.treasure-others .treasure-row')].some(r => r.textContent.includes('Lantern of Paths') && r.querySelector('select[aria-label="Placed in"]').selectedOptions[0].textContent === 'Smoke Vault'))) throw new Error('The location treasure is not on the Rewards page')
-    // The level's encounters: Smoke Fight (shown as its location, Smoke Vault) has no level of its own, so it counts at the party's level; the XP bar
+    // The level's encounters: the vault's encounter (unnamed: called Smoke Vault) has no level of its own, so it counts at the party's level; the XP bar
     // compares its XP per PC (one PC), with the bridge challenge's 525, with the 1,750 XP from level 4 to 5 (PHB p. 29).
     await until(() => [...document.querySelectorAll('.level-encounter-row')].some(r => r.textContent.includes('Smoke Vault (party level)')), "the level's encounters")
     await until(() => Number(document.querySelector('.rewards-bar[aria-label="Experience"]')?.getAttribute('aria-valuenow')) > 0, 'the experience bar')

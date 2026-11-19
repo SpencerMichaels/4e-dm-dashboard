@@ -10,6 +10,7 @@ import type {
   EntityType,
   SceneState,
 } from '@common/types'
+import type { EncounterContents } from '@common/encounter-name'
 import type { AppSettings } from '@common/app-settings'
 import type { ThemePreference } from '@kit/theme'
 
@@ -98,6 +99,7 @@ const api = {
     previewRow: (row: EncounterCreature, theme?: { name: string; attackPower: string; utilityPower: string; skillChoice?: number } | null) =>
       ipcRenderer.invoke(CMD.COMBAT_PREVIEW_ROW, row, theme),
     encounterXp: () => ipcRenderer.invoke(CMD.COMBAT_ENCOUNTER_XP) as Promise<Record<string, number>>,
+    encounterContents: (encounterId: string) => ipcRenderer.invoke(CMD.COMBAT_ENCOUNTER_CONTENTS, encounterId) as Promise<EncounterContents | null>,
     removeCombatant: (combatantId: string) => ipcRenderer.invoke(CMD.COMBAT_REMOVE_COMBATANT, combatantId),
     updateCombatant: (combatantId: string, updates: Partial<CombatantState>) =>
       ipcRenderer.invoke(CMD.COMBAT_UPDATE_COMBATANT, combatantId, updates),

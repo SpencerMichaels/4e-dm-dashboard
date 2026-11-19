@@ -36,8 +36,10 @@ export type LocationDetail = { key: string } & (
  * A section's header on the location page (its encounter, traps, treasure): its title, then `children` (icons, its
  * level); with `onToggle`, a click anywhere on it (but its icons) collapses or expands the section, a chevron first.
  */
-export function SectionHeader({ title, collapsed, onToggle, children }: {
+export function SectionHeader({ title, titleNode, collapsed, onToggle, children }: {
   title: string
+  /** In place of the title (an encounter's name, edited in place); `title` still labels its chevron. */
+  titleNode?: React.ReactNode
   collapsed?: boolean
   onToggle?: () => void
   children?: React.ReactNode
@@ -46,7 +48,7 @@ export function SectionHeader({ title, collapsed, onToggle, children }: {
     <div className="sb-header location-section-header" onClick={onToggle} style={{ gap: 6, ...(onToggle && { cursor: 'pointer', userSelect: 'none' }) }}>
       {/* No handler of its own: its click (or Enter) reaches the header's. */}
       {onToggle && <button className="sb-icon-btn location-section-toggle" aria-expanded={!collapsed} aria-label={collapsed ? `Expand ${title}` : `Collapse ${title}`}><Icon name={collapsed ? 'chevron-right' : 'chevron-down'} /></button>}
-      <span className="sb-name">{title}</span>
+      {titleNode ?? <span className="sb-name">{title}</span>}
       {children}
     </div>
   )
@@ -61,19 +63,24 @@ const encountersAt = (locationId: string) => useCampaignStore.getState().encount
 
 /** Makes `encounter` the location's encounter (shown with its name; the encounter keeps its own); the one it replaces stays in the campaign, unlinked. */
 export async function attachEncounter(location: Location, encounter: Encounter) {
-  for (const e of encountersAt(location.id)) if (e.id !== encounter.id) await window.api.entity.save('encounter', { ...e, locationId: undefined, updatedAt: now() })
+  for (const e of encountersAt(location.id)) if (e.id !== encounter.id) await window.api.entity.save('encounter', unlinked(e, location) as unknown as Record<string, unknown>)
   await window.api.entity.save('encounter', { ...encounter, locationId: location.id, updatedAt: now() })
 }
 
+/** An encounter taken off its location, keeping what it was called: one without a name of its own takes the location's. */
+const unlinked = (e: Encounter, location: Location | undefined): Encounter =>
+  ({ ...e, locationId: undefined, name: e.name?.trim() || location?.name || '', updatedAt: now() })
+
 /** Unlinks the location's encounter (it stays in the campaign). */
 export async function detachEncounter(locationId: string) {
-  for (const e of encountersAt(locationId)) await window.api.entity.save('encounter', { ...e, locationId: undefined, updatedAt: now() })
+  const location = useCampaignStore.getState().locations.find(l => l.id === locationId)
+  for (const e of encountersAt(locationId)) await window.api.entity.save('encounter', unlinked(e, location) as unknown as Record<string, unknown>)
 }
 
-/** A new encounter here, named after the location and planned for the active party now. */
+/** A new encounter here, unnamed (so called after the location) and planned for the active party now. */
 export async function createLocationEncounter(location: Location, patch: Partial<Encounter> = {}): Promise<Encounter> {
   const pcs = useCampaignStore.getState().playerCharacters
-  const e: Encounter = { id: generateId(), name: location.name, creatures: [], tags: [], locationId: location.id, createdAt: now(), updatedAt: now(), ...patch }
+  const e: Encounter = { id: generateId(), name: '', creatures: [], tags: [], locationId: location.id, createdAt: now(), updatedAt: now(), ...patch }
   const level = partyLevel(pcs)
   if (level != null) e.level = level
   const active = pcs.filter(isActivePc).length

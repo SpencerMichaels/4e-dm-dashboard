@@ -8,7 +8,8 @@
 // block here too; Esc, or a click on the map or the table outside its places, goes back to this location.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Location, Treasure } from '@common/types'
+import type { Encounter, Location, Treasure } from '@common/types'
+import { contentsLine, ownName, type EncounterContents } from '@common/encounter-name'
 import { isSkillChallenge } from '@common/rules/rewards'
 import { treasureShare } from '@common/rules/treasure'
 import { eventsIn, keyLabel, parseKey, pcPlace, pcsWithin, placesIn } from '@common/location-map'
@@ -356,14 +357,22 @@ function Fact({ kind, icon, label, children }: { kind: string; icon: string; lab
   )
 }
 
-/** What its encounter holds, counted: "3 creatures · 1 trap"; a skill challenge standing alone as such. */
-function encounterContents(e: { creatures: { count: number }[]; traps?: unknown[]; challenges?: unknown[]; done?: boolean }, alone: boolean): string {
-  const n = (k: number, one: string, many: string) => k ? `${k} ${k === 1 ? one : many}` : ''
-  const parts = alone ? ['Skill challenge'] : [
-    n(e.creatures.reduce((sum, c) => sum + c.count, 0), 'creature', 'creatures'), n((e.traps ?? []).length, 'trap', 'traps'),
-    n((e.challenges ?? []).length, 'skill challenge', 'skill challenges'),
-  ].filter(Boolean)
-  return [parts.join(' · ') || 'Empty', e.done ? 'done' : ''].filter(Boolean).join(' · ')
+/**
+ * Its encounter in a line (contentsLine): its own name, then what it holds, the most XP first, as main resolves its rows
+ * (one call for the encounter, again when it or what its rows name changes).
+ */
+function EncounterLine({ encounter: e }: { encounter: Encounter }) {
+  const locations = useCampaignStore(s => s.locations)
+  const creatures = useCampaignStore(s => s.creatures)
+  const traps = useCampaignStore(s => s.traps)
+  const challenges = useCampaignStore(s => s.challenges)
+  const [contents, setContents] = useState<EncounterContents | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    void window.api.combat.encounterContents(e.id).then(c => { if (!cancelled) setContents(c) })
+    return () => { cancelled = true }
+  }, [e.id, e.updatedAt, creatures, traps, challenges, locations])
+  return <>{contents ? contentsLine(contents, ownName(e, locations), e.done) : ownName(e, locations) ?? '…'}</>
 }
 
 /**
@@ -416,7 +425,7 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: 
       {art && <div className="location-summary-art" style={{ backgroundImage: `url("${art}")` }} />}
       <Description className="location-summary-prose" value={place.description} onChange={description => save({ description })} />
       <div className="location-facts-lines">
-        {enc && <Fact kind="encounter" icon="swords" label="Encounter">{encounterContents(enc.encounter, enc.alone)}</Fact>}
+        {enc && <Fact kind="encounter" icon="swords" label="Encounter"><EncounterLine encounter={enc.encounter} /></Fact>}
         {treasure && <Fact kind="treasure" icon="coins" label="Treasure not yet found">{treasure}</Fact>}
         {there.length > 0 && <Fact kind="pcs" icon="users" label="PCs">
           {pcGroups(locations, there, place.id).map(g => (
