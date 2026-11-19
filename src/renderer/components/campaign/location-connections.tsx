@@ -4,10 +4,10 @@
 // (right click a line, a stub or an entry), and the Connect to… picker. The page provides what a click does
 // (ConnectionActions): an end on this map is selected, any other is shown on the map holding it.
 
-import { createContext, useContext, useMemo, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { Connection, Location } from '@common/types'
 import { ancestorsOf, byName } from '@common/location-tree'
-import { connectionBetween, connectionsOf, directionFrom, liveConnections, mapConnections, newConnection, otherEnd, reversed, stubDirections } from '@common/location-connections'
+import { bendThrough, connectionBetween, connectionsOf, curveControl, curveMid, curveTangent, directionFrom, liveConnections, mapConnections, newConnection, otherEnd, reversed, stubDirections } from '@common/location-connections'
 import { useCampaignStore } from '../../stores/campaign-store'
 import { generateId } from '@common/utils/id'
 import { Icon } from '../shared/Icon'
@@ -63,7 +63,8 @@ export function connectionMenu(c: Connection, actions: ConnectionActions): MenuI
   return [
     { label: 'Secret', checked: !!c.secret, title: 'The players don\'t know of it (drawn dashed)', onSelect: () => void saveConnection(c, { secret: c.secret ? undefined : true }) },
     { label: 'One-way', checked: !!c.oneWay, title: 'It goes one way only (an arrow)', onSelect: () => void saveConnection(c, { oneWay: c.oneWay ? undefined : true }) },
-    ...(c.oneWay ? [{ label: 'Reverse direction', icon: 'arrow-left-right', onSelect: () => void saveConnection(c, { a: c.b, b: c.a }) } as MenuItem] : []),
+    ...(c.bend ? [{ label: 'Straighten', icon: 'minus', title: 'A straight line again', onSelect: () => void saveConnection(c, { bend: undefined }) } as MenuItem] : []),
+    ...(c.oneWay ? [{ label: 'Reverse direction', icon: 'arrow-left-right', onSelect: () => { const r = reversed(c); void saveConnection(c, { a: r.a, b: r.b, bend: r.bend }) } } as MenuItem] : []),
     { label: 'Note…', icon: 'notebook-pen', separated: true, onSelect: () => actions.select(c.id, true) },
     { label: 'Remove', icon: 'trash', hint: 'Del', danger: true, separated: true, onSelect: () => void window.api.entity.delete('connection', c.id) },
   ]
@@ -221,12 +222,23 @@ type Pt = { x: number; y: number }
 export const FACE_ABOVE_TIP = 28.5
 /** A stub's length on screen. */
 const STUB = 64
+/** A bend released within this many pixels of straight is straight. */
+const SNAP = 6
 
-/** The lines between pins and the stubs off the map, an SVG layer under the pins, and their labels (HTML, upright, screen-sized). */
-export function ConnectionLayer({ parentId, tipOf, box, selectedId, draft, panned, onSelect, onMenu, onFollow }: {
+/**
+ * The lines between pins and the stubs off the map, an SVG layer under the pins, and their labels (HTML, upright,
+ * screen-sized). A line may bend into an arc (`Connection.bend`, @common/location-connections): Shift+drag on it bends
+ * it (its middle follows the pointer), and released nearly straight it is straight again.
+ */
+export function ConnectionLayer({ parentId, posOf, project, unproject, img, box, selectedId, draft, panned, onSelect, onMenu, onFollow }: {
   parentId: string | undefined
-  /** A pin's tip in the map's box (where a moving pin shows), or null for none. */
-  tipOf: (place: Location) => Pt | null
+  /** A pin's place on the image (0-1; where a moving pin shows), or null for none. */
+  posOf: (place: Location) => Pt | null
+  /** An image point (0-1) in the map's box, and back. */
+  project: (pos: Pt) => Pt
+  unproject: (at: Pt) => Pt
+  /** The image's size in pixels (arcs are worked out in them). */
+  img: { w: number; h: number }
   box: { w: number; h: number }
   selectedId: string | null
   /** A connection being drawn (Shift+right drag): from a pin to the pointer. */
@@ -241,17 +253,56 @@ export function ConnectionLayer({ parentId, tipOf, box, selectedId, draft, panne
   const locations = useCampaignStore(s => s.locations)
   // The connection whose new label is being typed (double click on a line without one).
   const [labelling, setLabelling] = useState<string | null>(null)
-  const face = (p: Location): Pt | null => { const t = tipOf(p); return t && { x: t.x, y: t.y - FACE_ABOVE_TIP } }
+  const svg = useRef<SVGSVGElement>(null)
+  // A line being bent (Shift+drag): its bend as it goes, kept after the release until the saved one comes back.
+  const [bending, setBending] = useState<{ id: string; bend: number | undefined; done?: boolean } | null>(null)
+  const connections = useCampaignStore(s => s.connections)
+  useEffect(() => setBending(b => b?.done ? null : b), [connections])
+  const lift = (at: Pt): Pt => ({ x: at.x, y: at.y - FACE_ABOVE_TIP })
+  const face = (p: Location): Pt | null => { const pos = posOf(p); return pos && lift(project(pos)) }
   // Stubs of one pin fan out, each pointing away from the box's centre.
   const stubEnds = new Map<string, { from: Pt; to: Pt; dir: Pt }>()
   const byPin = new Map<string, typeof stubs>()
   for (const s of stubs) byPin.set(s.near.id, [...(byPin.get(s.near.id) ?? []), s])
-  const drawn = lines.map(({ connection: c, a, b }) => ({ c, p: face(a as Location), q: face(b as Location) })).filter((l): l is { c: Connection; p: Pt; q: Pt } => !!l.p && !!l.q)
+  // Each line: its ends' image points and where they show, its control point when bent, its midpoint.
+  const drawn = lines.flatMap(({ connection: c, a, b }) => {
+    const pa = posOf(a as Location), pb = posOf(b as Location)
+    if (!pa || !pb) return []
+    const bend = bending?.id === c.id ? bending.bend : c.bend
+    return [{ c, pa, pb, bend, p: lift(project(pa)), q: lift(project(pb)), ctl: bend ? lift(project(curveControl(pa, pb, bend, img))) : null, mid: lift(project(curveMid(pa, pb, bend, img))) }]
+  })
+  const startBend = (e: React.PointerEvent, c: Connection, pa: Pt, pb: Pt) => {
+    if (e.button !== 0 || !e.shiftKey) return
+    e.preventDefault()
+    e.stopPropagation()
+    const r = svg.current!.getBoundingClientRect()
+    const start = { x: e.clientX, y: e.clientY }
+    let moved = false
+    let bend = c.bend ?? 0
+    const move = (ev: PointerEvent) => {
+      if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 3) return
+      moved = true
+      // The pointer is on the lifted line: drop it back to the pins' points before reading it on the image.
+      bend = bendThrough(pa, pb, unproject({ x: ev.clientX - r.left, y: ev.clientY - r.top + FACE_ABOVE_TIP }), img)
+      setBending({ id: c.id, bend })
+    }
+    const up = () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      if (!moved) return
+      const a = project(pa), b = project(pb)
+      const final = Math.abs(bend) * Math.hypot(b.x - a.x, b.y - a.y) < SNAP ? undefined : Math.round(bend * 10000) / 10000
+      setBending({ id: c.id, bend: final, done: true })
+      void saveConnection(c, { bend: final })
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
   for (const [pinId, list] of byPin) {
     const from = face(list[0].near as Location)
     if (!from) continue
-    // Clear of the lines leaving this pin.
-    const avoid = drawn.flatMap(({ c, p, q }) => c.a === pinId ? [Math.atan2(q.y - p.y, q.x - p.x)] : c.b === pinId ? [Math.atan2(p.y - q.y, p.x - q.x)] : [])
+    // Clear of the lines leaving this pin (an arc leaves toward its control point).
+    const avoid = drawn.flatMap(({ c, p, q, ctl }) => c.a === pinId ? [Math.atan2((ctl ?? q).y - p.y, (ctl ?? q).x - p.x)] : c.b === pinId ? [Math.atan2((ctl ?? p).y - q.y, (ctl ?? p).x - q.x)] : [])
     const dirs = stubDirections(from, { x: box.w / 2, y: box.h / 2 }, list.length, avoid)
     list.forEach((s, i) => stubEnds.set(s.connection.id, { from, dir: dirs[i], to: { x: from.x + dirs[i].x * STUB, y: from.y + dirs[i].y * STUB } }))
   }
@@ -261,16 +312,20 @@ export function ConnectionLayer({ parentId, tipOf, box, selectedId, draft, panne
   })
   const where = (id: string) => { const path = ancestorsOf(locations, id); return path.length ? ` (in ${path[path.length - 1].name})` : '' }
   return <>
-    <svg className="location-connections" aria-hidden style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }}>
-      {drawn.map(({ c, p, q }) => (
-        <g key={c.id} className={`map-connection${c.secret ? ' secret' : ''}${c.oneWay ? ' one-way' : ''}${selectedId === c.id ? ' selected' : ''}`} data-id={c.id} data-a={c.a} data-b={c.b}
-          data-x1={p.x} data-y1={p.y} data-x2={q.x} data-y2={q.y}>
-          <Segment p={p} q={q} />
-          {c.oneWay && <Arrow at={{ x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }} dir={unit(p, q)} />}
-          <line className="map-connection-hit" x1={p.x} y1={p.y} x2={q.x} y2={q.y} {...handlers(c)}
-            onDoubleClick={e => { e.stopPropagation(); if (!c.label) setLabelling(c.id) }} />
-        </g>
-      ))}
+    <svg ref={svg} className="location-connections" aria-hidden style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }}>
+      {drawn.map(({ c, pa, pb, p, q, ctl, mid }) => {
+        const d = ctl ? `M${p.x},${p.y} Q${ctl.x},${ctl.y} ${q.x},${q.y}` : `M${p.x},${p.y} L${q.x},${q.y}`
+        return (
+          <g key={c.id} className={`map-connection${c.secret ? ' secret' : ''}${c.oneWay ? ' one-way' : ''}${ctl ? ' bent' : ''}${selectedId === c.id ? ' selected' : ''}`} data-id={c.id} data-a={c.a} data-b={c.b}
+            data-x1={p.x} data-y1={p.y} data-x2={q.x} data-y2={q.y} data-mx={mid.x} data-my={mid.y}>
+            <path className="map-connection-casing" d={d} />
+            <path className="map-connection-line" d={d} />
+            {c.oneWay && <Arrow at={mid} dir={curveTangent(p, q)} />}
+            <path className="map-connection-hit" d={d} {...handlers(c)} onPointerDown={e => startBend(e, c, pa, pb)}
+              onDoubleClick={e => { e.stopPropagation(); if (!c.label) setLabelling(c.id) }} />
+          </g>
+        )
+      })}
       {stubs.map(({ connection: c, near }) => {
         const s = stubEnds.get(c.id)
         if (!s) return null
@@ -286,8 +341,8 @@ export function ConnectionLayer({ parentId, tipOf, box, selectedId, draft, panne
       })}
       {draft && (() => { const p = face(draft.from); return p && <line className="map-connection-draft" x1={p.x} y1={p.y} x2={draft.to.x} y2={draft.to.y} /> })()}
     </svg>
-    {drawn.map(({ c, p, q }) => (c.label || labelling === c.id) && (
-      <div key={c.id} className={`map-connection-label${selectedId === c.id ? ' selected' : ''}`} data-id={c.id} style={beside(p, q)}
+    {drawn.map(({ c, p, q, mid }) => (c.label || labelling === c.id) && (
+      <div key={c.id} className={`map-connection-label${selectedId === c.id ? ' selected' : ''}`} data-id={c.id} style={beside(mid, curveTangent(p, q))}
         onClick={handlers(c).onClick} onContextMenu={handlers(c).onContextMenu} onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
         <InPlaceText value={c.label ?? ''} autoEdit={labelling === c.id} label="Label" title="Double click to change the label"
           onCommit={label => void saveConnection(c, { label: label || undefined })} onEditEnd={() => setLabelling(null)} />
@@ -327,12 +382,10 @@ function Arrow({ at, dir }: { at: Pt; dir: Pt }) {
   return <polygon className="map-connection-arrow" points={pts.map(p => `${p.x},${p.y}`).join(' ')} />
 }
 
-const unit = (p: Pt, q: Pt): Pt => { const d = Math.hypot(q.x - p.x, q.y - p.y) || 1; return { x: (q.x - p.x) / d, y: (q.y - p.y) / d } }
 
-/** A line's label beside its middle: above a line that runs across, right of one that runs up and down. */
-function beside(p: Pt, q: Pt): React.CSSProperties {
-  const mid = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }
-  const across = Math.abs(q.x - p.x) >= Math.abs(q.y - p.y)
+/** A line's label beside its middle (`dir`: its direction there): above a line that runs across, right of one that runs up and down. */
+function beside(mid: Pt, dir: Pt): React.CSSProperties {
+  const across = Math.abs(dir.x) >= Math.abs(dir.y)
   return across
     ? { left: mid.x, top: mid.y - 6, transform: 'translate(-50%, -100%)' }
     : { left: mid.x + 8, top: mid.y, transform: 'translate(0, -50%)' }

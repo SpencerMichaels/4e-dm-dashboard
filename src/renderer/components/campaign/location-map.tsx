@@ -307,8 +307,9 @@ function PlaceMap(props: PlacesProps) {
         onSelect(p.id)
       }}>
       {shown && size && <MapImage url={here.mapImageId ? url : null} size={size} rotation={rotation} view={shown} />}
-      {shown && size && boxSize && <ConnectionLayer parentId={here.id} box={boxSize} selectedId={props.selectedConnectionId} panned={panned}
-        tipOf={p => p.mapPos ? toScreen(moving?.id === p.id ? moving.pos : p.mapPos, size, rotation, shown) : null}
+      {shown && size && boxSize && <ConnectionLayer parentId={here.id} box={boxSize} selectedId={props.selectedConnectionId} panned={panned} img={size}
+        posOf={p => p.mapPos ? (moving?.id === p.id ? moving.pos : p.mapPos) : null}
+        project={pos => toScreen(pos, size, rotation, shown)} unproject={at => toImage(at, size, rotation, shown)}
         draft={linking && { from: linking.from, to: linking.to }} onSelect={id => actions.select(id)} onMenu={actions.menu} onFollow={actions.follow} />}
       {shown && size && places.filter(p => p.mapPos).map(p => {
         const at = toScreen(moving?.id === p.id ? moving.pos : p.mapPos!, size, rotation, shown)

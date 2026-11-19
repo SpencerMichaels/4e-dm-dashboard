@@ -45,8 +45,8 @@ export function newConnection(connections: readonly Pick<Connection, 'a' | 'b'>[
   return canConnect(connections, locations, a, b) ? { id, a, b, createdAt: now, updatedAt: now } : null
 }
 
-/** Its ends the other way round (Reverse direction). */
-export const reversed = <C extends Connection>(c: C): C => ({ ...c, a: c.b, b: c.a })
+/** Its ends the other way round (Reverse direction), its arc kept where it was (a bend is to the left of a→b). */
+export const reversed = <C extends Connection>(c: C): C => ({ ...c, a: c.b, b: c.a, bend: c.bend ? -c.bend : undefined })
 
 export interface MapConnections<C> {
   /** Both ends are pins on this map: a line between them. */
@@ -95,4 +95,46 @@ export function stubDirections(at: { x: number; y: number }, centre: { x: number
     taken.push(angle)
     return { x: Math.cos(angle), y: Math.sin(angle) }
   })
+}
+
+// ── Bent lines ──
+// A connection may bend into an arc (`Connection.bend`): a quadratic curve whose midpoint lies off the straight line's
+// middle by `bend` times the a→b length, perpendicular to it, to the left of a→b (positive) or the right (negative).
+// It is worked out in the map image's pixels (the 0-1 positions times its size), so the arc keeps its shape whatever
+// the image's proportions, and a zoom, a pan, a turn (toScreen) or a pin moved keeps it, being relative.
+
+type Pt = { x: number; y: number }
+type Size = { w: number; h: number }
+
+/** The left-hand normal of a→b in pixels (y down: the left of east is north), and a→b's length. */
+function normal(a: Pt, b: Pt, img: Size): { n: Pt; len: number } {
+  const dx = (b.x - a.x) * img.w, dy = (b.y - a.y) * img.h
+  const len = Math.hypot(dx, dy)
+  return { n: len ? { x: dy / len, y: -dx / len } : { x: 0, y: 0 }, len }
+}
+
+/** The curve's midpoint (0-1 image positions in and out): the middle of a→b, moved by `bend`. */
+export function curveMid(a: Pt, b: Pt, bend: number | undefined, img: Size): Pt {
+  const { n, len } = normal(a, b, img)
+  const k = (bend ?? 0) * len
+  return { x: (a.x + b.x) / 2 + n.x * k / img.w, y: (a.y + b.y) / 2 + n.y * k / img.h }
+}
+
+/** The quadratic curve's control point: twice the midpoint's offset, so the curve passes through curveMid. */
+export function curveControl(a: Pt, b: Pt, bend: number | undefined, img: Size): Pt {
+  const m = curveMid(a, b, bend, img)
+  return { x: 2 * m.x - (a.x + b.x) / 2, y: 2 * m.y - (a.y + b.y) / 2 }
+}
+
+/** The bend that puts the curve's midpoint level with `p` (its signed distance from the a–b line, over a→b's length). */
+export function bendThrough(a: Pt, b: Pt, p: Pt, img: Size): number {
+  const { n, len } = normal(a, b, img)
+  if (!len) return 0
+  return ((p.x - a.x) * img.w * n.x + (p.y - a.y) * img.h * n.y) / len
+}
+
+/** The curve's direction at its midpoint (a unit vector in the space the points are in): a quadratic's is a→b's there. */
+export function curveTangent(a: Pt, b: Pt): Pt {
+  const d = Math.hypot(b.x - a.x, b.y - a.y) || 1
+  return { x: (b.x - a.x) / d, y: (b.y - a.y) / d }
 }

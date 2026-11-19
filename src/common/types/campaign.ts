@@ -72,6 +72,11 @@ export interface Connection {
   secret?: boolean
   /** A note (Markdown, like a description). */
   note?: string
+  /**
+   * Drawn as an arc: its midpoint off the straight line's middle by this fraction of the a→b length, to the left of
+   * a→b (negative: the right), in the map image's pixels; none or 0 is straight (@common/location-connections).
+   */
+  bend?: number
   createdAt: string
   updatedAt: string
 }

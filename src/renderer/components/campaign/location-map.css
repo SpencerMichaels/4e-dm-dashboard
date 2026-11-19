@@ -117,6 +117,8 @@
    ink (a paper casing under an ink line, dashed when secret, an arrowhead mid-way when one-way); a stub toward a place
    off the map, ending in a small ring, with that place's name past its end. Labels are upright and screen-sized. */
 .location-map.linking, .location-map.linking .map-pin .map-pin-drop { cursor: crosshair; }
+.map-connection-casing, .map-connection-line, .map-connection-hit { fill: none; }
+.location-map.shift .map-connection:not(.map-connection-stub) .map-connection-hit { cursor: move; }
 .map-connection-casing { stroke: var(--pin-paper); stroke-width: 5; stroke-linecap: round; opacity: 0.85; }
 .map-connection-line { stroke: var(--pin-ink); stroke-width: 2; stroke-linecap: round; }
 .map-connection.secret .map-connection-casing, .map-connection.secret .map-connection-line { stroke-dasharray: 7 5; stroke-linecap: butt; }
