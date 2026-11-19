@@ -77,6 +77,8 @@ export interface CombatantState {
   tokenImageId?: string
   color?: string              // PC chip color or monster mini color (CSS color string)
   entityId?: string
+  /** From an encounter row naming an NPC: that NPC (End Combat asks whether a defeated one died). */
+  npcId?: string
   initiativeGroupId?: string  // Shared by creatures that roll initiative as a unit
 }
 

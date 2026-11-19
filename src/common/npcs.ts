@@ -1,6 +1,8 @@
 // NPCs (docs/story-and-npcs-plan.md): their attitudes, who is where, and a new one.
 
-import type { Npc, NpcAttitude, NpcCreature } from './types'
+import type { Monster } from '@kit'
+import type { EncounterCreature, Npc, NpcAttitude, NpcCreature } from './types'
+import { markdownText } from './utils/markdown-excerpt'
 
 /**
  * The attitudes toward the party, friendliest first: PF2e's attitude conditions (Pathfinder Player Core pp. 444, 447),
@@ -67,3 +69,33 @@ export function creatureSourceKey(creature: NpcCreature, adventureId: string): s
 export function ownCreaturesOf(npcId: string, records: readonly { id: string; npcId?: string }[]): string[] {
   return records.filter(r => r.npcId === npcId).map(r => r.id)
 }
+
+// ── In combat (step 4): an encounter row naming an NPC ──
+
+/** Its creature as an encounter row's reference: its own creature is a creature record of the adventure. */
+export function npcCreatureRef(c: NpcCreature): Pick<EncounterCreature, 'creatureId' | 'libraryId' | 'compendiumId'> {
+  if ('ownId' in c) return { creatureId: c.ownId }
+  if ('creatureId' in c) return { creatureId: c.creatureId }
+  if ('libraryId' in c) return { libraryId: c.libraryId }
+  return { compendiumId: c.compendiumId }
+}
+
+/**
+ * An NPC row's creature as the NPC: its name, its background (as the creature's description, plain text), its portrait
+ * and its token, each one it lacks falling back to the creature's, never a blank. The stat block stays the creature's.
+ */
+export function asNpc<T extends { monster: Monster; imageId?: string; tokenImageId?: string }>(base: T, npc: Npc): T & { npcId: string; npcName: string } {
+  const background = markdownText(npc.background)
+  return {
+    ...base,
+    monster: background ? { ...base.monster, description: background } : base.monster,
+    imageId: npc.imageId ?? base.imageId,
+    tokenImageId: npc.tokenImageId ?? base.tokenImageId,
+    npcId: npc.id,
+    npcName: npc.name.trim() || base.monster.name,
+  }
+}
+
+/** An encounter row's name: its rename, else its NPC's name, else its creature's. */
+export const encounterRowName = (ec: Pick<EncounterCreature, 'overrideName'>, row: { npcName?: string; monster: Pick<Monster, 'name'> }) =>
+  ec.overrideName || row.npcName || row.monster.name

@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { tmpdir } from 'os'
 vi.mock('electron', () => ({ app: { getPath: () => tmpdir(), getAppPath: () => tmpdir() } }))
 import type { Monster, SkillChallenge, Trap } from '@kit'
-import type { CreatureRecord, Encounter } from '@common/types'
+import type { CreatureRecord, Encounter, Npc } from '@common/types'
 import { legacyCreatureToRecord } from '../data/legacy-creatures'
 import { scaffold } from '@common/authoring/core'
 import type { MonsterTemplate } from '@kit'
@@ -108,5 +108,42 @@ describe('encounter XP', () => {
     expect(encounterXp({ ...encounter, level: 5, challenges: [{ compendiumId: 'ritual', level: 9 }, { challengeId: 'gone' }] }, withChallenges)).toBe(expected + 800)
     // Standing alone, a challenge doesn't take its location's traps.
     expect(encounterXp({ ...encounter, creatures: [], traps: [], challenges: [{ challengeId: 'bridge' }] }, { ...withChallenges, locationTraps: [{ compendiumId: 'trap40' }] })).toBe(900)
+  })
+})
+
+describe('NPC rows', () => {
+  const npc = (patch: Partial<Npc>): Npc => ({ id: 'n1', name: 'Mirela Vane', createdAt: '', updatedAt: '', ...patch })
+  const encounter = (rows: Encounter['creatures']) => ({ id: 'e', name: 'E', tags: [], createdAt: '', updatedAt: '', creatures: rows }) as Encounter
+
+  it('fight as their creature under the NPC\'s name, background, portrait and token', () => {
+    const s: EncounterSources = { ...sources, npcs: [npc({ creature: { creatureId: 'c1' }, background: '## Who\n\nA **smuggler** from [Gull Rock](location:g1).', imageId: 'portrait', tokenImageId: 'token' })] }
+    const [a, b, ...rest] = encounterCombatants(encounter([{ npcId: 'n1', count: 2, levelAdjust: 1 }]), s)
+    expect(rest).toHaveLength(0)
+    expect(a).toMatchObject({ name: 'Mirela Vane', baseName: 'Mirela Vane', npcId: 'n1', imageId: 'portrait', tokenImageId: 'token', entityId: 'c1' })
+    expect(a.initiativeGroupId).toBe(b.initiativeGroupId)
+    // The stat block stays the creature's, with the row's adjustments; the background is its description, as text.
+    expect(a.content).toMatchObject({ name: 'Captain', level: 6, description: 'Who\nA smuggler from Gull Rock.' })
+    expect(a.hp).toBe((a.content as Monster).hp)
+  })
+
+  it('fall back to the creature\'s name, description, portrait and token for each the NPC lacks', () => {
+    const s: EncounterSources = { ...sources, npcs: [npc({ name: ' ', creature: { compendiumId: 'monster1' } })] }
+    const goblin = sources.published('monster1')!
+    const [c] = encounterCombatants(encounter([{ npcId: 'n1', count: 1 }]), { ...s, annotations: { monster1: { imageId: 'goblin-art', tokenImageId: 'goblin-token' } } })
+    expect(c).toMatchObject({ name: 'Goblin Cutter', imageId: 'goblin-art', tokenImageId: 'goblin-token', npcId: 'n1' })
+    expect((c.content as Monster).description).toBe(goblin.description)
+    // A portrait without a token: the token is the creature's.
+    const [d] = encounterCombatants(encounter([{ npcId: 'n1', count: 1 }]), { ...s, npcs: [npc({ creature: { compendiumId: 'monster1' }, imageId: 'portrait' })], annotations: { monster1: { tokenImageId: 'goblin-token' } } })
+    expect(d).toMatchObject({ name: 'Mirela Vane', imageId: 'portrait', tokenImageId: 'goblin-token' })
+  })
+
+  it('use an own creature, keep a rename, and add nothing without a creature or an NPC', () => {
+    const own: CreatureRecord = { ...custom, id: 'own1', npcId: 'n1', content: { ...custom.content, xp: 200 } }
+    const s: EncounterSources = { ...sources, creatures: [custom, own], npcs: [npc({ creature: { ownId: 'own1' } }), npc({ id: 'n2', name: 'Nobody' })] }
+    const rows = encounter([{ npcId: 'n1', count: 1, overrideName: 'The Smuggler' }, { npcId: 'n2', count: 1 }, { npcId: 'gone', count: 1 }])
+    const all = encounterCombatants(rows, s)
+    expect(all.map(c => [c.name, c.entityId])).toEqual([['The Smuggler', 'own1']])
+    expect(resolveRow({ npcId: 'n1', count: 1 }, s)).toMatchObject({ npcId: 'n1', npcName: 'Mirela Vane', baseRank: 'standard' })
+    expect(encounterXp(rows, s)).toBe(200)
   })
 })

@@ -4,7 +4,8 @@
 // published ones: an edit to one shows in every adventure's encounters (combat keeps what it started with).
 
 import type { Monster, MonsterTemplate, MonsterTheme, SkillChallenge, Trap } from '@kit'
-import type { AdventureRecord, ChallengeRecord, CombatantState, CompendiumAnnotation, CreatureRecord, Encounter, EncounterChallenge, EncounterCreature, EncounterRowPreview, EncounterTrap, Location, PlayerCharacter, TrapRef } from '@common/types'
+import type { AdventureRecord, ChallengeRecord, CombatantState, CompendiumAnnotation, CreatureRecord, Encounter, EncounterChallenge, EncounterCreature, EncounterRowPreview, EncounterTrap, Location, Npc, PlayerCharacter, TrapRef } from '@common/types'
+import { asNpc, encounterRowName, npcCreatureRef } from '@common/npcs'
 import { generateId } from '@common/utils/id'
 import type { EncounterContents } from '@common/encounter-name'
 import { adjustMonster, templateAllowed } from '@common/rules/adjust-monster'
@@ -32,6 +33,8 @@ export interface EncounterSources {
   partyLevel?: number
   /** Traps noted on the encounter's location; they join its combat hidden. */
   locationTraps?: TrapRef[]
+  /** The adventure's NPCs (rows naming one fight as its creature). */
+  npcs?: Npc[]
 }
 
 /** By ref ("adventure:<id>", "library:<id>", or a published name), falling back to the name (older encounters). */
@@ -39,10 +42,19 @@ function byRef<T extends { ref: string }>(list: T[], ref: string, name: (t: T) =
   return list.find(t => t.ref === ref) ?? list.find(t => name(t) === ref)
 }
 
-type RowBase = { monster: Monster; entityId?: string; imageId?: string; tokenImageId?: string }
+type RowBase = { monster: Monster; entityId?: string; imageId?: string; tokenImageId?: string; npcId?: string; npcName?: string }
 
-/** The row's creature before adjustments, with the images combat shows for it. */
+/**
+ * The row's creature before adjustments, with the images combat shows for it. A row naming an NPC is its creature (linked
+ * or its own, live) as the NPC: its name, background, portrait and token, each falling back to the creature's.
+ */
 function rowBase(ec: EncounterCreature, s: EncounterSources): RowBase | null {
+  if (ec.npcId) {
+    const npc = s.npcs?.find(n => n.id === ec.npcId)
+    if (!npc?.creature) return null
+    const base = rowBase({ ...npcCreatureRef(npc.creature), count: ec.count }, s)
+    return base && asNpc(base, npc)
+  }
   if (ec.creatureId || ec.libraryId) {
     const r = ec.creatureId ? s.creatures.find(x => x.id === ec.creatureId) : s.library?.creatures.find(x => x.id === ec.libraryId)
     return r ? { monster: structuredClone(r.content), entityId: r.id, imageId: r.art?.imageId, tokenImageId: r.art?.tokenImageId } : null
@@ -80,13 +92,13 @@ function creatureCombatants(encounter: Encounter, s: EncounterSources): Combatan
     const row = resolveRow(ec, s)
     if (!row) return []
     const hp = ec.isMinion ? 1 : ec.overrideHp ?? row.monster.hp
-    const name = ec.overrideName || row.monster.name
+    const name = encounterRowName(ec, row)
     // Creatures from the same row roll initiative as a group.
     const initiativeGroupId = ec.count > 1 ? generateId() : undefined
     return Array.from({ length: ec.count }, () => ({
       id: generateId(), name, baseName: name, isPC: false, hp, maxHp: hp, tempHp: 0,
       kind: 'creature' as const, content: row.monster, attribution: row.attribution,
-      imageId: row.imageId, tokenImageId: row.tokenImageId, entityId: row.entityId, initiativeGroupId,
+      imageId: row.imageId, tokenImageId: row.tokenImageId, entityId: row.entityId, npcId: row.npcId, initiativeGroupId,
       conditions: [], effects: [], usedPowers: {}, usedActionPoints: 0,
     }))
   })
@@ -121,8 +133,8 @@ export function rowChallenge(row: EncounterChallenge, s: EncounterSources): Skil
 /** What an encounter holds, each row resolved as for its XP: creature and trap groups (name, XP each, count), skill challenges by name. */
 export function encounterContents(encounter: Encounter, s: EncounterSources): EncounterContents {
   const creatures = encounter.creatures.flatMap(ec => {
-    const m = resolveRow(ec, s)?.monster
-    return m ? [{ name: ec.overrideName || m.name, xp: m.xp ?? 0, count: ec.count }] : []
+    const row = resolveRow(ec, s)
+    return row ? [{ name: encounterRowName(ec, row), xp: row.monster.xp ?? 0, count: ec.count }] : []
   })
   const traps = encounterTrapRows(encounter, isSkillChallenge(encounter) ? [] : s.locationTraps ?? []).flatMap(et => {
     const t = rowTrap(et, s)
@@ -175,6 +187,7 @@ export async function adventureSources(locationId?: string): Promise<EncounterSo
     listLibrary<SkillChallenge>('challenge'),
     listEntities<PlayerCharacter>('player-character'),
   ])
+  const npcs = await listEntities<Npc>('npc')
   const location = locationId ? await getEntity<Location>('location', locationId) : null
   return {
     creatures,
@@ -189,5 +202,6 @@ export async function adventureSources(locationId?: string): Promise<EncounterSo
     challenges, libraryChallenges: libChallenges,
     publishedChallenge: id => getKitEntry('challenge', id) as SkillChallenge | null,
     partyLevel: partyLevel(pcs),
+    npcs,
   }
 }

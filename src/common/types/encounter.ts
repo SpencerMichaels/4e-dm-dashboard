@@ -4,6 +4,8 @@ export interface EncounterCreature {
   creatureId?: string            // Adventure creature ID (custom or cloned)
   libraryId?: string             // Library creature ID: shared by every adventure, used live like a published one
   compendiumId?: string          // Official compendium entry ID (no import needed)
+  /** An NPC (docs/story-and-npcs-plan.md, step 4): its creature fights, under its name, portrait, token and background. */
+  npcId?: string
   count: number
   overrideName?: string       // optional rename for this encounter only
   miniIndicators?: string[]   // One per instance
@@ -76,6 +78,9 @@ export interface EncounterRowPreview {
   entityId?: string
   imageId?: string
   tokenImageId?: string
+  /** A row naming an NPC: the NPC, and its name (the row's name before a rename). */
+  npcId?: string
+  npcName?: string
   /** Rank before the row's adjustments (a printed minion can't take templates). */
   baseRank: import('@kit').Rank
   /** Refs of the templates whose prerequisites the adjusted monster meets. */

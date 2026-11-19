@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { markdownExcerpt } from './markdown-excerpt'
+import { markdownExcerpt, markdownText } from './markdown-excerpt'
 
 describe('markdownExcerpt', () => {
   it('leaves out headings, link targets and marks', () => {
@@ -13,5 +13,14 @@ describe('markdownExcerpt', () => {
   })
   it('cuts at a word', () => {
     expect(markdownExcerpt('one two three four', 9)).toBe('one two…')
+  })
+})
+
+describe('markdownText', () => {
+  it('keeps one line per paragraph, heading and item, without marks or link targets', () => {
+    expect(markdownText('## The vault\n\nA vault of **soot**, guarded by [Smoke Fight](encounter:smoke-fight).\n\n- a *plinth*\n- a \\[door\\]'))
+      .toBe('The vault\nA vault of soot, guarded by Smoke Fight.\na plinth\na [door]')
+    expect(markdownText('  \n')).toBeUndefined()
+    expect(markdownText(undefined)).toBeUndefined()
   })
 })
