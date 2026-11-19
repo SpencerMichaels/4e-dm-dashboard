@@ -35,21 +35,24 @@ export function useParty(): { level: number | undefined; size: number } {
 }
 
 /**
- * Where a treasure is, resolved: its place (a location or an event) or quest, or null (unplaced, or the place was
- * deleted); and its level frame (`treasureFrame`: its Part's level, through its quest, its place, or its own).
+ * Where a treasure is, resolved: its place (a location), its story event or its quest, or null (unplaced, or the place
+ * was deleted); and its level frame (`treasureFrame`: its Part's level, through its quest, its event, its place, or
+ * its own).
  */
 export function usePlaces() {
   const locations = useAdventureStore(s => s.locations)
   const quests = useAdventureStore(s => s.quests)
+  const events = useAdventureStore(s => s.events)
   const frames = useFrames()
   return useMemo(() => {
-    const placeOf = (t: Treasure): { kind: 'location' | 'quest'; id: string; name: string } | null => {
+    const placeOf = (t: Treasure): { kind: 'location' | 'event' | 'quest'; id: string; name: string } | null => {
+      if (t.eventId) { const ev = events.find(x => x.id === t.eventId); if (ev) return { kind: 'event', id: ev.id, name: ev.name } }
       if (t.locationId) { const l = locations.find(x => x.id === t.locationId); if (l) return { kind: 'location', id: l.id, name: l.name } }
       if (t.questId) { const q = quests.find(x => x.id === t.questId); if (q) return { kind: 'quest', id: q.id, name: q.name } }
       return null
     }
-    return { locations, quests, placeOf, frameOf: frames.treasureFrame, partOf: frames.treasurePart }
-  }, [locations, quests, frames])
+    return { locations, quests, events, placeOf, frameOf: frames.treasureFrame, partOf: frames.treasurePart }
+  }, [locations, quests, events, frames])
 }
 
 export const gp = (n: number) => `${Math.round(n).toLocaleString('en-US')} gp`

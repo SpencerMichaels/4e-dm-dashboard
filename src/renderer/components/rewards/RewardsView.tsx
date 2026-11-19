@@ -11,6 +11,7 @@ import type { Encounter, Part, Treasure, TreasureMode, TreasureSlot } from '@com
 import { MODE_LABELS, rollRcLevel, treasureShare, type ItemFacts, type TreasureTally } from '@common/rules/treasure'
 import { isSkillChallenge, questXp, xpToNextLevel } from '@common/rules/rewards'
 import { currentPart, partLabel, partOwnName, partTitle, type PartInfo } from '@common/story'
+import { eventLabel } from '@common/story-events'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { useAdventureActions } from '../../hooks/use-adventure'
@@ -25,7 +26,7 @@ import { useEncounterXp } from './encounter-xp'
 import { QuestSection } from './Quests'
 import '../creature/statblock.css'
 import { askGrantEncounter } from '../treasure/grant'
-import { encounterName } from '../adventure/encounter-name'
+import { encounterName, holdersNow, useEncounterHolders } from '../adventure/encounter-name'
 
 const LIST_COLUMNS = 'max-content 1fr 1fr 1fr max-content'
 const small = { fontSize: 'var(--font-size-xs)' }
@@ -128,7 +129,7 @@ export function RewardsView({ initialLevel }: { initialLevel?: number }) {
         </div>
         <div style={{ color: 'var(--muted)', padding: 'var(--space-2)', flexShrink: 0, fontSize: 'var(--font-size-xs)' }}>
           {encounters.length} {encounters.length === 1 ? 'encounter' : 'encounters'}; {treasures.length} {treasures.length === 1 ? 'treasure' : 'treasures'}, {treasures.filter(t => t.found).length} found
-          {noPart.length > 0 && <span className="rewards-no-part" title={noPart.map(e => encounterName(e, useAdventureStore.getState().locations) || 'Untitled').join('\n')}>; {noPart.length} {noPart.length === 1 ? 'encounter' : 'encounters'} in no Part</span>}
+          {noPart.length > 0 && <span className="rewards-no-part" title={noPart.map(e => encounterName(e, holdersNow()) || 'Untitled').join('\n')}>; {noPart.length} {noPart.length === 1 ? 'encounter' : 'encounters'} in no Part</span>}
         </div>
       </div>
 
@@ -253,10 +254,15 @@ function LevelPane({ summary: s, encounterXp, partySize, isPartyLevel, facts, pr
   )
 }
 
-/** The Part's encounters (in its places, or in none with it as their Part): each opens its editor. */
+/**
+ * The Part's encounters (its events', its places', or in none with it as their Part): each opens its editor; an event's
+ * names its event, a link to it on the Story page.
+ */
 function LevelEncounters({ partId, level, encounters, encounterXp, partySize }: { partId: string; level: number; encounters: Encounter[]; encounterXp: Record<string, number>; partySize: number }) {
   const setView = useUiStore(s => s.setView)
   const locations = useAdventureStore(s => s.locations)
+  const events = useAdventureStore(s => s.events)
+  const holders = useEncounterHolders()
   const { createEncounter } = useAdventureActions()
   const add = async () => { const e = await createEncounter('New Encounter', partId); setView({ type: 'encounter', encounterId: e.id }) }
   return (
@@ -268,22 +274,26 @@ function LevelEncounters({ partId, level, encounters, encounterXp, partySize }: 
       <div className="striped-rows" role="list">
         {encounters.map(e => {
           const xp = encounterXp[e.id]
-          const location = locations.find(l => l.id === e.locationId)
+          const event = e.eventId ? events.find(x => x.id === e.eventId) : undefined
+          const location = event ? undefined : locations.find(l => l.id === e.locationId)
           return (
             <div key={e.id} role="listitem" className="sb-list-row sb-row-link level-encounter-row" style={{ height: 22, display: 'flex', alignItems: 'center' }}>
               <input type="checkbox" checked={!!e.done} aria-label="Done" title="The party has overcome this encounter (set when its combat ends)" style={{ margin: '0 0 0 var(--space-2)' }}
                 onChange={async ev => {
                   const done = ev.target.checked
                   // Marking it done offers its treasure (Cancel leaves it as it was).
-                  if (done && await askGrantEncounter(e, `Grant treasure: ${encounterName(e, locations) || 'the encounter'}`) === 'cancel') return
+                  if (done && await askGrantEncounter(e, `Grant treasure: ${encounterName(e, holders) || 'the encounter'}`) === 'cancel') return
                   void window.api.entity.save('encounter', { ...e, done: done || undefined, updatedAt: new Date().toISOString() } as unknown as Record<string, unknown>)
                 }} />
               <button className="sb-row-button" onClick={() => setView({ type: 'encounter', encounterId: e.id })}
                 style={{ display: 'flex', gap: 'var(--space-2)' }}>
-                <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{encounterName(e, locations) || 'Untitled'}{isSkillChallenge(e) ? ' (skill challenge)' : ''}</span>
+                <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis' }}>{encounterName(e, holders) || 'Untitled'}{isSkillChallenge(e) ? ' (skill challenge)' : ''}</span>
                 {location && <span style={{ color: 'var(--muted)' }}>{location.name}</span>}
                 <span style={{ color: 'var(--muted)', whiteSpace: 'nowrap' }}>{xp != null ? `${xp.toLocaleString('en-US')} XP (${Math.round(xp / partySize).toLocaleString('en-US')} each for ${partySize} ${partySize === 1 ? 'PC' : 'PCs'})` : ''}</span>
               </button>
+              {event && <button className="sb-icon-btn level-encounter-event" onClick={() => setView({ type: 'story', eventId: event.id })}
+                aria-label={`Open the event ${event.name || 'Unnamed event'}`} title={`Its event: ${eventLabel(event)} (open it)`}
+                style={{ marginRight: 'var(--space-2)' }}><Icon name="zap" /></button>}
             </div>
           )
         })}

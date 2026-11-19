@@ -1,4 +1,4 @@
-// Granting treasure when something is over: an encounter's (its place's treasure: a location's or an event's) or a
+// Granting treasure when something is over: an encounter's (its place's treasure, or its story event's) or a
 // quest's (its reward, which has no found checkboxes of its own; the Rewards page keeps them, to correct a grant).
 // Whatever ends it (End Combat, a Done mark, a standalone skill challenge reaching its end) awaits `askGrant`, which opens one dialog, mounted once in the DM window
 // (`GrantTreasureHost`): the treasure not yet found, each ticked, to grant all or some of it, or none.
@@ -12,14 +12,15 @@ import { useItemFacts } from './item-refs'
 import { gp, saveTreasure } from './treasure-data'
 import { missingName } from '../shared/missing'
 
-export type GrantPlace = { locationId: string } | { questId: string }
+export type GrantPlace = { locationId: string } | { eventId: string } | { questId: string }
 /** `none`: nothing to grant; `granted`: some or all granted; `skipped`: ended without granting; `cancel`: not ended. */
 export type GrantResult = 'none' | 'granted' | 'skipped' | 'cancel'
 
 interface Pending { title: string; skipLabel: string; treasures: Treasure[]; resolve: (r: GrantResult) => void }
 const usePending = create<{ pending: Pending | null }>(() => ({ pending: null }))
 
-const at = (t: Treasure, place: GrantPlace) => 'locationId' in place ? t.locationId === place.locationId : t.questId === place.questId
+const at = (t: Treasure, place: GrantPlace) =>
+  'locationId' in place ? t.locationId === place.locationId : 'eventId' in place ? t.eventId === place.eventId : t.questId === place.questId
 
 /** The treasure at `place` not yet found. */
 export const ungranted = (place: GrantPlace) => useAdventureStore.getState().treasures.filter(t => at(t, place) && !t.found)
@@ -84,6 +85,7 @@ function GrantDialog({ pending }: { pending: Pending }) {
   )
 }
 
-/** Offers to grant what an encounter's place holds, when the encounter has a place; `none` otherwise. */
-export const askGrantEncounter = (e: { locationId?: string }, title: string, skipLabel?: string): Promise<GrantResult> =>
-  e.locationId ? askGrant({ locationId: e.locationId }, title, skipLabel) : Promise.resolve('none')
+/** Offers to grant what an encounter's event or place holds, when it has one; `none` otherwise. */
+export const askGrantEncounter = (e: { locationId?: string; eventId?: string }, title: string, skipLabel?: string): Promise<GrantResult> =>
+  e.eventId ? askGrant({ eventId: e.eventId }, title, skipLabel)
+    : e.locationId ? askGrant({ locationId: e.locationId }, title, skipLabel) : Promise.resolve('none')

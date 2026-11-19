@@ -2,8 +2,8 @@
 // page with its map and pins placed from `mapPos`, the table in the same box, selection and the right pane, opening a
 // place, the back arrow, Shift+drag and plain drag, Move PCs from a pin's menu, hidden pins and what the Player window
 // shows, keys edited in place with the duplicate warning, Renumber, the + pickers in the pane, and connections (Shift+right
-// drag, lines and stubs, labels, Secret and One-way, Connect to…, Connected to, none on the Player window), the map's key letter, and where an
-// event's encounter happens (the combat header, the Player window's background, the log), and table rows dragged to renumber. Windows are hidden and
+// drag, lines and stubs, labels, Secret and One-way, Connect to…, Connected to, none on the Player window), the map's key letter, "Events here"
+// (the story events whose notes link a place, a link each to the Story page), and table rows dragged to renumber. Windows are hidden and
 // render offscreen. Run with `npm run test:ui -- locations` (or `npm run build` and electron on this file).
 process.env.FOUR_E_HIDDEN_WINDOWS = '1'
 const { app, BrowserWindow } = require('electron')
@@ -84,7 +84,6 @@ app.whenReady().then(async () => {
       loc('inn', 'Tidewatch Inn', { parentId: 'town', key: '2', mapPos: { x: 0.25, y: 0.65 } }),
       loc('chapel', 'Old Chapel', { parentId: 'town', key: '3', mapPos: { x: 0.7, y: 0.3 }, revealed: true, keyPrefix: 'C', mapSketch: true }),
       loc('gallows', 'Gallows Hill', { parentId: 'town', key: '4' }),
-      loc('wreckers', 'Wreckers on the road', { parentId: 'town', event: true }),
       loc('nave', 'Nave', { parentId: 'chapel', key: '1', mapPos: { x: 0.5, y: 0.7 }, revealed: true }),
       loc('vestry', 'Vestry', { parentId: 'chapel', key: '2', mapPos: { x: 0.2, y: 0.5 } }),
     ])
@@ -92,6 +91,8 @@ app.whenReady().then(async () => {
       pc('brannoc', 'Brannoc', '#8a3a2e', { locationId: 'nave' }), pc('ilsa', 'Ilsa', '#2e6a8a', { locationId: 'nave' }),
     ])
     await js(e => window.api.entity.save('encounter', e), { id: 'chapel-fight', name: 'Chapel', tags: [], createdAt: now, updatedAt: now, locationId: 'chapel', creatures: [{ compendiumId: 'monster9002', count: 2 }] })
+    // A story event whose notes link the town: "Events here" on the town's pane and its summary.
+    await js(e => window.api.entity.save('event', e), { id: 'wreckers', partId, number: '1', name: 'Wreckers on the road', notes: 'On the coast road out of [Harrowmere](location:town).', createdAt: now, updatedAt: now })
     await js(t => window.api.entity.save('treasure', t), { id: 'market-coins', money: { text: 'a purse', gp: 120 }, locationId: 'market', createdAt: now, updatedAt: now })
     await sleep(500)
 
@@ -162,14 +163,14 @@ app.whenReady().then(async () => {
     await js(() => document.querySelector('.location-map .map-pin[data-id="town"]').click())
     await until(() => document.querySelector('.location-summary .location-summary-name')?.textContent === 'Harrowmere', 'the town in the right pane')
     // Its facts, a line each led by an icon: the PCs inside it as chips (in the Nave), its places (it has a map); no
-    // encounter, treasure or connections, so no lines for them. Hidden is the eye in its header.
+    // encounter, treasure or connections, so no lines for them; the story event linking it (Events here). Hidden is the eye in its header.
     const townFacts = await js(() => ({
       kinds: [...document.querySelectorAll('.location-summary .location-fact')].map(l => l.className.replace('location-fact location-fact-', '')).join(),
       pcs: document.querySelector('.location-fact-pcs')?.textContent, chips: [...document.querySelectorAll('.location-fact-pcs .party-chip.inside')].map(c => c.dataset.pc).join(),
       inside: document.querySelector('.location-fact-inside')?.textContent, map: !!document.querySelector('.location-fact-inside .location-fact-map'),
       hidden: document.querySelector('.location-summary .location-summary-hidden')?.getAttribute('aria-label'),
     }))
-    if (townFacts.kinds !== 'part,pcs,inside' || townFacts.pcs !== 'BI(in Nave)' || townFacts.chips !== 'brannoc,ilsa' || townFacts.inside !== '4 places' || !townFacts.map || townFacts.hidden !== 'Shown to players')
+    if (townFacts.kinds !== 'part,pcs,events,inside' || townFacts.pcs !== 'BI(in Nave)' || townFacts.chips !== 'brannoc,ilsa' || townFacts.inside !== '4 places' || !townFacts.map || townFacts.hidden !== 'Shown to players')
       fail('The town\'s summary is wrong: ' + JSON.stringify(townFacts))
     // The eye hides it (shown while the PCs are there), and shows it again.
     await js(() => document.querySelector('.location-summary .location-summary-hidden').click())
@@ -192,9 +193,11 @@ app.whenReady().then(async () => {
     if (marks !== 'T1Market Square; T2Tidewatch Inn hidden eye-off; T3Old Chapel badge') fail('The town\'s pins are wrong: ' + marks)
     if (await js(() => getComputedStyle(document.querySelector('.map-pin.hidden-pin .map-pin-face')).filter) !== 'grayscale(1)') fail('A hidden pin\'s face is not grey')
     if (await js(() => document.querySelector('.location-map-strip .location-tray').textContent.includes('T4 Gallows Hill')) !== true) fail('The unplaced place is not in the strip with its key')
-    // The pane shows the town itself: its description, then + for what it has none of, Events for its event.
+    // The pane shows the town itself: its description, Events here (the story events linking it), then + for what it has none of.
     if (await js(() => document.querySelector('.location-here .location-notes')?.textContent) !== 'A fishing town on a drowned coast.') fail('The pane does not show the town\'s description')
-    if (await js(() => [...document.querySelectorAll('.location-events .location-event-row')].map(r => r.textContent).join()) !== 'Wreckers on the road–') fail('The pane does not list the town\'s event')
+    if (await js(() => document.querySelector('.location-here-facts .location-fact-events')?.textContent) !== 'Wreckers on the road') fail('The pane does not list the event linking the town: ' + await js(() => document.querySelector('.location-here-facts .location-fact-events')?.textContent))
+    if (await js(() => document.querySelector('.location-here-facts .location-fact-events .location-fact-icon')?.title) !== 'Events here') fail('Events here has no icon tooltip')
+    if (await js(() => !!document.querySelector('.location-events, .location-add-event'))) fail('The Location page still has events of its own')
     if (await js(() => [...document.querySelectorAll('.location-adds button')].map(b => b.textContent).join()) !== '+ Encounter,+ Skill challenge,+ Trap,+ Treasure') fail('The add buttons are wrong: ' + await js(() => [...document.querySelectorAll('.location-adds button')].map(b => b.textContent).join()))
     await sleep(300)
     await screenshot('out/locations-town.png')
@@ -448,7 +451,7 @@ app.whenReady().then(async () => {
     await until(() => document.activeElement?.getAttribute('aria-label') === 'Label', 'the label being edited')
     await typeInPlace('Harbour Road')
     await until(() => window.api.entity.list('connection').then(cs => cs[0].label === 'Harbour Road') && document.querySelector('.location-map .map-connection-label')?.textContent === 'Harbour Road', 'the label changed')
-    if (await js(() => window.api.entity.list('location').then(ls => ls.length)) !== 10) fail('Double clicks on a line or its label made a place')
+    if (await js(() => window.api.entity.list('location').then(ls => ls.length)) !== 9) fail('Double clicks on a line or its label made a place')
     // ── Arcs: Shift+drag on a line bends it (the arc passes through where it is dropped), a plain drag pans; the label sits at the
     // arc's middle; the shape keeps through a turn and a pin moved; released nearly straight it is straight; Straighten ──
     const arc = () => js(() => {
@@ -547,7 +550,7 @@ app.whenReady().then(async () => {
     await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Connect to…').click())
     await until(() => !!document.querySelector('.location-picker-connect .location-connect-row'), 'the Connect to… picker')
     if (await js(() => document.querySelector('.location-connect-row[data-id="nave"] .record-cell').textContent) !== 'Harrowmere › Old Chapel') fail('The picker does not show a place\'s path')
-    if (await js(() => !!document.querySelector('.location-connect-row[data-id="wreckers"], .location-connect-row[data-id="market"]'))) fail('The picker offers an event or the place itself')
+    if (await js(() => !!document.querySelector('.location-connect-row[data-id="market"]'))) fail('The picker offers the place itself')
     await js(() => { const i = document.querySelector('.location-picker-connect input'); i.focus(); document.execCommand('insertText', false, 'abb') })
     await until(() => document.querySelectorAll('.location-connect-row').length === 1, 'the picker searched')
     await sleep(200)
@@ -781,12 +784,6 @@ app.whenReady().then(async () => {
     await js(() => document.querySelector('.location-here .notes-prose').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
     await until(() => window.api.entity.get('location', 'town').then(l => l.description === 'A fishing town on a drowned coast.') && document.querySelector('.location-here .notes-prose')?.getAttribute('contenteditable') === 'false', 'the description put back')
 
-    // ── + Event: an event here, its name typed in its summary; events are never pins ──
-    await js(() => document.querySelector('.location-events .location-section-add').click())
-    await until(() => document.activeElement?.getAttribute('aria-label') === 'Name' && !!document.activeElement.closest('.location-summary'), 'the new event\'s name')
-    await typeInPlace('Storm')
-    await until(() => window.api.entity.list('location').then(ls => ls.some(l => l.name === 'Storm' && l.event && l.parentId === 'town')), 'the event saved')
-    if (await js(() => [...document.querySelectorAll('.location-map .map-pin')].some(p => p.textContent.includes('Storm')))) fail('An event is a pin')
     // The party is here: every active PC moves to this place.
     await js(() => document.querySelector('.location-party-here').click())
     await until(() => Promise.all(['brannoc', 'ilsa'].map(id => window.api.entity.get('player-character', id))).then(ps => ps.every(p => p.locationId === 'town')), 'the party moved to the town')
@@ -813,57 +810,19 @@ app.whenReady().then(async () => {
     await nav('Locations')
     await onPage('Harrowmere')
 
-    // ── Where an event's encounter happens: the party's place inside the event's parent, else the place last selected,
-    // else the parent; its banner is the Player window's background, the combat header and log say where ──
-    const marketBanner = await image(300, 100, '#a33a2a')
-    await js(b => window.api.entity.get('location', 'market').then(l => window.api.entity.save('location', { ...l, sceneImageId: b })), marketBanner)
-    await js(e => window.api.entity.save('encounter', e), { id: 'wreck-fight', tags: [], createdAt: now, updatedAt: now, locationId: 'wreckers', creatures: [{ compendiumId: 'monster9002', count: 1 }] })
-    await js(() => Promise.all(['brannoc', 'ilsa'].map(id => window.api.entity.get('player-character', id).then(p => window.api.entity.save('player-character', { ...p, locationId: 'market' })))))
-    await sleep(300)
-    const startEvent = async () => {
-      await until(() => !!document.querySelector('.location-event-row[data-id="wreckers"]'), 'the event row')
-      await mouse('.location-event-row[data-id="wreckers"]', 'dblclick')
-      await onPage('Wreckers on the road')
-      await until(() => !!document.querySelector('.location-encounter-start'), 'the event\'s Start combat')
-      await js(() => document.querySelector('.location-encounter-start').click())
-      await until(() => !!document.querySelector('.combat-title'), 'the combat header')
-    }
-    await startEvent()
-    if (await js(() => document.querySelector('.combat-title').textContent) !== 'Wreckers on the road at Market Square') fail('The combat header does not say where the event happens: ' + await js(() => document.querySelector('.combat-title').textContent))
-    const marketUrl = await js(id => window.api.image.get(id), marketBanner)
-    for (let i = 0; i < 50 && !await pjs(() => document.body.innerHTML).then(h => h.includes(marketUrl.slice(-200))); i++) await sleep(100)
-    if (!(await pjs(() => document.body.innerHTML)).includes(marketUrl.slice(-200))) fail('The Player window\'s background is not the market\'s banner')
-    await sleep(300)
-    await screenshot('out/locations-event-combat.png')
-    await js(() => window.api.combat.end())
-    // The party split: the place last selected on the town's page (deselected to reach the event).
-    await js(() => window.api.entity.get('player-character', 'ilsa').then(p => window.api.entity.save('player-character', { ...p, locationId: 'nave' })))
-    await sleep(500)
-    await nav('Locations')
-    await onPage('Harrowmere')
+    // ── Events here on a place's summary (the town, from the top level); a click opens the event on the Story page ──
+    await js(() => document.querySelector('.location-map-up').click())
+    await onPage('Drowned Bell')
     await js(() => document.querySelector('.location-view-toggle')?.getAttribute('aria-label') === 'Show the map' && document.querySelector('.location-view-toggle').click())
-    await until(() => !!document.querySelector('.location-map .map-pin[data-id="inn"]'), 'the town map')
-    await js(() => document.querySelector('.location-map .map-pin[data-id="inn"]').click())
-    await until(() => !!document.querySelector('.location-summary'), 'the inn selected')
-    await key('Escape')
-    await startEvent()
-    if (await js(() => document.querySelector('.combat-title').textContent) !== 'Wreckers on the road at Tidewatch Inn') fail('The combat header does not name the selected place: ' + await js(() => document.querySelector('.combat-title').textContent))
-    await js(() => window.api.combat.end())
-    // Neither: the event's parent, the town.
-    await nav('Locations')
-    await onPage('Harrowmere')
-    await startEvent()
-    if (await js(() => document.querySelector('.combat-title').textContent) !== 'Wreckers on the road at Harrowmere') fail('The combat header does not fall back to the event\'s parent: ' + await js(() => document.querySelector('.combat-title').textContent))
-    // The log starts with the combat's name and where it happens.
-    await js(() => window.api.combat.start())
-    await until(() => !!document.querySelector('[aria-label="Combat log"]'), 'the running combat')
-    await js(() => document.querySelector('[aria-label="Combat log"]').click())
-    await until(() => document.querySelector('.combat-log-start')?.textContent === 'Wreckers on the road at Harrowmere', 'the log\'s start entry')
+    await until(p => !!document.querySelector(p), 'the town\'s pin', pin('town'))
+    await mouse(pin('town'), 'click')
+    await until(() => document.querySelector('.location-summary .location-fact-events')?.textContent === 'Wreckers on the road', 'Events here on the town\'s summary')
     await sleep(300)
-    await screenshot('out/locations-event-combat-log.png')
-    if (await js(() => document.querySelector('.combat-title')?.textContent) !== 'Wreckers on the road at Harrowmere') fail('The running combat\'s header does not say where')
-    if (await js(() => document.querySelector('.combat-title')?.textContent) !== 'Wreckers on the road at Harrowmere') fail('The running combat\'s header does not say where')
-    await js(() => window.api.combat.end())
+    await screenshot('out/locations-events-here.png')
+    await js(() => document.querySelector('.location-summary .location-fact-events .entity-link').click())
+    await until(() => document.querySelector('.story-event-pane .story-event-name')?.textContent === 'Wreckers on the road', 'the event on the Story page')
+    await sleep(300)
+    await screenshot('out/locations-event-story.png')
 
     clearTimeout(timeout)
     console.log('Locations smoke passed')

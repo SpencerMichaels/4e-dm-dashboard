@@ -69,9 +69,9 @@ app.whenReady().then(async () => {
     await js(n => window.api.entity.save('npc', n), { id: 'ansel', name: 'Brother Ansel', dead: true, locationId: 'chapel', background: 'The bell-ringer, drowned in the flood.', createdAt: now, updatedAt: now })
     await sleep(300)
 
-    // ── The NPCs page: after Locations in the sidebar; + NPC makes one and types its name in place ──
+    // ── The NPCs page: after Locations and Story in the sidebar; + NPC makes one and types its name in place ──
     const items = await js(() => [...document.querySelectorAll('nav[aria-label="Adventure"] button')].map(b => [...b.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim()).join())
-    if (!items.startsWith('Home,Locations,NPCs,')) fail('NPCs is not after Locations in the sidebar: ' + items)
+    if (!items.startsWith('Home,Locations,Story,NPCs,Rewards,PCs')) fail('NPCs is not after Locations and Story in the sidebar: ' + items)
     await nav('NPCs')
     await until(() => !!document.querySelector('.npc-library .npc-row[data-id="ansel"]'), 'the NPCs page')
     if (!(await js(() => document.querySelector('.npc-row[data-id="ansel"]').classList.contains('dead') && Number(getComputedStyle(document.querySelector('.npc-row[data-id="ansel"]')).opacity) < 1))) fail('A dead NPC is not greyed')

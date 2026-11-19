@@ -36,7 +36,7 @@ import { capitalize } from '@common/utils/format'
 import { isActivePc, partyLevel as derivePartyLevel } from '@common/rules/party'
 import '../creature/statblock.css'
 import { InPlaceText } from '../shared/InPlaceText'
-import { ownName } from './encounter-name'
+import { ownName, useEncounterHolders } from './encounter-name'
 import type { Npc } from '@common/types'
 import { encounterRowName, npcCreatureRef } from '@common/npcs'
 import { NpcSelector } from '../npc/NpcSelector'
@@ -170,10 +170,13 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
     return null
   }
 
-  // Traps noted on the encounter's location join its combat too (once; the encounter's own row wins).
+  // Traps noted on the encounter's location or event join its combat too (once; the encounter's own row wins).
   const locations = useAdventureStore(s => s.locations)
+  const events = useAdventureStore(s => s.events)
   const encounters = useAdventureStore(s => s.encounters)
-  const location = encounter.locationId ? locations.find(l => l.id === encounter.locationId) : undefined
+  const event = encounter.eventId ? events.find(e => e.id === encounter.eventId) : undefined
+  const location = event ?? (encounter.locationId ? locations.find(l => l.id === encounter.locationId) : undefined)
+  const holders = useEncounterHolders()
   // (Not for a skill challenge standing on its own: no fight, so its location's traps don't join it.)
   const alone = isSkillChallenge(encounter)
   const locationTraps = useMemo(() => alone ? [] : (location?.traps ?? []).filter(r => !(encounter.traps ?? []).some(t => trapKey(t) === trapKey(r))), [alone, location, encounter.traps])
@@ -498,12 +501,12 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
       <div className="stat-block-4e" style={{ flex: '1 1 0', display: 'flex', flexDirection: 'column', minHeight: 0, fontSize: 12, lineHeight: 1.5 }}>
         {/* Header */}
         <div className="sb-header" style={{ gap: 6 }}>
-          {/* A location's encounter without a name of its own is called after the location, live (encounter-name.ts):
-              its name is edited in place by double click, the location's shown muted while it has none. */}
+          {/* A location's or event's encounter without a name of its own is called after it, live (encounter-name.ts):
+              its name is edited in place by double click, the holder's shown muted while it has none. */}
           {location
-            ? <InPlaceText className="sb-name encounter-name" value={ownName(encounter, locations) ?? ''} label="Encounter name"
-                title={`Double click to name it (empty: called after its location, ${location.name})`}
-                shown={ownName(encounter, locations) ?? <span style={{ opacity: 0.6, fontStyle: 'italic' }}>{location.name}</span>}
+            ? <InPlaceText className="sb-name encounter-name" value={ownName(encounter, holders) ?? ''} label="Encounter name"
+                title={`Double click to name it (empty: called after its ${event ? 'event' : 'location'}, ${location.name})`}
+                shown={ownName(encounter, holders) ?? <span style={{ opacity: 0.6, fontStyle: 'italic' }}>{location.name}</span>}
                 onCommit={name => save({ name })} />
             : <input className="ghost sb-name" value={encounter.name}
                 onChange={e => save({ name: e.target.value })}

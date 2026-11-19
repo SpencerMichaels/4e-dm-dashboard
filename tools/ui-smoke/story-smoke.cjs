@@ -4,7 +4,9 @@
 // ("Level N · …"), + Part, a quest and a new encounter going into the selected Part, the first level and designed party
 // size changed in place; the encounter builder's frame from its Part ("Part 2 · level 2, for 5 PCs") with today's PCs
 // beside it; the main commands that reorder Parts (add before the first, move, delete with the content going to the
-// Part taking its level); and an adventure from before Parts migrated when it opens. Invented content only. Windows are
+// Part taking its level); an adventure from before Parts migrated when it opens; and (step 6) an adventure with a
+// Location event migrated when it opens: the story event on the Story page, "Events here" on the place it links, its
+// encounter on Rewards, its fight on the event's banner, End Combat granting its treasure. Invented content only. Windows are
 // hidden and render offscreen. Run with `npm run test:ui -- story` (or `npm run build` and electron on this file).
 process.env.FOUR_E_HIDDEN_WINDOWS = '1'
 const { app, BrowserWindow } = require('electron')
@@ -209,6 +211,70 @@ app.whenReady().then(async () => {
     await until(() => document.querySelectorAll('.rewards-level-row').length === 2, 'the migrated Parts on Rewards')
     if (await rows() !== 'Level 3 · Part 1 | Level 4 · Part 2') fail('The migrated rows are wrong: ' + await rows())
     if (await js(() => document.querySelectorAll('.rewards-level-row')[1].lastElementChild.textContent) !== 'Free') fail('The level plan\'s mode is not its Part\'s')
+
+
+    // ── Location events become story events when an adventure opens (step 6): the event shows on the Story page with
+    // its Part, its encounter and treasure; "Events here" on the place its notes link; its fight's Player window
+    // background is the event's banner; End Combat grants the event's treasure ──
+    const evId = await js(async () => { const c = await window.api.adventure.create('Old Events'); return c.id })
+    const evDir = join(root, 'user', 'adventures', evId)
+    const evPart = JSON.parse(readFileSync(join(evDir, 'parts', readdirSync(join(evDir, 'parts')).find(f => !f.startsWith('_'))), 'utf8'))
+    const putEv = (sub, id, data) => { mkdirSync(join(evDir, sub), { recursive: true }); writeFileSync(join(evDir, sub, `${id}.json`), JSON.stringify({ id, createdAt: now, updatedAt: now, ...data })) }
+    putEv('locations', 'harbor', { name: 'Saltreach Harbor', description: '', tags: [], partId: evPart.id, sceneImageId: 'harbor.png' })
+    putEv('locations', 'quay', { name: 'Fish Quay', description: 'Where [the wreckers](location:wreckers) come ashore.', tags: [], parentId: 'harbor' })
+    putEv('locations', 'wreckers', { name: 'The Wreckers Strike', description: 'At dusk, from the fog.', tags: [], parentId: 'harbor', event: true, sceneImageId: 'wreck.png', traps: [{ compendiumId: 'trap9001' }] })
+    putEv('encounters', 'gutter', { name: 'Gutter Ambush', creatures: [{ compendiumId: 'monster9002', count: 1 }], tags: [], locationId: 'wreckers' })
+    putEv('treasure', 'sea-chest', { locationId: 'wreckers', money: { text: 'a sea chest of coins', gp: 75 } })
+    putEv('player-characters', 'ash', { name: 'Ash', playerName: '', active: true, locationId: 'wreckers' })
+    await js(id => window.api.adventure.open(id), evId)
+    await sleep(500)
+    const migrated = await js(() => window.api.entity.get('event', 'wreckers'))
+    if (!migrated || migrated.partId !== evPart.id || migrated.number !== '1' || migrated.bannerImageId !== 'wreck.png' || migrated.notes !== '[Saltreach Harbor](location:harbor)\n\nAt dusk, from the fog.' || migrated.traps?.length !== 1)
+      fail('The event location did not become a story event: ' + JSON.stringify(migrated))
+    if (await js(() => window.api.entity.get('location', 'wreckers'))) fail('The event location is still a location')
+    if ((await js(() => window.api.entity.get('encounter', 'gutter'))).eventId !== 'wreckers' || (await js(() => window.api.entity.get('treasure', 'sea-chest'))).eventId !== 'wreckers') fail('The encounter and treasure did not follow the event')
+    if ((await js(() => window.api.entity.get('player-character', 'ash'))).locationId !== 'harbor') fail('The PC at the event did not move to the harbor')
+    if ((await js(() => window.api.entity.get('location', 'quay'))).description !== 'Where [the wreckers](event:wreckers) come ashore.') fail('The link to the event was not repointed')
+    if (!existsSync(join(evDir, 'locations', '_legacy-wreckers.json'))) fail('The event location was not kept')
+    // The Story page: the event under its Part, its pane with its Part, notes, encounter and treasure.
+    await nav('Story')
+    await until(() => !!document.querySelector('.story-event-row[data-id="wreckers"]') && document.querySelector('.story-event-pane .story-event-name')?.textContent === 'The Wreckers Strike', 'the event on the Story page')
+    if (await js(() => document.querySelector('.story-part-heading')?.textContent) !== 'Part 1 · Level 1') fail('The event is not under its Part: ' + await js(() => document.querySelector('.story-part-heading')?.textContent))
+    if (await js(() => document.querySelector('.story-event-pane .story-event-part')?.textContent) !== 'Part 1 · L1') fail('The event pane does not show its Part')
+    await until(() => document.querySelector('.story-page .location-encounter')?.innerText.includes('Gutter Ambush') && [...document.querySelectorAll('.story-event-treasure .treasure-row input[aria-label="Monetary treasure"]')].some(i => i.value.includes('sea chest')), 'the event\'s encounter and treasure')
+    await sleep(300)
+    await screenshot('out/story-event.png')
+    // The harbor's own pane: Events here, a link to it.
+    await nav('Locations')
+    await until(() => document.querySelector('.location-banner .location-name')?.textContent === 'Saltreach Harbor', 'the harbor (where the party is)')
+    await until(() => document.querySelector('.location-here-facts .location-fact-events')?.textContent === 'The Wreckers Strike', 'Events here on the harbor')
+    if (await js(() => !!document.querySelector('.location-events, .location-add-event, .location-row[data-id="wreckers"]'))) fail('The Location page still shows the event')
+    await sleep(300)
+    await screenshot('out/story-events-here.png')
+    // Rewards: its encounter under its Part, with a link to its event.
+    await nav('Rewards')
+    await until(() => [...document.querySelectorAll('.level-encounter-row')].some(r => r.textContent.includes('Gutter Ambush') && r.querySelector('.level-encounter-event')), "the event's encounter on Rewards")
+    // Its fight: the event's banner on the Player window (not the harbor's, where the party is).
+    await js(() => { window.__scenes = []; window.api.on.sceneState(s => window.__scenes.push(s)) })
+    await js(() => document.querySelector('.level-encounter-event').click())
+    await until(() => !!document.querySelector('.story-page .location-encounter-start'), "the event's Start combat")
+    await js(() => document.querySelector('.story-page .location-encounter-start').click())
+    await until(() => window.__scenes.some(s => s?.mode === 'combat'), 'the combat scene')
+    const fightScene = await js(() => window.__scenes.filter(s => s?.mode === 'combat').at(-1))
+    if (fightScene.backgroundImageId !== 'wreck.png') fail('The fight\'s background is not the event\'s banner: ' + JSON.stringify(fightScene))
+    await until(() => document.querySelector('.combat-title')?.textContent === 'Gutter Ambush · The Wreckers Strike', 'the combat title naming the event')
+    let evFight
+    for (let i = 0; i < 80 && !(evFight && Object.keys(evFight.combatants).length); i++) { await sleep(100); evFight = await js(() => window.api.combat.setInitiativeFocus(null)).catch(() => null) }
+    for (const c of Object.values(evFight.combatants)) await js(id => window.api.combat.setInitiative(id, 12), c.id)
+    await js(() => window.api.combat.start())
+    await until(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'End Combat'), 'the running combat')
+    await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'End Combat').click())
+    await until(() => [...document.querySelectorAll('.grant-treasure-row')].some(r => r.textContent.includes('sea chest')), "the event's treasure offered")
+    await sleep(300)
+    await screenshot('out/story-event-grant.png')
+    await js(() => [...document.querySelectorAll('.dialog-shell button')].find(b => b.textContent.trim() === 'Grant treasure').click())
+    await until(() => window.api.entity.get('treasure', 'sea-chest').then(t => t.found === true), "the event's treasure granted")
+    await until(() => window.api.entity.get('encounter', 'gutter').then(e => e.done === true), 'the encounter done')
 
     if ((await js(() => window.__confirms)).length) fail('A native confirm opened: ' + JSON.stringify(await js(() => window.__confirms)))
     if (!adventureId) fail('No adventure')

@@ -19,10 +19,10 @@ import { useTrapRows } from './EncounterTraps'
 import { useTrapMissing } from '../trap/trap-refs'
 import { missingName } from '../shared/missing'
 import { StandaloneChallenge } from './SkillChallenges'
-import { SectionHeader, detachEncounter, useLocationEncounter, type LocationDetail } from './location-rows'
+import { SectionHeader, detachEncounter, useEventEncounter, useLocationEncounter, type LocationDetail } from './location-rows'
 import { encounterDifficulty, encounterLevel } from '../creature/dnd4e-utils'
 import { InPlaceText } from '../shared/InPlaceText'
-import { encounterName, ownName } from './encounter-name'
+import { encounterName, ownName, useEncounterHolders } from './encounter-name'
 import { ListHeader, ListRow, PlainNumber, RowCells, RowName, kindCell, mutedCell, totalCell } from './encounter-rows'
 import { encounterRowName } from '@common/npcs'
 
@@ -33,13 +33,13 @@ export function DifficultyPill({ difficulty }: { difficulty: { label: string; co
   return <span className="location-encounter-difficulty" style={{ padding: '0 6px', borderRadius: 999, fontSize: 10, fontWeight: 700, letterSpacing: '0.02em', background: difficulty.color, color: 'var(--on-fill)', fontFamily: 'var(--font-ui)' }}>{difficulty.label}</span>
 }
 
-/** The adventure's encounters that no location has, by name (the Encounters tab's rows). */
+/** The adventure's encounters that no location or event has, by name (the Encounters tab's rows). */
 export function useUnplacedEncounters() {
   const encounters = useAdventureStore(s => s.encounters)
-  return useMemo(() => encounters.filter(e => !e.locationId).sort((a, b) => a.name.localeCompare(b.name)), [encounters])
+  return useMemo(() => encounters.filter(e => !e.locationId && !e.eventId).sort((a, b) => a.name.localeCompare(b.name)), [encounters])
 }
 
-/** The adventure's encounters that no location has. `footer`, `style`: as the record lists'. */
+/** The adventure's encounters that no location or event has. `footer`, `style`: as the record lists'. */
 export function EncounterSelector({ pickId, onPick, onAdd, headerExtra, footer, style }: {
   pickId: string | null
   onPick: (encounter: Encounter) => void
@@ -100,26 +100,30 @@ function useRowPreviews(rows: EncounterCreature[]): (EncounterRowPreview | null)
  * planned for and its XP, then a skill challenge standing alone where it runs (statblock, counter, Done), or
  * what a fight holds as the builder's rows, read only. Its header has same-size icons after its title, like an
  * entry's Edit: edit it in the builder, Start Combat, and (`editing`) unlink. Without one there is no section (the
- * pane has + Encounter). `onToggle` collapses it from its header; with `onSelect` its rows select for the pane.
+ * pane has + Encounter). `onToggle` collapses it from its header; with `onSelect` its rows select for the pane. With
+ * `event`, `location` is a story event and the section is its encounter's (the Story page's event pane).
  */
-export function EncounterSection({ location, editing, collapsed, onToggle, selectedKey, onSelect }: {
-  location: Location
+export function EncounterSection({ location, event, editing, collapsed, onToggle, selectedKey, onSelect }: {
+  location: Pick<Location, 'id' | 'name'>
+  event?: boolean
   editing: boolean
   collapsed?: boolean
   onToggle?: () => void
   selectedKey?: string | null
   onSelect?: (detail: LocationDetail | null) => void
 }) {
-  const e = useLocationEncounter(location.id)
+  const atPlace = useLocationEncounter(event ? '' : location.id)
+  const atEvent = useEventEncounter(event ? location.id : '')
+  const e = event ? atEvent : atPlace
   const party = useParty()
   const frames = useFrames()
   const setView = useUiStore(s => s.setView)
   const xp = useEncounterXp()
-  const locations = useAdventureStore(s => s.locations)
-  // Its own name, double click to rename (cleared, it is called after the location again); unnamed, what it is, muted.
+  const holders = useEncounterHolders()
+  // Its own name, double click to rename (cleared, it is called after the location or event again); unnamed, what it is, muted.
   const named = (title: string) => e && (
-    <InPlaceText className="sb-name location-encounter-name" value={ownName(e, locations) ?? ''} label="Encounter name" title="Double click to name it (empty: called after the location)"
-      shown={ownName(e, locations) ?? <span style={{ opacity: 0.6, fontStyle: 'italic' }}>{title}</span>}
+    <InPlaceText className="sb-name location-encounter-name" value={ownName(e, holders) ?? ''} label="Encounter name" title={`Double click to name it (empty: called after the )`}
+      shown={ownName(e, holders) ?? <span style={{ opacity: 0.6, fontStyle: 'italic' }}>{title}</span>}
       onCommit={name => void window.api.entity.save('encounter', { ...e, name, updatedAt: new Date().toISOString() })} />
   )
   const header = (title: string, actions?: React.ReactNode, level?: number, difficulty?: { label: string; color: string }) => (
@@ -139,10 +143,7 @@ export function EncounterSection({ location, editing, collapsed, onToggle, selec
   const frame = frames.encounterFrame(e) ?? party.level
   const size = frames.partySize
   const start = async () => {
-    // An event's encounter may happen at the place last selected on a Location page (main's eventPlace decides); used once.
-    const ui = useUiStore.getState()
-    await window.api.combat.init(e.id, ui.lastSelectedPlaceId ?? undefined)
-    ui.setLastSelectedPlace(null)
+    await window.api.combat.init(e.id)
     setView({ type: 'combat' })
   }
   const alone = isSkillChallenge(e)
@@ -156,7 +157,7 @@ export function EncounterSection({ location, editing, collapsed, onToggle, selec
             title="Edit it in the encounter builder (creatures, traps, skill challenges, treasure)"><Icon name="pencil" /></button>
           {(e.creatures.length > 0 || (e.traps ?? []).length > 0) && <button className="sb-icon-btn location-encounter-start" onClick={() => void start()} aria-label="Start combat"
             title="Start combat with this encounter"><Icon name="play" /></button>}
-          {editing && <button className="sb-icon-btn" onClick={() => void detachEncounter(location.id)} aria-label="Unlink the encounter"
+          {editing && !event && <button className="sb-icon-btn" onClick={() => void detachEncounter(location.id)} aria-label="Unlink the encounter"
             title="Unlink the encounter from this location (it stays in the adventure)"><Icon name="unlink" /></button>}
         </span>
       ), total > 0 ? encounterLevel(total, size) : undefined, difficulty)}

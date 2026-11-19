@@ -29,7 +29,7 @@ import { askGrantEncounter } from '../treasure/grant'
 import { askNpcFates, markDead } from '../npc/npc-fates'
 import { deadNpcIds, defeatedNpcs } from '@common/combat/npc-fates'
 import { useAdventureStore } from '../../stores/adventure-store'
-import { encounterName } from '../adventure/encounter-name'
+import { encounterName, holdersNow } from '../adventure/encounter-name'
 import { CombatTitle, useCombatTitle } from './combat-title'
 import { withAlpha } from '../../utils/color'
 
@@ -100,11 +100,11 @@ export function CombatView() {
     })
   }, [combat?.round])
 
-  // The log starts by naming the combat and where it happens.
+  // The log starts by naming the combat (and an event's encounter's event).
   const title = useCombatTitle(combat)
   useEffect(() => {
-    if (combat && title.name && combatEvents.length === 0) addEvent('combat-start', '', title.name, title.at ? { place: title.at } : {})
-  }, [combat?.encounterId, title.name, title.at])
+    if (combat && title.name && combatEvents.length === 0) addEvent('combat-start', '', title.name, title.event ? { event: title.event } : {})
+  }, [combat?.encounterId, title.name, title.event])
 
   const addNotificationsToLog = useCallback((notifs: CombatNotification[]) => {
     for (const n of notifs) {
@@ -290,9 +290,9 @@ export function CombatView() {
     // Ending an encounter's combat offers its treasure (Cancel keeps the combat going).
     const encounterId = combat?.encounterId
     if (encounterId) {
-      const { encounters, locations } = useAdventureStore.getState()
+      const { encounters } = useAdventureStore.getState()
       const found = encounters.find(e => e.id === encounterId)
-      const name = found && encounterName(found, locations)
+      const name = found && encounterName(found, holdersNow())
       if (found && await askGrantEncounter(found, `Grant treasure: ${name || 'the encounter'}`, 'End without granting') === 'cancel') return
     }
     await markDead(deadNpcIds(fates))
@@ -686,7 +686,7 @@ export function CombatView() {
             <button onClick={() => setShowSettings(true)} title="Combat settings" aria-label="Combat settings" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, padding: '0 4px', display: 'inline-flex' }}><Icon name="settings" /></button>
           </div>
         </div>
-        {/* What and where (an event's encounter: the place it was found to happen at), under the round. */}
+        {/* What it is (and an event's encounter's event), under the round. */}
         <CombatTitle combat={combat} style={{ marginTop: 'calc(-1 * var(--space-2))', flexShrink: 0 }} />
 
         <TriggeredTraps

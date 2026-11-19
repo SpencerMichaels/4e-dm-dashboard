@@ -2,10 +2,10 @@
 // read and run at the table. The adventure's top level is the same page (its name, the adventure's map, the top-level
 // places). A banner (its image, the path of places holding it, its name; icons after the name: Show on Player window, Show map
 // on Player window, map or table, The party is here, ⋯), then at the left the places in it, as pins on its map or as a table
-// (location-map.tsx), and at the right one location at a time (location-pane.tsx): this one, or the place or event
-// selected. No edit mode: text is edited in place by double click, pins move by Shift+drag, a menu (right click, or ⋯)
+// (location-map.tsx), and at the right one location at a time (location-pane.tsx): this one, or the place selected.
+// No edit mode: text is edited in place by double click, pins move by Shift+drag, a menu (right click, or ⋯)
 // holds the rest. Esc steps back one thing at a time: a field, a menu or dialog, a picker, Move pin, the selection.
-// Delete removes what is selected: a connection at once, a place or event after the menu's confirm, a trap or treasure
+// Delete removes what is selected: a connection at once, a place after the menu's confirm, a trap or treasure
 // of this location shown in the pane.
 // Connections between places (location-connections.tsx) are drawn on the map, made by Shift+right drag or Connect to…,
 // and shown in the pane when selected.
@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Location } from '@common/types'
 import { parentOf } from '@common/location-tree'
-import { eventsIn, keysAfterDrop, nextKey, nextKeyPrefix, nextRotation, partyPlaces, placesIn, readingOrder, renumberChanges, keyLabel } from '@common/location-map'
+import { keysAfterDrop, nextKey, nextKeyPrefix, nextRotation, partyPlaces, placesIn, readingOrder, renumberChanges, keyLabel } from '@common/location-map'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { useImage } from '../../hooks/use-image'
@@ -93,9 +93,8 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   const pcs = useActivePcs()
   const [view, toggleView] = usePlacesView()
   const places = useMemo(() => placesIn(locations, here.id), [locations, here.id])
-  const events = useMemo(() => eventsIn(locations, here.id), [locations, here.id])
   const [selectedId, setSelectedId] = useState<string | null>(selectId ?? null)
-  const selected = (selectedId && (places.find(l => l.id === selectedId) ?? events.find(l => l.id === selectedId))) || null
+  const selected = (selectedId && places.find(l => l.id === selectedId)) || null
   const [mode, setMode] = useState<PaneMode>({ kind: 'here' })
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [placing, setPlacing] = useState<string | null>(null)
@@ -105,16 +104,11 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   const [shift, setShift] = useState(false)
   // What Ctrl+Z puts back: a pin move (the place and where it was) or a table drop (the keys it changed, as they were).
   const undo = useRef<({ id: string; pos: Pos | undefined } | { keys: { id: string; key: string | undefined }[] })[]>([])
-  const isEvent = !!here.location?.event
   const map = hasMap(here)
   const table = !map || view === 'table'
 
   // Selecting (or deselecting: a click on the map or the table outside its places) closes a picker or a stat block in the pane.
-  const select = (id: string | null) => {
-    setSelectedId(id)
-    setMode({ kind: 'here' })
-    if (id && !latest(id)?.event) useUiStore.getState().setLastSelectedPlace(id)
-  }
+  const select = (id: string | null) => { setSelectedId(id); setMode({ kind: 'here' }) }
   const open = (id: string) => setView({ type: 'location', locationId: id })
   const back = () => here.up && setView({ type: 'location', locationId: here.up.id, selectId: here.id })
   // Connections: an end on this map is selected; any other is shown selected on the map holding it.
@@ -131,7 +125,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   const connectFrom = (id: string) => { setSelectedId(id === here.id ? null : id); setMode({ kind: 'connect', from: id }) }
   const latest = (id: string) => useAdventureStore.getState().locations.find(l => l.id === id)
   const create = async (patch: Partial<Location>) => {
-    const l: Location = { id: generateId(), name: patch.event ? 'New Event' : 'New Location', description: '', tags: [], createdAt: now(), updatedAt: now(), ...(here.id && { parentId: here.id }), ...patch }
+    const l: Location = { id: generateId(), name: 'New Location', description: '', tags: [], createdAt: now(), updatedAt: now(), ...(here.id && { parentId: here.id }), ...patch }
     await window.api.entity.save('location', l as unknown as Record<string, unknown>)
     setSelectedId(l.id)
     setMode({ kind: 'here' })
@@ -139,7 +133,6 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   }
   const newAt = (pos: Pos) => void create({ key: nextKey(places), mapPos: pos })
   const newPlace = () => void create({ key: nextKey(places) })
-  const newEvent = () => void create({ event: true })
   const moved = (place: Location, pos: Pos | undefined) => { undo.current.push({ id: place.id, pos }); setPlacing(null) }
   // A row dragged in the table: the keys renumber (keysAfterDrop); Ctrl+Z puts them back.
   const reorder = (from: number, to: number) => {
@@ -157,12 +150,11 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   const renamingAt = (() => {
     const l = renamingId ? latest(renamingId) : undefined
     if (!l) return null
-    if (l.event) return 'summary'
     return table ? 'row' : l.mapPos ? 'pin' : 'summary'
   })()
 
   // Delete (nothing typed in, no menu or dialog open): what is selected goes. A connection at once (its ends stay); a
-  // place or event as its menu's Delete does, after the confirm; this location's trap or treasure shown in the pane.
+  // place as its menu's Delete does, after the confirm; this location's trap or treasure shown in the pane.
   const deleteSelected = (): boolean => {
     if (mode.kind === 'connection') { void window.api.entity.delete('connection', mode.id); setMode({ kind: 'here' }); return true }
     if (mode.kind === 'detail' && here.location) {
@@ -235,7 +227,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
     const where = (pc: typeof pcs[number]) => locations.find(x => x.id === pc.locationId)?.name
     return [
       { label: `Open ${l.name || 'it'}`, icon: 'arrow-right', hint: 'Enter', onSelect: () => open(id) },
-      ...(!l.event && away.length ? [{
+      ...(away.length ? [{
         label: 'Move PCs', icon: 'users', title: 'Double click: all PCs', onDoubleClick: () => void movePcs(pcs.map(pc => pc.id), id),
         submenu: [
           { label: 'All PCs', icon: 'users', onSelect: () => void movePcs(pcs.map(pc => pc.id), id) },
@@ -243,11 +235,11 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
         ],
       } as MenuItem] : []),
       // Visible or hidden to players is the eye's (Player window sends are the monitor's): a checked item.
-      ...(!l.event ? [{ label: 'Hidden', icon: 'eye-off', checked: !l.revealed, title: 'Hidden from players (a hidden place shows on the Player window\'s map while PCs are there)', separated: true, onSelect: () => void saveLocation(l, { revealed: l.revealed ? undefined : true }) } as MenuItem] : []),
-      ...(!l.event ? [{ label: 'Connect to…', icon: 'link', title: 'A way from here to another place (or Shift+right drag to a pin)', onSelect: () => connectFrom(id) } as MenuItem] : []),
+      ...([{ label: 'Hidden', icon: 'eye-off', checked: !l.revealed, title: 'Hidden from players (a hidden place shows on the Player window\'s map while PCs are there)', separated: true, onSelect: () => void saveLocation(l, { revealed: l.revealed ? undefined : true }) } as MenuItem]),
+      { label: 'Connect to…', icon: 'link', title: 'A way from here to another place (or Shift+right drag to a pin)', onSelect: () => connectFrom(id) },
       partMenuItem(l, locations, story, patch => void saveLocation(l, patch)),
-      ...(!l.event && l.mapPos && map && !table ? [{ label: 'Move pin', icon: 'move', hint: 'Shift+drag', onSelect: () => { select(id); setPlacing(id) } } as MenuItem] : []),
-      ...(!l.event && l.mapPos ? [{ label: 'Remove from map', icon: 'map-pin-off', onSelect: () => { undo.current.push({ id, pos: l.mapPos }); void saveLocation(l, { mapPos: undefined }) } } as MenuItem] : []),
+      ...(l.mapPos && map && !table ? [{ label: 'Move pin', icon: 'move', hint: 'Shift+drag', onSelect: () => { select(id); setPlacing(id) } } as MenuItem] : []),
+      ...(l.mapPos ? [{ label: 'Remove from map', icon: 'map-pin-off', onSelect: () => { undo.current.push({ id, pos: l.mapPos }); void saveLocation(l, { mapPos: undefined }) } } as MenuItem] : []),
       { label: 'Delete', icon: 'trash', hint: 'Del', danger: true, separated: true, onSelect: () => setDeleting(l) },
     ]
   }
@@ -256,20 +248,20 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
       { label: bannerImageId ? 'Replace banner' : 'Add banner', icon: 'image', title: 'Its banner, also the Player window\'s background', onSelect: () => void pickImage('sceneImageId') },
       ...(bannerImageId ? [{ label: 'Remove banner', icon: 'image-off', onSelect: () => onSaveHere({ sceneImageId: undefined }) }] : []),
     ] : []),
-    ...(!mapOnly && here.location && !isEvent ? [{ label: 'Connect to…', icon: 'link', title: 'A way from here to another place', onSelect: () => connectFrom(here.location!.id) } as MenuItem] : []),
+    ...(!mapOnly && here.location ? [{ label: 'Connect to…', icon: 'link', title: 'A way from here to another place', onSelect: () => connectFrom(here.location!.id) } as MenuItem] : []),
     ...(!mapOnly && here.location ? [partMenuItem(here.location, locations, story, onSaveHere)] : []),
-    ...(!isEvent ? [
+    ...[
       { label: here.mapImageId ? 'Replace map' : 'Add map', icon: 'image', title: 'A map of this place, seen from above: its places are pins on it', separated: !mapOnly && !!here.location, onSelect: () => void pickMap() },
       ...(map ? [{ label: 'Remove map', icon: 'image-off', onSelect: () => onSetMap({ mapImageId: undefined, mapSketch: undefined, mapRotation: undefined }) }] : []),
       ...(map ? [{ label: 'Rotate', icon: 'rotate-cw', title: 'Turn the map a quarter turn clockwise', onSelect: rotate }] : []),
       ...(map ? [{ label: 'Renumber', icon: 'hash', title: 'Number the places on the map in reading order', onSelect: () => setRenumbering(true) }] : []),
-    ] : []),
+    ],
   ]
 
   const deletingInside = deleting ? locations.filter(l => l.parentId === deleting.id).length : 0
   const menuConnection = menu?.kind === 'connection' ? useAdventureStore.getState().connections.find(c => c.id === menu.id) : undefined
   const paneProps = {
-    here, selected, mode, onMode: setMode, onSelect: select, onOpen: open, onSave: saveLocation, onSaveHere, onNewEvent: newEvent,
+    here, selected, mode, onMode: setMode, onSelect: select, onOpen: open, onSave: saveLocation, onSaveHere,
     renamingId: renamingAt === 'summary' ? renamingId : null, onRenameEnd: () => setRenamingId(null),
   }
   return (
@@ -280,11 +272,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
       <LocationBanner here={here} imageId={bannerImageId} onRename={name => onSaveHere({ name })} table={table} onToggleView={toggleView}
         onPartyHere={partyHere} onMenu={(x, y) => setMenu({ kind: 'page', x, y })} />
       <div className="location-body" style={{ flex: 1, minHeight: 0, display: 'flex', gap: 'var(--space-3)', paddingTop: 'var(--space-3)', paddingBottom: 'var(--space-6)' }}>
-        {isEvent
-          ? <div className="location-main location-side" style={{ flex: '0 1 640px', minWidth: 0, overflowY: 'auto', scrollbarGutter: 'stable', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-              <LocationPane {...paneProps} />
-            </div>
-          : <>
+        <>
               <div className="location-main" style={{ flex: '1 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
                 <PlacesBox here={here} places={places} view={view} selectedId={selectedId} onSelect={select} onOpen={open}
                   onMenu={(id, x, y) => { select(id); setMenu({ kind: 'place', id, x, y }) }} onMapMenu={(x, y) => setMenu({ kind: 'page', x, y, mapOnly: true })}
@@ -297,7 +285,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
               <div className="location-side" style={{ flex: '0 1 520px', minWidth: 360, overflowY: 'auto', overflowX: 'hidden', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
                 <LocationPane {...paneProps} />
               </div>
-            </>}
+        </>
       </div>
       {menu && <Menu x={menu.x} y={menu.y} onClose={() => setMenu(null)} label={menu.kind === 'place' ? 'Place' : menu.kind === 'connection' ? 'Connection' : 'Location'}
         items={menu.kind === 'place' ? placeMenu(menu.id) : menu.kind === 'connection' ? (menuConnection ? connectionMenu(menuConnection, connectionActions) : []) : pageMenu(menu.mapOnly)} />}
@@ -369,13 +357,11 @@ function LocationBanner({ here, imageId, onRename, table, onToggleView, onPartyH
 }) {
   const url = useImage(imageId)
   const location = here.location
-  const map = hasMap(here) && !location?.event
+  const map = hasMap(here)
   const name = location
     ? <InPlaceText className="sb-name location-name" value={location.name} label="Location name" title="Double click to rename" placeholder="Unnamed location"
         onCommit={n => { if (n) onRename(n) }} style={url ? { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' } : undefined} />
     : <span className="sb-name location-name">{here.name}</span>
-  // An event says so before its name.
-  const eventMark = location?.event && <span className="location-event-mark" title="An event: something that happens in the place holding it" style={{ display: 'inline-flex', flexShrink: 0 }}><Icon name="zap" label="Event" /></span>
   const icons = (
     <span className="sb-header-actions location-banner-icons" style={url ? { margin: 0, flexShrink: 0, fontFamily: 'var(--font-ui)', textShadow: 'none', filter: 'drop-shadow(0 1px 2px var(--overlay))' } : undefined}>
       {location && <button className="sb-icon-btn location-show" onClick={() => showLocation(location)} aria-label="Show on Player window"
@@ -384,7 +370,7 @@ function LocationBanner({ here, imageId, onRename, table, onToggleView, onPartyH
         title="Show map on Player window (revealed places and the PCs only)"><Icon name="monitor-play" /></button>}
       {map && <button className="sb-icon-btn location-view-toggle" onClick={onToggleView} aria-label={table ? 'Show the map' : 'Show as a table'}
         title={table ? 'Show the map' : 'Show the places as a table'}><Icon name={table ? 'map' : 'table'} /></button>}
-      {location && !location.event && <button className="sb-icon-btn location-party-here" onClick={onPartyHere} aria-label="The party is here"
+      {location && <button className="sb-icon-btn location-party-here" onClick={onPartyHere} aria-label="The party is here"
         title={`The party is here: move every active PC to ${location.name}`}><Icon name="users" /></button>}
       <button className="sb-icon-btn location-more" aria-label="More" aria-haspopup="menu" title="Images, the map, keys"
         onMouseDown={e => e.stopPropagation()} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.left, r.bottom + 4) }}><Icon name="ellipsis" /></button>
@@ -393,7 +379,7 @@ function LocationBanner({ here, imageId, onRename, table, onToggleView, onPartyH
   const contextMenu = (e: React.MouseEvent) => { if ((e.target as HTMLElement).closest('a, button, [contenteditable]')) return; e.preventDefault(); onMenu(e.clientX, e.clientY) }
   if (!url) return (
     <div className="stat-block-4e location-banner" style={{ flexShrink: 0 }} onContextMenu={contextMenu}>
-      <div className="sb-header" style={{ gap: 6 }}>{location && <LocationPath location={location} style={{ opacity: 0.75 }} />}{eventMark}{name}{icons}<PartyMark here={here} /></div>
+      <div className="sb-header" style={{ gap: 6 }}>{location && <LocationPath location={location} style={{ opacity: 0.75 }} />}{name}{icons}<PartyMark here={here} /></div>
     </div>
   )
   const bleed = 'var(--space-6)'
@@ -402,7 +388,7 @@ function LocationBanner({ here, imageId, onRename, table, onToggleView, onPartyH
       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, transparent 40%, var(--overlay))', pointerEvents: 'none' }} />
       <div style={{ position: 'absolute', left: 12, right: 12, bottom: 8, display: 'flex', alignItems: 'flex-start', color: 'var(--on-dark)', fontFamily: 'var(--font-display)', fontSize: 'var(--font-size-2xl)', fontWeight: 600, textShadow: '0 1px 3px var(--overlay)', whiteSpace: 'nowrap', overflow: 'hidden', flexDirection: 'column', justifyContent: 'flex-end' }}>
         {location && <LocationPath location={location} style={{ flexWrap: 'nowrap' }} />}
-        <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, width: '100%' }}>{eventMark}{name}{icons}<PartyMark here={here} /></span>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, width: '100%' }}>{name}{icons}<PartyMark here={here} /></span>
       </div>
     </div>
   )

@@ -425,7 +425,7 @@ function PlacesTable({ here, places, selectedId, onSelect, onOpen, onMenu, renam
         ? <div className="location-empty">No places</div>
         : <div className="striped-rows">
             {places.map((p, i) => {
-              const inside = locations.filter(l => l.parentId === p.id && !l.event).length
+              const inside = locations.filter(l => l.parentId === p.id).length
               const here_ = pinPcs(locations, pcs, p.id)
               return (
                 <div key={p.id} {...drag?.row(i)} role="row" tabIndex={0} data-id={p.id} aria-selected={selectedId === p.id}

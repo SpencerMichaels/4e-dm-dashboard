@@ -181,7 +181,7 @@ export function ConnectPicker({ from, onDone }: { from: Location; onDone: (made:
   const connections = useConnections()
   const [search, setSearch] = useState('')
   const [pick, setPick] = useState<string | null>(null)
-  const all = useMemo(() => locations.filter(l => !l.event && l.id !== from.id)
+  const all = useMemo(() => locations.filter(l => l.id !== from.id)
     .map(l => ({ l, path: ancestorsOf(locations, l.id).map(a => a.name).join(' › ') }))
     .sort((a, b) => a.path.localeCompare(b.path, 'en', { numeric: true }) || byName(a.l, b.l)), [locations, from.id])
   const q = search.trim().toLowerCase()

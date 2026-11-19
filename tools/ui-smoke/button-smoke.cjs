@@ -1,4 +1,4 @@
-// Button affordance smoke test: tours the DM window (home, settings, encounters, combat, rewards, PCs, NPCs,
+// Button affordance smoke test: tours the DM window (home, settings, encounters, combat, rewards, PCs, NPCs, Story,
 // locations, every compendium page in preview and edit) and fails if any button with text reads as
 // plain text before it is hovered (see button-audit.cjs). Windows are hidden and render offscreen.
 // Run with `npm run test:buttons:ui` after `npm run build`.
@@ -127,6 +127,15 @@ app.whenReady().then(async () => {
     await clickButton('NPCs')
     await until(() => !!document.querySelector('.npc-library .npc-pane'), 'the NPCs page')
     await audit('NPCs')
+
+    // The Story page (minimal until step 6b): an event with an encounter and treasure, its pane.
+    const partId = (await js(() => window.api.entity.list('part')))[0].id
+    await js((e, p) => window.api.entity.save('event', { id: 'smoke-event', partId: p, number: '1', name: 'Smoke Rises', notes: 'Over [the vault](location:vault).', createdAt: e, updatedAt: e }), now, partId)
+    await js(e => window.api.entity.save('encounter', { id: 'smoke-event-fight', name: 'Smoke Ambush', tags: [], creatures: [{ compendiumId: 'monster9002', count: 1 }], eventId: 'smoke-event', createdAt: e, updatedAt: e }), now)
+    await js(e => window.api.entity.save('treasure', { id: 'smoke-event-loot', money: { text: 'ash-stained coins', gp: 20 }, eventId: 'smoke-event', createdAt: e, updatedAt: e }), now)
+    await clickButton('Story')
+    await until(() => !!document.querySelector('.story-page .story-event-pane') && !!document.querySelector('.story-page .location-encounter'), 'the Story page')
+    await audit('Story')
 
     // The vault's encounter (unnamed: called after the vault), from the command palette.
     await openEncounter('Smoke Vault')

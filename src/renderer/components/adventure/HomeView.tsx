@@ -22,7 +22,7 @@ import { ancestorsOf } from '@common/location-tree'
 import { PcLevelWarning } from './level-warnings'
 import { PcConditionsDialog } from './PcConditions'
 import { encounterName } from './encounter-name'
-import { useCombatTitle } from '../combat/combat-title'
+import { combatTitleText, useCombatTitle } from '../combat/combat-title'
 import { RECORD_STORAGE, RECORD_TYPES, type RecordType } from '@common/adventure-records'
 import { listedCreatures } from '@common/npcs'
 import type { Adventure, AdventureRecord, PcCondition, PcDisease } from '@common/types'
@@ -307,7 +307,7 @@ function CombatInProgress() {
   const setView = useUiStore((s) => s.setView)
   const title = useCombatTitle(combat)
   if (!combat) return null
-  const name = title.name ? `${title.name}${title.at ? ` at ${title.at}` : ''}` : 'Combat'
+  const name = combatTitleText(title) ?? 'Combat'
   const where = combat.phase === 'initiative-entry' ? 'Rolling initiative' : combat.phase === 'ended' ? 'Ended' : `Round ${combat.round}`
   return (
     <div className="stat-block-4e home-combat" style={{ ...panel, alignSelf: 'flex-start', minWidth: 560 }}>
@@ -464,7 +464,7 @@ function RecentlyChanged() {
   const setView = useUiStore((s) => s.setView)
   const columns = useMemo(() => {
     const all: RecentColumn[] = [
-      { label: 'Encounters', rows: state.encounters.map(e => ({ key: e.id, name: encounterName(e, state.locations), updatedAt: e.updatedAt, view: { type: 'encounter', encounterId: e.id } })) },
+      { label: 'Encounters', rows: state.encounters.map(e => ({ key: e.id, name: encounterName(e, [...state.locations, ...state.events]), updatedAt: e.updatedAt, view: { type: 'encounter', encounterId: e.id } })) },
       { label: 'Locations', rows: state.locations.map(l => ({ key: l.id, name: l.name, updatedAt: l.updatedAt, view: { type: 'location', locationId: l.id } })) },
       ...RECORD_TYPES.map((type): RecentColumn => ({
         label: RECORD_LABELS[type],

@@ -1,19 +1,19 @@
 // The location page's right pane: always one location. With nothing selected, this page's own: its name, its
 // description (double click to edit in place), then only the sections it has (its encounter or skill challenge, traps,
-// treasure, events), quiet + buttons for the kinds it has none of and a + in the header of those it has. With a place
-// or an event selected, its summary (key, name, open and Hidden in its header with its encounter's level; its banner, description,
-// then one icon-led line per fact it has: encounter, treasure, PCs, NPCs here, connections, what is inside). A connection selected shows its own pane,
+// treasure), quiet + buttons for the kinds it has none of and a + in the header of those it has. With a place
+// selected, its summary (key, name, open and Hidden in its header with its encounter's level; its banner, description,
+// then one icon-led line per fact it has: encounter, treasure, PCs, NPCs here, events here, connections, what is inside). A connection selected shows its own pane,
 // and Connect to… its picker (location-connections.tsx). A + opens a picker in the pane (the compendium
 // lists; click previews, double click adds), and a row of this location's encounter, traps or treasure shows its stat
 // block here too; Esc, or a click on the map or the table outside its places, goes back to this location. A click on an
 // NPC's link in the pane shows the NPC's pane in its place (Esc back, as for a stat block).
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Encounter, Location, Treasure } from '@common/types'
 import { contentsLine, ownName, type EncounterContents } from '@common/encounter-name'
 import { isSkillChallenge } from '@common/rules/rewards'
 import { treasureShare } from '@common/rules/treasure'
-import { eventsIn, keyLabel, parseKey, pcPlace, pcsWithin, placesIn } from '@common/location-map'
+import { keyLabel, parseKey, pcPlace, pcsWithin, placesIn } from '@common/location-map'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { useImage } from '../../hooks/use-image'
@@ -36,7 +36,7 @@ import { TreasureList, usePlaceTreasure } from './LocationTreasure'
 import { ChallengePreview, createChallenge } from './SkillChallenges'
 import { LocationTraps, SectionHeader, addChallengeHere, attachEncounter, createLocationEncounter, useLocationEncounter, type LocationDetail } from './location-rows'
 import { DifficultyPill, EncounterPickPreview, EncounterSection, EncounterSelector, useUnplacedEncounters } from './location-encounters'
-import { EncounterCell, useActivePcs, useEncounterFacts, useUnfoundWorth, worthText } from './location-places'
+import { useActivePcs, useEncounterFacts, useUnfoundWorth, worthText } from './location-places'
 import { PcChip } from './location-pin'
 import { connectionsOf } from '@common/location-connections'
 import type { Here } from './location-map'
@@ -44,6 +44,7 @@ import { ConnectPicker, ConnectedTo, ConnectionPane, useConnections } from './lo
 import { EntityOpenContext } from '../entities/entity-open'
 import { NpcPane } from '../npc/NpcPane'
 import { NpcsHere } from '../npc/npc-host'
+import { EventsHere, useEventsHere } from '../story/events-here'
 import '../creature/statblock.css'
 
 export type PickerKind = 'encounter' | 'trap' | 'challenge' | 'treasure'
@@ -108,7 +109,7 @@ export function Description({ value, onChange, className, style, autoEdit, empty
 
 export interface PaneProps {
   here: Here
-  /** The selected place or event in it, if any. */
+  /** The selected place in it, if any. */
   selected: Location | null
   mode: PaneMode
   onMode: (mode: PaneMode) => void
@@ -117,8 +118,6 @@ export interface PaneProps {
   onSave: (place: Location, patch: Partial<Location>) => void
   /** The page's own location changed. */
   onSaveHere: (patch: Partial<Location>) => void
-  /** A new event: made, selected, its name typed. */
-  onNewEvent: () => void
   /** The place whose name is being typed in the summary. */
   renamingId: string | null
   onRenameEnd: () => void
@@ -194,16 +193,13 @@ function AddIcon({ label, onClick }: { label: string; onClick: () => void }) {
 }
 
 /** This location's own: its description, then the sections it has, then + for the kinds it has none of. */
-function HereView({ location, onMode, onSaveHere, onSelect, onOpen, onNewEvent }: PaneProps & { location: Location }) {
+function HereView({ location, onMode, onSaveHere }: PaneProps & { location: Location }) {
   const encounter = useLocationEncounter(location.id)
   const treasure = usePlaceTreasure({ locationId: location.id })
-  const locations = useAdventureStore(s => s.locations)
-  const events = useMemo(() => location.event ? [] : eventsIn(locations, location.id), [locations, location.id, location.event])
   const unplaced = useUnplacedEncounters()
   const setView = useUiStore(s => s.setView)
-  const xp = useEncounterXp()
   const hasNpcs = useAdventureStore(s => s.npcs.some(n => n.locationId === location.id))
-  const party = useParty()
+  const eventsHere = useEventsHere(location.id)
   const select = (detail: LocationDetail | null) => { if (detail && detail.kind !== 'money') onMode({ kind: 'detail', detail }) }
   const picker = (what: 'encounter' | 'trap' | 'challenge' | 'treasure') => onMode({ kind: 'picker', what })
   const newEncounter = async () => { const e = await createLocationEncounter(location); setView({ type: 'encounter', encounterId: e.id }) }
@@ -214,7 +210,6 @@ function HereView({ location, onMode, onSaveHere, onSelect, onOpen, onNewEvent }
     !hasChallenge && { key: 'challenge', label: '+ Skill challenge', title: 'A skill challenge here', onClick: () => picker('challenge') },
     !location.traps?.length && { key: 'trap', label: '+ Trap', title: 'A trap or hazard here', onClick: () => picker('trap') },
     !treasure.length && { key: 'treasure', label: '+ Treasure', title: 'Treasure here', onClick: () => picker('treasure') },
-    !location.event && !events.length && { key: 'event', label: '+ Event', title: 'Something that happens here, with its own encounter and treasure', onClick: onNewEvent },
   ].filter((a): a is { key: string; label: string; title: string; onClick: () => void } => !!a)
   return <>
     <div className="stat-block-4e location-here" style={{ flexShrink: 0 }}>
@@ -224,6 +219,7 @@ function HereView({ location, onMode, onSaveHere, onSelect, onOpen, onNewEvent }
       <div className="location-facts-lines location-here-facts">
         <PartLine location={location} onSave={onSaveHere} />
         {hasNpcs && <Fact kind="npcs" icon="user" label="NPCs here"><NpcsHere locationId={location.id} /></Fact>}
+        {eventsHere.length > 0 && <Fact kind="events" icon="zap" label="Events here"><EventsHere locationId={location.id} /></Fact>}
       </div>
     </div>
     <EncounterSection location={location} editing selectedKey={null} onSelect={select} />
@@ -241,23 +237,7 @@ function HereView({ location, onMode, onSaveHere, onSelect, onOpen, onNewEvent }
           onSelect={id => { const t = treasure.find(x => x.id === id); if (t?.item) select({ key: `treasure:${t.id}`, kind: 'item', ref: t.item }) }} />
       </div>
     )}
-    {events.length > 0 && (
-      <div className="stat-block-4e location-events" style={{ fontSize: 12, lineHeight: 1.5, flexShrink: 0 }}>
-        <SectionHeader title="Events"><AddIcon label="Add an event" onClick={onNewEvent} /></SectionHeader>
-        <div className="striped-rows" role="list">
-          {events.map(ev => (
-            <div key={ev.id} role="listitem" tabIndex={0} data-id={ev.id} className="sb-list-row location-event-row" title="Double click to open"
-              style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '2px var(--space-2)', minHeight: 22, cursor: 'pointer' }}
-              onClick={() => onSelect(ev.id)} onDoubleClick={() => onOpen(ev.id)}>
-              <Icon name="zap" label="Event" />
-              <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ev.name || 'Unnamed event'}</span>
-              <EncounterCell locationId={ev.id} xp={xp} party={party} />
-            </div>
-          ))}
-        </div>
-      </div>
-    )}
-    {!location.event && <OwnConnections id={location.id} onAdd={() => onMode({ kind: 'connect', from: location.id })} />}
+    <OwnConnections id={location.id} onAdd={() => onMode({ kind: 'connect', from: location.id })} />
     {adds.length > 0 && (
       <div className="location-adds" style={{ flexShrink: 0, display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
         {adds.map(a => <button key={a.key} className={`btn btn-sm location-add-${a.key}`} title={a.title} onClick={a.onClick}>{a.label}</button>)}
@@ -400,10 +380,10 @@ function EncounterLine({ encounter: e }: { encounter: Encounter }) {
 }
 
 /**
- * A selected place or event at a glance, its own page for anything more. Its header: key and name (edited in place),
+ * A selected place at a glance, its own page for anything more. Its header: key and name (edited in place),
  * the open icon, Hidden as an eye toggle (places), and its encounter's level and difficulty at the right. Then its
  * banner and description, and one line per fact it has, each led by an icon: its encounter, treasure not yet found,
- * the PCs there, the NPCs whose place it is, its connections, the places inside it (and its map). Nothing is said of what it hasn't.
+ * the PCs there, the NPCs whose place it is, the story events whose notes link it, its connections, the places inside it (and its map). Nothing is said of what it hasn't.
  */
 function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: PaneProps & { place: Location }) {
   // Edits go on the latest version at once (a broadcast older than the last edit is ignored), so typing never jumps back.
@@ -423,15 +403,14 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: 
   const treasure = worthText(worth.get(place.id))
   const connected = connectionsOf(connections, place.id).length > 0
   const hasNpcs = useAdventureStore(s => s.npcs.some(n => n.locationId === place.id))
+  const eventsHere = useEventsHere(place.id)
   const name = (id: string) => locations.find(l => l.id === id)?.name ?? '?'
   const hiddenTitle = place.revealed ? 'Shown to players' : `Hidden from players${there.length ? ' (shown while PCs are there)' : ''}`
   return (
     <div className="stat-block-4e location-summary" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
       <div className="sb-header" style={{ gap: 6 }}>
-        {place.event
-          ? <Icon name="zap" label="Event" />
-          : <InPlaceText className="sb-name location-summary-key" value={key} shown={key || '·'} label="Key" title="Double click to change the key" style={{ flex: 'none', minWidth: 0 }}
-              onCommit={text => save({ key: parseKey(text, here.keyPrefix) })} />}
+        <InPlaceText className="sb-name location-summary-key" value={key} shown={key || '·'} label="Key" title="Double click to change the key" style={{ flex: 'none', minWidth: 0 }}
+          onCommit={text => save({ key: parseKey(text, here.keyPrefix) })} />
         <InPlaceText className="sb-name location-summary-name" value={place.name} label="Name" title="Double click to rename" placeholder="Unnamed" style={{ flex: '0 1 auto', minWidth: 0 }}
           autoEdit={renamingId === place.id} onEditEnd={renamingId === place.id ? onRenameEnd : undefined}
           onCommit={name => { if (name) save({ name }) }} />
@@ -439,8 +418,8 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: 
         <span className="sb-header-actions" style={{ marginLeft: 2 }}>
           <button className="sb-icon-btn location-summary-open" onClick={() => onOpen(place.id)} aria-label="Open its page" title="Open its page (Enter, or double click)">
             <Icon name="arrow-right" /></button>
-          {!place.event && <button className="sb-icon-btn location-summary-hidden" aria-pressed={!place.revealed} aria-label={hiddenTitle} title={hiddenTitle}
-            onClick={() => save({ revealed: place.revealed ? undefined : true })}><Icon name={place.revealed ? 'eye' : 'eye-off'} /></button>}
+          <button className="sb-icon-btn location-summary-hidden" aria-pressed={!place.revealed} aria-label={hiddenTitle} title={hiddenTitle}
+            onClick={() => save({ revealed: place.revealed ? undefined : true })}><Icon name={place.revealed ? 'eye' : 'eye-off'} /></button>
         </span>
         {/* Its encounter's level and difficulty, as its section's header shows them. */}
         {enc?.level != null && <span className="location-encounter-level" style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -464,8 +443,9 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: 
           ))}
         </Fact>}
         {hasNpcs && <Fact kind="npcs" icon="user" label="NPCs here"><NpcsHere locationId={place.id} /></Fact>}
-        {!place.event && connected && <Fact kind="connected" icon="link" label="Connected to"><span className="location-summary-connected"><ConnectedTo id={place.id} /></span></Fact>}
-        {!place.event && (inside.length > 0 || hasMap) && <Fact kind="inside" icon="layers" label="Inside">
+        {eventsHere.length > 0 && <Fact kind="events" icon="zap" label="Events here"><EventsHere locationId={place.id} /></Fact>}
+        {connected && <Fact kind="connected" icon="link" label="Connected to"><span className="location-summary-connected"><ConnectedTo id={place.id} /></span></Fact>}
+        {(inside.length > 0 || hasMap) && <Fact kind="inside" icon="layers" label="Inside">
           <a href="#" className="location-fact-inside-link" title={`Open ${place.name || 'it'}`} onClick={e => { e.preventDefault(); onOpen(place.id) }}>
             {inside.length ? `${inside.length} ${inside.length === 1 ? 'place' : 'places'}` : 'Map'}
           </a>

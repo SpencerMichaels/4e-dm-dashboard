@@ -208,8 +208,6 @@ app.whenReady().then(async () => {
     await js(ls => Promise.all(ls.map(l => window.api.entity.save('location', l))), [
       { id: 'smoke-hall', name: 'Smoke Hall', parentId: 'vault', description: '', tags: [], createdAt: now, updatedAt: now },
       { id: 'smoke-cell', name: 'Smoke Cell', parentId: 'smoke-hall', description: '', tags: [], createdAt: now, updatedAt: now },
-      // An event: listed in the right pane, never a place or a pin.
-      { id: 'smoke-ambush', name: 'Smoke Ambush', parentId: 'smoke-hall', event: true, description: '', tags: [], createdAt: now, updatedAt: now },
     ])
     const setInput = (sel, value) => js((s, v) => { const i = document.querySelector(s); i.focus(); const proto = i instanceof HTMLSelectElement ? HTMLSelectElement.prototype : i instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype; Object.getOwnPropertyDescriptor(proto, 'value').set.call(i, v); i.dispatchEvent(new Event(i instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true })) }, sel, value)
     const treasures = () => js(() => window.api.entity.list('treasure'))
@@ -226,15 +224,13 @@ app.whenReady().then(async () => {
     await pageName('Smoke Hall')
     const path = await js(() => [...document.querySelectorAll('.location-page .location-path-link')].map(a => a.textContent).join(' > '))
     if (path !== 'Combat smoke > Smoke Vault') throw new Error('The location path is wrong: ' + path)
-    await until(() => !!document.querySelector('.location-table .location-row[data-id="smoke-cell"]') && [...document.querySelectorAll('.location-events .location-event-row')].some(r => r.textContent.includes('Smoke Ambush')), 'the cell in the table and the ambush under Events')
-    if (await js(() => !!document.querySelector('.location-table .location-row[data-id="smoke-ambush"]'))) throw new Error('An event is listed as a place')
+    await until(() => !!document.querySelector('.location-table .location-row[data-id="smoke-cell"]'), 'the cell in the table')
     await sleep(300)
     await screenshot('out/location-places.png')
     await js(() => window.api.entity.delete('location', 'smoke-hall'))
     const moved = await js(() => window.api.entity.get('location', 'smoke-cell'))
     if (moved?.parentId !== 'vault') throw new Error('Deleting a place did not move the places inside it up: ' + JSON.stringify(moved))
     await js(() => window.api.entity.delete('location', 'smoke-cell'))
-    await js(() => window.api.entity.delete('location', 'smoke-ambush'))
     await toLocations()
     await pageName('Combat smoke')
     await dbl('.location-table .location-row[data-id="vault"]')

@@ -21,6 +21,7 @@ const navSections: { title: string; adventure?: true; items: NavItem[] }[] = [
       { icon: '🏠', label: 'Home', view: { type: 'home' } },
       // Where the party is (partyLocation), or the adventure's top level.
       { icon: '📍', label: 'Locations', view: { type: 'location' } },
+      { icon: '📜', label: 'Story', view: { type: 'story' } },
       { icon: '👤', label: 'NPCs', view: { type: 'npcs' } },
       { icon: '🏆', label: 'Rewards', view: { type: 'rewards' } },
       { icon: '🧑', label: 'PCs', view: { type: 'entity-list', entityType: 'player-character' } },

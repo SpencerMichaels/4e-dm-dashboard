@@ -14,6 +14,8 @@ export type ViewMode =
   | { type: 'rewards'; level?: number }
   /** The NPCs page; `id` selects one. */
   | { type: 'npcs'; id?: string }
+  /** The Story page; `eventId` shows an event, `partId` a Part. */
+  | { type: 'story'; partId?: string; eventId?: string }
   | { type: 'entity-list'; entityType: EntityType }
   /** A kind's compendium page: published and adventure entries, and Workshop drafts. `id` selects an adventure entry, `draftId` a draft. */
   | { type: 'compendium'; kind: RecordType; id?: string; draftId?: string }
@@ -44,12 +46,6 @@ export interface UiState {
   setSkipAutoOpen: (skip: boolean) => void
   reorderMode: boolean
   setReorderMode: (on: boolean) => void
-  /**
-   * The place (never an event) last selected on a Location page, kept when it is deselected (to reach an event's page)
-   * and used once: an event's encounter started from a Location page may happen there (eventPlace).
-   */
-  lastSelectedPlaceId: string | null
-  setLastSelectedPlace: (id: string | null) => void
 }
 
 export const useUiStore = create<UiState>()((set, get) => ({
@@ -78,6 +74,4 @@ export const useUiStore = create<UiState>()((set, get) => ({
   setSkipAutoOpen: (skip) => set({ skipAutoOpen: skip }),
   reorderMode: false,
   setReorderMode: (on) => set({ reorderMode: on }),
-  lastSelectedPlaceId: null,
-  setLastSelectedPlace: (id) => set({ lastSelectedPlaceId: id }),
 }))

@@ -1,4 +1,4 @@
-// The treasure placed in a location or a quest (its reward): its rows, and adding an item or monetary treasure here.
+// The treasure placed in a location, a story event or a quest (its reward): its rows, and adding an item or monetary treasure here.
 // The same records the Rewards page budgets, each at its place's or quest's Part's level (`treasureFrame`).
 
 import type { Treasure } from '@common/types'
@@ -10,7 +10,7 @@ import { TreasureRow } from './TreasureRow'
 import { createTreasure, usePlaces } from './treasure-data'
 import { useFrames } from '../../hooks/use-story'
 
-type Place = { locationId: string } | { questId: string }
+type Place = { locationId: string } | { eventId: string } | { questId: string }
 
 /**
  * `level`: the level item searches here start at (default this place's or quest's Part's).
@@ -24,7 +24,7 @@ export function TreasureSection({ place, label, encounterStyle, level: frame, se
   const { frameOf } = usePlaces()
   const frames = useFrames()
   const here = treasures
-    .filter(t => 'locationId' in place ? t.locationId === place.locationId : t.questId === place.questId)
+    .filter(t => 'locationId' in place ? t.locationId === place.locationId : 'eventId' in place ? t.eventId === place.eventId : t.questId === place.questId)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   const level = frame ?? frames.treasureFrame(place) ?? 1
   const add = (patch: Partial<Treasure>) => void createTreasure({ ...patch, ...place })

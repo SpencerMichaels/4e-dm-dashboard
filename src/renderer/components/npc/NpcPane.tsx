@@ -113,7 +113,7 @@ function PlacePicker({ current, onPick, onClose }: { current?: string; onPick: (
   const locations = useAdventureStore(s => s.locations)
   const [search, setSearch] = useState('')
   const [pick, setPick] = useState<string | null>(current ?? null)
-  const all = useMemo(() => locations.filter(l => !l.event)
+  const all = useMemo(() => [...locations]
     .map(l => ({ l, path: ancestorsOf(locations, l.id).map(a => a.name).join(' › ') }))
     .sort((a, b) => a.path.localeCompare(b.path, 'en', { numeric: true }) || byName(a.l, b.l)), [locations])
   const q = search.trim().toLowerCase()

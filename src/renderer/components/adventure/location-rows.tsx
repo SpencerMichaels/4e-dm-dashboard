@@ -59,6 +59,11 @@ export function useLocationEncounter(locationId: string): Encounter | null {
   return useAdventureStore(s => s.encounters.find(e => e.locationId === locationId)) ?? null
 }
 
+/** A story event's encounter, or null (none for an empty id). */
+export function useEventEncounter(eventId: string): Encounter | null {
+  return useAdventureStore(s => eventId ? s.encounters.find(e => e.eventId === eventId) : undefined) ?? null
+}
+
 const encountersAt = (locationId: string) => useAdventureStore.getState().encounters.filter(e => e.locationId === locationId)
 
 /** Makes `encounter` the location's encounter (shown with its name; the encounter keeps its own); the one it replaces stays in the adventure, unlinked. */

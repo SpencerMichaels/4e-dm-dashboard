@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
 import { THEME_PREFERENCES, THEME_PREFERENCE_LABELS } from '@kit/theme'
 import { listedCreatures } from '@common/npcs'
+import { eventLabel } from '@common/story-events'
 import { useUiStore } from '../../stores/ui-store'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { encounterName } from '../adventure/encounter-name'
@@ -22,7 +23,7 @@ export function CommandPalette() {
   const [selectedIndex, setSelectedIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const { setView, setCommandPaletteOpen, toggleTheme, setThemePreference, toggleSidebar } = useUiStore()
-  const { adventureId, creatures, encounters, locations, items, playerCharacters, npcs } = useAdventureStore()
+  const { adventureId, creatures, encounters, locations, items, playerCharacters, npcs, events } = useAdventureStore()
   const library = useLibraryStore()
   const { createCreature, createEncounter, createLocation, createItem } = useAdventureActions()
 
@@ -35,6 +36,7 @@ export function CommandPalette() {
       // Navigation
       { id: 'home', icon: '🏠', label: adventureId ? 'Go to Home' : 'Browse Adventures', action: () => nav({ type: 'home' }) },
       { id: 'combat', icon: '⚔️', label: 'Go to Combat', action: () => nav({ type: 'combat' }) },
+      { id: 'story', icon: '📜', label: 'Go to Story', action: () => nav({ type: 'story' }) },
       { id: 'npcs', icon: '👤', label: 'Go to NPCs', action: () => nav({ type: 'npcs' }) },
 
       // Create
@@ -50,7 +52,7 @@ export function CommandPalette() {
 
       // Entity jump-to
       ...listedCreatures(creatures).map(c => ({ id: `creature-${c.id}`, icon: '👹', label: c.content.name, hint: 'Creature', action: () => nav({ type: 'compendium', kind: 'creature', id: c.id }) })),
-      ...encounters.map(e => ({ id: `encounter-${e.id}`, icon: '⚔️', label: encounterName(e, locations), hint: 'Encounter', action: () => nav({ type: 'encounter', encounterId: e.id }) })),
+      ...encounters.map(e => ({ id: `encounter-${e.id}`, icon: '⚔️', label: encounterName(e, [...locations, ...events]), hint: 'Encounter', action: () => nav({ type: 'encounter', encounterId: e.id }) })),
       ...locations.map(l => ({ id: `location-${l.id}`, icon: '📍', label: l.name, hint: 'Location', action: () => nav({ type: 'location', locationId: l.id }) })),
       ...items.map(i => ({ id: `item-${i.id}`, icon: '🎒', label: i.content.name, hint: 'Item', action: () => nav({ type: 'compendium', kind: 'item', id: i.id }) })),
       // The Library's entries, shared by every adventure
@@ -58,9 +60,10 @@ export function CommandPalette() {
       ...library.items.map(i => ({ id: `library-item-${i.id}`, icon: '🎒', label: i.content.name, hint: 'Shared item', action: () => nav({ type: 'compendium', kind: 'item', id: i.id }) })),
       ...playerCharacters.map(p => ({ id: `pc-${p.id}`, icon: '🧑', label: p.name || 'Unnamed Character', hint: 'PC', action: () => nav({ type: 'entity-list', entityType: 'player-character' }) })),
       ...npcs.map(n => ({ id: `npc-${n.id}`, icon: '👤', label: n.name || 'Unnamed', hint: 'NPC', action: () => nav({ type: 'npcs', id: n.id }) })),
+      ...events.map(ev => ({ id: `event-${ev.id}`, icon: '📜', label: eventLabel(ev), hint: 'Event', action: () => nav({ type: 'story', eventId: ev.id }) })),
     ]
     return cmds
-  }, [adventureId, creatures, encounters, locations, items, playerCharacters, library.creatures, library.items, npcs])
+  }, [adventureId, creatures, encounters, locations, items, playerCharacters, library.creatures, library.items, npcs, events])
 
   const filtered = useMemo(() => {
     if (!query) return commands.slice(0, 20)
