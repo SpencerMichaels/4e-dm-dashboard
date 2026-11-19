@@ -94,9 +94,9 @@
 /* A place's summary (a pin or row selected): its banner, its description, then facts. */
 .location-summary .location-summary-art { height: 90px; background: center / cover no-repeat; }
 .location-summary .location-summary-prose { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--sb-separator); font-family: var(--font-sheet, Georgia, serif); }
-.location-summary dl, .location-facts { display: grid; grid-template-columns: max-content 1fr; gap: 3px 10px; margin: 0; padding: var(--space-2); font-size: 12px; }
-.location-summary dt, .location-facts dt { font-weight: 700; }
-.location-summary dd, .location-facts dd { margin: 0; }
+.location-facts { display: grid; grid-template-columns: max-content 1fr; gap: 3px 10px; margin: 0; padding: var(--space-2); font-size: 12px; }
+.location-facts dt { font-weight: 700; }
+.location-facts dd { margin: 0; }
 
 /* Menus (a pin's or a row's, the page's ⋯): the compendium's .record-menu, with icons, hints and a submenu. */
 .record-menu.location-menu { min-width: 200px; font-size: 13px; }
@@ -141,3 +141,11 @@
 .location-connection-secret { color: var(--muted); }
 .location-connection-pane .location-facts { border-bottom: none; }
 .location-connection-note { padding: var(--space-2) var(--space-3); font-family: var(--font-sheet, Georgia, serif); }
+
+/* A place's summary: one line per fact it has, led by a small icon that says what it is (its tooltip). */
+.location-facts-lines { padding: var(--space-2) var(--space-3); display: flex; flex-direction: column; gap: 3px; }
+.location-fact { display: flex; align-items: flex-start; gap: 8px; }
+.location-fact-icon { display: inline-flex; flex-shrink: 0; color: var(--muted); font-size: 13px; padding-top: 2px; }
+.location-fact-text { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; }
+.location-facts-lines:empty { display: none; }
+.location-summary .location-summary-prose:has(+ .location-facts-lines:empty) { border-bottom: none; }

@@ -148,13 +148,31 @@ app.whenReady().then(async () => {
     if (await js(s => [...document.querySelectorAll(s + ' .party-chip.inside')].map(c => c.dataset.pc).join(), pin('town')) !== 'brannoc,ilsa') fail('The town\'s pin does not show the PCs inside it')
     // Click selects: the right pane shows it; Esc deselects, as does a click on the map's background.
     await js(() => document.querySelector('.location-map .map-pin[data-id="fen"]').click())
+    // A place with almost nothing (no encounter, treasure, PCs, connections or places): no fact lines, no level.
+    if (await js(() => document.querySelectorAll('.location-summary .location-fact').length || document.querySelector('.location-summary .location-encounter-level'))) fail('The marsh\'s summary shows facts it hasn\'t')
+    if (await js(() => document.querySelector('.location-summary .location-summary-hidden')?.getAttribute('aria-label')) !== 'Shown to players') fail('The marsh\'s eye toggle is wrong')
+    await sleep(200)
+    await screenshot('out/locations-summary-empty.png')
     await until(() => document.querySelector('.location-summary .location-summary-name')?.textContent === 'Blackfen Marsh' && document.querySelector('.map-pin[data-id="fen"]').classList.contains('selected'), 'the marsh in the right pane')
     await key('Escape')
     await until(() => !document.querySelector('.location-summary') && !!document.querySelector('.location-here .location-detail-empty'), 'nothing selected')
     await js(() => document.querySelector('.location-map .map-pin[data-id="town"]').click())
     await until(() => document.querySelector('.location-summary .location-summary-name')?.textContent === 'Harrowmere', 'the town in the right pane')
-    const summary = await js(() => document.querySelector('.location-summary dl').innerText)
-    if (!/Inside\s+Market Square, Tidewatch Inn, Old Chapel, Gallows Hill \(map\)/.test(summary) || !/PCs\s+Brannoc, Ilsa \(in Nave\)/.test(summary) || !/Hidden\s+no/.test(summary)) fail('The town\'s summary is wrong: ' + summary)
+    // Its facts, a line each led by an icon: the PCs inside it as chips (in the Nave), its places (it has a map); no
+    // encounter, treasure or connections, so no lines for them. Hidden is the eye in its header.
+    const townFacts = await js(() => ({
+      kinds: [...document.querySelectorAll('.location-summary .location-fact')].map(l => l.className.replace('location-fact location-fact-', '')).join(),
+      pcs: document.querySelector('.location-fact-pcs')?.textContent, chips: [...document.querySelectorAll('.location-fact-pcs .party-chip.inside')].map(c => c.dataset.pc).join(),
+      inside: document.querySelector('.location-fact-inside')?.textContent, map: !!document.querySelector('.location-fact-inside .location-fact-map'),
+      hidden: document.querySelector('.location-summary .location-summary-hidden')?.getAttribute('aria-label'),
+    }))
+    if (townFacts.kinds !== 'pcs,inside' || townFacts.pcs !== 'BI(in Nave)' || townFacts.chips !== 'brannoc,ilsa' || townFacts.inside !== '4 places' || !townFacts.map || townFacts.hidden !== 'Shown to players')
+      fail('The town\'s summary is wrong: ' + JSON.stringify(townFacts))
+    // The eye hides it (shown while the PCs are there), and shows it again.
+    await js(() => document.querySelector('.location-summary .location-summary-hidden').click())
+    await until(() => window.api.entity.get('location', 'town').then(l => !l.revealed) && document.querySelector('.location-summary .location-summary-hidden')?.getAttribute('aria-label') === 'Hidden from players (shown while PCs are there)', 'the town hidden by the eye')
+    await js(() => document.querySelector('.location-summary .location-summary-hidden').click())
+    await until(() => window.api.entity.get('location', 'town').then(l => l.revealed === true), 'the town shown again')
     await sleep(300)
     await screenshot('out/locations-top.png')
     const townPin = await js(s => { const r = document.querySelector(s).getBoundingClientRect(); return { x: Math.round(r.left - 30), y: Math.round(r.top - 10), width: Math.round(r.width + 60), height: Math.round(r.height + 20) } }, pin('town'))
@@ -603,6 +621,24 @@ app.whenReady().then(async () => {
       target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }))
     }, pin('market') + ' .party-chip[data-pc="ilsa"]', pin('chapel'))
     await until(() => window.api.entity.get('player-character', 'ilsa').then(p => p.locationId === 'chapel'), 'Ilsa dragged to the chapel')
+    // ── A selected place's summary with everything: the chapel's encounter (its level and difficulty in the header),
+    // treasure, the PC there, a connection; then put back ──
+    await js(t => window.api.entity.save('treasure', t), { id: 'chapel-cup', level: 4, money: { text: 'a silver cup', gp: 75 }, locationId: 'chapel', createdAt: now, updatedAt: now })
+    await js(c => window.api.entity.save('connection', c), { id: 'chapel-lane', a: 'chapel', b: 'market', label: 'Lane', createdAt: now, updatedAt: now })
+    await js(() => document.querySelector('.location-map .map-pin[data-id="chapel"]').click())
+    await until(() => ['encounter', 'treasure', 'pcs', 'connected', 'inside'].every(k => document.querySelector('.location-summary .location-fact-' + k)), 'every fact of the chapel')
+    const chapelFacts = await js(() => ({
+      lines: [...document.querySelectorAll('.location-summary .location-fact')].map(l => `${l.querySelector('.location-fact-icon svg').getAttribute('aria-label')}: ${l.querySelector('.location-fact-text').textContent}`).join(' | '),
+      level: document.querySelector('.location-summary .sb-header .location-encounter-level')?.textContent,
+      chips: [...document.querySelectorAll('.location-summary .location-fact-pcs .party-chip')].map(c => c.dataset.pc).join(),
+    }))
+    if (chapelFacts.lines !== 'Encounter: 2 creatures | Treasure not yet found: 75 gp | PCs: I | Connected to: Market Square (Lane) | Inside: 2 places' || !/^Level \d+\w+$/.test(chapelFacts.level ?? '') || chapelFacts.chips !== 'ilsa')
+      fail('The chapel\'s summary is wrong: ' + JSON.stringify(chapelFacts))
+    await sleep(200)
+    await screenshot('out/locations-summary-full.png')
+    await js(() => Promise.all([window.api.entity.delete('treasure', 'chapel-cup'), window.api.entity.delete('connection', 'chapel-lane')]))
+    await until(() => !document.querySelector('.location-summary .location-fact-connected'), 'the chapel\'s extras gone')
+    await key('Escape')
 
     // ── Double click the map's background: a new place there, its name typed at once on its pin ──
     const m = await screenAt({ x: 0.8, y: 0.8 }, { w: 900, h: 600 })

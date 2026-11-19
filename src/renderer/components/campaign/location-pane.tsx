@@ -1,8 +1,8 @@
 // The location page's right pane: always one location. With nothing selected, this page's own: its name, its
 // description (double click to edit in place), then only the sections it has (its encounter or skill challenge, traps,
 // treasure, events), quiet + buttons for the kinds it has none of and a + in the header of those it has. With a place
-// or an event selected, its summary (key and name edited in place, its banner, description, encounter, treasure, what
-// is inside, the PCs there, the places connected to it, whether it is hidden). A connection selected shows its own pane,
+// or an event selected, its summary (key, name, open and Hidden in its header with its encounter's level; its banner, description,
+// then one icon-led line per fact it has: encounter, treasure, PCs, connections, what is inside). A connection selected shows its own pane,
 // and Connect to… its picker (location-connections.tsx). A + opens a picker in the pane (the compendium
 // lists; click previews, double click adds), and a row of this location's encounter, traps or treasure shows its stat
 // block here too; Esc, or a click on the map or the table outside its places, goes back to this location.
@@ -31,10 +31,12 @@ import { TrapPreview, trapKey } from './EncounterTraps'
 import { TreasureList, usePlaceTreasure } from './LocationTreasure'
 import { ChallengePreview, createChallenge } from './SkillChallenges'
 import { LocationTraps, SectionHeader, addChallengeHere, attachEncounter, createLocationEncounter, useLocationEncounter, type LocationDetail } from './location-rows'
-import { EncounterPickPreview, EncounterSection, EncounterSelector, useUnplacedEncounters } from './location-encounters'
-import { EncounterCell, useActivePcs, useUnfoundWorth, worthText } from './location-places'
+import { DifficultyPill, EncounterPickPreview, EncounterSection, EncounterSelector, useUnplacedEncounters } from './location-encounters'
+import { EncounterCell, useActivePcs, useEncounterFacts, useUnfoundWorth, worthText } from './location-places'
+import { PcChip } from './location-pin'
+import { connectionsOf } from '@common/location-connections'
 import type { Here } from './location-map'
-import { ConnectPicker, ConnectedTo, ConnectionPane } from './location-connections'
+import { ConnectPicker, ConnectedTo, ConnectionPane, useConnections } from './location-connections'
 import '../creature/statblock.css'
 
 export type PickerKind = 'encounter' | 'trap' | 'challenge' | 'treasure'
@@ -337,27 +339,58 @@ function PanePicker({ location, what, onClose, onSaveHere }: { location: Locatio
   )
 }
 
-/** Its PCs grouped by where they are: "Brannoc, Ilsa (in Nave); Vex". */
-function pcGroups(locations: readonly Location[], pcs: { name: string; locationId?: string }[], id: string): string {
-  const by = new Map<string, string[]>()
-  for (const pc of pcs) { const at = pcPlace(locations, pc) ?? id; by.set(at, [...(by.get(at) ?? []), pc.name || '?']) }
-  return [...by].map(([at, names]) => `${names.join(', ')}${at === id ? '' : ` (in ${locations.find(l => l.id === at)?.name ?? '?'})`}`).join('; ')
+/** The PCs grouped by where they are: those here first, then those in each place inside it. */
+function pcGroups<P extends { locationId?: string }>(locations: readonly Location[], pcs: P[], id: string): { at: string; pcs: P[] }[] {
+  const by = new Map<string, P[]>()
+  for (const pc of pcs) { const at = pcPlace(locations, pc) ?? id; by.set(at, [...(by.get(at) ?? []), pc]) }
+  return [...by].map(([at, pcs]) => ({ at, pcs })).sort((a, b) => Number(a.at !== id) - Number(b.at !== id))
 }
 
-/** A selected place or event: what it is at a glance, edited in place; its own page for anything more. */
+/** One line of a place's summary: a small icon saying what it is (its tooltip), then the fact. */
+function Fact({ kind, icon, label, children }: { kind: string; icon: string; label: string; children: React.ReactNode }) {
+  return (
+    <div className={`location-fact location-fact-${kind}`}>
+      <span className="location-fact-icon" title={label}><Icon name={icon} label={label} /></span>
+      <span className="location-fact-text">{children}</span>
+    </div>
+  )
+}
+
+/** What its encounter holds, counted: "3 creatures · 1 trap"; a skill challenge standing alone as such. */
+function encounterContents(e: { creatures: { count: number }[]; traps?: unknown[]; challenges?: unknown[]; done?: boolean }, alone: boolean): string {
+  const n = (k: number, one: string, many: string) => k ? `${k} ${k === 1 ? one : many}` : ''
+  const parts = alone ? ['Skill challenge'] : [
+    n(e.creatures.reduce((sum, c) => sum + c.count, 0), 'creature', 'creatures'), n((e.traps ?? []).length, 'trap', 'traps'),
+    n((e.challenges ?? []).length, 'skill challenge', 'skill challenges'),
+  ].filter(Boolean)
+  return [parts.join(' · ') || 'Empty', e.done ? 'done' : ''].filter(Boolean).join(' · ')
+}
+
+/**
+ * A selected place or event at a glance, its own page for anything more. Its header: key and name (edited in place),
+ * the open icon, Hidden as an eye toggle (places), and its encounter's level and difficulty at the right. Then its
+ * banner and description, and one line per fact it has, each led by an icon: its encounter, treasure not yet found,
+ * the PCs there, its connections, the places inside it (and its map). Nothing is said of what it hasn't.
+ */
 function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: PaneProps & { place: Location }) {
   // Edits go on the latest version at once (a broadcast older than the last edit is ignored), so typing never jumps back.
   const [place, save] = useLiveRecord(stored, 'location')
   const locations = useCampaignStore(s => s.locations)
+  const connections = useConnections()
   const pcs = useActivePcs()
   const xp = useEncounterXp()
   const party = useParty()
   const worth = useUnfoundWorth()
+  const enc = useEncounterFacts(place.id, xp, party)
   const art = useImage(place.sceneImageId)
   const inside = placesIn(locations, place.id)
   const there = pcsWithin(locations, pcs, place.id)
-  const muted = (s: string) => <span style={{ color: 'var(--muted)' }}>{s}</span>
   const key = keyLabel(place.key, here.keyPrefix)
+  const hasMap = !!(place.mapImageId || place.mapSketch)
+  const treasure = worthText(worth.get(place.id))
+  const connected = connectionsOf(connections, place.id).length > 0
+  const name = (id: string) => locations.find(l => l.id === id)?.name ?? '?'
+  const hiddenTitle = place.revealed ? 'Shown to players' : `Hidden from players${there.length ? ' (shown while PCs are there)' : ''}`
   return (
     <div className="stat-block-4e location-summary" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
       <div className="sb-header" style={{ gap: 6 }}>
@@ -372,26 +405,37 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: 
         <span className="sb-header-actions" style={{ marginLeft: 2 }}>
           <button className="sb-icon-btn location-summary-open" onClick={() => onOpen(place.id)} aria-label="Open its page" title="Open its page (Enter, or double click)">
             <Icon name="square-arrow-up-right-exit" /></button>
+          {!place.event && <button className="sb-icon-btn location-summary-hidden" aria-pressed={!place.revealed} aria-label={hiddenTitle} title={hiddenTitle}
+            onClick={() => save({ revealed: place.revealed ? undefined : true })}><Icon name={place.revealed ? 'eye' : 'eye-off'} /></button>}
         </span>
+        {/* Its encounter's level and difficulty, as its section's header shows them. */}
+        {enc?.level != null && <span className="location-encounter-level" style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          Level {enc.level}{enc.difficulty && <DifficultyPill difficulty={enc.difficulty} />}
+        </span>}
       </div>
       {art && <div className="location-summary-art" style={{ backgroundImage: `url("${art}")` }} />}
       <Description className="location-summary-prose" value={place.description} onChange={description => save({ description })} />
-      <dl>
-        <dt>Encounter</dt><dd><EncounterCell locationId={place.id} xp={xp} party={party} /></dd>
-        <dt title="Not yet found">Treasure</dt><dd>{worthText(worth.get(place.id)) || muted('None')}</dd>
-        {!place.event && <><dt>Inside</dt><dd>{inside.length ? inside.map(l => l.name).join(', ') : muted('Nothing')}{(place.mapImageId || place.mapSketch) && muted(' (map)')}</dd></>}
-        {!place.event && <><dt>Connected to</dt><dd className="location-summary-connected"><ConnectedTo id={place.id} none={muted('None')} /></dd></>}
-        <dt>PCs</dt><dd className="location-summary-pcs">{there.length ? pcGroups(locations, there, place.id) : muted('None')}</dd>
-        {!place.event && <>
-          <dt>Hidden</dt>
-          <dd>
-            <label className="location-summary-hidden" title="Hidden from players. A hidden place shows on the Player window's map while PCs are there." style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
-              <input type="checkbox" checked={!place.revealed} onChange={e => save({ revealed: e.target.checked ? undefined : true })} aria-label="Hidden from players" />
-              {place.revealed ? 'no' : 'yes'}{!place.revealed && there.length > 0 && muted(' (shown: PCs there)')}
-            </label>
-          </dd>
-        </>}
-      </dl>
+      <div className="location-facts-lines">
+        {enc && <Fact kind="encounter" icon="swords" label="Encounter">{encounterContents(enc.encounter, enc.alone)}</Fact>}
+        {treasure && <Fact kind="treasure" icon="coins" label="Treasure not yet found">{treasure}</Fact>}
+        {there.length > 0 && <Fact kind="pcs" icon="users" label="PCs">
+          {pcGroups(locations, there, place.id).map(g => (
+            <span key={g.at} className="location-fact-pcs-group" style={{ display: 'inline-flex', alignItems: 'center', marginRight: 8 }}>
+              <span className="party-chips-inline">
+                {g.pcs.map(pc => <PcChip key={pc.id} pc={{ id: pc.id, name: pc.name || '?', color: pc.color, imageId: pc.tokenImageId, inside: g.at !== place.id }} />)}
+              </span>
+              {g.at !== place.id && <span style={{ color: 'var(--muted)', marginLeft: 4 }}>(in {name(g.at)})</span>}
+            </span>
+          ))}
+        </Fact>}
+        {!place.event && connected && <Fact kind="connected" icon="route" label="Connected to"><span className="location-summary-connected"><ConnectedTo id={place.id} /></span></Fact>}
+        {!place.event && (inside.length > 0 || hasMap) && <Fact kind="inside" icon="layers" label="Inside">
+          <a href="#" className="location-fact-inside-link" title={`Open ${place.name || 'it'}`} onClick={e => { e.preventDefault(); onOpen(place.id) }}>
+            {inside.length ? `${inside.length} ${inside.length === 1 ? 'place' : 'places'}` : 'Map'}
+          </a>
+          {hasMap && inside.length > 0 && <span className="location-fact-map" title="It has a map" style={{ marginLeft: 6, color: 'var(--muted)' }}><Icon name="map" label="Map" /></span>}
+        </Fact>}
+      </div>
     </div>
   )
 }
