@@ -127,9 +127,9 @@ app.whenReady().then(async () => {
     if (banner.height < 32 || banner.height > 180) throw new Error('The campaign banner is not between 32 and 180px tall: ' + banner.height)
     if (banner.scrolls) throw new Error('The session board scrolls with a banner')
     if (!banner.name) throw new Error('The campaign banner does not show the campaign name')
-    // Edit sits right after the name; the image icons only show while editing.
-    if (await js(() => { const h = document.querySelector('.home-banner h1').getBoundingClientRect(), e = document.querySelector('.home-banner button[aria-label="Edit"]').getBoundingClientRect(); return e.left - h.right < 0 || e.left - h.right > 16 })) throw new Error('The campaign banner\'s Edit is not right after the name')
-    if (await js(() => !!document.querySelector('.home-banner button[aria-label="Replace the image"], .home-banner button[aria-label="Remove the image"]'))) throw new Error('The campaign banner shows its image icons outside edit mode')
+    // ⋯ sits right after the name; Home has no edit mode.
+    if (await js(() => { const h = document.querySelector('.home-banner h1').getBoundingClientRect(), e = document.querySelector('.home-banner button[aria-label="More"]').getBoundingClientRect(); return e.left - h.right < 0 || e.left - h.right > 16 })) throw new Error('The campaign banner\'s ⋯ is not right after the name')
+    if (await js(() => !!document.querySelector('.home-board button[aria-label="Edit"]'))) throw new Error('The session board still has Edit')
     // A short window: the banner shrinks (to a bar at most) rather than the board scrolling.
     const [winW, winH] = win.getContentSize()
     win.setContentSize(winW, 300)
@@ -139,21 +139,23 @@ app.whenReady().then(async () => {
     if (await js(() => { const main = document.querySelector('.home-board').parentElement; return main.scrollHeight > main.clientHeight || document.querySelector('.home-banner').getBoundingClientRect().height < 32 })) throw new Error('The session board scrolls in a short window, or the banner is under 32px')
     win.setContentSize(winW, winH)
     await until(h => document.querySelector('.home-banner').getBoundingClientRect().height === h, 'the banner back at full height', banner.height)
-    // The campaign's description, left of the party (which sits at the right): read only until Edit, which brings the
-    // image icons after Edit and leaves the banner and Edit where they were.
-    if (await js(() => document.querySelector('.home-description-empty')?.textContent) !== 'This campaign has no description.') throw new Error('An empty campaign description does not say so')
+    // The campaign's description, left of the party (which sits at the right): double click edits it in place, which
+    // moves nothing (the banner, ⋯ and the party stay where they were).
+    if (await js(() => document.querySelector('.home-description .location-description-empty')?.textContent) !== 'No description') throw new Error('An empty campaign description does not say so')
     if (await js(() => { const main = document.querySelector('.home-board').parentElement, party = document.querySelector('.home-party'), d = document.querySelector('.home-description'); return Math.abs(main.getBoundingClientRect().left + main.clientWidth - party.getBoundingClientRect().right) > 30 || d.getBoundingClientRect().right > party.getBoundingClientRect().left })) throw new Error('The party is not at the right with the description beside it')
-    const homeEditAt = () => js(() => { const r = document.querySelector('.home-banner button[aria-label="Edit"]').getBoundingClientRect(); return `${Math.round(r.left)},${Math.round(r.top)}` })
-    const homeEditBefore = await homeEditAt()
-    await js(() => document.querySelector('.home-banner button[aria-label="Edit"]').click())
-    await until(() => document.querySelector('.home-description .notes-prose')?.getAttribute('contenteditable') === 'true' && !!document.querySelector('.home-banner button[aria-label="Remove the image"]'), 'the description editor and the image icons')
+    const homeLayout = () => js(() => [document.querySelector('.home-banner'), document.querySelector('.home-banner button[aria-label="More"]'), document.querySelector('.home-description'), document.querySelector('.home-party'), document.querySelector('.home-recent')]
+      .map(el => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(',') }).join(' '))
+    const homeBefore = await homeLayout()
+    const dblclickAt = sel => js(s => { const el = document.querySelector(s); const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, clientX: r.left + 10, clientY: r.top + 10 })) }, sel)
+    await dblclickAt('.home-description')
+    await until(() => document.querySelector('.home-description .notes-prose')?.getAttribute('contenteditable') === 'true', 'the description editor')
     await sleep(200)
-    if (await js(h => document.querySelector('.home-banner').getBoundingClientRect().height !== h, banner.height)) throw new Error('Editing shrank the campaign banner')
-    if (await homeEditAt() !== homeEditBefore) throw new Error('Editing moved the campaign banner\'s Edit: ' + homeEditBefore + ' -> ' + await homeEditAt())
-    await screenshot('out/home-banner-edit.png')
+    if (await homeLayout() !== homeBefore) throw new Error('Editing the description moved the board: ' + homeBefore + ' -> ' + await homeLayout())
+    await screenshot('out/home-description-edit.png')
     await js(() => { const p = document.querySelector('.home-description .notes-prose'); p.focus(); document.execCommand('insertText', false, 'The smoke over the city. ') })
     await until(() => window.api.campaign.list().then(cs => cs.some(c => (c.description ?? '').includes('The smoke over the city.'))), 'the description saved after a pause')
-    await js(() => document.querySelector('.home-banner button[aria-label="Edit"]').click())
+    // A click elsewhere keeps it, read only again.
+    await js(() => document.querySelector('.home-party').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))
     await until(() => document.querySelector('.home-description .notes-prose')?.getAttribute('contenteditable') === 'false' && document.querySelector('.home-description').textContent.includes('The smoke over the city.'), 'the description read only')
     await sleep(300)
     await screenshot('out/home-description.png')
@@ -162,12 +164,23 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.home-description').textContent.includes('Paragraph 60.'), 'the long description')
     if (await js(() => { const main = document.querySelector('.home-board').parentElement, party = document.querySelector('.home-party'), d = document.querySelector('.home-description'); return main.scrollHeight > main.clientHeight || d.getBoundingClientRect().height > party.getBoundingClientRect().height + 1 })) throw new Error('A long campaign description makes the board taller')
     await js(() => window.api.campaign.update({ description: '' }))
-    await js(() => document.querySelector('.home-banner button[aria-label="Edit"]').click())
-    await until(() => !!document.querySelector('.home-banner button[aria-label="Remove the image"]'), 'the image icons in edit mode')
-    await js(() => document.querySelector('.home-banner button[aria-label="Remove the image"]').click())
-    await until(() => !document.querySelector('.home-banner') && !!document.querySelector('button[aria-label="Set a banner image"]'), 'the name heading again')
-    await js(() => document.querySelector('.home-board button[aria-label="Edit"]').click())
-    await until(() => !document.querySelector('button[aria-label="Set a banner image"]'), 'the name heading without its image icon outside edit mode')
+    // Double click the name to rename the campaign.
+    await dblclickAt('.home-banner h1 span')
+    await until(() => document.activeElement?.getAttribute('aria-label') === 'Campaign name', 'the campaign name being edited')
+    const campaignName = await js(() => document.activeElement.textContent)
+    await js(() => { const el = document.activeElement; document.execCommand('insertText', false, 'Renamed Campaign'); el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
+    await until(() => window.api.campaign.list().then(cs => cs.some(c => c.name === 'Renamed Campaign')), 'the campaign renamed')
+    await until(() => document.querySelector('.home-banner h1').textContent === 'Renamed Campaign', 'the new name shown')
+    await js(n => window.api.campaign.update({ name: n }), campaignName)
+    // ⋯ (or a right click on the banner): Replace banner, Remove banner.
+    await js(() => { const b = document.querySelector('.home-banner'); const r = b.getBoundingClientRect(); b.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 40, clientY: r.top + 20, button: 2 })) })
+    await until(() => [...document.querySelectorAll('.location-menu [role="menuitem"]')].map(b => b.textContent).join() === 'Replace banner,Remove banner', 'the banner menu')
+    await js(() => [...document.querySelectorAll('.location-menu [role="menuitem"]')].find(b => b.textContent === 'Remove banner').click())
+    await until(() => !document.querySelector('.home-banner') && !!document.querySelector('.home-heading button[aria-label="More"]'), 'the name heading again')
+    await js(() => document.querySelector('.home-heading button[aria-label="More"]').click())
+    await until(() => [...document.querySelectorAll('.location-menu [role="menuitem"]')].map(b => b.textContent).join() === 'Add banner', 'the heading\'s menu')
+    await js(() => window.dispatchEvent(new MouseEvent('mousedown')))
+    await until(() => !document.querySelector('.location-menu'), 'the menu closed')
     await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('PCs')).click())
     // The PCs page is the character library: no party level or level warnings (those are the Home board's).
     await until(() => document.querySelectorAll('.pc-library .pc-row').length === 2, 'the PCs page rows')

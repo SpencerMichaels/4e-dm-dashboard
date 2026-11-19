@@ -11,8 +11,10 @@ import dnd4e from '@common/rules/dnd4e'
 import { conditionName, pcConditionKey } from '@common/rules/pc-conditions'
 import { CombatToken } from '../combat/CombatToken'
 import { useImage } from '../../hooks/use-image'
-import { useHotkeys } from '../../hooks/use-hotkeys'
-import { NotesEditor } from '../entities/NotesEditor'
+import { InPlaceText } from '../shared/InPlaceText'
+import { Description } from './location-pane'
+import { Menu, type MenuItem } from './location-menus'
+import './location-map.css'
 import { isActivePc, partyLevel, pcLevel } from '@common/rules/party'
 import { partyPlaces } from '@common/location-map'
 import { ancestorsOf } from '@common/location-tree'
@@ -179,15 +181,10 @@ export function HomeView() {
 // link to the pages where things are edited, and a few controls open dialogs that edit (a PC's
 // diseases). Its panels are stat block panels with striped lists, like the compendium's. The
 // campaign's banner image, like a location's, gives up its height first so the rest always fits.
-// Its one field, the description, is edited like a location's: Edit (the pencil, or `e`).
+// No edit mode, as on the Location page: the name and the description are edited in place by
+// double click, and the banner's image is set or removed from its ⋯ (or a right click on it).
 function CampaignHome() {
   const campaign = useCampaignStore((s) => s.campaign)
-  const [editing, setEditing] = useState(false)
-  useHotkeys([{ key: 'e', handler: () => setEditing(e => !e) }])
-  const edit = (style: string) => (
-    <button className={style} onClick={() => setEditing(e => !e)} aria-pressed={editing} aria-label="Edit"
-      title={editing ? 'Done editing (e)' : 'Edit the campaign\'s description (e)'}><Icon name="pencil" /></button>
-  )
   // The main area doesn't pad the board (AppShell.module.css), so the banner reaches the window's edges; overflow clips
   // at the padding box, so the banner's bleed over the board's own padding still shows.
   return (
@@ -195,11 +192,11 @@ function CampaignHome() {
       height: '100%', padding: '0 var(--space-6) var(--space-6)',
       display: 'flex', flexDirection: 'column', overflow: 'hidden',
     }}>
-      {campaign && <CampaignBanner name={campaign.name} imageId={campaign.bannerImageId} editing={editing} edit={edit} />}
+      {campaign && <CampaignBanner name={campaign.name} imageId={campaign.bannerImageId} />}
       <CombatInProgress />
       {/* The description in the space left of the party: as tall as the party panel (it scrolls inside if longer). */}
       <div style={{ ...panel, display: 'flex', gap: 'var(--space-6)' }}>
-        {campaign && <CampaignDescription description={campaign.description ?? ''} editing={editing} />}
+        {campaign && <CampaignDescription description={campaign.description ?? ''} />}
         <Party />
       </div>
       <RecentlyChanged />
@@ -208,10 +205,11 @@ function CampaignHome() {
 }
 
 /**
- * The campaign's description, a note like a location's (Markdown shown formatted; `@` links an entity). It never sets
- * the height of its row (size containment), so the board still fits; while editing it takes at least 12em.
+ * The campaign's description, a note like a location's (Markdown shown formatted; `@` links an entity), edited in place
+ * by double click (location-pane.tsx `Description`). It never sets the height of its row (size containment), editing
+ * or not, so the board still fits and starting to edit moves nothing; it scrolls inside.
  */
-function CampaignDescription({ description, editing }: { description: string; editing: boolean }) {
+function CampaignDescription({ description }: { description: string }) {
   // Typing shows at once; the campaign is saved after a pause (each save rebroadcasts the whole campaign).
   const [text, setText] = useState(description)
   const sent = useRef(description)
@@ -221,20 +219,15 @@ function CampaignDescription({ description, editing }: { description: string; ed
   const latestFlush = useRef(flush)
   latestFlush.current = flush
   useEffect(() => () => latestFlush.current(), [])
-  useEffect(() => { if (!editing) flush() }, [editing])
   const change = (markdown: string) => {
     setText(markdown)
     clearTimeout(timer.current)
     timer.current = setTimeout(() => latestFlush.current(), 500)
   }
-  const column: React.CSSProperties = { flex: '1 1 0', minWidth: 0, contain: 'size', overflowY: 'auto', minHeight: editing ? '12em' : undefined }
-  if (!editing && !text.trim()) return (
-    <div className="home-description home-description-empty" style={{ ...column, color: 'var(--muted)', fontStyle: 'italic' }}>This campaign has no description.</div>
-  )
   return (
-    <NotesEditor value={text} onChange={change} editable={editing} label="Description"
+    <Description value={text} onChange={change} className="home-description"
       placeholder="Describe the campaign: its premise, its threads, what the party is after. @ links a location, an encounter, a creature…"
-      className="home-description" style={column} />
+      style={{ flex: '1 1 0', minWidth: 0, contain: 'size', overflowY: 'auto' }} />
   )
 }
 
@@ -245,15 +238,15 @@ const BANNER_BAR = 64
 
 /**
  * The campaign's name over its banner image (decoration only, never shown to players), up to 180px tall with the name
- * over a dark gradient at its foot; the first thing to shrink, down to a 32px bar, when the board needs the room (the
- * description being edited may take some). Its icons, same size, right after the name: Edit first (so it never moves as
- * the others come and go), then while editing set or replace the image and remove it. Without an image, the name as a
- * heading with the same icons after it.
+ * over a dark gradient at its foot; the first thing to shrink, down to a 32px bar, when the board needs the room.
+ * Without an image, the name as a heading. Double click the name to rename the campaign; ⋯ right after it (also a right
+ * click on the banner) sets, replaces or removes the image, as the Location page's ⋯ does.
  */
-function CampaignBanner({ name, imageId, editing, edit }: { name: string; imageId?: string; editing: boolean; edit: (className: string) => React.ReactNode }) {
+function CampaignBanner({ name, imageId }: { name: string; imageId?: string }) {
   const url = useImage(imageId)
   const ref = useRef<HTMLDivElement>(null)
   const [short, setShort] = useState(false)
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
@@ -263,31 +256,39 @@ function CampaignBanner({ name, imageId, editing, edit }: { name: string; imageI
     observer.observe(el)
     return () => observer.disconnect()
   }, [!!url])
-  const setTitle = url ? 'Replace the campaign\'s banner image' : 'Set a banner image for the campaign (decoration on this page)'
+  const items: MenuItem[] = [
+    { label: url ? 'Replace banner' : 'Add banner', icon: 'image', title: 'The campaign\'s banner image (decoration on this page)', onSelect: () => void pickBanner() },
+    ...(url ? [{ label: 'Remove banner', icon: 'image-off', onSelect: () => void window.api.campaign.update({ bannerImageId: undefined }) }] : []),
+  ]
+  const contextMenu = (e: React.MouseEvent) => { if ((e.target as HTMLElement).closest('a, button, [contenteditable]')) return; e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }) }
+  const more = (className: string) => (
+    <button className={className} aria-label="More" aria-haspopup="menu" title="The banner image"
+      onMouseDown={e => e.stopPropagation()} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4 }) }}><Icon name="ellipsis" /></button>
+  )
+  const title = <InPlaceText value={name} label="Campaign name" title="Double click to rename" onCommit={n => { if (n) void window.api.campaign.update({ name: n }) }} />
+  const menuEl = menu && <Menu x={menu.x} y={menu.y} label="Banner" items={items} onClose={() => setMenu(null)} />
   if (!url) return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexShrink: 0, paddingTop: 'var(--space-6)', marginBottom: 'var(--space-4)' }}>
-      <h1 style={{ fontSize: 'var(--font-size-2xl)', margin: 0 }}>{name}</h1>
-      {edit('btn btn-icon btn-sm')}
-      {editing && <button className="btn btn-icon btn-sm" onClick={() => void pickBanner()} aria-label="Set a banner image" title={setTitle}><Icon name="image" /></button>}
+    <div className="home-heading" onContextMenu={contextMenu} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexShrink: 0, paddingTop: 'var(--space-6)', marginBottom: 'var(--space-4)' }}>
+      <h1 style={{ fontSize: 'var(--font-size-2xl)', margin: 0 }}>{title}</h1>
+      {more('btn btn-icon btn-sm')}
+      {menuEl}
     </div>
   )
   return (
-    <div ref={ref} className="stat-block-4e home-banner" style={{
+    <div ref={ref} className="stat-block-4e home-banner" onContextMenu={contextMenu} style={{
       position: 'relative', flex: '0 1 180px', minHeight: 32, overflow: 'hidden', margin: '0 calc(-1 * var(--space-6)) var(--space-4)',
       border: 'none', borderRadius: 0, background: `center / cover no-repeat url("${url}")`,
     }}>
       <div style={{ position: 'absolute', inset: 0, background: short ? 'var(--overlay)' : 'linear-gradient(to bottom, transparent 40%, var(--overlay))', pointerEvents: 'none' }} />
       <div style={{ position: 'absolute', left: 'var(--space-6)', right: 'var(--space-6)', bottom: short ? 0 : 8, top: short ? 0 : undefined, display: 'flex', alignItems: 'center', gap: 6, color: 'var(--on-dark)', whiteSpace: 'nowrap', overflow: 'hidden' }}>
         <h1 style={{ margin: 0, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', fontFamily: 'var(--font-display)', fontSize: short ? 'var(--font-size-lg)' : 'var(--font-size-2xl)', fontWeight: 600, textShadow: '0 1px 3px var(--overlay)' }}>
-          {name}
+          {title}
         </h1>
         <span className="sb-header-actions" style={{ margin: 0, flexShrink: 0, filter: 'drop-shadow(0 1px 2px var(--overlay))' }}>
-          {edit('sb-icon-btn')}
-          {editing && <button className="sb-icon-btn" onClick={() => void pickBanner()} aria-label="Replace the image" title={setTitle}><Icon name="image" /></button>}
-          {editing && <button className="sb-icon-btn" onClick={() => void window.api.campaign.update({ bannerImageId: undefined })} aria-label="Remove the image"
-            title="Remove the banner image"><Icon name="image-off" /></button>}
+          {more('sb-icon-btn')}
         </span>
       </div>
+      {menuEl}
     </div>
   )
 }
