@@ -24,6 +24,8 @@ export function renderEvent(e: CombatEvent): string {
       return `${e.targetName} is Bloodied!`
     case 'death':
       return `${e.targetName} is defeated!`
+    case 'combat-start':
+      return `${e.targetName}${d.place ? ` at ${d.place}` : ''}`
     case 'turn-start':
       return `— ${e.targetName}'s turn —`
     case 'turn-end':

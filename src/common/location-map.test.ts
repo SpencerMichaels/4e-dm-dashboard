@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Location, PlayerCharacter } from './types'
 import {
-  duplicateKeys, fitView, keyLabel, nextKey, nextKeyPrefix, nextRotation, parseKey, partyLocation, partyPlaces, pcsWithin, placesIn, playerMap, readingOrder,
+  duplicateKeys, eventPlace, fitView, keyLabel, nextKey, nextKeyPrefix, nextRotation, parseKey, partyLocation, partyPlaces, pcsWithin, placesIn, playerMap, readingOrder,
   renumberChanges, rotatePoint, rotatedSize, toImage, toScreen, unrotatePoint, zoomAt,
 } from './location-map'
 
@@ -147,5 +147,31 @@ describe('showing a map', () => {
     expect(zoomed.scale).toBe(2)
     near(toImage(at, img, 90, zoomed), before)
     expect(zoomAt(view, 100, at, 0.5, 8).scale).toBe(8)
+  })
+})
+
+describe('where an event\'s encounter happens', () => {
+  it('is the party\'s place when they are all at one place inside the event\'s parent', () => {
+    expect(eventPlace(town, [pc('a', 'nave'), pc('b', 'nave'), pc('c', 'fen', { active: false })], 'ambush')).toBe('nave')
+    expect(eventPlace(town, [pc('a', 'market'), pc('b')], 'ambush', 'inn')).toBe('market')
+  })
+
+  it('is the selected place when the party is split, outside the parent or nowhere', () => {
+    expect(eventPlace(town, [pc('a', 'nave'), pc('b', 'market')], 'ambush', 'inn')).toBe('inn')
+    expect(eventPlace(town, [pc('a', 'fen')], 'ambush', 'vestry')).toBe('vestry')
+    expect(eventPlace(town, [], 'ambush', 'market')).toBe('market')
+  })
+
+  it('is the event\'s parent otherwise: no selection, or one outside the parent, or an event', () => {
+    expect(eventPlace(town, [pc('a', 'nave'), pc('b', 'market')], 'ambush')).toBe('town')
+    expect(eventPlace(town, [pc('a', 'fen')], 'ambush', 'fen')).toBe('town')
+    expect(eventPlace(town, [], 'ambush', 'ambush')).toBe('town')
+  })
+
+  it('takes any place at the top level for a top-level event, else none', () => {
+    const top = [...town, loc('storm', 'Storm', { event: true })]
+    expect(eventPlace(top, [pc('a', 'fen')], 'storm')).toBe('fen')
+    expect(eventPlace(top, [], 'storm')).toBeUndefined()
+    expect(eventPlace(top, [], 'gone')).toBeUndefined()
   })
 })

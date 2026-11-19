@@ -107,7 +107,11 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   const table = !map || view === 'table'
 
   // Selecting (or deselecting: a click on the map or the table outside its places) closes a picker or a stat block in the pane.
-  const select = (id: string | null) => { setSelectedId(id); setMode({ kind: 'here' }) }
+  const select = (id: string | null) => {
+    setSelectedId(id)
+    setMode({ kind: 'here' })
+    if (id && !latest(id)?.event) useUiStore.getState().setLastSelectedPlace(id)
+  }
   const open = (id: string) => setView({ type: 'location', locationId: id })
   const back = () => here.up && setView({ type: 'location', locationId: here.up.id, selectId: here.id })
   // Connections: an end on this map is selected; any other is shown selected on the map holding it.

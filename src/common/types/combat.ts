@@ -17,7 +17,7 @@ export type CombatEventType =
   | 'save-success' | 'save-fail'
   | 'recharge-success' | 'recharge-fail'
   | 'bloodied' | 'death'
-  | 'turn-start' | 'turn-end'
+  | 'combat-start' | 'turn-start' | 'turn-end'
   | 'attack-hit' | 'attack-miss'
   | 'trap-triggered' | 'trap-disabled' | 'trap-delayed' | 'countermeasure-check' | 'skill-challenge-check'
 
@@ -135,6 +135,8 @@ export interface PlayerTurnItem {
 
 export interface CombatState {
   encounterId?: string
+  /** Where it happens: its encounter's location, or for an event's encounter the place inferred when it started (`eventPlace`). */
+  placeId?: string
   round: number
   phase: CombatPhase
   turnIndex: number

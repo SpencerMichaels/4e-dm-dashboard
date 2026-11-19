@@ -52,6 +52,12 @@ export function CombatLogPanel({ events, onClose }: Props) {
             )
           }
 
+          // The combat's name and where it happens, first
+          if (ev.type === 'combat-start') {
+            elements.push(<div key={`start-${i}`} className={`${styles.turnHeader} combat-log-start`}>{renderEvent(ev)}</div>)
+            return elements
+          }
+
           // Turn header
           if (ev.type === 'turn-start') {
             lastTurnTarget = ev.targetName

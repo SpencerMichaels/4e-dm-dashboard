@@ -2,7 +2,8 @@
 // page with its map and pins placed from `mapPos`, the table in the same box, selection and the right pane, opening a
 // place, the back arrow, Shift+drag and plain drag, Move PCs from a pin's menu, hidden pins and what the Player window
 // shows, keys edited in place with the duplicate warning, Renumber, the + pickers in the pane, and connections (Shift+right
-// drag, lines and stubs, labels, Secret and One-way, Connect to…, Connected to, none on the Player window). Windows are hidden and
+// drag, lines and stubs, labels, Secret and One-way, Connect to…, Connected to, none on the Player window), the map's key letter, and where an
+// event's encounter happens (the combat header, the Player window's background, the log). Windows are hidden and
 // render offscreen. Run with `npm run test:ui -- locations` (or `npm run build` and electron on this file).
 process.env.FOUR_E_HIDDEN_WINDOWS = '1'
 const { app, BrowserWindow } = require('electron')
@@ -778,6 +779,58 @@ app.whenReady().then(async () => {
     // A split party: Locations opens the closest place holding both (the town holds the chapel's nave).
     await nav('Locations')
     await onPage('Harrowmere')
+
+    // ── Where an event's encounter happens: the party's place inside the event's parent, else the place last selected,
+    // else the parent; its banner is the Player window's background, the combat header and log say where ──
+    const marketBanner = await image(300, 100, '#a33a2a')
+    await js(b => window.api.entity.get('location', 'market').then(l => window.api.entity.save('location', { ...l, sceneImageId: b })), marketBanner)
+    await js(e => window.api.entity.save('encounter', e), { id: 'wreck-fight', tags: [], createdAt: now, updatedAt: now, locationId: 'wreckers', level: 4, partySize: 2, creatures: [{ compendiumId: 'monster9002', count: 1 }] })
+    await js(() => Promise.all(['brannoc', 'ilsa'].map(id => window.api.entity.get('player-character', id).then(p => window.api.entity.save('player-character', { ...p, locationId: 'market' })))))
+    await sleep(300)
+    const startEvent = async () => {
+      await until(() => !!document.querySelector('.location-event-row[data-id="wreckers"]'), 'the event row')
+      await mouse('.location-event-row[data-id="wreckers"]', 'dblclick')
+      await onPage('Wreckers on the road')
+      await until(() => !!document.querySelector('.location-encounter-start'), 'the event\'s Start combat')
+      await js(() => document.querySelector('.location-encounter-start').click())
+      await until(() => !!document.querySelector('.combat-title'), 'the combat header')
+    }
+    await startEvent()
+    if (await js(() => document.querySelector('.combat-title').textContent) !== 'Wreckers on the road at Market Square') fail('The combat header does not say where the event happens: ' + await js(() => document.querySelector('.combat-title').textContent))
+    const marketUrl = await js(id => window.api.image.get(id), marketBanner)
+    for (let i = 0; i < 50 && !await pjs(() => document.body.innerHTML).then(h => h.includes(marketUrl.slice(-200))); i++) await sleep(100)
+    if (!(await pjs(() => document.body.innerHTML)).includes(marketUrl.slice(-200))) fail('The Player window\'s background is not the market\'s banner')
+    await sleep(300)
+    await screenshot('out/locations-event-combat.png')
+    await js(() => window.api.combat.end())
+    // The party split: the place last selected on the town's page (deselected to reach the event).
+    await js(() => window.api.entity.get('player-character', 'ilsa').then(p => window.api.entity.save('player-character', { ...p, locationId: 'nave' })))
+    await sleep(500)
+    await nav('Locations')
+    await onPage('Harrowmere')
+    await js(() => document.querySelector('.location-view-toggle')?.getAttribute('aria-label') === 'Show the map' && document.querySelector('.location-view-toggle').click())
+    await until(() => !!document.querySelector('.location-map .map-pin[data-id="inn"]'), 'the town map')
+    await js(() => document.querySelector('.location-map .map-pin[data-id="inn"]').click())
+    await until(() => !!document.querySelector('.location-summary'), 'the inn selected')
+    await key('Escape')
+    await startEvent()
+    if (await js(() => document.querySelector('.combat-title').textContent) !== 'Wreckers on the road at Tidewatch Inn') fail('The combat header does not name the selected place: ' + await js(() => document.querySelector('.combat-title').textContent))
+    await js(() => window.api.combat.end())
+    // Neither: the event's parent, the town.
+    await nav('Locations')
+    await onPage('Harrowmere')
+    await startEvent()
+    if (await js(() => document.querySelector('.combat-title').textContent) !== 'Wreckers on the road at Harrowmere') fail('The combat header does not fall back to the event\'s parent: ' + await js(() => document.querySelector('.combat-title').textContent))
+    // The log starts with the combat's name and where it happens.
+    await js(() => window.api.combat.start())
+    await until(() => !!document.querySelector('[aria-label="Combat log"]'), 'the running combat')
+    await js(() => document.querySelector('[aria-label="Combat log"]').click())
+    await until(() => document.querySelector('.combat-log-start')?.textContent === 'Wreckers on the road at Harrowmere', 'the log\'s start entry')
+    await sleep(300)
+    await screenshot('out/locations-event-combat-log.png')
+    if (await js(() => document.querySelector('.combat-title')?.textContent) !== 'Wreckers on the road at Harrowmere') fail('The running combat\'s header does not say where')
+    if (await js(() => document.querySelector('.combat-title')?.textContent) !== 'Wreckers on the road at Harrowmere') fail('The running combat\'s header does not say where')
+    await js(() => window.api.combat.end())
 
     clearTimeout(timeout)
     console.log('Locations smoke passed')

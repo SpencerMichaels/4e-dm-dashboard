@@ -9,6 +9,7 @@ import * as engine from '../combat/combat-engine'
 import { getActiveCampaignId, getEntity, listEntities, saveEntity } from '../data/campaign-store'
 import { broadcastToAll, broadcastToPlayer, getPlayerWindow, createPlayerWindow } from '../windows'
 import { setCurrentScene } from './system-handlers'
+import { eventPlace } from '@common/location-map'
 import { broadcastEntityUpdate } from './campaign-handlers'
 import { campaignSources, encounterCombatants, encounterContents, encounterXp, resolveRow, type RowTheme } from '../combat/encounter-combatants'
 
@@ -57,22 +58,23 @@ function withBroadcast<Args extends any[], R>(
 export function registerCombatHandlers(): void {
   // --- Special handlers (custom logic beyond call-broadcast-return) ---
 
-  ipcMain.handle(CMD.COMBAT_INIT, async (_e, encounterId?: string) => {
-    const state = engine.initCombat(encounterId)
+  ipcMain.handle(CMD.COMBAT_INIT, async (_e, encounterId?: string, selectedPlaceId?: string) => {
+    const encounter = encounterId ? await getEntity<Encounter>('encounter', encounterId) : null
+    // Where it happens: its location, or for an event's encounter (an ambush anywhere in town) the place inferred from
+    // where the party is and the place selected where it was started (eventPlace).
+    const locations = encounter?.locationId ? await listEntities<Location>('location') : []
+    const location = locations.find(l => l.id === encounter?.locationId)
+    const placeId = location?.event
+      ? eventPlace(locations, await listEntities<PlayerCharacter>('player-character'), location.id, selectedPlaceId)
+      : location?.id
+    const state = engine.initCombat(encounterId, placeId)
 
-    // Resolve background image: encounter → linked location → none
-    let backgroundImageId: string | undefined
-    if (encounterId) {
-      const encounter = await getEntity<Encounter>('encounter', encounterId)
-      // The encounter's creatures join as kit monsters with the encounter's adjustments applied.
-      if (encounter) for (const c of encounterCombatants(encounter, await campaignSources(encounter.locationId))) engine.addCombatant(c)
-      if (encounter?.backgroundImageId) {
-        backgroundImageId = encounter.backgroundImageId
-      } else if (encounter?.locationId) {
-        const location = await getEntity<Location>('location', encounter.locationId)
-        if (location?.sceneImageId) backgroundImageId = location.sceneImageId
-      }
-    }
+    // The encounter's creatures join as kit monsters with the encounter's adjustments applied.
+    if (encounter) for (const c of encounterCombatants(encounter, await campaignSources(encounter.locationId))) engine.addCombatant(c)
+    // Background image: the encounter's own, else the banner of the place it happens (an event's own banner when that
+    // place has none), else none.
+    const place = locations.find(l => l.id === placeId)
+    const backgroundImageId = encounter?.backgroundImageId ?? place?.sceneImageId ?? location?.sceneImageId
 
     // Set scene to combat mode with background
     const scene = { mode: 'combat' as const, backgroundImageId }

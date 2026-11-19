@@ -28,6 +28,7 @@ import { Icon } from '../shared/Icon'
 import { askGrantEncounter } from '../treasure/grant'
 import { useCampaignStore } from '../../stores/campaign-store'
 import { encounterName } from '../campaign/encounter-name'
+import { CombatTitle, useCombatTitle } from './combat-title'
 import { withAlpha } from '../../utils/color'
 
 export interface AttackMode {
@@ -96,6 +97,12 @@ export function CombatView() {
       }]
     })
   }, [combat?.round])
+
+  // The log starts by naming the combat and where it happens.
+  const title = useCombatTitle(combat)
+  useEffect(() => {
+    if (combat && title.name && combatEvents.length === 0) addEvent('combat-start', '', title.name, title.at ? { place: title.at } : {})
+  }, [combat?.encounterId, title.name, title.at])
 
   const addNotificationsToLog = useCallback((notifs: CombatNotification[]) => {
     for (const n of notifs) {
@@ -661,8 +668,8 @@ export function CombatView() {
       <div style={{ display: 'grid', gridTemplateColumns: '300px 1fr 1fr', gap: 'var(--space-4)', flex: 1, minHeight: 0 }}>
       {/* Left panel: initiative list + reactions */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', minHeight: 0 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexShrink: 0 }}>
-          <h2 style={{ fontSize: 'var(--font-size-lg)', margin: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 'var(--space-2)', flexShrink: 0 }}>
+          <h2 style={{ fontSize: 'var(--font-size-lg)', margin: 0, whiteSpace: 'nowrap' }}>
             {combat.round === 0 ? 'Surprise Round' : `Round ${combat.round}`}
           </h2>
           <div style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'center' }}>
@@ -673,6 +680,8 @@ export function CombatView() {
             <button onClick={() => setShowSettings(true)} title="Combat settings" aria-label="Combat settings" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, padding: '0 4px', display: 'inline-flex' }}><Icon name="settings" /></button>
           </div>
         </div>
+        {/* What and where (an event's encounter: the place it was found to happen at), under the round. */}
+        <CombatTitle combat={combat} style={{ marginTop: 'calc(-1 * var(--space-2))', flexShrink: 0 }} />
 
         <TriggeredTraps
           combat={combat}

@@ -132,7 +132,10 @@ export function EncounterSection({ location, editing, collapsed, onToggle, selec
   if (!e) return null
   const frame = encounterFrame(e, party.level)
   const start = async () => {
-    await window.api.combat.init(e.id)
+    // An event's encounter may happen at the place last selected on a Location page (main's eventPlace decides); used once.
+    const ui = useUiStore.getState()
+    await window.api.combat.init(e.id, ui.lastSelectedPlaceId ?? undefined)
+    ui.setLastSelectedPlace(null)
     setView({ type: 'combat' })
   }
   const planFor = (v: Encounter) => `Party of ${encounterPartySize(v, party.size)} at level ${encounterFrame(v, party.level) ?? '–'}`

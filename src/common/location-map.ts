@@ -6,7 +6,7 @@
 // Player window's map) and the renderer (the location page).
 
 import type { Location, PlayerCharacter, PlayerMap } from './types'
-import { ancestorsOf, byName, childrenOf } from './location-tree'
+import { ancestorsOf, byName, childrenOf, parentOf } from './location-tree'
 import { isActivePc } from './rules/party'
 
 type Place = Pick<Location, 'id' | 'name' | 'parentId' | 'event' | 'key' | 'mapPos'>
@@ -197,4 +197,24 @@ export function zoomAt(view: MapView, factor: number, at: Point, min: number, ma
   const scale = Math.max(min, Math.min(max, view.scale * factor))
   const k = scale / view.scale
   return { scale, x: at.x - (at.x - view.x) * k, y: at.y - (at.y - view.y) * k }
+}
+
+/**
+ * Where an event's encounter happens (an ambush anywhere in town), inferred when its combat starts: the active PCs'
+ * place if they are all at one place inside the event's parent (the parent itself or anything inside it); else the
+ * place selected on the Location page it was started from, if inside the parent; else the parent (undefined: the top
+ * level). Never an event. The encounter and the event are not changed.
+ */
+export function eventPlace(locations: readonly Place[], pcs: readonly PlayerCharacter[], eventId: string, selectedId?: string): string | undefined {
+  const event = locations.find(l => l.id === eventId)
+  if (!event) return undefined
+  const parent = parentOf(locations, event)
+  const inside = (id: string | undefined): id is string => {
+    const l = id ? locations.find(x => x.id === id) : undefined
+    return !!l && !l.event && (!parent || isWithin(locations, l.id, parent))
+  }
+  const party = partyPlaces(locations, pcs)
+  if (party.length === 1 && inside(party[0])) return party[0]
+  if (inside(selectedId)) return selectedId
+  return parent
 }

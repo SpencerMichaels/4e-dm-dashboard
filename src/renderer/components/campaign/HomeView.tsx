@@ -21,6 +21,7 @@ import { ancestorsOf } from '@common/location-tree'
 import { PcLevelWarning } from './level-warnings'
 import { PcConditionsDialog } from './PcConditions'
 import { encounterName } from './encounter-name'
+import { useCombatTitle } from '../combat/combat-title'
 import { RECORD_STORAGE, RECORD_TYPES, type RecordType } from '@common/campaign-records'
 import type { Campaign, CampaignRecord, PcCondition, PcDisease } from '@common/types'
 
@@ -297,12 +298,10 @@ const panel = { flexShrink: 0, marginBottom: 'var(--space-4)' }
 
 function CombatInProgress() {
   const combat = useCombatStore((s) => s.combat)
-  const encounters = useCampaignStore((s) => s.encounters)
-  const locations = useCampaignStore((s) => s.locations)
   const setView = useUiStore((s) => s.setView)
+  const title = useCombatTitle(combat)
   if (!combat) return null
-  const found = encounters.find(e => e.id === combat.encounterId)
-  const name = found ? encounterName(found, locations) : 'Combat'
+  const name = title.name ? `${title.name}${title.at ? ` at ${title.at}` : ''}` : 'Combat'
   const where = combat.phase === 'initiative-entry' ? 'Rolling initiative' : combat.phase === 'ended' ? 'Ended' : `Round ${combat.round}`
   return (
     <div className="stat-block-4e home-combat" style={{ ...panel, alignSelf: 'flex-start', minWidth: 560 }}>

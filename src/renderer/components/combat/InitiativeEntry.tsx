@@ -7,6 +7,7 @@ import { actsOnInitiative, initiativeBonus } from '@common/combat/facts'
 import { CombatToken } from './CombatToken'
 import { Icon } from '../shared/Icon'
 import { withAlpha } from '../../utils/color'
+import { CombatTitle } from './combat-title'
 
 interface Props {
   combat: CombatState
@@ -229,9 +230,12 @@ export function InitiativeEntry({ combat }: Props) {
   return (
     <div style={{ maxWidth: 500, margin: '0 auto' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-4)' }}>
-        <h1 style={{ fontSize: 'var(--font-size-2xl)', margin: 0 }}>
-          {allPcsDone ? 'Prepare for Combat' : 'Roll Initiative'}
-        </h1>
+        <div style={{ minWidth: 0 }}>
+          <h1 style={{ fontSize: 'var(--font-size-2xl)', margin: 0 }}>
+            {allPcsDone ? 'Prepare for Combat' : 'Roll Initiative'}
+          </h1>
+          <CombatTitle combat={combat} />
+        </div>
         <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 'var(--font-size-xs)', color: 'var(--muted)', cursor: 'pointer' }}>
           <input type="checkbox" checked={surpriseEnabled} onChange={e => {
             setSurpriseEnabled(e.target.checked)
