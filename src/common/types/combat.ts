@@ -137,8 +137,6 @@ export interface PlayerTurnItem {
 
 export interface CombatState {
   encounterId?: string
-  /** Where it happens: its encounter's location, or for an event's encounter the place inferred when it started (`eventPlace`). */
-  placeId?: string
   round: number
   phase: CombatPhase
   turnIndex: number

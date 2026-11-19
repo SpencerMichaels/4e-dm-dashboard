@@ -1,16 +1,21 @@
-// What an encounter is called, and what it holds in a line. An encounter may have a name of its own; a location's
-// encounter without one (or whose name is its location's, as encounters made for a location used to be named) is
-// called after its location, live, so renaming the location renames it. Shared by the renderer's lists, links, panes
+// What an encounter is called, and what it holds in a line. An encounter may have a name of its own; a location's or a
+// story event's encounter without one (or whose name is its holder's, as encounters made for a location used to be
+// named) is called after its location or event, live, so renaming the holder renames it. Callers pass the holders, the
+// locations and the events together (both have an id and a name). Shared by the renderer's lists, links, panes
 // and headers (adventure/encounter-name.ts) and by the tests.
 
 import type { Encounter, Location } from './types'
 
-type Named = Pick<Encounter, 'name' | 'locationId'>
+type Named = Pick<Encounter, 'name' | 'locationId' | 'eventId'>
 type Place = Pick<Location, 'id' | 'name'>
 
-const locationOf = (e: Named, locations: readonly Place[]) => e.locationId ? locations.find(l => l.id === e.locationId) : undefined
+/** Its holder: its event, else its location (`holders` lists both). */
+const locationOf = (e: Named, holders: readonly Place[]) => {
+  const id = e.eventId ?? e.locationId
+  return id ? holders.find(l => l.id === id) : undefined
+}
 
-/** Its own name: set, and not its location's name (which counts as none). */
+/** Its own name: set, and not its holder's name (which counts as none). */
 export function ownName(e: Named, locations: readonly Place[]): string | undefined {
   const name = e.name?.trim()
   if (!name) return undefined
@@ -18,7 +23,7 @@ export function ownName(e: Named, locations: readonly Place[]): string | undefin
   return place && name === place.name.trim() ? undefined : name
 }
 
-/** What it is called: its own name, else its location's; an unplaced one without a name is "Unnamed encounter". */
+/** What it is called: its own name, else its location's or event's; one in neither without a name is "Unnamed encounter". */
 export function encounterName(e: Named, locations: readonly Place[]): string {
   return ownName(e, locations) ?? locationOf(e, locations)?.name ?? 'Unnamed encounter'
 }

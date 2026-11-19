@@ -12,7 +12,7 @@ export interface ItemRef {
 /** One treasure: a magic item (or potion) by reference, or monetary treasure as text and its gp value. */
 export interface Treasure {
   id: string
-  /** Its Part, for treasure in no place or quest (a place's and a quest's take theirs; `treasurePart`). */
+  /** Its Part, for treasure in no place, event or quest (theirs take theirs; `treasurePart`). */
   partId?: string
   /** An item; `itemLevel` picks the version of a multi-level item (default its lowest). */
   item?: ItemRef & { itemLevel?: number }
@@ -21,10 +21,11 @@ export interface Treasure {
   /** The slot of its Part's treasure plan this treasure fills (a TreasureSlot key). */
   slot?: string
   /**
-   * Where it is placed: a place (a location or an event) or a quest's reward (unplaced with neither). An encounter's
-   * treasure is its place's (encounters held treasure until 2026-11-18, legacy-encounter-treasure.ts).
+   * Where it is placed: a place (a location), a story event, or a quest's reward (unplaced with none). An encounter's
+   * treasure is its place's or its event's (encounters held treasure until 2026-11-18, legacy-encounter-treasure.ts).
    */
   locationId?: string
+  eventId?: string
   questId?: string
   /** The party has found it. */
   found?: boolean

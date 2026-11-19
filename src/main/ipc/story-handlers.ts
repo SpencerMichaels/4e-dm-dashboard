@@ -6,7 +6,7 @@
 
 import { ipcMain } from 'electron'
 import { CMD } from '@common/ipc-channels'
-import type { Arc, Encounter, Location, Part, Quest, Treasure } from '@common/types'
+import type { Arc, Encounter, Location, Part, Quest, StoryEvent, Treasure } from '@common/types'
 import { addPart, deleteArc, deletePart, movePart, nextArcOrder, startLevelOf, storyOf } from '@common/story'
 import { generateId } from '@common/utils/id'
 import * as store from '../data/adventure-store'
@@ -57,6 +57,10 @@ export function registerStoryHandlers(): void {
       for (const x of list) await store.saveEntity(type, { ...x, partId: heir, updatedAt: now() })
       return list.length ? type : null
     }))
+    // Its events go under No part (the DM files them again; their encounters and treasure follow them).
+    const events = (await store.listEntities<StoryEvent>('event')).filter(e => e.partId === partId)
+    for (const e of events) { const { partId: _, ...rest } = e; await store.saveEntity('event', { ...rest, updatedAt: now() }) }
+    if (events.length) void broadcastEntityUpdate('event')
     await store.deleteEntity('part', partId)
     for (const p of changed) await store.saveEntity('part', { ...p, updatedAt: now() })
     for (const type of moved) if (type) void broadcastEntityUpdate(type)

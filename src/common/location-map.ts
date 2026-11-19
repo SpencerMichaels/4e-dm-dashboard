@@ -6,10 +6,10 @@
 // Player window's map) and the renderer (the location page).
 
 import type { Location, PlayerCharacter, PlayerMap } from './types'
-import { ancestorsOf, byName, childrenOf, parentOf } from './location-tree'
+import { ancestorsOf, byName, childrenOf } from './location-tree'
 import { isActivePc } from './rules/party'
 
-type Place = Pick<Location, 'id' | 'name' | 'parentId' | 'event' | 'key' | 'mapPos'>
+type Place = Pick<Location, 'id' | 'name' | 'parentId' | 'key' | 'mapPos'>
 
 /** A key's number part, for sorting ("3a" is 3). */
 const keyNumber = (key: string | undefined) => { const n = parseInt(key ?? '', 10); return isNaN(n) ? Infinity : n }
@@ -20,14 +20,9 @@ export function byKey(a: Place, b: Place): number {
   return keyNumber(a.key) - keyNumber(b.key) || (a.key ?? '').localeCompare(b.key ?? '', 'en', { numeric: true }) || byName(a, b)
 }
 
-/** The places directly in `parentId` (the top level for undefined), never its events: the pins of its map and the rows of its table. */
+/** The places directly in `parentId` (the top level for undefined): the pins of its map and the rows of its table. */
 export function placesIn<T extends Place>(locations: readonly T[], parentId: string | undefined): T[] {
-  return childrenOf(locations, parentId).filter(l => !l.event).sort(byKey)
-}
-
-/** The events directly in `parentId`. */
-export function eventsIn<T extends Place>(locations: readonly T[], parentId: string | undefined): T[] {
-  return childrenOf(locations, parentId).filter(l => l.event)
+  return childrenOf(locations, parentId).sort(byKey)
 }
 
 /** A key as shown: the map's letter and the place's number ("C3"); empty without a key. */
@@ -200,23 +195,24 @@ export function zoomAt(view: MapView, factor: number, at: Point, min: number, ma
 }
 
 /**
- * Where an event's encounter happens (an ambush anywhere in town), inferred when its combat starts: the active PCs'
- * place if they are all at one place inside the event's parent (the parent itself or anything inside it); else the
- * place selected on the Location page it was started from, if inside the parent; else the parent (undefined: the top
- * level). Never an event. The encounter and the event are not changed.
+ * The Player window's background during a fight: the encounter's own, else its event's banner (a story event's
+ * encounter), else its place's banner (a place's encounter), else the banner of where the party is now (the active
+ * PCs' place, or the closest place holding all of theirs: `partyLocation`), else none. Links in notes never decide
+ * where a fight is (the inference from them was removed 2026-11-19).
  */
-export function eventPlace(locations: readonly Place[], pcs: readonly PlayerCharacter[], eventId: string, selectedId?: string): string | undefined {
-  const event = locations.find(l => l.id === eventId)
-  if (!event) return undefined
-  const parent = parentOf(locations, event)
-  const inside = (id: string | undefined): id is string => {
-    const l = id ? locations.find(x => x.id === id) : undefined
-    return !!l && !l.event && (!parent || isWithin(locations, l.id, parent))
-  }
-  const party = partyPlaces(locations, pcs)
-  if (party.length === 1 && inside(party[0])) return party[0]
-  if (inside(selectedId)) return selectedId
-  return parent
+export function fightBackground(
+  encounter: { backgroundImageId?: string; locationId?: string; eventId?: string } | null | undefined,
+  events: readonly { id: string; bannerImageId?: string }[],
+  locations: readonly (Place & Pick<Location, 'sceneImageId'>)[],
+  pcs: readonly PlayerCharacter[],
+): string | undefined {
+  if (encounter?.backgroundImageId) return encounter.backgroundImageId
+  const event = encounter?.eventId ? events.find(e => e.id === encounter.eventId) : undefined
+  if (event?.bannerImageId) return event.bannerImageId
+  const place = encounter?.locationId ? locations.find(l => l.id === encounter.locationId) : undefined
+  if (place?.sceneImageId) return place.sceneImageId
+  const party = partyLocation(locations, pcs)
+  return party ? locations.find(l => l.id === party)?.sceneImageId : undefined
 }
 
 /**

@@ -4,10 +4,10 @@
 // part order, a Part's Arc never comes before the previous Part's. Levels and numbers are always derived from the
 // sorted order, never from the stored `order` values, so gaps or ties there (a crash between two writes) never make a
 // level gap. Content belongs to Parts: a place names its Part or takes the one of the place holding it
-// (`effectivePart`), an encounter takes its place's (else, in no place, its own), a treasure its quest's or its place's
+// (`effectivePart`), an encounter takes its event's or its place's (else, in neither, its own), a treasure its quest's, its event's or its place's
 // (else its own), a quest names its own. Shared by main (the commands that reorder Parts, the migration) and the renderer.
 
-import type { Adventure, Arc, Encounter, Location, Part, Quest, Treasure } from './types'
+import type { Adventure, Arc, Encounter, Location, Part, Quest, StoryEvent, Treasure } from './types'
 
 /** The party size the books build for (DMG p. 56): an adventure's designed size when none is set. */
 export const DEFAULT_PARTY_SIZE = 5
@@ -84,14 +84,32 @@ const placePart = (locations: readonly Place[], id: string | undefined) => {
   return l ? effectivePart(locations, l)?.partId : undefined
 }
 
-/** An encounter's Part: its place's (the place's own or inherited), else its own (an encounter in no place). */
-export const encounterPart = (e: Pick<Encounter, 'locationId' | 'partId'>, locations: readonly Place[]): string | undefined =>
-  placePart(locations, e.locationId) ?? e.partId
+/** The story events content may belong to, as the frame helpers read them. */
+export type EventParts = readonly Pick<StoryEvent, 'id' | 'partId'>[]
 
-/** A treasure's Part: its quest's (a reward), else its place's, else its own (treasure in neither). */
-export function treasurePart(t: Pick<Treasure, 'questId' | 'locationId' | 'partId'>, locations: readonly Place[], quests: readonly Pick<Quest, 'id' | 'partId'>[]): string | undefined {
+/** An event's Part, when the event exists (`found` false: no such event). */
+const eventPart = (events: EventParts, id: string | undefined): { found: boolean; partId?: string } => {
+  const ev = id ? events.find(x => x.id === id) : undefined
+  return ev ? { found: true, partId: ev.partId } : { found: false }
+}
+
+/**
+ * An encounter's Part: its event's (an event in no Part: none), else its place's (the place's own or inherited), else
+ * its own (an encounter in neither).
+ */
+export function encounterPart(e: Pick<Encounter, 'locationId' | 'partId' | 'eventId'>, locations: readonly Place[], events: EventParts = []): string | undefined {
+  const ev = eventPart(events, e.eventId)
+  if (ev.found) return ev.partId
+  return placePart(locations, e.locationId) ?? e.partId
+}
+
+/** A treasure's Part: its quest's (a reward), else its event's, else its place's, else its own (treasure in none). */
+export function treasurePart(t: Pick<Treasure, 'questId' | 'locationId' | 'partId' | 'eventId'>, locations: readonly Place[], quests: readonly Pick<Quest, 'id' | 'partId'>[], events: EventParts = []): string | undefined {
   const q = t.questId ? quests.find(x => x.id === t.questId) : undefined
-  return q?.partId ?? placePart(locations, t.locationId) ?? t.partId
+  if (q) return q.partId
+  const ev = eventPart(events, t.eventId)
+  if (ev.found) return ev.partId
+  return placePart(locations, t.locationId) ?? t.partId
 }
 
 // ─── Changing the order (main applies these in one command each) ───

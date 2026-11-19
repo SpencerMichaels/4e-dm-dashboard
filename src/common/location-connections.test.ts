@@ -3,14 +3,13 @@ import type { Connection } from './types'
 import { arcControl, arcOf, arcPoint, arcThrough, distanceToSegment, trimCurve, canConnect, connectionBetween, connectionsOf, curveTangent, directionFrom, liveConnections, mapConnections, newConnection, otherEnd, reversed, stubDirections, withoutBend } from './location-connections'
 import { toImage, toScreen } from './location-map'
 
-const loc = (id: string, more: { parentId?: string; mapPos?: { x: number; y: number }; event?: boolean } = {}) => ({ id, name: id, ...more })
+const loc = (id: string, more: { parentId?: string; mapPos?: { x: number; y: number } } = {}) => ({ id, name: id, ...more })
 const at = { x: 0.5, y: 0.5 }
-// A town with a map: the market and the inn are pins, the gallows not placed; the chapel holds the nave; an event.
+// A town with a map: the market and the inn are pins, the gallows not placed; the chapel holds the nave.
 const places = [
   loc('town'), loc('abbey'),
   loc('market', { parentId: 'town', mapPos: at }), loc('inn', { parentId: 'town', mapPos: at }), loc('gallows', { parentId: 'town' }),
   loc('chapel', { parentId: 'town', mapPos: at }), loc('nave', { parentId: 'chapel', mapPos: at }), loc('vestry', { parentId: 'chapel', mapPos: at }),
-  loc('storm', { parentId: 'town', event: true }),
 ]
 const conn = (id: string, a: string, b: string, more: Partial<Connection> = {}): Connection => ({ id, a, b, createdAt: '', updatedAt: '', ...more })
 const ids = (cs: { id: string }[]) => cs.map(c => c.id)
@@ -21,7 +20,7 @@ describe('location connections', () => {
     conn('aisle', 'nave', 'vestry'), conn('gone', 'market', 'deleted'), conn('ev', 'market', 'storm'),
   ]
 
-  it('lists the connections of a place, dropping those to a deleted place or an event', () => {
+  it('lists the connections of a place, dropping those to a deleted place (the storm is gone)', () => {
     expect(ids(connectionsOf(liveConnections(all, places), 'market'))).toEqual(['road', 'lane', 'door'])
     expect(otherEnd(all[2], 'market')).toBe('nave')
     expect(ids(liveConnections(all, places))).toEqual(['road', 'lane', 'door', 'path', 'aisle'])
@@ -40,7 +39,7 @@ describe('location connections', () => {
     expect(mapConnections(all, places, undefined)).toEqual({ lines: [], stubs: [] })
   })
 
-  it('refuses duplicates (either way round), a place to itself, and events', () => {
+  it('refuses duplicates (either way round), a place to itself, and a missing place', () => {
     expect(connectionBetween(all, 'inn', 'market')?.id).toBe('road')
     expect(canConnect(all, places, 'inn', 'market')).toBe(false)
     expect(canConnect(all, places, 'market', 'market')).toBe(false)

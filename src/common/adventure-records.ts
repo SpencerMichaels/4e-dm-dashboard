@@ -63,11 +63,13 @@ export const ENTITY_DIRS: Record<EntityType, string> = {
   part: 'parts',
   connection: 'connections',
   npc: 'npcs',
+  event: 'events',
+  'event-link': 'event-links',
 }
 
 /** Where an adventure refers to each record type: encounter rows (and their templates and themes), NPCs' linked creatures, traps, PC diseases, treasure items, encounter skill challenges. */
 export const REFERENCED_FROM: Record<RecordType, EntityType[]> = {
-  creature: ['encounter', 'npc'], trap: ['encounter', 'location'], disease: ['player-character'],
+  creature: ['encounter', 'npc'], trap: ['encounter', 'location', 'event'], disease: ['player-character'],
   template: ['encounter'], theme: ['encounter'], item: ['treasure'], challenge: ['encounter'],
 }
 

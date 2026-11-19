@@ -56,9 +56,12 @@ export interface Encounter {
   traps?: EncounterTrap[]
   /** Its skill challenges; with no creatures or traps, the encounter is a skill challenge on its own. */
   challenges?: EncounterChallenge[]
+  /** Its place: an encounter belongs to a place, an event (`eventId`), or neither (then it names its own `partId`). */
   locationId?: string
+  /** Its event (a story event's encounter, @common/story-events): it takes the event's Part. */
+  eventId?: string
   /**
-   * Its Part, for an encounter in no place (one planned for a level on the Rewards page); one in a place takes its
+   * Its Part, for an encounter in no place or event (one planned for a level on the Rewards page); one in a place takes its
    * place's. Its level frame is that Part's level, for the adventure's party size (`encounterPart`, @common/story).
    */
   partId?: string

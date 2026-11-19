@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest'
+import type { EventLink, Part, StoryEvent } from './types'
+import { byNumber, eventsAt, eventsOfPart, frontier, incomingEvents, linkedIds, linksOfEvent, nextEventNumber, repointLinks, storyOrder, storyPart, unlinkFromEvent } from './story-events'
+import { encounterPart, storyOf, treasurePart } from './story'
+import { encounterFrame, treasureFrame } from './rules/rewards'
+
+const ev = (id: string, partId: string | undefined, number: string, more: Partial<StoryEvent> = {}): StoryEvent =>
+  ({ id, partId, number, name: id, notes: '', createdAt: '', updatedAt: '', ...more })
+const link = (a: string, b: string): EventLink => ({ id: `${a}-${b}`, a, b, createdAt: '', updatedAt: '' })
+const part = (id: string, order: number): Part => ({ id, arcId: 'arc', name: `Level ${order + 1}`, order, createdAt: '', updatedAt: '' })
+
+const parts = [part('p1', 0), part('p2', 1)]
+const story = storyOf({ startLevel: 3 }, parts)
+
+describe('event numbers', () => {
+  it('numbers a new event after the highest plain number in its Part', () => {
+    const events = [ev('a', 'p1', '1'), ev('b', 'p1', '2a'), ev('c', 'p1', '3'), ev('d', 'p2', '7'), ev('e', undefined, '2')]
+    expect(nextEventNumber(events, 'p1')).toBe('4')
+    expect(nextEventNumber(events, 'p2')).toBe('8')
+    expect(nextEventNumber(events, undefined)).toBe('3')
+    expect(nextEventNumber(events, 'new')).toBe('1')
+  })
+
+  it('orders a storyline by number, "2" < "2a" < "10", then the events in no Part last', () => {
+    const events = [ev('ten', 'p1', '10'), ev('twoA', 'p1', '2a'), ev('two', 'p1', '2'), ev('late', 'p2', '1'), ev('loose', undefined, '1')]
+    expect(eventsOfPart(events, 'p1').map(e => e.id)).toEqual(['two', 'twoA', 'ten'])
+    expect([...events].sort(byNumber).map(e => e.id).slice(0, 2)).toEqual(['late', 'loose'])
+    expect(storyOrder(events, parts).map(e => e.id)).toEqual(['two', 'twoA', 'ten', 'late', 'loose'])
+  })
+})
+
+describe('where the story is', () => {
+  // 1 leads to 2 and 3; 3 leads to 4 (in Part 2); "Interlude" has a When; 5 has no incoming link.
+  const events = [
+    ev('one', 'p1', '1', { done: true }), ev('two', 'p1', '2'), ev('three', 'p1', '3', { done: true }),
+    ev('four', 'p2', '1'), ev('interlude', 'p1', '4', { when: 'first return to town' }), ev('five', 'p2', '2'),
+  ]
+  const links = [link('one', 'two'), link('one', 'three'), link('three', 'four'), link('two', 'five')]
+
+  it('knows an event\'s incoming events', () => {
+    expect(incomingEvents(events, links, 'two').map(e => e.id)).toEqual(['one'])
+    expect(incomingEvents(events, links, 'one')).toEqual([])
+  })
+
+  it('is the events not done whose incoming events are all done, or that have a When', () => {
+    expect(frontier(events, links).map(e => e.id)).toEqual(['two', 'four', 'interlude'])
+    // Two done: five opens up.
+    const later = events.map(e => e.id === 'two' ? { ...e, done: true } : e)
+    expect(frontier(later, links).map(e => e.id)).toEqual(['four', 'interlude', 'five'])
+  })
+
+  it('puts the current Part at the first frontier event without a When, in story order', () => {
+    expect(storyPart(story, events, links)?.part.id).toBe('p1')
+    const later = events.map(e => ['two', 'interlude'].includes(e.id) ? { ...e, done: true } : e)
+    expect(storyPart(story, later, links)?.part.id).toBe('p2')
+    expect(storyPart(story, events.map(e => ({ ...e, done: true })), links)).toBeUndefined()
+  })
+})
+
+describe('events and places', () => {
+  const events = [
+    ev('ambush', 'p2', '1', { notes: '[Old Chapel](location:chapel) at dusk; see [Mira](npc:mira).' }),
+    ev('vigil', 'p1', '2', { notes: 'In [the chapel](location:chapel) and [the crypt](location:crypt).' }),
+    ev('elsewhere', 'p1', '1', { notes: '[Town](location:town)' }),
+  ]
+
+  it('reads the links of one kind in a note, each once', () => {
+    expect(linkedIds(events[1].notes, 'location')).toEqual(['chapel', 'crypt'])
+    expect(linkedIds('[a](location:x) [b](location:x) [c](npc:x)', 'location')).toEqual(['x'])
+    expect(linkedIds(undefined, 'location')).toEqual([])
+  })
+
+  it('lists the events whose notes link a place, in story order', () => {
+    expect(eventsAt(events, 'chapel', parts).map(e => e.id)).toEqual(['vigil', 'ambush'])
+    expect(eventsAt(events, 'crypt', parts).map(e => e.id)).toEqual(['vigil'])
+    expect(eventsAt(events, 'mill', parts)).toEqual([])
+  })
+
+  it('repoints a link to another kind, keeping its text', () => {
+    expect(repointLinks('[Ambush](location:a1) and [Inn](location:a10)', 'location', 'event', 'a1')).toBe('[Ambush](event:a1) and [Inn](location:a10)')
+  })
+})
+
+describe('deleting an event', () => {
+  it('takes the links from and to it', () => {
+    const links = [link('a', 'b'), link('b', 'c'), link('c', 'd')]
+    expect(linksOfEvent(links, 'b').map(l => l.id)).toEqual(['a-b', 'b-c'])
+  })
+
+  it('leaves its encounter and treasure in no event, keeping its Part', () => {
+    expect(unlinkFromEvent({ id: 'e', eventId: 'x', updatedAt: '' }, 'p2', 'now')).toEqual({ id: 'e', partId: 'p2', updatedAt: 'now' })
+    expect(unlinkFromEvent({ id: 't', eventId: 'x', partId: 'p1', updatedAt: '' }, undefined, 'now')).toEqual({ id: 't', partId: 'p1', updatedAt: 'now' })
+  })
+})
+
+describe('an event\'s encounter and treasure take its Part', () => {
+  const locations = [{ id: 'chapel', partId: 'p1' }]
+  const events = [ev('ambush', 'p2', '1'), ev('loose', undefined, '1')]
+  const quests = [{ id: 'q', partId: 'p1' }]
+
+  it('reads an encounter\'s Part through its event, before any place or its own', () => {
+    expect(encounterPart({ eventId: 'ambush', partId: 'p1' }, locations, events)).toBe('p2')
+    expect(encounterPart({ eventId: 'loose', partId: 'p1' }, locations, events)).toBeUndefined()
+    // Its event gone: its place's, else its own.
+    expect(encounterPart({ eventId: 'gone', locationId: 'chapel' }, locations, events)).toBe('p1')
+    expect(encounterFrame({ eventId: 'ambush' }, story, locations, events)).toBe(4)
+    expect(encounterFrame({ eventId: 'loose' }, story, locations, events)).toBeUndefined()
+  })
+
+  it('reads a treasure\'s Part through its quest, then its event', () => {
+    expect(treasurePart({ eventId: 'ambush', partId: 'p1' }, locations, quests, events)).toBe('p2')
+    expect(treasurePart({ questId: 'q', eventId: 'ambush' }, locations, quests, events)).toBe('p1')
+    expect(treasureFrame({ eventId: 'ambush' }, story, locations, quests, events)).toBe(4)
+    expect(treasureFrame({ eventId: 'gone', partId: 'p1' }, story, locations, quests, events)).toBe(3)
+  })
+})

@@ -4,7 +4,7 @@
 // (@common/story), for the party size the adventure is designed for.
 
 import type { Encounter, EncounterChallenge, Location, Quest, QuestKind, Treasure } from '../types'
-import { encounterPart, treasurePart, type Story } from '../story'
+import { encounterPart, treasurePart, type EventParts, type Story } from '../story'
 import type { ChallengeSkill, SkillChallenge } from '@kit'
 import { dcTable } from './benchmarks'
 import { monsterXp } from '@kit'
@@ -22,19 +22,19 @@ export const xpToNextLevel = (level: number): number | undefined => level >= 30 
 type Places = readonly Pick<Location, 'id' | 'parentId' | 'partId'>[]
 type Parts = Pick<Story<{ id: string; order: number }>, 'byId'>
 
-/** The level an encounter is planned for: its Part's (its place's, else its own); undefined with no Part. */
-export const encounterFrame = (e: Pick<Encounter, 'locationId' | 'partId'>, story: Parts, locations: Places): number | undefined =>
-  story.byId(encounterPart(e, locations))?.level
+/** The level an encounter is planned for: its Part's (its event's, else its place's, else its own); undefined with no Part. */
+export const encounterFrame = (e: Pick<Encounter, 'locationId' | 'partId' | 'eventId'>, story: Parts, locations: Places, events: EventParts = []): number | undefined =>
+  story.byId(encounterPart(e, locations, events))?.level
 
 /** A quest's level: its Part's; undefined when its Part is gone. */
 export const questFrame = (q: Pick<Quest, 'partId'>, story: Parts): number | undefined => story.byId(q.partId)?.level
 
 /**
- * A treasure's level frame, the level whose budget it counts toward: its Part's (its quest's, else its place's, else
- * its own); undefined with no Part.
+ * A treasure's level frame, the level whose budget it counts toward: its Part's (its quest's, else its event's, else
+ * its place's, else its own); undefined with no Part.
  */
-export const treasureFrame = (t: Pick<Treasure, 'questId' | 'locationId' | 'partId'>, story: Parts, locations: Places, quests: readonly Pick<Quest, 'id' | 'partId'>[]): number | undefined =>
-  story.byId(treasurePart(t, locations, quests))?.level
+export const treasureFrame = (t: Pick<Treasure, 'questId' | 'locationId' | 'partId' | 'eventId'>, story: Parts, locations: Places, quests: readonly Pick<Quest, 'id' | 'partId'>[], events: EventParts = []): number | undefined =>
+  story.byId(treasurePart(t, locations, quests, events))?.level
 
 export const QUEST_KIND_LABELS: Record<QuestKind, string> = { minor: 'Minor', moderate: 'Moderate', major: 'Major' }
 

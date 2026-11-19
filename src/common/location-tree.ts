@@ -1,14 +1,14 @@
 // Locations form a tree by `Location.parentId` (a room in a crypt in a town): each has at most one parent, and a
-// location without one (or whose parent is gone) is at the top level. Events (`Location.event`) sit in the tree like
-// places, after the places beside them, and never hold anything. These helpers are shared by main (deleting a
+// location without one (or whose parent is gone) is at the top level (events left the tree for the story on
+// 2026-11-19: @common/story-events). These helpers are shared by main (deleting a
 // location) and the renderer (the Locations page, the location page's path and its places).
 
 import type { Location } from './types'
 
-type Node = Pick<Location, 'id' | 'name' | 'parentId' | 'event'>
+type Node = Pick<Location, 'id' | 'name' | 'parentId'>
 
-/** Places before events, each by name in reading order, numbers by value ("Room 2" before "Room 10"). */
-export const byName = (a: Node, b: Node) => Number(!!a.event) - Number(!!b.event) || a.name.localeCompare(b.name, 'en', { numeric: true, sensitivity: 'base' })
+/** By name in reading order, numbers by value ("Room 2" before "Room 10"). */
+export const byName = (a: Node, b: Node) => a.name.localeCompare(b.name, 'en', { numeric: true, sensitivity: 'base' })
 
 /** The parent's id, or undefined at the top level (no parent, or one that no longer exists). */
 export function parentOf<T extends Node>(locations: readonly T[], location: T): string | undefined {
@@ -36,10 +36,10 @@ export function ancestorsOf<T extends Node>(locations: readonly T[], id: string)
   return path
 }
 
-/** Whether `id` may move into `parentId` (undefined: the top level): never into itself, a place inside it, or an event. */
+/** Whether `id` may move into `parentId` (undefined: the top level): never into itself or a place inside it. */
 export function canMoveInto(locations: readonly Node[], id: string, parentId: string | undefined): boolean {
   if (parentId === undefined) return true
-  if (parentId === id || locations.find(l => l.id === parentId)?.event) return false
+  if (parentId === id) return false
   return !ancestorsOf(locations, parentId).some(l => l.id === id)
 }
 

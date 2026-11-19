@@ -70,8 +70,7 @@ const api = {
 
   // Combat commands
   combat: {
-    /** `selectedPlaceId`: the place selected on the Location page it starts from, for an event's encounter (eventPlace). */
-    init: (encounterId?: string, selectedPlaceId?: string) => ipcRenderer.invoke(CMD.COMBAT_INIT, encounterId, selectedPlaceId),
+    init: (encounterId?: string) => ipcRenderer.invoke(CMD.COMBAT_INIT, encounterId),
     start: () => ipcRenderer.invoke(CMD.COMBAT_START),
     setInitiative: (combatantId: string, initiative: number) =>
       ipcRenderer.invoke(CMD.COMBAT_SET_INITIATIVE, combatantId, initiative),

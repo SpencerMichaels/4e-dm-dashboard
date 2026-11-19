@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Adventure, CreatureRecord, Encounter, Location, PlayerCharacter, CompendiumAnnotation, ItemRecord, TrapRecord, DiseaseRecord, TemplateRecord, ThemeRecord, ChallengeRecord, Treasure, Arc, Part, Quest, Connection, Npc } from '@common/types'
+import type { Adventure, CreatureRecord, Encounter, Location, PlayerCharacter, CompendiumAnnotation, ItemRecord, TrapRecord, DiseaseRecord, TemplateRecord, ThemeRecord, ChallengeRecord, Treasure, Arc, Part, Quest, Connection, Npc, StoryEvent, EventLink } from '@common/types'
 
 export interface AdventureState {
   adventureId: string | null
@@ -17,6 +17,9 @@ export interface AdventureState {
   // Ways between places (DM only)
   connections: Connection[]
   npcs: Npc[]
+  // The story's events and the "leads to" links between them
+  events: StoryEvent[]
+  eventLinks: EventLink[]
   annotations: Record<string, CompendiumAnnotation>
   // Kit-native adventure records (AdventureRecord envelopes)
   traps: TrapRecord[]
@@ -44,6 +47,8 @@ const initialState = {
   quests: [] as Quest[],
   connections: [] as Connection[],
   npcs: [] as Npc[],
+  events: [] as StoryEvent[],
+  eventLinks: [] as EventLink[],
   annotations: {} as Record<string, CompendiumAnnotation>,
   traps: [] as TrapRecord[],
   diseases: [] as DiseaseRecord[],

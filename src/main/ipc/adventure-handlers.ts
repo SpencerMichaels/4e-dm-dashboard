@@ -1,6 +1,7 @@
 import { ipcMain, dialog, BrowserWindow } from 'electron'
 import { CMD, SYNC } from '@common/ipc-channels'
-import type { AdventureRecord, Connection, EntityType, Location, Npc, PlayerCharacter } from '@common/types'
+import type { AdventureRecord, Connection, Encounter, EntityType, EventLink, Location, Npc, PlayerCharacter, StoryEvent, Treasure } from '@common/types'
+import { linksOfEvent, unlinkFromEvent } from '@common/story-events'
 import { npcsMovedOnDelete, ownCreaturesOf } from '@common/npcs'
 import { parentOf, reparentOnDelete } from '@common/location-tree'
 import { connectionsOf } from '@common/location-connections'
@@ -93,6 +94,18 @@ export function registerAdventureHandlers(): void {
       const connections = connectionsOf(await store.listEntities('connection') as Connection[], entityId)
       for (const c of connections) await store.deleteEntity('connection', c.id)
       if (connections.length) broadcastEntityUpdate('connection')
+    }
+    // A story event: its links go with it; its encounter and treasure stay, in no event, keeping its Part.
+    if (entityType === 'event') {
+      const ev = await store.getEntity('event', entityId) as StoryEvent | null
+      const links = linksOfEvent(await store.listEntities('event-link') as EventLink[], entityId)
+      for (const l of links) await store.deleteEntity('event-link', l.id)
+      if (links.length) broadcastEntityUpdate('event-link')
+      for (const type of ['encounter', 'treasure'] as const) {
+        const held = (await store.listEntities(type) as (Encounter | Treasure)[]).filter(x => x.eventId === entityId)
+        for (const x of held) await store.saveEntity(type, unlinkFromEvent(x, ev?.partId))
+        if (held.length) broadcastEntityUpdate(type)
+      }
     }
     await store.deleteEntity(entityType, entityId)
     const adventure = store.getActiveAdventureId()
@@ -203,6 +216,8 @@ const entityTypeToStoreKey: Record<EntityType, string> = {
   part: 'parts',
   connection: 'connections',
   npc: 'npcs',
+  event: 'events',
+  'event-link': 'eventLinks',
   ...Object.fromEntries(Object.entries(RECORD_STORAGE).map(([type, s]) => [type, s.storeKey])) as Record<RecordType, string>,
 }
 
@@ -243,7 +258,7 @@ export async function broadcastAdventureState(): Promise<void> {
   if (!adventureId) return
 
   // Broadcast a summary of current state to DM renderer
-  const [adventure, creatures, encounters, locations, pcs, treasures, arcs, parts, quests, connections, npcs, annotations, ...records] = await Promise.all([
+  const [adventure, creatures, encounters, locations, pcs, treasures, arcs, parts, quests, connections, npcs, events, eventLinks, annotations, ...records] = await Promise.all([
     store.getActiveAdventure(),
     store.listEntities('creature'),
     store.listEntities('encounter'),
@@ -255,6 +270,8 @@ export async function broadcastAdventureState(): Promise<void> {
     store.listEntities('quest'),
     store.listEntities('connection'),
     store.listEntities('npc'),
+    store.listEntities('event'),
+    store.listEntities('event-link'),
     store.loadAnnotations(adventureId),
     ...RECORD_TYPES.map(type => store.listEntities(type)),
   ])
@@ -272,6 +289,8 @@ export async function broadcastAdventureState(): Promise<void> {
     quests,
     connections,
     npcs,
+    events,
+    eventLinks,
     annotations,
     ...Object.fromEntries(RECORD_TYPES.map((type, i) => [RECORD_STORAGE[type].storeKey, records[i]])),
   })

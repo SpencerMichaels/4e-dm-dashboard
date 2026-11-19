@@ -1,16 +1,16 @@
 // Connections between places (a road, a door, a secret passage): `Connection` records, two location ids each, drawn on
 // the map holding both ends as a line between their pins, and on a map holding only one end as a stub from its pin
-// toward the place off the map. Places only, never events; any two places, not only two on one map. DM only. Shared by
+// toward the place off the map. Any two places, not only two on one map. DM only. Shared by
 // main (deleting a location deletes its connections) and the renderer (the location page).
 
 import type { Connection, ConnectionArc, Location } from './types'
 import { placesIn } from './location-map'
 
-type Place = Pick<Location, 'id' | 'name' | 'parentId' | 'event' | 'key' | 'mapPos'>
+type Place = Pick<Location, 'id' | 'name' | 'parentId' | 'key' | 'mapPos'>
 
-/** The connections whose ends both still exist and are places (a connection to a deleted place or an event is dropped). */
+/** The connections whose ends both still exist (a connection to a deleted place is dropped). */
 export function liveConnections<C extends Connection>(connections: readonly C[], locations: readonly Place[]): C[] {
-  const places = new Set(locations.filter(l => !l.event).map(l => l.id))
+  const places = new Set(locations.map(l => l.id))
   return connections.filter(c => c.a !== c.b && places.has(c.a) && places.has(c.b))
 }
 
@@ -32,10 +32,10 @@ export function connectionBetween<C extends Pick<Connection, 'a' | 'b'>>(connect
   return connections.find(c => (c.a === a && c.b === b) || (c.a === b && c.b === a))
 }
 
-/** Whether two places may be connected: two different places (not events) that exist and aren't connected already. */
+/** Whether two places may be connected: two different places that exist and aren't connected already. */
 export function canConnect(connections: readonly Pick<Connection, 'a' | 'b'>[], locations: readonly Place[], a: string, b: string): boolean {
   if (a === b) return false
-  const place = (id: string) => locations.some(l => l.id === id && !l.event)
+  const place = (id: string) => locations.some(l => l.id === id)
   return place(a) && place(b) && !connectionBetween(connections, a, b)
 }
 

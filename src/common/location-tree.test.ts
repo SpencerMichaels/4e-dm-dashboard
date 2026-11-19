@@ -50,12 +50,6 @@ describe('location tree', () => {
     expect(canMoveInto(town, 'crypt', undefined)).toBe(true)
   })
 
-  it('lists events after the places beside them, and never moves anything into one', () => {
-    const withEvent = [...town, { id: 'ambush', name: 'Ambush', parentId: 'saltmarsh', event: true }]
-    expect(names(treeRows(withEvent))).toEqual(['Abbey ruins', 'Saltmarsh', '-Crypt', '--Room 2', '--Room 10', '-Old mill', '-Ambush'])
-    expect(canMoveInto(withEvent, 'mill', 'ambush')).toBe(false)
-  })
-
   it('moves a deleted place\'s contents up into its parent', () => {
     expect(reparentOnDelete(town, 'crypt').map(l => [l.id, l.parentId])).toEqual([['room10', 'saltmarsh'], ['room2', 'saltmarsh']])
     expect(reparentOnDelete(town, 'saltmarsh').map(l => [l.id, l.parentId])).toEqual([['crypt', undefined], ['mill', undefined]])

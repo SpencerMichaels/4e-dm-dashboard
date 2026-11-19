@@ -67,12 +67,6 @@ export interface Location {
   parentId?: string         // The place holding it (a town's building, a crypt's room); none at the top level
   /** Its Part (the story's level it belongs to); the places inside it take the same one unless they name their own (`effectivePart`). */
   partId?: string
-  /**
-   * An event, not a place: something that happens in the place holding it (an ambush anywhere in town), listed with
-   * places as the books list events. Like a place it has a description, at most one encounter, traps and treasure; it
-   * never holds places and is never on a map. A place where it may happen can @-mention it.
-   */
-  event?: boolean
   traps?: TrapRef[]         // Traps and hazards here, the location's own
   /** Its map, seen from above (apart from its banner `sceneImageId`): the places directly in it are pins on it. */
   mapImageId?: string
@@ -96,7 +90,7 @@ export interface Location {
 
 /**
  * A way between two places (a road, a door, a secret passage), drawn on the map holding them as a line, or as a stub
- * toward a place off that map. Places only, never events; any two places, not only two on one map. DM only: never
+ * toward a place off that map. Any two places, not only two on one map. DM only: never
  * sent to the Player window. One file each in `connections/`.
  */
 export interface ConnectionArc { along: number; across: number }
@@ -117,6 +111,49 @@ export interface Connection {
    * `along` it (0 at a, 1 at b) and `across` it (positive: to the left of a→b). None is straight
    * (@common/location-connections; an older `bend` reads as `{ along: 0.5, across: bend }`, `arcOf`).
    */
+  arc?: ConnectionArc
+  createdAt: string
+  updatedAt: string
+}
+
+/**
+ * Something that happens in the story: a node of a Part's storyline (docs/story-and-npcs-plan.md). It holds what a
+ * Location event held until 2026-11-19 (notes, at most one encounter, traps, treasure) plus its place in the storyline.
+ * Where it happens is an `@` link in its notes (`[Old Chapel](location:<id>)`), never a parent. Its encounter is the one
+ * whose `eventId` is this event, its treasure the treasure whose `eventId` is; both take its Part. One file each in
+ * `events/` (@common/story-events).
+ */
+export interface StoryEvent {
+  id: string
+  /** Its Part; none ("No part") only for events migrated from locations whose place had no Part. */
+  partId?: string
+  /** Its number in its Part's storyline ("1", "2a"). */
+  number: string
+  name: string
+  /** A note (Markdown with entity links): what happens, and where (a location link). */
+  notes: string
+  /** A trigger ("first return to town"): an event with one needs no incoming link to be reachable. */
+  when?: string
+  done?: boolean
+  /** The party levels up after it. */
+  milestone?: boolean
+  /** Its banner: the Player window's background for its encounter's fight unless the encounter has its own. */
+  bannerImageId?: string
+  /** Its position on its Part's canvas, 0-1 of its width and height (as a pin's `mapPos`). */
+  pos?: { x: number; y: number }
+  /** Traps and hazards in it (as a location's); they join its encounter's combat hidden. */
+  traps?: TrapRef[]
+  createdAt: string
+  updatedAt: string
+}
+
+/** "Leads to": a link from event `a` to event `b` (they may be in different Parts), optionally labelled. One file each in `event-links/`. */
+export interface EventLink {
+  id: string
+  a: string
+  b: string
+  label?: string
+  /** Drawn as an arc, as a connection's (`Connection.arc`). */
   arc?: ConnectionArc
   createdAt: string
   updatedAt: string
@@ -176,3 +213,6 @@ export type EntityType =
   | 'part'
   | 'connection'
   | 'npc'
+  // The story's events and the links between them
+  | 'event'
+  | 'event-link'

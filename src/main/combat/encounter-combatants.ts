@@ -4,7 +4,7 @@
 // published ones: an edit to one shows in every adventure's encounters (combat keeps what it started with).
 
 import type { Monster, MonsterTemplate, MonsterTheme, SkillChallenge, Trap } from '@kit'
-import type { AdventureRecord, ChallengeRecord, CombatantState, CompendiumAnnotation, CreatureRecord, Encounter, EncounterChallenge, EncounterCreature, EncounterRowPreview, EncounterTrap, Location, Npc, Part, PlayerCharacter, TrapRef } from '@common/types'
+import type { AdventureRecord, ChallengeRecord, CombatantState, CompendiumAnnotation, CreatureRecord, Encounter, EncounterChallenge, EncounterCreature, EncounterRowPreview, EncounterTrap, Location, Npc, Part, PlayerCharacter, StoryEvent, TrapRef } from '@common/types'
 import { asNpc, encounterRowName, npcCreatureRef } from '@common/npcs'
 import { generateId } from '@common/utils/id'
 import type { EncounterContents } from '@common/encounter-name'
@@ -13,7 +13,7 @@ import { challengeLevel, challengeXp, encounterFrame, isSkillChallenge } from '@
 import { storyOf } from '@common/story'
 import { partyLevel } from '@common/rules/party'
 import { getKitEntry, publishedTemplateList, publishedThemeList } from '../compendium/kit'
-import { getActiveAdventure, getActiveAdventureId, getEntity, listEntities, loadAnnotations } from '../data/adventure-store'
+import { getActiveAdventure, getActiveAdventureId, listEntities, loadAnnotations } from '../data/adventure-store'
 import { listLibrary } from '../data/library-store'
 
 export interface EncounterSources {
@@ -34,7 +34,7 @@ export interface EncounterSources {
   partyLevel?: number
   /** An encounter's level frame, its Part's level (for challenges that follow the party). */
   frameOf?: (e: Encounter) => number | undefined
-  /** Traps noted on the encounter's location; they join its combat hidden. */
+  /** Traps noted on the encounter's location or event; they join its combat hidden. */
   locationTraps?: TrapRef[]
   /** The adventure's NPCs (rows naming one fight as its creature). */
   npcs?: Npc[]
@@ -173,8 +173,8 @@ function trapCombatants(encounter: Encounter, s: EncounterSources): CombatantSta
   })
 }
 
-/** The active adventure's creatures, templates, themes, traps, and compendium annotations, the Library's, and the traps on `locationId`. */
-export async function adventureSources(locationId?: string): Promise<EncounterSources> {
+/** The active adventure's creatures, templates, themes, traps, and compendium annotations, the Library's, and the traps of the encounter's place or event (`home`). */
+export async function adventureSources(home?: Pick<Encounter, 'locationId' | 'eventId'>): Promise<EncounterSources> {
   const adventureId = getActiveAdventureId()
   const [creatures, templates, themes, annotations, traps, libCreatures, libTemplates, libThemes, libTraps, challenges, libChallenges, pcs] = await Promise.all([
     listEntities<CreatureRecord>('creature'),
@@ -190,9 +190,10 @@ export async function adventureSources(locationId?: string): Promise<EncounterSo
     listLibrary<SkillChallenge>('challenge'),
     listEntities<PlayerCharacter>('player-character'),
   ])
-  const [npcs, adventure, parts, locations] = await Promise.all([listEntities<Npc>('npc'), getActiveAdventure(), listEntities<Part>('part'), listEntities<Location>('location')])
+  const [npcs, adventure, parts, locations, events] = await Promise.all([listEntities<Npc>('npc'), getActiveAdventure(), listEntities<Part>('part'), listEntities<Location>('location'), listEntities<StoryEvent>('event')])
   const story = storyOf(adventure, parts)
-  const location = locationId ? await getEntity<Location>('location', locationId) : null
+  const event = home?.eventId ? events.find(e => e.id === home.eventId) : undefined
+  const location = !event && home?.locationId ? locations.find(l => l.id === home.locationId) : undefined
   return {
     creatures,
     library: { creatures: libCreatures, traps: libTraps },
@@ -202,11 +203,11 @@ export async function adventureSources(locationId?: string): Promise<EncounterSo
     annotations,
     traps: traps.map(r => r.content),
     publishedTrap: id => getKitEntry('trap', id) as Trap | null,
-    locationTraps: location?.traps ?? [],
+    locationTraps: (event ?? location)?.traps ?? [],
     challenges, libraryChallenges: libChallenges,
     publishedChallenge: id => getKitEntry('challenge', id) as SkillChallenge | null,
     partyLevel: partyLevel(pcs),
-    frameOf: e => encounterFrame(e, story, locations),
+    frameOf: e => encounterFrame(e, story, locations, events),
     npcs,
   }
 }

@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron'
 import { CMD, SYNC } from '@common/ipc-channels'
-import type { AppliedCondition, AppliedEffect, AdventureRecord, DiseaseRef, Encounter, EncounterCreature, Location, PlayerCharacter } from '@common/types'
+import type { AppliedCondition, AppliedEffect, AdventureRecord, DiseaseRef, Encounter, EncounterCreature, Location, PlayerCharacter, StoryEvent } from '@common/types'
 import type { Disease } from '@kit'
 import { carriedConditions, diseaseKey, pcDiseases } from '@common/rules/pc-conditions'
 import { getLibraryRecord } from '../data/library-store'
@@ -9,7 +9,7 @@ import * as engine from '../combat/combat-engine'
 import { getActiveAdventureId, getEntity, listEntities, saveEntity } from '../data/adventure-store'
 import { broadcastToAll, broadcastToPlayer, getPlayerWindow, createPlayerWindow } from '../windows'
 import { setCurrentScene } from './system-handlers'
-import { eventPlace } from '@common/location-map'
+import { fightBackground } from '@common/location-map'
 import { broadcastEntityUpdate } from './adventure-handlers'
 import { adventureSources, encounterCombatants, encounterContents, encounterXp, resolveRow, type RowTheme } from '../combat/encounter-combatants'
 
@@ -58,23 +58,17 @@ function withBroadcast<Args extends any[], R>(
 export function registerCombatHandlers(): void {
   // --- Special handlers (custom logic beyond call-broadcast-return) ---
 
-  ipcMain.handle(CMD.COMBAT_INIT, async (_e, encounterId?: string, selectedPlaceId?: string) => {
+  ipcMain.handle(CMD.COMBAT_INIT, async (_e, encounterId?: string) => {
     const encounter = encounterId ? await getEntity<Encounter>('encounter', encounterId) : null
-    // Where it happens: its location, or for an event's encounter (an ambush anywhere in town) the place inferred from
-    // where the party is and the place selected where it was started (eventPlace).
-    const locations = encounter?.locationId ? await listEntities<Location>('location') : []
-    const location = locations.find(l => l.id === encounter?.locationId)
-    const placeId = location?.event
-      ? eventPlace(locations, await listEntities<PlayerCharacter>('player-character'), location.id, selectedPlaceId)
-      : location?.id
-    const state = engine.initCombat(encounterId, placeId)
+    const state = engine.initCombat(encounterId)
 
-    // The encounter's creatures join as kit monsters with the encounter's adjustments applied.
-    if (encounter) for (const c of encounterCombatants(encounter, await adventureSources(encounter.locationId))) engine.addCombatant(c)
-    // Background image: the encounter's own, else the banner of the place it happens (an event's own banner when that
-    // place has none), else none.
-    const place = locations.find(l => l.id === placeId)
-    const backgroundImageId = encounter?.backgroundImageId ?? place?.sceneImageId ?? location?.sceneImageId
+    // The encounter's creatures join as kit monsters with the encounter's adjustments applied (and its place's or
+    // event's traps, hidden).
+    if (encounter) for (const c of encounterCombatants(encounter, await adventureSources(encounter))) engine.addCombatant(c)
+    // Background image: the encounter's own, else its event's banner, else its place's, else the banner of where the
+    // party is (fightBackground: links in notes never decide where a fight is).
+    const [events, locations, pcs] = await Promise.all([listEntities<StoryEvent>('event'), listEntities<Location>('location'), listEntities<PlayerCharacter>('player-character')])
+    const backgroundImageId = fightBackground(encounter, events, locations, pcs)
 
     // Set scene to combat mode with background
     const scene = { mode: 'combat' as const, backgroundImageId }
@@ -189,13 +183,14 @@ export function registerCombatHandlers(): void {
   // What one encounter holds, resolved as combat would (sources read once): a selected place's summary line.
   ipcMain.handle(CMD.COMBAT_ENCOUNTER_CONTENTS, async (_e, encounterId: string) => {
     const encounter = await getEntity<Encounter>('encounter', encounterId)
-    return encounter ? encounterContents(encounter, await adventureSources(encounter.locationId)) : null
+    return encounter ? encounterContents(encounter, await adventureSources(encounter)) : null
   })
 
-  // Every encounter's XP, by id, for the Rewards page (sources read once; each encounter gets its location's traps).
+  // Every encounter's XP, by id, for the Rewards page (sources read once; each encounter gets its event's or its location's traps).
   ipcMain.handle(CMD.COMBAT_ENCOUNTER_XP, async () => {
-    const [sources, encounters, locations] = await Promise.all([adventureSources(), listEntities<Encounter>('encounter'), listEntities<Location>('location')])
-    return Object.fromEntries(encounters.map(e => [e.id, encounterXp(e, { ...sources, locationTraps: locations.find(l => l.id === e.locationId)?.traps ?? [] })]))
+    const [sources, encounters, locations, events] = await Promise.all([adventureSources(), listEntities<Encounter>('encounter'), listEntities<Location>('location'), listEntities<StoryEvent>('event')])
+    const trapsOf = (e: Encounter) => (e.eventId ? events.find(x => x.id === e.eventId) : locations.find(l => l.id === e.locationId))?.traps ?? []
+    return Object.fromEntries(encounters.map(e => [e.id, encounterXp(e, { ...sources, locationTraps: trapsOf(e) })]))
   })
 }
 
