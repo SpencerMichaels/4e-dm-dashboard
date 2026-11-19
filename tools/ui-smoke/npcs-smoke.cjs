@@ -1,7 +1,9 @@
 // NPCs, end to end: the NPCs page (+ NPC with its name typed in place, the attitude menu, the place picker, a note,
 // dead ones greyed), "NPCs here" on the Location page (a place's summary and the location's own pane), a click on an
 // NPC's link showing its pane in place of the pane it is in (Esc back) there and on the Home board, an @ link to an
-// NPC with its hover card, "New NPC: <name>" from @, Delete (the key and the trash, after the app's confirm), and a
+// NPC with its hover card, "New NPC: <name>" from @, its creature (a published one picked, its stat block opened, Edit
+// making it the NPC's own copy, which the Creatures page does not list, Remove deleting it, New making a blank own one),
+// Delete (the key and the trash, after the app's confirm; an NPC's own creature goes with it), and a
 // deleted location's NPCs moving to the place holding it. Invented content only. Windows are hidden and render
 // offscreen. Run with `npm run test:ui -- npcs` (or `npm run build` and electron on this file).
 process.env.FOUR_E_HIDDEN_WINDOWS = '1'
@@ -209,17 +211,103 @@ app.whenReady().then(async () => {
     await key('Escape')
     await until(() => !!document.querySelector('.home-description') && !document.querySelector('.npc-pane'), 'Esc back to the description')
 
+    // ── Its creature: + Creature picks a published one (click previews, double click picks), the line opens its stat
+    // block, Edit makes it the NPC's own copy (listed nowhere else), Remove deletes its own one after the confirm ──
+    const setInput = (sel, value) => js((s, v) => { const el = document.querySelector(s); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new Event('input', { bubbles: true })) }, sel, value)
+    const creatures = () => js(() => window.api.entity.list('creature'))
+    const waitCreatures = async (test, what) => { for (let i = 0; i < 50; i++) { const all = await creatures(); if (test(all)) return all; await sleep(100) } fail('Timed out waiting for ' + what + ': ' + JSON.stringify((await creatures()).map(c => ({ id: c.id, npcId: c.npcId, name: c.content.name })))) }
+    await nav('NPCs')
+    await until(id => !!document.querySelector(`.npc-row[data-id="${id}"]`), 'Maud in the list', maud.id)
+    await js(id => document.querySelector(`.npc-row[data-id="${id}"]`).click(), maud.id)
+    await until(() => document.querySelector('.npc-pane .npc-pane-name')?.textContent === 'Maud Callow' && !!document.querySelector('.npc-pane .npc-creature-add'), 'Maud without a creature: + Creature')
+    if (await js(() => document.querySelector('.npc-pane-creature .npc-pane-fact-icon')?.title) !== 'Creature') fail('The creature line has no tooltip')
+    await js(() => document.querySelector('.npc-pane .npc-creature-add').click())
+    await until(() => !!document.querySelector('.npc-creature-picker .record-row') && !document.querySelector('.npc-background'), 'the creature picker in place of the notes')
+    await setInput('.npc-creature-picker input[aria-label="Search creatures"]', 'Moss')
+    await until(() => [...document.querySelectorAll('.npc-creature-picker .record-row .record-name')].map(r => r.textContent).join() === 'Moss Troll', 'the picker searched')
+    await js(() => document.querySelector('.npc-creature-picker .record-row').click())
+    await until(() => document.querySelector('.npc-creature-preview .stat-block-4e')?.textContent.includes('Moss Troll'), 'the picked creature previewed')
+    await sleep(200)
+    await screenshot('out/npcs-creature-picker.png')
+    // Esc closes it; + Creature opens it again.
+    await key('Escape')
+    await until(() => !document.querySelector('.npc-creature-picker') && !!document.querySelector('.npc-background'), 'Esc closing the picker')
+    await js(() => document.querySelector('.npc-pane .npc-creature-add').click())
+    await until(() => !!document.querySelector('.npc-creature-picker .record-row'), 'the picker again')
+    await setInput('.npc-creature-picker input[aria-label="Search creatures"]', 'Moss')
+    await until(() => document.querySelectorAll('.npc-creature-picker .record-row').length === 1, 'the picker searched again')
+    await mouse('.npc-creature-picker .record-row', 'dblclick')
+    await waitNpc('Maud Callow', n => n.creature?.compendiumId === 'monster9001', 'the published creature linked')
+    await until(() => !document.querySelector('.npc-creature-picker') && /^Moss Troll · Level 9 Brute \(linked\)$/.test(document.querySelector('.npc-creature-line')?.textContent ?? ''), 'the linked creature\'s line')
+    // Collapsed to its line until opened; the chevron (or the line) opens its stat block under the facts.
+    if (await js(() => !!document.querySelector('.npc-creature-block'))) fail('The stat block shows before it was opened')
+    await js(() => document.querySelector('.npc-creature-line').click())
+    await until(() => document.querySelector('.npc-creature-block .stat-block-4e')?.textContent.includes('Moss Troll') && !!document.querySelector('.npc-creature-block .npc-creature-edit'), 'its stat block opened')
+    const editTitle = await js(() => document.querySelector('.npc-creature-edit').title)
+    if (!editTitle.includes('own copy')) fail('The Edit icon does not say a linked creature becomes its own copy: ' + editTitle)
+    await sleep(200)
+    await screenshot('out/npcs-creature-linked.png')
+    // Edit: it becomes Maud's own copy (its source kept), edited in place.
+    await js(() => document.querySelector('.npc-creature-edit').click())
+    const own = await waitNpc('Maud Callow', n => !!n.creature?.ownId, 'its own copy')
+    const record = (await waitCreatures(all => all.some(c => c.id === own.creature.ownId), 'its own creature record')).find(c => c.id === own.creature.ownId)
+    if (record.npcId !== maud.id || record.basedOn !== 'published/creature/monster9001' || record.content.name !== 'Moss Troll') fail('Its own creature is not a marked copy: ' + JSON.stringify({ npcId: record.npcId, basedOn: record.basedOn }))
+    await until(() => !!document.querySelector('.npc-creature-block .record-entry-editor') && document.querySelector('.npc-creature-edit')?.getAttribute('aria-pressed') === 'true', 'its editor in the pane')
+    await until(() => /\(own\)$/.test(document.querySelector('.npc-creature-line')?.textContent ?? ''), 'the line saying its own')
+    await sleep(300)
+    await screenshot('out/npcs-creature-editing.png')
+    // e: done.
+    await js(() => document.activeElement?.blur())
+    await key('e')
+    await until(() => !document.querySelector('.npc-creature-block .record-entry-editor') && !!document.querySelector('.npc-creature-block .stat-block-4e'), 'done editing (e)')
+    // Its own creature is listed nowhere: not on the Creatures page, not in the encounter builder's creature index.
+    const index = await js(() => window.api.compendium.index())
+    if (index.some(e => e.id === own.creature.ownId)) fail('The creature index lists an NPC\'s own creature')
+    await nav('Creatures')
+    await until(() => !!document.querySelector('.record-compendium input[aria-label="Search creatures"]'), 'the Creatures page')
+    await setInput('.record-compendium input[aria-label="Search creatures"]', 'Moss')
+    await until(() => [...document.querySelectorAll('.record-compendium .record-row .record-name')].map(r => r.textContent).join() === 'Moss Troll', 'only the published Moss Troll listed')
+    await sleep(300)
+    if (await js(() => document.querySelectorAll('.record-compendium .record-row').length) !== 1) fail('The Creatures page lists an NPC\'s own creature')
+    // Remove: its own creature is deleted after the confirm.
+    await nav('NPCs')
+    await until(id => !!document.querySelector(`.npc-row[data-id="${id}"]`), 'the NPCs page again', maud.id)
+    await js(id => document.querySelector(`.npc-row[data-id="${id}"]`).click(), maud.id)
+    await until(() => /\(own\)$/.test(document.querySelector('.npc-creature-line')?.textContent ?? ''), 'Maud\'s own creature')
+    await js(() => document.querySelector('.npc-creature-more').click())
+    await until(() => [...document.querySelectorAll('.record-menu[aria-label="Creature"] button')].map(b => b.textContent).join() === 'Change creature…,Remove creature', 'the creature menu')
+    await sleep(300)
+    await screenshot('out/npcs-creature-menu.png')
+    await js(() => [...document.querySelectorAll('.record-menu[aria-label="Creature"] button')].find(b => b.textContent === 'Remove creature').click())
+    await until(() => document.querySelector('.dialog-shell')?.textContent.includes('will be deleted'), 'the remove confirm')
+    await js(() => [...document.querySelectorAll('.dialog-shell button')].find(b => b.textContent === 'Remove').click())
+    await waitNpc('Maud Callow', n => !n.creature, 'the creature removed')
+    await waitCreatures(all => !all.some(c => c.id === own.creature.ownId), 'its own creature deleted')
+    await until(() => !!document.querySelector('.npc-pane .npc-creature-add') && !document.querySelector('.npc-creature-block'), '+ Creature again')
+
     // ── Delete: the key on the NPCs page, after the app's confirm; then the trash ──
     await nav('NPCs')
     await until(id => !!document.querySelector(`.npc-row[data-id="${id}"]`), 'Wren in the list', wren.id)
     await js(id => document.querySelector(`.npc-row[data-id="${id}"]`).click(), wren.id)
     await until(() => document.querySelector('.npc-pane .npc-pane-name')?.textContent === 'Wren the Ferryman', 'Wren selected')
+    // New: a blank creature of its own, made at once and edited in place; deleting Wren deletes it too.
+    await js(() => document.querySelector('.npc-pane .npc-creature-add').click())
+    await until(() => !!document.querySelector('.npc-creature-picker .npc-creature-new'), 'the picker\'s New')
+    await js(() => document.querySelector('.npc-creature-picker .npc-creature-new').click())
+    const wrenOwn = await waitNpc('Wren the Ferryman', n => !!n.creature?.ownId, 'Wren\'s new creature')
+    const blank = (await waitCreatures(all => all.some(c => c.id === wrenOwn.creature.ownId), 'Wren\'s creature record')).find(c => c.id === wrenOwn.creature.ownId)
+    if (blank.npcId !== wren.id || blank.content.name !== 'Wren the Ferryman' || blank.content.level !== 1) fail('The new creature is not Wren\'s own blank one: ' + JSON.stringify({ npcId: blank.npcId, name: blank.content.name }))
+    await until(() => !!document.querySelector('.npc-creature-block .record-entry-editor'), 'the new creature\'s editor')
+    await js(() => document.activeElement?.blur())
+    await key('e')
+    await until(() => !document.querySelector('.npc-creature-block .record-entry-editor'), 'done editing')
     await js(() => document.activeElement?.blur())
     await key('Delete')
-    await until(() => document.querySelector('.dialog-shell')?.textContent.includes('Delete NPC "Wren the Ferryman"'), 'the delete confirm')
+    await until(() => document.querySelector('.dialog-shell')?.textContent.includes('Delete NPC "Wren the Ferryman" and its own creature "Wren the Ferryman"'), 'the delete confirm naming its own creature')
     await js(() => [...document.querySelectorAll('.dialog-shell button')].find(b => b.textContent === 'Delete').click())
     await until(id => !document.querySelector(`.npc-row[data-id="${id}"]`) && !document.querySelector('.dialog-shell'), 'Wren deleted', wren.id)
     if (await npcNamed('Wren the Ferryman')) fail('Wren was not deleted')
+    await waitCreatures(all => !all.some(c => c.id === wrenOwn.creature.ownId), 'Wren\'s own creature deleted with Wren')
     await js(() => document.querySelector('.npc-row[data-id="ansel"]').click())
     await until(() => document.querySelector('.npc-pane .npc-pane-name')?.textContent === 'Brother Ansel', 'Ansel selected')
     await js(() => document.querySelector('.npc-pane .npc-pane-delete').click())

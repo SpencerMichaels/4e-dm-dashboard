@@ -1,7 +1,8 @@
 // An NPC's pane, wherever it shows: the NPCs page beside its list, and in place of another pane when a link to it is
 // clicked there (npc-host.tsx; Esc goes back). No edit mode: the name and the two notes are edited in place by double
 // click; the portrait and token through the PC's image editor; the attitude from a small menu; the place from a picker
-// in the pane. Dead is the skull in its header (a toggle), Delete the trash (only on the NPCs page).
+// in the pane; its creature as a line among the facts, its stat block under them (NpcCreature.tsx). Dead is the skull in its
+// header (a toggle), Delete the trash (only on the NPCs page).
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Npc } from '@common/types'
@@ -16,6 +17,7 @@ import { Description } from '../adventure/location-pane'
 import { RecordCount } from '../compendium/RecordList'
 import { useOpenEntity } from '../entities/entity-open'
 import { ATTITUDE_TITLE, AttitudePill, attitudeMenu } from './npc-attitude'
+import { CreatureBlock, CreatureFact, useCreatureControls } from './NpcCreature'
 import '../creature/statblock.css'
 import './npc.css'
 
@@ -43,6 +45,9 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd }: { stored: Np
   const open = useOpenEntity()
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const [picking, setPicking] = useState(false)
+  const creature = useCreatureControls(npc, save)
+  // One picker at a time: the creature's closes the place's.
+  useEffect(() => { if (creature.picking) setPicking(false) }, [creature.picking])
   const deadTitle = npc.dead ? 'Dead (click: alive)' : 'Alive (click: dead)'
   return (
     <div className={`stat-block-4e npc-pane${npc.dead ? ' dead' : ''}`} data-id={npc.id}>
@@ -74,13 +79,15 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd }: { stored: Np
               ? <a href="#" className="npc-pane-place" title={`Open ${place.name || 'it'}`} onClick={e => { e.preventDefault(); open('location', place.id) }}>{place.name || 'Unnamed location'}</a>
               : <span className="npc-pane-place none">No place</span>}
             <button className="npc-icon-btn npc-pane-place-pick" aria-pressed={picking} aria-label="Change place" title="Change place"
-              onClick={() => setPicking(p => !p)}><Icon name="pencil" /></button>
+              onClick={() => { creature.setPicking(false); setPicking(p => !p) }}><Icon name="pencil" /></button>
           </div>
+          <CreatureFact c={creature} />
         </div>
       </div>
-      {picking
-        ? <PlacePicker current={npc.locationId} onPick={locationId => { save({ locationId }); setPicking(false) }} onClose={() => setPicking(false)} />
-        : <>
+      {picking && <PlacePicker current={npc.locationId} onPick={locationId => { save({ locationId }); setPicking(false) }} onClose={() => setPicking(false)} />}
+      {/* Its stat block (or the creature picker) under the facts. */}
+      <CreatureBlock c={creature} hidden={picking} />
+      {!picking && !creature.picking && <>
           <div className="npc-note npc-background">
             <div className="npc-note-label">Background</div>
             <Description className="npc-note-text" label="Background" value={npc.background ?? ''} empty="None"

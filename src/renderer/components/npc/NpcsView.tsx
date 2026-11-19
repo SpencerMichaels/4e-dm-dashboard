@@ -30,6 +30,8 @@ export function NpcsView({ initialId }: { initialId?: string }) {
   const [selectedId, setSelectedId] = useState<string | null>(initialId ?? null)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<Npc | null>(null)
+  // Its own creature goes with it (main deletes it): the confirm names it.
+  const ownCreature = useAdventureStore(s => deleting ? s.creatures.find(r => r.npcId === deleting.id)?.content.name : undefined)
   // Opened again from a link to another NPC: that one is selected.
   useEffect(() => { if (initialId) setSelectedId(initialId) }, [initialId])
 
@@ -134,7 +136,7 @@ export function NpcsView({ initialId }: { initialId?: string }) {
       </div>
 
       {deleting && (
-        <ConfirmDialog message={`Delete NPC "${deleting.name}"? This cannot be undone.`}
+        <ConfirmDialog message={`Delete NPC "${deleting.name}"${ownCreature ? ` and its own creature "${ownCreature}"` : ''}? This cannot be undone.`}
           onConfirm={() => void remove(deleting)} onCancel={() => setDeleting(null)} />
       )}
     </div>
