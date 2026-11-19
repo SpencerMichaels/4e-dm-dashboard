@@ -2,21 +2,31 @@
    same pins (player-only: no keys, badges or hidden marks). */
 
 /* The map's box: the image's aspect ratio (a sketch's 4:3); the table takes the same box, so switching moves nothing. */
-.location-map { position: relative; width: 100%; overflow: hidden; user-select: none; touch-action: none; background: var(--parchment); }
-.location-map > .location-map-image { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
-.location-map.sketch { background-image: linear-gradient(var(--sb-separator) 1px, transparent 1px), linear-gradient(90deg, var(--sb-separator) 1px, transparent 1px); background-size: 32px 32px; }
+/* The map's box fills the column under the banner (the page never scrolls); the map zooms and pans inside it. Its
+   image (or a blank sketch) is a layer the view places, scales and turns; pins sit on it at screen size. */
+.location-map { overflow: hidden; user-select: none; touch-action: none; cursor: grab; outline: none; background: color-mix(in srgb, var(--surface) 60%, var(--background)); }
+.location-map:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
+.location-map-layer.sketch { background-color: var(--parchment); background-image: linear-gradient(var(--sb-separator) 1px, transparent 1px), linear-gradient(90deg, var(--sb-separator) 1px, transparent 1px); }
+.location-map-image { display: block; pointer-events: none; }
 .location-map.placing { cursor: crosshair; }
 .location-map.placing .map-pin { pointer-events: none; }
 .location-map.dragover { outline: 2px dashed var(--accent); outline-offset: -4px; }
 .location-map.shift .map-pin .map-pin-drop { cursor: move; }
-.location-table-box { overflow-y: auto; }
 
-/* Back to the place holding this one: the map's (or the table's) top left corner. */
+/* Over the box, a top row that stays put whether the map or the table shows: the way back (top left), the places not
+   on the map or the map buttons (a strip right of it), + Place (top right). The table scrolls under that row. */
 .location-map-up { position: absolute; left: 8px; top: 8px; z-index: 3; display: inline-flex; align-items: center; justify-content: center;
   width: 28px; height: 28px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text);
   box-shadow: var(--shadow-sm); cursor: pointer; }
 .location-map-up:hover { background: var(--hover); }
-.location-places-box.has-up .location-table { padding-top: 44px; }
+.location-map-strip { position: absolute; top: 8px; right: 92px; z-index: 3; display: flex; align-items: flex-start; gap: 6px; pointer-events: none; }
+.location-map-strip > * { pointer-events: auto; }
+.location-places-box > .location-new-place { position: absolute; top: 10px; right: 8px; z-index: 3; }
+/* The map's own buttons: zoom, fit and turn, in its bottom right corner. */
+.location-map-tools { position: absolute; right: 8px; bottom: 8px; z-index: 3; display: flex; flex-direction: column; gap: 4px; cursor: default; }
+.location-map-tool { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--border);
+  border-radius: var(--radius-sm); background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); cursor: pointer; }
+.location-map-tool:hover { background: var(--hover); }
 
 /* A pin: a teardrop whose tip is the place, a round face (its banner, its map, its key or its initial), its label under it.
    Its paper and ink are fixed, not themed: pins sit on a map image, which looks the same in either theme. */
@@ -54,8 +64,9 @@
 .party-chips-inline { display: inline-flex; padding-left: 5px; vertical-align: middle; }
 .party-chips-inline .party-chip { width: 17px; height: 17px; font-size: 8px; border-width: 1.5px; }
 
-/* Places not on the map yet, under it: drag one onto the map. */
-.location-tray { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 6px 8px; border-top: 1px solid var(--sb-separator); font-size: 12px; min-height: 34px; }
+/* Places not on the map yet, in the strip along its top: drag one onto the map. */
+.location-tray { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 8px; font-size: 12px; min-height: 28px; max-height: 64px; overflow-y: auto;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow-sm); }
 .location-tray-place { border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; cursor: grab; background: var(--surface); }
 
 /* The places as a table (or with no map), in the map's box: key, name, encounter, treasure, PCs. */

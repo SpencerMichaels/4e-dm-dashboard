@@ -458,28 +458,6 @@ app.whenReady().then(async () => {
       throw new Error('The challenge did not reset: ' + JSON.stringify(reset.challenges))
     await sleep(300) // let the page paint before the frame is taken
     await screenshot('out/location-challenge.png')
-    // In a short window the right pane scrolls, and the image banner shrinks as it does: its height follows the
-    // column's scroll, down to a 32px bar, steady at the bottom (no shrinking and growing back), and back to full
-    // height at the top.
-    const [bridgeW, bridgeH] = win.getContentSize()
-    win.setContentSize(bridgeW, 340)
-    const col = '.location-side'
-    await until(s => { const c = document.querySelector(s); return c.scrollHeight - c.clientHeight > 40 }, 'the right pane overflowing in a short window', col)
-    const bannerHeight = () => js(() => Math.round(document.querySelector('.location-banner').getBoundingClientRect().height))
-    if (await bannerHeight() !== 180) throw new Error('The banner is not at full height before scrolling: ' + await bannerHeight())
-    await js(s => { document.querySelector(s).scrollTop = 20 }, col)
-    await until(() => Math.round(document.querySelector('.location-banner').getBoundingClientRect().height) === 160, 'the banner 20px shorter after 20px of scroll')
-    await js(s => { document.querySelector(s).scrollTop = 100000 }, col)
-    await sleep(400)
-    const atBottom = []
-    for (let i = 0; i < 5; i++) { atBottom.push(await js(s => { const c = document.querySelector(s); return `${Math.round(document.querySelector('.location-banner').getBoundingClientRect().height)}/${Math.round(c.scrollTop)}` }, col)); await sleep(100) }
-    if (new Set(atBottom).size !== 1 || +atBottom[0].split('/')[0] >= 160 || +atBottom[0].split('/')[0] < 32) throw new Error('The banner does not shrink steadily at the bottom of the column: ' + atBottom.join())
-    if (await js(s => { const c = document.querySelector(s); return c.scrollHeight - c.clientHeight - c.scrollTop > 1 }, col)) throw new Error('The column cannot be scrolled to its bottom')
-    await screenshot('out/location-banner-scrolled.png')
-    await js(s => { document.querySelector(s).scrollTop = 0 }, col)
-    await until(() => Math.round(document.querySelector('.location-banner').getBoundingClientRect().height) === 180, 'the banner back at full height at the top')
-    win.setContentSize(bridgeW, bridgeH)
-    await sleep(300)
     // Renaming the location (double click its name, in place) renames its encounter as shown, never in its file: an
     // encounter keeps its own name, which it shows again when unlinked.
     await dbl('.location-banner .location-name')

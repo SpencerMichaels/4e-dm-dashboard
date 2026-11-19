@@ -17,6 +17,8 @@ export interface PlayerMap {
   imageId?: string
   /** A blank canvas instead of an image. */
   sketch?: boolean
+  /** Turned clockwise in quarter turns, as the DM reads it. */
+  rotation?: number
   pins: PlayerPin[]
 }
 

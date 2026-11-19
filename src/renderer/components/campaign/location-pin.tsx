@@ -1,7 +1,8 @@
 // A place's pin on a map (location-map.tsx), and the PCs' chips on it: also drawn by the Player window, which leaves
 // out what players don't see (keys, encounter badges, hidden marks).
 
-import { forwardRef } from 'react'
+import { forwardRef, useEffect, useLayoutEffect, useState } from 'react'
+import { rotatedSize, type MapView } from '@common/location-map'
 import { useImage } from '../../hooks/use-image'
 import { Icon } from '../shared/Icon'
 import './location-map.css'
@@ -26,6 +27,7 @@ const DROP = <svg viewBox="0 0 34 44" aria-hidden><path d="M17 43C17 43 3 27 3 1
 export interface MapPinProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 'children'> {
   id: string
   name: string
+  /** Its tip, in pixels of the map's box. */
   x: number
   y: number
   /** Its face: the place's banner, else its own map; without one, `faceText`. */
@@ -49,7 +51,7 @@ export const MapPin = forwardRef<HTMLDivElement, MapPinProps>(function MapPin(
   const url = useImage(faceImageId)
   return (
     <div ref={ref} {...rest} data-id={id} className={`map-pin${selected ? ' selected' : ''}${hidden ? ' hidden-pin' : ''}${droptarget ? ' droptarget' : ''}${className ? ' ' + className : ''}`}
-      style={{ left: `${x * 100}%`, top: `${y * 100}%`, ...style }}>
+      style={{ left: x, top: y, ...style }}>
       <span className="map-pin-drop">
         {DROP}
         <span className="map-pin-face" style={url ? { backgroundImage: `url("${url}")` } : undefined}>{url ? '' : faceText}</span>
@@ -61,3 +63,51 @@ export const MapPin = forwardRef<HTMLDivElement, MapPinProps>(function MapPin(
     </div>
   )
 })
+
+/** A sketch's size: a blank 4:3 canvas. */
+export const SKETCH_SIZE = { w: 1200, h: 900 }
+
+/** An image's natural size, once it has loaded (null before, or without one). */
+export function useImageSize(url: string | null): { w: number; h: number } | null {
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null)
+  useEffect(() => {
+    setSize(null)
+    if (!url) return
+    let cancelled = false
+    const img = new Image()
+    img.onload = () => { if (!cancelled && img.naturalWidth && img.naturalHeight) setSize({ w: img.naturalWidth, h: img.naturalHeight }) }
+    img.src = url
+    return () => { cancelled = true }
+  }, [url])
+  return size
+}
+
+/** A map's box size in pixels, followed as it changes. */
+export function useBoxSize(ref: React.RefObject<HTMLElement | null>): { w: number; h: number } | null {
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null)
+  useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    const measure = () => setSize(s => s && s.w === el.clientWidth && s.h === el.clientHeight ? s : { w: el.clientWidth, h: el.clientHeight })
+    measure()
+    const observer = new ResizeObserver(measure)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [ref])
+  return size
+}
+
+/**
+ * The map's image (or a blank sketch) as `view` shows it, turned by `rotation`: its turned box at the view's place and
+ * scale, the image centred in it and turned (the arithmetic is in @common/location-map).
+ */
+export function MapImage({ url, size, rotation, view }: { url: string | null; size: { w: number; h: number }; rotation: number; view: MapView }) {
+  const r = rotatedSize(size, rotation)
+  return (
+    <div className={`location-map-layer${url ? '' : ' sketch'}`} aria-hidden
+      style={{ position: 'absolute', left: view.x, top: view.y, width: r.w * view.scale, height: r.h * view.scale, pointerEvents: 'none', ...(!url && { backgroundSize: `${32 * view.scale * 3}px ${32 * view.scale * 3}px` }) }}>
+      {url && <img className="location-map-image" src={url} alt="" draggable={false}
+        style={{ position: 'absolute', left: '50%', top: '50%', width: size.w * view.scale, height: size.h * view.scale, maxWidth: 'none', transform: `translate(-50%, -50%) rotate(${rotation}deg)` }} />}
+    </div>
+  )
+}

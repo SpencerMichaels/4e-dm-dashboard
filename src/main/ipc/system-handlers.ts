@@ -45,7 +45,7 @@ async function withMap(scene: SceneState): Promise<SceneState> {
   const id = scene.mapOf?.locationId ?? undefined
   const place = id ? locations.find(l => l.id === id) : undefined
   if (id && !place) return { mode: scene.mode }
-  const map = place ? { name: place.name, imageId: place.mapImageId, sketch: place.mapSketch } : { name: campaign?.name ?? '', imageId: campaign?.mapImageId }
+  const map = place ? { name: place.name, imageId: place.mapImageId, sketch: place.mapSketch, rotation: place.mapRotation } : { name: campaign?.name ?? '', imageId: campaign?.mapImageId, rotation: campaign?.mapRotation }
   return { ...scene, title: map.name, map: playerMap(locations, pcs, id, map) }
 }
 

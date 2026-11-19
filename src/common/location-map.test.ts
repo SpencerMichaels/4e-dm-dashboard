@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Location, PlayerCharacter } from './types'
 import {
-  duplicateKeys, keyLabel, nextKey, nextKeyPrefix, parseKey, partyLocation, partyPlaces, pcsWithin, placesIn, playerMap, readingOrder, renumberChanges,
+  duplicateKeys, fitView, keyLabel, nextKey, nextKeyPrefix, nextRotation, parseKey, partyLocation, partyPlaces, pcsWithin, placesIn, playerMap, readingOrder,
+  renumberChanges, rotatePoint, rotatedSize, toImage, toScreen, unrotatePoint, zoomAt,
 } from './location-map'
 
 const loc = (id: string, name: string, more: Partial<Location> = {}): Location =>
@@ -105,5 +106,46 @@ describe('the players\' map', () => {
     const map = playerMap([...town, loc('cellar', 'Cellar', { parentId: 'town', revealed: true })], [pc('a', 'ambush')], 'town', { name: 'T', sketch: true })
     expect(map.pins.map(p => p.id)).toEqual(['market'])
     expect(map.sketch).toBe(true)
+  })
+})
+
+describe('showing a map', () => {
+  const img = { w: 400, h: 200 }
+  const near = (a: { x: number; y: number }, b: { x: number; y: number }) => { expect(a.x).toBeCloseTo(b.x, 9); expect(a.y).toBeCloseTo(b.y, 9) }
+
+  it('turns image points clockwise, and back', () => {
+    near(rotatePoint({ x: 0, y: 0 }, 90), { x: 1, y: 0 })
+    near(rotatePoint({ x: 1, y: 0 }, 90), { x: 1, y: 1 })
+    near(rotatePoint({ x: 0.2, y: 0.3 }, 180), { x: 0.8, y: 0.7 })
+    near(rotatePoint({ x: 0.2, y: 0.3 }, 270), { x: 0.3, y: 0.8 })
+    for (const r of [0, 90, 180, 270]) near(unrotatePoint(rotatePoint({ x: 0.15, y: 0.6 }, r), r), { x: 0.15, y: 0.6 })
+    expect(rotatedSize(img, 90)).toEqual({ w: 200, h: 400 })
+    expect(nextRotation(270)).toBe(0)
+    expect(nextRotation(undefined)).toBe(90)
+  })
+
+  it('fits the turned map in the box, centred', () => {
+    expect(fitView({ w: 800, h: 600 }, img, 0)).toEqual({ scale: 2, x: 0, y: 100 })
+    expect(fitView({ w: 800, h: 600 }, img, 90)).toEqual({ scale: 1.5, x: 250, y: 0 })
+  })
+
+  it('maps screen points to image points and back under rotation, zoom and pan', () => {
+    for (const r of [0, 90, 180, 270]) {
+      const view = { scale: 1.7, x: -35, y: 12 }
+      const p = { x: 0.25, y: 0.9 }
+      near(toImage(toScreen(p, img, r, view), img, r, view), p)
+    }
+    // Turned a quarter, the image's top left corner is the box's top right of the map.
+    near(toScreen({ x: 0, y: 0 }, img, 90, { scale: 1, x: 10, y: 20 }), { x: 210, y: 20 })
+  })
+
+  it('zooms around a point, which stays over the same image point', () => {
+    const view = { scale: 1, x: 0, y: 0 }
+    const at = { x: 120, y: 80 }
+    const before = toImage(at, img, 90, view)
+    const zoomed = zoomAt(view, 2, at, 0.5, 8)
+    expect(zoomed.scale).toBe(2)
+    near(toImage(at, img, 90, zoomed), before)
+    expect(zoomAt(view, 100, at, 0.5, 8).scale).toBe(8)
   })
 })

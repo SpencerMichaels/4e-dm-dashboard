@@ -1,13 +1,17 @@
 // The location page's left column: the places directly in this one, as pins on its map or as a table (one choice for
-// every location, remembered in this window), in one box either way, so switching moves nothing. Click selects (the
-// right pane shows it), double click (or Enter) opens its page, right click opens its menu (location-menus.tsx).
-// Pins: Shift+drag moves one (a plain drag never does), as does Move pin in its menu; Ctrl+Z puts the last move back;
-// double click on the map's background makes a place there, its name typed at once; places not on the map wait in the
-// tray under it, to be dragged on. PC chips drag onto a pin or a row to move that PC there.
+// every location, remembered in this window), in one box filling the column under the banner either way, so switching
+// moves nothing and the page never scrolls. The map zooms (wheel, around the pointer; + - and 0 to fit while it has
+// focus; the icons in its bottom right corner) and pans (drag on empty map), opening fitted; it turns in quarter turns
+// (stored, `mapRotation`). Click selects (the right pane shows it), double click (or Enter) opens its page, right click
+// opens its menu (location-menus.tsx). Pins: Shift+drag moves one (a plain drag never does), as does Move pin in its
+// menu; Ctrl+Z puts the last move back; double click on the map's background makes a place there, its name typed at
+// once; places not on the map wait in a strip along the box's top, to be dragged on. PC chips drag onto a pin or a row
+// to move that PC there. Pins keep their screen size at any zoom; their positions are image coordinates
+// (@common/location-map: toScreen, toImage).
 
 import { useEffect, useRef, useState } from 'react'
 import type { Location } from '@common/types'
-import { duplicateKeys, isDuplicateKey, keyLabel, parseKey } from '@common/location-map'
+import { duplicateKeys, fitView, isDuplicateKey, keyLabel, parseKey, toImage, toScreen, zoomAt, type MapView } from '@common/location-map'
 import { useCampaignStore } from '../../stores/campaign-store'
 import { useImage } from '../../hooks/use-image'
 import { useEncounterXp } from '../rewards/encounter-xp'
@@ -15,7 +19,7 @@ import { useParty } from '../treasure/treasure-data'
 import { InPlaceText } from '../shared/InPlaceText'
 import { Icon } from '../shared/Icon'
 import { WarningIcon } from './level-warnings'
-import { MapPin } from './location-pin'
+import { MapImage, MapPin, SKETCH_SIZE, useBoxSize, useImageSize } from './location-pin'
 import { EncounterCell, PcChips, draggedPc, pinPcs, useActivePcs, useEncounterFacts, useUnfoundWorth, worthText } from './location-places'
 
 export type Pos = { x: number; y: number }
@@ -27,6 +31,7 @@ export interface Here {
   location?: Location
   mapImageId?: string
   mapSketch?: boolean
+  mapRotation?: number
   keyPrefix?: string
   /** Its parent's id and name (none at the top level; the campaign's for a top-level place). */
   up?: { id: string | undefined; name: string }
@@ -45,18 +50,6 @@ export function usePlacesView(): ['map' | 'table', () => void] {
     return next
   })
   return [view, toggle]
-}
-
-/** An image's width over its height (4:3 until it has loaded, or without one). */
-function useAspect(url: string | null): number {
-  const [aspect, setAspect] = useState(4 / 3)
-  useEffect(() => {
-    if (!url) { setAspect(4 / 3); return }
-    const img = new Image()
-    img.onload = () => { if (img.naturalWidth && img.naturalHeight) setAspect(img.naturalWidth / img.naturalHeight) }
-    img.src = url
-  }, [url])
-  return aspect
 }
 
 export interface PlacesProps {
@@ -80,56 +73,56 @@ export interface PlacesProps {
   onMoved: (place: Location, pos: Pos | undefined) => void
   onNewAt: (pos: Pos) => void
   onNewPlace: () => void
-  onSetMap: (patch: { mapImageId?: string; mapSketch?: boolean }) => void
+  onSetMap: (patch: { mapImageId?: string; mapSketch?: boolean; mapRotation?: number }) => void
+  /** Turn the map a quarter turn clockwise. */
+  onRotate: () => void
   /** A blank sketch for its places (not at the campaign's top level, which takes a map image). */
   canSketch: boolean
   shift: boolean
   onBack?: () => void
 }
 
-/** The left column: the map or the table in one box, the back arrow in its corner, the tray under it. */
+/**
+ * The left column: the map or the table in one box filling the column. Over it, in a top row that stays put whichever
+ * shows: the back arrow (top left), the places not on the map (a strip right of it, map only) or the map buttons (no
+ * map), and + Place (top right). The table scrolls inside, under that row.
+ */
 export function PlacesBox(props: PlacesProps) {
   const { here, places, view, onBack } = props
-  const url = useImage(here.mapImageId)
-  const aspect = useAspect(url)
   const map = hasMap(here)
   const showTable = !map || view === 'table'
   const unplaced = places.filter(p => !p.mapPos)
-  const back = here.up && (
-    <button className="location-map-up" onClick={onBack} onDoubleClick={e => e.stopPropagation()} aria-label={`Back to ${here.up.name}`} title={`Back to ${here.up.name}`}>
-      <Icon name="arrow-left" />
-    </button>
-  )
   return (
-    <div className={`stat-block-4e location-places-box${here.up ? ' has-up' : ''}`} style={{ position: 'relative', flexShrink: 0 }}>
+    <div className={`stat-block-4e location-places-box${here.up ? ' has-up' : ''}`} style={{ position: 'relative', flex: '1 1 0', minHeight: 0, overflow: 'hidden' }}>
       {showTable
-        ? <div className={map ? 'location-table-box' : undefined} style={map ? { aspectRatio: String(aspect), position: 'relative' } : { position: 'relative' }}>
-            {back}
-            <PlacesTable {...props} />
-          </div>
-        : <PlaceMap {...props} url={url} aspect={aspect} back={back} />}
-      {/* The tray keeps its room in the table too, so switching moves nothing under it. */}
-      {map
-        ? <div className="location-tray" style={showTable ? { visibility: unplaced.length ? 'hidden' : undefined } : undefined}>
-            {unplaced.length > 0 && <span style={{ color: 'var(--muted)' }}>Unplaced:</span>}
-            {unplaced.map(p => (
-              <span key={p.id} className="location-tray-place" draggable={!showTable} data-id={p.id} title="Drag onto the map"
-                onDragStart={e => { trayDrag.id = p.id; e.dataTransfer.setData('text/plain', p.name); e.dataTransfer.effectAllowed = 'move' }}
-                onDragEnd={() => { trayDrag.id = null }}
-                onClick={() => props.onSelect(p.id)} onDoubleClick={() => props.onOpen(p.id)}
-                onContextMenu={e => { e.preventDefault(); props.onMenu(p.id, e.clientX, e.clientY) }}>
-                {p.key && <b style={{ color: 'var(--danger)' }}>{keyLabel(p.key, here.keyPrefix)} </b>}{p.name || 'Unnamed location'}
-              </span>
-            ))}
-            <button className="btn btn-sm location-new-place" style={{ marginLeft: 'auto' }} onClick={props.onNewPlace}
-              title="A new place in this one (or double click the map where it is)">+ Place</button>
-          </div>
-        : <div className="location-tray">
-            {props.canSketch && <button className="btn btn-sm location-map-sketch" onClick={() => props.onSetMap({ mapSketch: true })} title="Lay out its places on a blank canvas">Sketch layout</button>}
-            <button className="btn btn-sm location-map-add" onClick={async () => { const id = await window.api.image.importDialog(); if (id) props.onSetMap({ mapImageId: id }) }}
-              title="A map image of this place, seen from above: its places are pins on it">+ Map image</button>
-            <button className="btn btn-sm location-new-place" style={{ marginLeft: 'auto' }} onClick={props.onNewPlace} title="A new place in this one">+ Place</button>
-          </div>}
+        ? <div className="location-table-box" style={{ position: 'absolute', inset: '44px 0 0 0', overflowY: 'auto' }}><PlacesTable {...props} /></div>
+        : <PlaceMap {...props} />}
+      {here.up && (
+        <button className="location-map-up" onClick={onBack} onDoubleClick={e => e.stopPropagation()} aria-label={`Back to ${here.up.name}`} title={`Back to ${here.up.name}`}>
+          <Icon name="arrow-left" />
+        </button>
+      )}
+      <div className="location-map-strip" style={{ left: here.up ? 44 : 8 }} onDoubleClick={e => e.stopPropagation()}>
+        {!map && <>
+          {props.canSketch && <button className="btn btn-sm location-map-sketch" onClick={() => props.onSetMap({ mapSketch: true })} title="Lay out its places on a blank canvas">Sketch layout</button>}
+          <button className="btn btn-sm location-map-add" onClick={async () => { const id = await window.api.image.importDialog(); if (id) props.onSetMap({ mapImageId: id }) }}
+            title="A map image of this place, seen from above: its places are pins on it">+ Map image</button>
+        </>}
+        {map && !showTable && unplaced.length > 0 && <span className="location-tray">
+          <span style={{ color: 'var(--muted)' }}>Unplaced:</span>
+          {unplaced.map(p => (
+            <span key={p.id} className="location-tray-place" draggable data-id={p.id} title="Drag onto the map"
+              onDragStart={e => { trayDrag.id = p.id; e.dataTransfer.setData('text/plain', p.name); e.dataTransfer.effectAllowed = 'move' }}
+              onDragEnd={() => { trayDrag.id = null }}
+              onClick={() => props.onSelect(p.id)} onDoubleClick={() => props.onOpen(p.id)}
+              onContextMenu={e => { e.preventDefault(); props.onMenu(p.id, e.clientX, e.clientY) }}>
+              {p.key && <b style={{ color: 'var(--danger)' }}>{keyLabel(p.key, here.keyPrefix)} </b>}{p.name || 'Unnamed location'}
+            </span>
+          ))}
+        </span>}
+      </div>
+      <button className="btn btn-sm location-new-place" onClick={props.onNewPlace} onDoubleClick={e => e.stopPropagation()}
+        title={map ? 'A new place in this one (or double click the map where it is)' : 'A new place in this one'}>+ Place</button>
     </div>
   )
 }
@@ -137,34 +130,80 @@ export function PlacesBox(props: PlacesProps) {
 /** A place from the tray being dragged onto the map. */
 const trayDrag: { id: string | null } = { id: null }
 
-/** A pointer's place on the map, 0-1 of its width and height. */
-function posAt(box: HTMLElement, x: number, y: number): Pos {
-  const r = box.getBoundingClientRect()
-  const clamp = (n: number) => Math.round(Math.max(0, Math.min(1, n)) * 10000) / 10000
-  return { x: clamp((x - r.left) / r.width), y: clamp((y - r.top) / r.height) }
-}
+const ZOOM_STEP = 1.25
+/** How far the map zooms out and in, from its fitted scale. */
+const ZOOM_MIN = 0.5
+const ZOOM_MAX = 12
 
-function PlaceMap(props: PlacesProps & { url: string | null; aspect: number; back: React.ReactNode }) {
-  const { here, places, selectedId, onSelect, onOpen, onMenu, onMapMenu, placing, onMoved, onNewAt, onSave, url, aspect, back, shift } = props
+function PlaceMap(props: PlacesProps) {
+  const { here, places, selectedId, onSelect, onOpen, onMenu, onMapMenu, placing, onMoved, onNewAt, onSave, shift } = props
+  const url = useImage(here.mapImageId)
+  const loaded = useImageSize(url)
+  const size = here.mapImageId ? loaded : SKETCH_SIZE
+  const rotation = here.mapRotation ?? 0
   const box = useRef<HTMLDivElement>(null)
+  const boxSize = useBoxSize(box)
+  const fitted = size && boxSize && boxSize.w > 0 && boxSize.h > 0 ? fitView(boxSize, size, rotation) : null
+  // The view (zoom and pan): fitted until the DM zooms or pans, and again when the map, its turn or (while fitted) the box changes.
+  const [view, setView] = useState<MapView | null>(null)
+  const fitKey = `${here.id}:${here.mapImageId}:${size?.w}x${size?.h}:${rotation}`
+  useEffect(() => setView(null), [fitKey])
+  const shown = view ?? fitted
   const [dragOver, setDragOver] = useState(false)
   // A pin being Shift+dragged: where it shows until it is dropped (then saved once).
   const [moving, setMoving] = useState<{ id: string; pos: Pos } | null>(null)
+  const panned = useRef(false)
   const pcs = useActivePcs()
   const locations = useCampaignStore(s => s.locations)
   const dups = duplicateKeys(places)
+  const local = (x: number, y: number) => { const r = box.current!.getBoundingClientRect(); return { x: x - r.left, y: y - r.top } }
+  const imageAt = (x: number, y: number): Pos | null => {
+    if (!shown || !size) return null
+    const p = toImage(local(x, y), size, rotation, shown)
+    return p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1 ? null : { x: round(p.x), y: round(p.y) }
+  }
+  const zoom = (factor: number, at?: Pos) => {
+    if (!shown || !fitted || !boxSize) return
+    setView(zoomAt(shown, factor, at ?? { x: boxSize.w / 2, y: boxSize.h / 2 }, fitted.scale * ZOOM_MIN, fitted.scale * ZOOM_MAX))
+  }
+  // The wheel zooms (a listener of its own: React's wheel listener can't stop the page scrolling).
+  const zoomRef = useRef(zoom)
+  zoomRef.current = zoom
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const wheel = (e: WheelEvent) => { e.preventDefault(); const r = el.getBoundingClientRect(); zoomRef.current(Math.exp(-e.deltaY * 0.0015), { x: e.clientX - r.left, y: e.clientY - r.top }) }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => el.removeEventListener('wheel', wheel)
+  }, [])
+  // A drag on the empty map pans it.
+  const startPan = (e: React.PointerEvent) => {
+    if (e.button !== 0 || e.shiftKey || !shown || (e.target as HTMLElement).closest('.map-pin, button, .location-map-strip')) return
+    const start = { x: e.clientX, y: e.clientY, view: shown }
+    panned.current = false
+    const move = (ev: PointerEvent) => {
+      const dx = ev.clientX - start.x, dy = ev.clientY - start.y
+      if (!panned.current && Math.hypot(dx, dy) < 4) return
+      panned.current = true
+      setView({ ...start.view, x: start.view.x + dx, y: start.view.y + dy })
+    }
+    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
   const startMove = (e: React.PointerEvent, place: Location) => {
-    if (!e.shiftKey || e.button !== 0 || !place.mapPos || !box.current) return
+    if (!e.shiftKey || e.button !== 0 || !place.mapPos || !shown || !size) return
     e.preventDefault()
     e.stopPropagation()
-    const el = box.current
-    const start = posAt(el, e.clientX, e.clientY)
     // Keep the grab point under the pointer: the pin's tip moves by what the pointer does.
-    const offset = { x: place.mapPos.x - start.x, y: place.mapPos.y - start.y }
+    const tip = toScreen(place.mapPos, size, rotation, shown)
+    const grab = local(e.clientX, e.clientY)
+    const offset = { x: tip.x - grab.x, y: tip.y - grab.y }
     let last: Pos | null = null
     const move = (ev: PointerEvent) => {
-      const p = posAt(el, ev.clientX, ev.clientY)
-      last = { x: Math.max(0, Math.min(1, p.x + offset.x)), y: Math.max(0, Math.min(1, p.y + offset.y)) }
+      const p = local(ev.clientX, ev.clientY)
+      const at = toImage({ x: p.x + offset.x, y: p.y + offset.y }, size, rotation, shown)
+      last = { x: round(clamp(at.x)), y: round(clamp(at.y)) }
       setMoving({ id: place.id, pos: last })
     }
     const up = () => {
@@ -177,13 +216,31 @@ function PlaceMap(props: PlacesProps & { url: string | null; aspect: number; bac
     window.addEventListener('pointerup', up)
   }
   return (
-    <div ref={box} className={`location-map${here.mapImageId ? '' : ' sketch'}${placing ? ' placing' : ''}${dragOver ? ' dragover' : ''}${shift ? ' shift' : ''}`}
-      style={{ aspectRatio: String(aspect) }}
+    <div ref={box} tabIndex={0} aria-label="Map" className={`location-map${placing ? ' placing' : ''}${dragOver ? ' dragover' : ''}${shift ? ' shift' : ''}`}
+      style={{ position: 'absolute', inset: 0 }}
+      data-scale={shown?.scale} data-x={shown?.x} data-y={shown?.y} data-rotation={rotation}
+      onPointerDown={startPan}
       onClick={e => {
-        if (placing) { const p = places.find(x => x.id === placing); if (p) { onMoved(p, p.mapPos); onSave(p, { mapPos: posAt(e.currentTarget, e.clientX, e.clientY) }) } props.onSelect(placing); return }
+        if (panned.current) { panned.current = false; return }
+        if ((e.target as HTMLElement).closest('.location-map-strip, .location-map-tools')) return
+        if (placing) {
+          const p = places.find(x => x.id === placing), at = imageAt(e.clientX, e.clientY)
+          if (p && at) { onMoved(p, p.mapPos); onSave(p, { mapPos: at }); props.onSelect(placing) }
+          return
+        }
         onSelect(null)
       }}
-      onDoubleClick={e => { if (!placing) onNewAt(posAt(e.currentTarget, e.clientX, e.clientY)) }}
+      onDoubleClick={e => {
+        if (placing || (e.target as HTMLElement).closest('.map-pin, button, .location-map-strip')) return
+        const at = imageAt(e.clientX, e.clientY)
+        if (at) onNewAt(at)
+      }}
+      onKeyDown={e => {
+        if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey) return
+        if (e.key === '+' || e.key === '=') { e.preventDefault(); zoom(ZOOM_STEP) }
+        else if (e.key === '-') { e.preventDefault(); zoom(1 / ZOOM_STEP) }
+        else if (e.key === '0') { e.preventDefault(); setView(null) }
+      }}
       onContextMenu={e => { e.preventDefault(); onMapMenu(e.clientX, e.clientY) }}
       onDragOver={e => { if (trayDrag.id) { e.preventDefault(); setDragOver(true) } }}
       onDragLeave={() => setDragOver(false)}
@@ -191,28 +248,38 @@ function PlaceMap(props: PlacesProps & { url: string | null; aspect: number; bac
         setDragOver(false)
         const p = trayDrag.id && places.find(x => x.id === trayDrag.id)
         trayDrag.id = null
-        if (!p) return
+        const at = imageAt(e.clientX, e.clientY)
+        if (!p || !at) return
         e.preventDefault()
         onMoved(p, p.mapPos)
-        onSave(p, { mapPos: posAt(e.currentTarget, e.clientX, e.clientY) })
+        onSave(p, { mapPos: at })
         onSelect(p.id)
       }}>
-      {url && <img className="location-map-image" src={url} alt="" draggable={false} />}
-      {back}
-      {places.filter(p => p.mapPos).map(p => {
-        const pos = moving?.id === p.id ? moving.pos : p.mapPos!
-        return <Pin key={p.id} place={p} pos={pos} prefix={here.keyPrefix} dup={isDuplicateKey(dups, p.key)} selected={selectedId === p.id}
+      {shown && size && <MapImage url={here.mapImageId ? url : null} size={size} rotation={rotation} view={shown} />}
+      {shown && size && places.filter(p => p.mapPos).map(p => {
+        const at = toScreen(moving?.id === p.id ? moving.pos : p.mapPos!, size, rotation, shown)
+        return <Pin key={p.id} place={p} at={at} prefix={here.keyPrefix} dup={isDuplicateKey(dups, p.key)} selected={selectedId === p.id}
           pcs={pinPcs(locations, pcs, p.id)} renaming={props.renamingId === p.id} onRenameEnd={props.onRenameEnd} onSave={onSave}
           onPointerDown={e => startMove(e, p)}
           onClick={e => { e.stopPropagation(); if (!placing) onSelect(p.id) }}
           onDoubleClick={e => { e.stopPropagation(); onOpen(p.id) }}
           onContextMenu={e => { e.preventDefault(); e.stopPropagation(); onMenu(p.id, e.clientX, e.clientY) }} />
       })}
-      {placing && <span className="location-map-placing" style={{ position: 'absolute', right: 8, top: 8, zIndex: 3, background: 'var(--surface)', border: '1px solid var(--border)', padding: '2px 8px', fontSize: 12 }}>
+      {placing && <span className="location-map-placing" style={{ position: 'absolute', left: '50%', bottom: 8, transform: 'translateX(-50%)', zIndex: 3, background: 'var(--surface)', border: '1px solid var(--border)', padding: '2px 8px', fontSize: 12 }}>
         {places.find(p => p.id === placing)?.name}: click where it goes (Esc cancels)</span>}
+      <span className="location-map-tools" onDoubleClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
+        <button className="location-map-tool" onClick={props.onRotate} aria-label="Rotate" title="Turn the map a quarter turn clockwise"><Icon name="rotate-cw" /></button>
+        <button className="location-map-tool" onClick={() => zoom(ZOOM_STEP)} aria-label="Zoom in" title="Zoom in (+)"><Icon name="zoom-in" /></button>
+        <button className="location-map-tool" onClick={() => zoom(1 / ZOOM_STEP)} aria-label="Zoom out" title="Zoom out (-)"><Icon name="zoom-out" /></button>
+        <button className="location-map-tool" onClick={() => setView(null)} aria-label="Fit" title="Fit the whole map (0)"><Icon name="maximize" /></button>
+      </span>
     </div>
   )
 }
+
+const clamp = (n: number) => Math.max(0, Math.min(1, n))
+const round = (n: number) => Math.round(n * 10000) / 10000
+
 
 /** A key as shown ("C3"), with a warning when another place on the map has it too. */
 function KeyText({ place, prefix, dup }: { place: Location; prefix: string | undefined; dup: boolean }) {
@@ -220,9 +287,10 @@ function KeyText({ place, prefix, dup }: { place: Location; prefix: string | und
   return <>{dup && <WarningIcon icon="triangle-exclamation-point" text={`Two places have ${label}`} />}{label}</>
 }
 
-function Pin({ place, pos, prefix, dup, selected, pcs, renaming, onRenameEnd, onSave, ...handlers }: {
+function Pin({ place, at, prefix, dup, selected, pcs, renaming, onRenameEnd, onSave, ...handlers }: {
   place: Location
-  pos: Pos
+  /** Its tip in the map's box, in pixels. */
+  at: Pos
   prefix: string | undefined
   dup: boolean
   selected: boolean
@@ -237,7 +305,7 @@ function Pin({ place, pos, prefix, dup, selected, pcs, renaming, onRenameEnd, on
   const [dropping, setDropping] = useState(false)
   const label = keyLabel(place.key, prefix)
   return (
-    <MapPin id={place.id} name={place.name || 'Unnamed location'} x={pos.x} y={pos.y} faceImageId={place.sceneImageId ?? place.mapImageId}
+    <MapPin id={place.id} name={place.name || 'Unnamed location'} x={at.x} y={at.y} faceImageId={place.sceneImageId ?? place.mapImageId}
       faceText={label || (place.name.trim()[0] ?? '?').toUpperCase()} hidden={!place.revealed} selected={selected} droptarget={dropping}
       tabIndex={0} role="button" aria-label={`${label ? label + ' ' : ''}${place.name}`} title={!place.revealed ? 'Hidden from players' : undefined}
       keyText={label ? <span className="map-pin-key"><KeyText place={place} prefix={prefix} dup={dup} /></span> : undefined}

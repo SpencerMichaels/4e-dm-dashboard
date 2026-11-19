@@ -10,6 +10,8 @@ export interface Campaign {
   description?: string
   /** The adventure's widest map, holding the top-level places as pins (the Locations page's top level). */
   mapImageId?: string
+  /** Its map turned clockwise in quarter turns, like a location's `mapRotation`. */
+  mapRotation?: number
 }
 
 /** A trap by reference: a campaign trap record, a Library one, or a published trap. */
@@ -38,6 +40,8 @@ export interface Location {
   mapImageId?: string
   /** A blank canvas for its places' pins instead of a map image (a place without one). */
   mapSketch?: boolean
+  /** Its map turned clockwise in quarter turns (0, 90, 180, 270) as the DM reads it, here and on the Player window; `mapPos` stays in the unturned image's coordinates. */
+  mapRotation?: number
   /** Its pin on the map of the place holding it (the campaign's map at the top level), 0-1 of its width and height; none: not on it. */
   mapPos?: { x: number; y: number }
   /** The letter of its map's keys ("C"), on the place holding the map. */

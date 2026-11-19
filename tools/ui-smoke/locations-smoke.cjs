@@ -85,6 +85,15 @@ app.whenReady().then(async () => {
     const pageName = () => js(() => document.querySelector('.location-banner .location-name')?.textContent)
     const onPage = name => until(n => document.querySelector('.location-banner .location-name')?.textContent === n, 'the page of ' + name, name)
     const pin = id => `.location-map .map-pin[data-id="${id}"]`
+    // The map's view (the box's place on screen, its zoom and pan, its turn), and where an image point shows (as
+    // toScreen in src/common/location-map.ts), in the box (screenOf) and on the screen (screenAt).
+    const mapView = () => js(() => { const m = document.querySelector('.location-map'), r = m.getBoundingClientRect(); return { left: r.left, top: r.top, w: r.width, h: r.height, scale: +m.dataset.scale, x: +m.dataset.x, y: +m.dataset.y, rotation: +m.dataset.rotation } })
+    const screenOf = (p, img, v) => {
+      const r = v.rotation === 90 ? { x: 1 - p.y, y: p.x } : v.rotation === 180 ? { x: 1 - p.x, y: 1 - p.y } : v.rotation === 270 ? { x: p.y, y: 1 - p.x } : p
+      const s = v.rotation % 180 ? { w: img.h, h: img.w } : img
+      return { x: v.x + r.x * s.w * v.scale, y: v.y + r.y * s.h * v.scale }
+    }
+    const screenAt = async (p, img) => { const v = await mapView(); const s = screenOf(p, img, v); return { x: v.left + s.x, y: v.top + s.y } }
     const center = sel => js(s => { const r = document.querySelector(s).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } }, sel)
     const mouse = (sel, type, opts = {}) => js((s, t, o) => { const el = document.querySelector(s); const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, button: t === 'contextmenu' ? 2 : 0, ...o })) }, sel, type, opts)
     // Types into the field being edited in place (all of it selected), then Enter.
@@ -97,7 +106,7 @@ app.whenReady().then(async () => {
     // The back arrow goes up a level at a time, selecting the place it came from: the chapel's map is a sketch.
     await js(() => document.querySelector('.location-map-up').click())
     await onPage('Old Chapel')
-    await until(() => document.querySelector('.location-map.sketch .map-pin.selected')?.dataset.id === 'nave', 'the Nave selected on the chapel\'s sketch')
+    await until(() => !!document.querySelector('.location-map .location-map-layer.sketch') && document.querySelector('.location-map .map-pin.selected')?.dataset.id === 'nave', 'the Nave selected on the chapel\'s sketch')
     if (await js(() => document.querySelector('.location-map-up').getAttribute('aria-label')) !== 'Back to Harrowmere') fail('The back arrow is not labelled with the place holding it')
     await js(() => document.querySelector('.location-map-up').click())
     await onPage('Harrowmere')
@@ -108,10 +117,22 @@ app.whenReady().then(async () => {
     await until(() => !!document.querySelector('.location-map .location-map-image') && document.querySelectorAll('.location-map .map-pin').length === 2, 'the campaign map and its pins')
     if (await js(() => !!document.querySelector('.location-map-up'))) fail('The top level has a back arrow')
     if (await js(() => !!document.querySelector('.location-banner .location-party-here, .location-banner .location-show'))) fail('The top level has Show to players or The party is here')
-    const townAt = await js(() => { const m = document.querySelector('.location-map').getBoundingClientRect(), p = document.querySelector('.location-map .map-pin[data-id="town"]'); return { left: p.style.left, top: p.style.top, aspect: Math.round(m.width / m.height * 100) / 100 } })
-    if (townAt.left !== '40%' || townAt.top !== '50%') fail('The town pin is not at its mapPos: ' + JSON.stringify(townAt))
-    if (townAt.aspect !== 1.33) fail('The map box does not have the image\'s aspect ratio: ' + townAt.aspect)
-    if (await js(() => document.querySelector('.location-tray')?.textContent.includes('Sunken Abbey')) !== true) fail('The unplaced place is not in the tray')
+    // The map box fits the window under the banner (the page never scrolls), the whole map fitted and centred in it.
+    const fit = await js(() => {
+      const main = document.querySelector('.location-page').parentElement, m = document.querySelector('.location-map').getBoundingClientRect(), l = document.querySelector('.location-map-layer').getBoundingClientRect()
+      return { scrolls: main.scrollHeight > main.clientHeight || document.querySelector('.location-main').scrollHeight > document.querySelector('.location-main').clientHeight, inWindow: m.bottom <= innerHeight + 1,
+        inside: l.left >= m.left - 1 && l.right <= m.right + 1 && l.top >= m.top - 1 && l.bottom <= m.bottom + 1, touches: Math.abs(l.width - m.width) < 2 || Math.abs(l.height - m.height) < 2,
+        centred: Math.abs((l.left + l.right) - (m.left + m.right)) < 2 && Math.abs((l.top + l.bottom) - (m.top + m.bottom)) < 2 }
+    })
+    if (fit.scrolls || !fit.inWindow || !fit.inside || !fit.touches || !fit.centred) fail('The map does not fit the window, fitted and centred: ' + JSON.stringify(fit))
+    // Pins sit at their image coordinates (the 800x600 campaign map).
+    const v0 = await mapView()
+    const townAt = await js(s => { const p = document.querySelector(s); return { left: parseFloat(p.style.left), top: parseFloat(p.style.top) } }, pin('town'))
+    const want = screenOf({ x: 0.4, y: 0.5 }, { w: 800, h: 600 }, v0)
+    if (Math.abs(townAt.left - want.x) > 0.5 || Math.abs(townAt.top - want.y) > 0.5) fail('The town pin is not at its mapPos: ' + JSON.stringify({ townAt, want }))
+    // The places not on the map wait in a strip along the box's top, right of the back arrow's corner.
+    const strip = await js(() => { const t = document.querySelector('.location-map-strip .location-tray'), m = document.querySelector('.location-map').getBoundingClientRect(); return t && { text: t.textContent, top: t.getBoundingClientRect().top - m.top } })
+    if (!strip?.text.includes('Sunken Abbey') || strip.top > 12) fail('The unplaced place is not in the strip at the top of the map: ' + JSON.stringify(strip))
     if (await js(() => document.querySelector('.location-party-mark')?.textContent) !== 'Party: Nave') fail('The banner does not say where the party is')
     // The town's pin shows the PCs inside it (dashed: in a place inside it).
     if (await js(s => [...document.querySelectorAll(s + ' .party-chip.inside')].map(c => c.dataset.pc).join(), pin('town')) !== 'brannoc,ilsa') fail('The town\'s pin does not show the PCs inside it')
@@ -137,14 +158,14 @@ app.whenReady().then(async () => {
     const marks = await js(() => [...document.querySelectorAll('.location-map .map-pin')].map(p => `${p.querySelector('.map-pin-label').textContent}${p.classList.contains('hidden-pin') ? ' hidden' : ''}${p.querySelector('.map-pin-hidden') ? ' eye-off' : ''}${p.querySelector('.map-pin-badge') ? ' badge' : ''}`).join('; '))
     if (marks !== 'T1Market Square; T2Tidewatch Inn hidden eye-off; T3Old Chapel badge') fail('The town\'s pins are wrong: ' + marks)
     if (await js(() => getComputedStyle(document.querySelector('.map-pin.hidden-pin .map-pin-face')).filter) !== 'grayscale(1)') fail('A hidden pin\'s face is not grey')
-    if (await js(() => document.querySelector('.location-tray').textContent.includes('T4 Gallows Hill')) !== true) fail('The unplaced place is not in the tray with its key')
+    if (await js(() => document.querySelector('.location-map-strip .location-tray').textContent.includes('T4 Gallows Hill')) !== true) fail('The unplaced place is not in the strip with its key')
     // The pane shows the town itself: its description, then + for what it has none of, Events for its event.
     if (await js(() => document.querySelector('.location-here .location-notes')?.textContent) !== 'A fishing town on a drowned coast.') fail('The pane does not show the town\'s description')
     if (await js(() => [...document.querySelectorAll('.location-events .location-event-row')].map(r => r.textContent).join()) !== 'Wreckers on the road–') fail('The pane does not list the town\'s event')
     if (await js(() => [...document.querySelectorAll('.location-adds button')].map(b => b.textContent).join()) !== '+ Encounter,+ Skill challenge,+ Trap,+ Treasure') fail('The add buttons are wrong: ' + await js(() => [...document.querySelectorAll('.location-adds button')].map(b => b.textContent).join()))
     await sleep(300)
     await screenshot('out/locations-town.png')
-    const layout = () => js(() => { const b = document.querySelector('.location-places-box').getBoundingClientRect(), t = document.querySelector('.location-view-toggle').getBoundingClientRect(), u = document.querySelector('.location-map-up').getBoundingClientRect(); return [b.top, b.height, b.width, t.left, t.top, u.left, u.top].map(Math.round).join() })
+    const layout = () => js(() => { const b = document.querySelector('.location-places-box').getBoundingClientRect(), t = document.querySelector('.location-view-toggle').getBoundingClientRect(), u = document.querySelector('.location-map-up').getBoundingClientRect(), n = document.querySelector('.location-new-place').getBoundingClientRect(); return [b.top, b.height, b.width, t.left, t.top, u.left, u.top, n.left, n.top].map(Math.round).join() })
     const before = await layout()
     await js(() => document.querySelector('.location-view-toggle').click())
     await until(() => document.querySelectorAll('.location-table .location-row').length === 4, 'the table')
@@ -183,6 +204,63 @@ app.whenReady().then(async () => {
     await key('z', { ctrlKey: true })
     await until(() => window.api.entity.get('location', 'market').then(l => l.mapPos.x === 0.45 && l.mapPos.y === 0.4), 'the move undone')
 
+    // ── Zoom and pan: the wheel zooms around the pointer (the image point under it stays put), a drag on the empty map
+    // pans, + - 0 and the corner buttons zoom and fit; pins keep their screen size ──
+    const townImg = { w: 900, h: 600 }
+    const v1 = await mapView()
+    const under = { x: 0.3, y: 0.6 }
+    const at = await screenAt(under, townImg)
+    await js(p => document.querySelector('.location-map').dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -300, clientX: p.x, clientY: p.y })), at)
+    await until(s => +document.querySelector('.location-map').dataset.scale > s * 1.2, 'the map zoomed in by the wheel', v1.scale)
+    const stays = await screenAt(under, townImg)
+    if (Math.hypot(stays.x - at.x, stays.y - at.y) > 1) fail('The wheel did not zoom around the pointer: ' + JSON.stringify({ at, stays }))
+    if (await js(s => Math.round(document.querySelector(s + ' .map-pin-drop').getBoundingClientRect().width), pin('market')) !== 34) fail('A pin changed its size with the zoom')
+    if (await js(() => { const main = document.querySelector('.location-page').parentElement; return main.scrollHeight > main.clientHeight })) fail('Zooming scrolled the page')
+    await sleep(200)
+    await screenshot('out/locations-zoomed.png')
+    const v2 = await mapView()
+    const from = await screenAt({ x: 0.92, y: 0.92 }, townImg)
+    await js(p => {
+      const ev = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 1, pointerId: 1, isPrimary: true })
+      document.querySelector('.location-map').dispatchEvent(ev('pointerdown', p.x, p.y))
+      window.dispatchEvent(ev('pointermove', p.x + 30, p.y + 20))
+      window.dispatchEvent(ev('pointermove', p.x + 60, p.y + 40))
+      window.dispatchEvent(ev('pointerup', p.x + 60, p.y + 40))
+    }, from)
+    await until(v => { const m = document.querySelector('.location-map'); return Math.abs(+m.dataset.x - v.x - 60) < 0.5 && Math.abs(+m.dataset.y - v.y - 40) < 0.5 }, 'the map panned by a drag', v2)
+    await js(() => document.querySelector('.location-map').focus())
+    await key('0')
+    await until(s => Math.abs(+document.querySelector('.location-map').dataset.scale - s) < 1e-6, 'the map fitted again by 0', v1.scale)
+    await key('+')
+    await until(s => Math.abs(+document.querySelector('.location-map').dataset.scale - s * 1.25) < 1e-6, 'the map zoomed by +', v1.scale)
+    await js(() => document.querySelector('.location-map-tools [aria-label="Fit"]').click())
+    await until(s => Math.abs(+document.querySelector('.location-map').dataset.scale - s) < 1e-6, 'the map fitted by its button', v1.scale)
+
+    // ── Rotate: a quarter turn clockwise, stored on the location; pins keep their image positions; a click (Move pin)
+    // lands at the right image point under the turn and the zoom ──
+    await js(() => document.querySelector('.location-map-tools [aria-label="Rotate"]').click())
+    await until(() => window.api.entity.get('location', 'town').then(l => l.mapRotation === 90) && document.querySelector('.location-map')?.dataset.rotation === '90', 'the map turned a quarter')
+    const v3 = await mapView()
+    // Turned, the 900x600 map stands 600x900: fitted to the box's height.
+    if (Math.abs(v3.scale - Math.min(v3.w / 600, v3.h / 900)) > 1e-6) fail('Fit does not account for the turn: ' + JSON.stringify(v3))
+    const marketAt = await js(s => { const p = document.querySelector(s); return { x: parseFloat(p.style.left), y: parseFloat(p.style.top) } }, pin('market'))
+    const marketWant = screenOf({ x: 0.45, y: 0.4 }, townImg, v3)
+    if (Math.hypot(marketAt.x - marketWant.x, marketAt.y - marketWant.y) > 0.5) fail('A pin does not keep its image position under the turn: ' + JSON.stringify({ marketAt, marketWant }))
+    await js(() => document.querySelector('.location-map').focus())
+    await key('+')
+    await mouse(pin('inn'), 'contextmenu')
+    await until(() => !!document.querySelector('.location-menu'), 'the inn\'s menu')
+    await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent.startsWith('Move pin')).click())
+    await until(() => document.querySelector('.location-map')?.classList.contains('placing'), 'Move pin')
+    const target = await screenAt({ x: 0.6, y: 0.2 }, townImg)
+    await js(p => document.querySelector('.location-map').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: p.x, clientY: p.y })), target)
+    await until(() => window.api.entity.get('location', 'inn').then(l => Math.abs(l.mapPos.x - 0.6) < 0.002 && Math.abs(l.mapPos.y - 0.2) < 0.002), 'the inn placed at the image point clicked under the turn')
+    await sleep(200)
+    await screenshot('out/locations-rotated.png')
+    await key('z', { ctrlKey: true })
+    await until(() => window.api.entity.get('location', 'inn').then(l => l.mapPos.x === 0.25 && l.mapPos.y === 0.65), 'the move undone')
+    await js(() => document.querySelector('.location-map-tools [aria-label="Fit"]').click())
+
     // ── Renumber: an in-app dialog listing each change, in reading order ──
     await js(() => document.querySelector('.location-more').click())
     await until(() => [...document.querySelectorAll('.location-menu [role="menuitem"]')].some(b => b.textContent === 'Renumber'), 'the page menu')
@@ -207,6 +285,8 @@ app.whenReady().then(async () => {
     const untilPlayer = async (want, what) => { for (let i = 0; i < 60; i++) { if (await playerPins() === want) return; await sleep(100) } fail(`The Player window's map shows ${await playerPins()}, not ${want} (${what})`) }
     // The market and the chapel are revealed (the chapel with the PCs inside it); the inn is hidden. No keys.
     await untilPlayer('chapel:BIOld Chapel, market:Market Square', 'revealed pins')
+    // Turned as the DM reads it: a quarter turn puts the chapel (right of the market, above it) below it.
+    if (await pjs(() => { const m = document.querySelector('.player-map'), p = id => document.querySelector(`.player-map .map-pin[data-id="${id}"]`).getBoundingClientRect(); return m.dataset.rotation === '90' && p('chapel').top > p('market').top + 20 && !!m.querySelector('.location-map-layer img') }) !== true) fail("The Player window's map is not turned as the DM's")
     if (await pjs(() => !!document.querySelector('.player-map .map-pin-key, .player-map .map-pin-badge, .player-map .map-pin-hidden'))) fail('The Player window shows keys, badges or hidden marks')
     // ── Right click a pin: Move PCs ▸ one PC; the hidden inn then shows to players while Brannoc is there ──
     await mouse(pin('inn'), 'contextmenu')
@@ -247,7 +327,7 @@ app.whenReady().then(async () => {
     await until(() => window.api.entity.get('player-character', 'ilsa').then(p => p.locationId === 'chapel'), 'Ilsa dragged to the chapel')
 
     // ── Double click the map's background: a new place there, its name typed at once on its pin ──
-    const m = await js(() => { const r = document.querySelector('.location-map').getBoundingClientRect(); return { x: r.left + r.width * 0.8, y: r.top + r.height * 0.8 } })
+    const m = await screenAt({ x: 0.8, y: 0.8 }, { w: 900, h: 600 })
     await js(p => document.querySelector('.location-map').dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, clientX: p.x, clientY: p.y })), m)
     await until(() => document.activeElement?.getAttribute('aria-label') === 'Name' && !!document.activeElement.closest('.map-pin'), 'the new pin\'s name being typed')
     await typeInPlace('Docks')

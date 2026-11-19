@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Location } from '@common/types'
 import { parentOf } from '@common/location-tree'
-import { eventsIn, nextKey, nextKeyPrefix, partyPlaces, placesIn, readingOrder, renumberChanges, keyLabel } from '@common/location-map'
+import { eventsIn, nextKey, nextKeyPrefix, nextRotation, partyPlaces, placesIn, readingOrder, renumberChanges, keyLabel } from '@common/location-map'
 import { useCampaignStore } from '../../stores/campaign-store'
 import { useUiStore } from '../../stores/ui-store'
 import { useImage } from '../../hooks/use-image'
@@ -48,9 +48,9 @@ export function LocationEditor({ locationId, selectId }: { locationId?: string; 
 /** The campaign's top level: its name and map, the top-level places. */
 function TopPage({ selectId }: { selectId?: string }) {
   const campaign = useCampaignStore(s => s.campaign)
-  const here: Here = { id: undefined, name: campaign?.name ?? 'Campaign', mapImageId: campaign?.mapImageId }
+  const here: Here = { id: undefined, name: campaign?.name ?? 'Campaign', mapImageId: campaign?.mapImageId, mapRotation: campaign?.mapRotation }
   return <LocationPage here={here} bannerImageId={campaign?.bannerImageId} selectId={selectId}
-    onSaveHere={() => {}} onSetMap={patch => void window.api.campaign.update({ mapImageId: patch.mapImageId })} />
+    onSaveHere={() => {}} onSetMap={patch => void window.api.campaign.update({ ...('mapImageId' in patch && { mapImageId: patch.mapImageId }), ...('mapRotation' in patch && { mapRotation: patch.mapRotation }) })} />
 }
 
 function PlacePage({ stored, selectId }: { stored: Location; selectId?: string }) {
@@ -61,11 +61,11 @@ function PlacePage({ stored, selectId }: { stored: Location; selectId?: string }
   const parentId = parentOf(locations, location)
   const parent = parentId ? locations.find(l => l.id === parentId) : undefined
   const here: Here = {
-    id: location.id, name: location.name, location, mapImageId: location.mapImageId, mapSketch: location.mapSketch, keyPrefix: location.keyPrefix,
+    id: location.id, name: location.name, location, mapImageId: location.mapImageId, mapSketch: location.mapSketch, mapRotation: location.mapRotation, keyPrefix: location.keyPrefix,
     up: { id: parentId, name: parent?.name ?? campaignName ?? 'Campaign' },
   }
   // A new map gets a letter for its keys.
-  const setMap = (patch: { mapImageId?: string; mapSketch?: boolean }) =>
+  const setMap = (patch: { mapImageId?: string; mapSketch?: boolean; mapRotation?: number }) =>
     save({ ...patch, ...(!location.keyPrefix && (patch.mapImageId || patch.mapSketch) && { keyPrefix: nextKeyPrefix(locations, location.id, location.name) }) })
   return <LocationPage here={here} bannerImageId={location.sceneImageId} selectId={selectId} onSaveHere={save} onSetMap={setMap} />
 }
@@ -77,7 +77,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   bannerImageId?: string
   selectId?: string
   onSaveHere: (patch: Partial<Location>) => void
-  onSetMap: (patch: { mapImageId?: string; mapSketch?: boolean }) => void
+  onSetMap: (patch: { mapImageId?: string; mapSketch?: boolean; mapRotation?: number }) => void
 }) {
   const locations = useCampaignStore(s => s.locations)
   const setView = useUiStore(s => s.setView)
@@ -96,8 +96,6 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   const [shift, setShift] = useState(false)
   // Pin moves to undo (Ctrl+Z): the place and where it was.
   const undo = useRef<{ id: string; pos: Pos | undefined }[]>([])
-  const content = useRef<HTMLDivElement>(null)
-  const side = useRef<HTMLDivElement>(null)
   const isEvent = !!here.location?.event
   const map = hasMap(here)
   const table = !map || view === 'table'
@@ -119,6 +117,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   const moved = (place: Location, pos: Pos | undefined) => { undo.current.push({ id: place.id, pos }); setPlacing(null) }
   const partyHere = () => here.id && void movePcs(pcs.map(pc => pc.id), here.id)
   const pickImage = async (field: 'sceneImageId') => { const id = await window.api.image.importDialog(); if (id) onSaveHere({ [field]: id }) }
+  const rotate = () => onSetMap({ mapRotation: nextRotation(here.mapRotation) || undefined })
   const pickMap = async () => { const id = await window.api.image.importDialog(); if (id) onSetMap({ mapImageId: id, mapSketch: undefined }) }
 
   // Where a new place's name is typed: its row in the table, its pin on the map, else its summary.
@@ -198,7 +197,8 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
     ] : []),
     ...(!isEvent ? [
       { label: here.mapImageId ? 'Replace map' : 'Add map', icon: 'map', title: 'A map of this place, seen from above: its places are pins on it', separated: !mapOnly && !!here.location, onSelect: () => void pickMap() },
-      ...(map ? [{ label: 'Remove map', icon: 'image-off', onSelect: () => onSetMap({ mapImageId: undefined, mapSketch: undefined }) }] : []),
+      ...(map ? [{ label: 'Remove map', icon: 'image-off', onSelect: () => onSetMap({ mapImageId: undefined, mapSketch: undefined, mapRotation: undefined }) }] : []),
+      ...(map ? [{ label: 'Rotate', icon: 'rotate-cw', title: 'Turn the map a quarter turn clockwise', onSelect: rotate }] : []),
       ...(map ? [{ label: 'Renumber', icon: 'hash', title: 'Number the places on the map in reading order', onSelect: () => setRenumbering(true) }] : []),
     ] : []),
   ]
@@ -210,25 +210,24 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   }
   return (
     // The banner stays put, reaching the window's edges (the main area neither pads nor scrolls this page,
-    // AppShell.module.css); the columns under it scroll, and an image banner shrinks as it does.
+    // AppShell.module.css); nothing under it scrolls but the right pane (the map zooms and pans in its box, the table scrolls inside it).
     <div className="location-page" style={{ height: '100%', padding: 'var(--space-6) var(--space-6) 0', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      <LocationBanner here={here} imageId={bannerImageId} scrollers={[content, side]} onRename={name => onSaveHere({ name })} table={table} onToggleView={toggleView}
+      <LocationBanner here={here} imageId={bannerImageId} onRename={name => onSaveHere({ name })} table={table} onToggleView={toggleView}
         onPartyHere={partyHere} onMenu={(x, y) => setMenu({ kind: 'page', x, y })} />
       <div className="location-body" style={{ flex: 1, minHeight: 0, display: 'flex', gap: 'var(--space-3)', paddingTop: 'var(--space-3)', paddingBottom: 'var(--space-6)' }}>
         {isEvent
-          ? <div ref={content} className="location-main location-side" style={{ flex: '0 1 640px', minWidth: 0, overflowY: 'auto', scrollbarGutter: 'stable', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+          ? <div className="location-main location-side" style={{ flex: '0 1 640px', minWidth: 0, overflowY: 'auto', scrollbarGutter: 'stable', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
               <LocationPane {...paneProps} />
             </div>
           : <>
-              {/* Room for its scrollbar always, so a growing list doesn't shift it. */}
-              <div ref={content} className="location-main" style={{ flex: '1 1 420px', minWidth: 0, overflowY: 'auto', scrollbarGutter: 'stable' }}>
+              <div className="location-main" style={{ flex: '1 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
                 <PlacesBox here={here} places={places} view={view} selectedId={selectedId} onSelect={select} onOpen={open}
                   onMenu={(id, x, y) => { select(id); setMenu({ kind: 'place', id, x, y }) }} onMapMenu={(x, y) => setMenu({ kind: 'page', x, y, mapOnly: true })}
                   placing={placing} renamingId={renamingAt === 'row' || renamingAt === 'pin' ? renamingId : null} onRenameEnd={() => setRenamingId(null)}
                   onSave={(l, patch) => void saveLocation(latest(l.id) ?? l, patch)} onMoved={moved} onNewAt={newAt} onNewPlace={newPlace}
-                  onSetMap={onSetMap} canSketch={!!here.location} shift={shift} onBack={here.up ? back : undefined} />
+                  onSetMap={onSetMap} onRotate={rotate} canSketch={!!here.location} shift={shift} onBack={here.up ? back : undefined} />
               </div>
-              <div ref={side} className="location-side" style={{ flex: '0 1 520px', minWidth: 360, overflowY: 'auto', overflowX: 'hidden', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+              <div className="location-side" style={{ flex: '0 1 520px', minWidth: 360, overflowY: 'auto', overflowX: 'hidden', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
                 <LocationPane {...paneProps} />
               </div>
             </>}
@@ -271,36 +270,7 @@ function RenumberDialog({ places, prefix, onClose }: { places: Location[]; prefi
   )
 }
 
-// An image banner scrolled down to this height or less is a bar: a dark overlay with the name and its icons on one line.
-const BANNER_BAR = 64
-// The least an image banner shrinks to as the page scrolls.
-const BANNER_MIN = 32
 const BANNER_HEIGHT = 180
-
-/**
- * How much an image banner of `height` has shrunk as the more scrolled of `scrollers` (the columns under it) scrolled: as much as it scrolled,
- * down to BANNER_MIN, and back as it scrolls up. The scroller grows by what the banner gives up, which takes as much off
- * how far it can scroll; so the banner gives up at most half the overflow it had at full height, and the bottom of the
- * column is still reached at a scroll position that keeps the banner where it is (no shrinking and growing back there).
- * With no overflow nothing changes. The overflow is measured against the banner's height as laid out, so it holds while
- * a render is pending; content that changes size is caught up on the next scroll (the browser clamps one gone too far).
- */
-function useScrollShrink(banner: React.RefObject<HTMLDivElement | null>, scrollers: React.RefObject<HTMLDivElement | null>[], height: number, active: boolean): number {
-  const [shrink, setShrink] = useState(0)
-  useEffect(() => {
-    const els = scrollers.map(s => s.current).filter((el): el is HTMLDivElement => !!el)
-    if (!els.length || !active) { setShrink(0); return }
-    // Either column (the places, the pane) shrinks it, the more scrolled one.
-    const update = () => {
-      const given = banner.current ? height - banner.current.getBoundingClientRect().height : 0
-      setShrink(Math.max(0, ...els.map(el => Math.min(Math.round(el.scrollTop), height - BANNER_MIN, Math.floor((el.scrollHeight - el.clientHeight + given) / 2)))))
-    }
-    update()
-    for (const el of els) el.addEventListener('scroll', update, { passive: true })
-    return () => { for (const el of els) el.removeEventListener('scroll', update) }
-  }, [height, active])
-  return shrink
-}
 
 /** Where the party is: here, in one place, or split (and where), with each PC's place in the tooltip. */
 function PartyMark({ here }: { here: Here }) {
@@ -318,13 +288,11 @@ function PartyMark({ here }: { here: Here }) {
  * The banner: its image (also the Player window's background) about 180px tall with the path and the name over a dark
  * gradient at its foot, or a plain name bar without one. Double click the name to rename. Icons, same size, right after
  * the name: Show to players, Show map to players and map or table (with a map), The party is here, ⋯ (images, the map,
- * Renumber; also on a right click). Where the party is, at the right. An image banner shrinks as the column under it
- * scrolls (useScrollShrink), a bar from BANNER_BAR down; its width never changes.
+ * Renumber; also on a right click). Where the party is, at the right. Nothing under it scrolls, so it keeps its height.
  */
-function LocationBanner({ here, imageId, scrollers, onRename, table, onToggleView, onPartyHere, onMenu }: {
+function LocationBanner({ here, imageId, onRename, table, onToggleView, onPartyHere, onMenu }: {
   here: Here
   imageId?: string
-  scrollers: React.RefObject<HTMLDivElement | null>[]
   onRename: (name: string) => void
   table: boolean
   onToggleView: () => void
@@ -332,8 +300,6 @@ function LocationBanner({ here, imageId, scrollers, onRename, table, onToggleVie
   onMenu: (x: number, y: number) => void
 }) {
   const url = useImage(imageId)
-  const ref = useRef<HTMLDivElement>(null)
-  const shrink = useScrollShrink(ref, scrollers, BANNER_HEIGHT, !!url)
   const location = here.location
   const map = hasMap(here) && !location?.event
   const name = location
@@ -362,13 +328,11 @@ function LocationBanner({ here, imageId, scrollers, onRename, table, onToggleVie
       <div className="sb-header" style={{ gap: 6 }}>{location && <LocationPath location={location} style={{ opacity: 0.75 }} />}{eventMark}{name}{icons}<PartyMark here={here} /></div>
     </div>
   )
-  const shown = BANNER_HEIGHT - shrink
-  const bar = shown <= BANNER_BAR
   const bleed = 'var(--space-6)'
   return (
-    <div ref={ref} className="stat-block-4e location-banner" onContextMenu={contextMenu} style={{ position: 'relative', flexShrink: 0, height: shown, overflow: 'hidden', margin: `calc(-1 * ${bleed}) calc(-1 * ${bleed}) 0`, border: 'none', borderRadius: 0, background: `center / cover no-repeat url("${url}")` }}>
-      <div style={{ position: 'absolute', inset: 0, background: bar ? 'var(--overlay)' : 'linear-gradient(to bottom, transparent 40%, var(--overlay))', pointerEvents: 'none' }} />
-      <div style={{ position: 'absolute', left: 12, right: 12, bottom: bar ? 0 : 8, top: bar ? 0 : undefined, display: 'flex', alignItems: bar ? 'center' : 'flex-start', color: 'var(--on-dark)', fontFamily: 'var(--font-display)', fontSize: bar ? 'var(--font-size-lg)' : 'var(--font-size-2xl)', fontWeight: 600, textShadow: '0 1px 3px var(--overlay)', whiteSpace: 'nowrap', overflow: 'hidden', flexDirection: bar ? 'row' : 'column', gap: bar ? 6 : 0, justifyContent: bar ? undefined : 'flex-end' }}>
+    <div className="stat-block-4e location-banner" onContextMenu={contextMenu} style={{ position: 'relative', flexShrink: 0, height: BANNER_HEIGHT, overflow: 'hidden', margin: `calc(-1 * ${bleed}) calc(-1 * ${bleed}) 0`, border: 'none', borderRadius: 0, background: `center / cover no-repeat url("${url}")` }}>
+      <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, transparent 40%, var(--overlay))', pointerEvents: 'none' }} />
+      <div style={{ position: 'absolute', left: 12, right: 12, bottom: 8, display: 'flex', alignItems: 'flex-start', color: 'var(--on-dark)', fontFamily: 'var(--font-display)', fontSize: 'var(--font-size-2xl)', fontWeight: 600, textShadow: '0 1px 3px var(--overlay)', whiteSpace: 'nowrap', overflow: 'hidden', flexDirection: 'column', justifyContent: 'flex-end' }}>
         {location && <LocationPath location={location} style={{ flexWrap: 'nowrap' }} />}
         <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, width: '100%' }}>{eventMark}{name}{icons}<PartyMark here={here} /></span>
       </div>

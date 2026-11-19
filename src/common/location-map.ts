@@ -124,7 +124,7 @@ export function partyLocation(locations: readonly Place[], pcs: readonly PlayerC
  * PCs in it; no keys, encounters or treasure.
  */
 export function playerMap(locations: readonly Location[], pcs: readonly PlayerCharacter[], parentId: string | undefined,
-  map: { name: string; imageId?: string; sketch?: boolean }): PlayerMap {
+  map: { name: string; imageId?: string; sketch?: boolean; rotation?: number }): PlayerMap {
   const active = pcs.filter(isActivePc)
   const pins = placesIn(locations, parentId).flatMap(l => {
     const here = pcsWithin(locations, active, l.id)
@@ -134,5 +134,67 @@ export function playerMap(locations: readonly Location[], pcs: readonly PlayerCh
       pcs: here.map(pc => ({ id: pc.id, name: pc.name, color: pc.color, imageId: pc.tokenImageId, inside: pcPlace(locations, pc) !== l.id })),
     }]
   })
-  return { title: map.name, imageId: map.imageId, sketch: !map.imageId && !!map.sketch, pins }
+  return { title: map.name, imageId: map.imageId, sketch: !map.imageId && !!map.sketch, ...(map.rotation && { rotation: map.rotation }), pins }
+}
+
+// ── Showing a map: rotation in quarter turns, zoom and pan ──
+// Pin positions are stored in the unrotated image's coordinates (0-1 of its width and height); the map is shown turned
+// by `rotation` (clockwise) and scaled by `view.scale` (screen pixels per image pixel), its rotated box's top left at
+// `view.x`, `view.y` in the map's box. Pins are drawn at screen points, so they keep their size and stay upright.
+
+export type Rotation = 0 | 90 | 180 | 270
+export interface MapView { scale: number; x: number; y: number }
+export interface Size { w: number; h: number }
+type Point = { x: number; y: number }
+
+export const nextRotation = (r: number | undefined): Rotation => (((r ?? 0) + 90) % 360) as Rotation
+
+/** The image's size turned by `rotation`. */
+export const rotatedSize = (img: Size, rotation: number | undefined): Size => (rotation ?? 0) % 180 ? { w: img.h, h: img.w } : img
+
+/** A point of the unrotated image (0-1) as a point of the rotated one (0-1). */
+export function rotatePoint(p: Point, rotation: number | undefined): Point {
+  switch (rotation ?? 0) {
+    case 90: return { x: 1 - p.y, y: p.x }
+    case 180: return { x: 1 - p.x, y: 1 - p.y }
+    case 270: return { x: p.y, y: 1 - p.x }
+    default: return { x: p.x, y: p.y }
+  }
+}
+
+/** The inverse of rotatePoint: a point of the rotated image back in the unrotated one. */
+export function unrotatePoint(p: Point, rotation: number | undefined): Point {
+  switch (rotation ?? 0) {
+    case 90: return { x: p.y, y: 1 - p.x }
+    case 180: return { x: 1 - p.x, y: 1 - p.y }
+    case 270: return { x: 1 - p.y, y: p.x }
+    default: return { x: p.x, y: p.y }
+  }
+}
+
+/** Where an image point (0-1, unrotated) shows in the map's box, in pixels. */
+export function toScreen(pos: Point, img: Size, rotation: number | undefined, view: MapView): Point {
+  const r = rotatePoint(pos, rotation)
+  const s = rotatedSize(img, rotation)
+  return { x: view.x + r.x * s.w * view.scale, y: view.y + r.y * s.h * view.scale }
+}
+
+/** The image point (0-1, unrotated; outside 0-1 off the image) under a point of the map's box. */
+export function toImage(screen: Point, img: Size, rotation: number | undefined, view: MapView): Point {
+  const s = rotatedSize(img, rotation)
+  return unrotatePoint({ x: (screen.x - view.x) / (s.w * view.scale), y: (screen.y - view.y) / (s.h * view.scale) }, rotation)
+}
+
+/** The whole map in the box, centred. */
+export function fitView(box: Size, img: Size, rotation: number | undefined): MapView {
+  const s = rotatedSize(img, rotation)
+  const scale = Math.min(box.w / s.w, box.h / s.h)
+  return { scale, x: (box.w - s.w * scale) / 2, y: (box.h - s.h * scale) / 2 }
+}
+
+/** Zoomed by `factor` around a point of the box, which stays over the same image point; the scale kept within `min`-`max`. */
+export function zoomAt(view: MapView, factor: number, at: Point, min: number, max: number): MapView {
+  const scale = Math.max(min, Math.min(max, view.scale * factor))
+  const k = scale / view.scale
+  return { scale, x: at.x - (at.x - view.x) * k, y: at.y - (at.y - view.y) * k }
 }
