@@ -3,7 +3,7 @@
 // place, the back arrow, Shift+drag and plain drag, Move PCs from a pin's menu, hidden pins and what the Player window
 // shows, keys edited in place with the duplicate warning, Renumber, the + pickers in the pane, and connections (Shift+right
 // drag, lines and stubs, labels, Secret and One-way, Connect to…, Connected to, none on the Player window), the map's key letter, and where an
-// event's encounter happens (the combat header, the Player window's background, the log). Windows are hidden and
+// event's encounter happens (the combat header, the Player window's background, the log), and table rows dragged to renumber. Windows are hidden and
 // render offscreen. Run with `npm run test:ui -- locations` (or `npm run build` and electron on this file).
 process.env.FOUR_E_HIDDEN_WINDOWS = '1'
 const { app, BrowserWindow } = require('electron')
@@ -330,6 +330,37 @@ app.whenReady().then(async () => {
     await js(() => document.querySelector('.location-renumber-apply').click())
     await until(() => Promise.all(['chapel', 'market', 'inn', 'gallows'].map(id => window.api.entity.get('location', id))).then(ls => ls.map(l => l.key).join() === '1,2,3,4'), 'the keys renumbered')
     await until(() => !document.querySelector('.level-warning'), 'no duplicate keys left')
+
+    // ── The table's rows drag by their grip: the dropped row takes the number after the row above it (1 at the top) and
+    // the plain numbers after it move up to the gap; a key like "2a" is never renumbered; Ctrl+Z puts them back ──
+    const keysOf = () => js(() => Promise.all(['chapel', 'market', 'gallows', 'inn'].map(id => window.api.entity.get('location', id))).then(ls => ls.map(l => l.key).join()))
+    await js(() => window.api.entity.get('location', 'gallows').then(l => window.api.entity.save('location', { ...l, key: '2a' })))
+    const wasMap = await js(() => document.querySelector('.location-view-toggle').getAttribute('aria-label') === 'Show as a table')
+    if (wasMap) await js(() => document.querySelector('.location-view-toggle').click())
+    await until(() => [...document.querySelectorAll('.location-table .location-row')].map(r => r.dataset.id).join() === 'chapel,market,gallows,inn', 'the table in key order')
+    await js(() => {
+      const grip = document.querySelector('.location-row[data-id="inn"] .drag-grip'), g = grip.getBoundingClientRect(), top = document.querySelector('.location-table .location-row').getBoundingClientRect().top
+      const ev = (type, y) => grip.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: g.left + 3, clientY: y }))
+      ev('pointerdown', g.top + 3)
+    })
+    await sleep(100)
+    await js(() => {
+      const grip = document.querySelector('.location-row[data-id="inn"] .drag-grip'), g = grip.getBoundingClientRect(), top = document.querySelector('.location-table .location-row').getBoundingClientRect().top
+      const ev = (type, y) => grip.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: g.left + 3, clientY: y }))
+      ev('pointermove', top + 2)
+    })
+    await sleep(100)
+    await shot(win, 'out/locations-table-drag.png', await js(() => { const r = document.querySelector('.location-table').getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), width: 360, height: 130 } }))
+    await js(() => { const grip = document.querySelector('.location-row[data-id="inn"] .drag-grip'); grip.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, pointerId: 1, button: 0 })) })
+    await until(() => Promise.all(['chapel', 'market', 'gallows', 'inn'].map(id => window.api.entity.get('location', id))).then(ls => ls.map(l => l.key).join() === '2,3,2a,1'), 'the keys renumbered by the drop')
+    await until(() => [...document.querySelectorAll('.location-table .location-row')].map(r => r.dataset.id).join() === 'inn,chapel,gallows,market', 'the rows in their new order')
+    await js(() => document.querySelector('.location-row[data-id="inn"]').focus())
+    await key('z', { ctrlKey: true })
+    await until(() => Promise.all(['chapel', 'market', 'gallows', 'inn'].map(id => window.api.entity.get('location', id))).then(ls => ls.map(l => l.key).join() === '1,2,2a,3'), 'the drop undone')
+    if (await keysOf() !== '1,2,2a,3') fail('Ctrl+Z did not put the keys back: ' + await keysOf())
+    await js(() => window.api.entity.get('location', 'gallows').then(l => window.api.entity.save('location', { ...l, key: '4' })))
+    if (wasMap) await js(() => document.querySelector('.location-view-toggle').click())
+    await until(() => !document.querySelector('.level-warning'), 'the keys as they were')
 
     // ── Connections: Shift+right drag from a pin to another connects them (no menu); Esc drops a drag; a plain right
     // click still opens the menu; lines meet the pins' faces and follow the turn; labels, Secret, One-way; Connect to…

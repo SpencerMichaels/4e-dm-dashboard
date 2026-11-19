@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Location } from '@common/types'
 import { parentOf } from '@common/location-tree'
-import { eventsIn, nextKey, nextKeyPrefix, nextRotation, partyPlaces, placesIn, readingOrder, renumberChanges, keyLabel } from '@common/location-map'
+import { eventsIn, keysAfterDrop, nextKey, nextKeyPrefix, nextRotation, partyPlaces, placesIn, readingOrder, renumberChanges, keyLabel } from '@common/location-map'
 import { useCampaignStore } from '../../stores/campaign-store'
 import { useUiStore } from '../../stores/ui-store'
 import { useImage } from '../../hooks/use-image'
@@ -100,8 +100,8 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   const [renumbering, setRenumbering] = useState(false)
   const [deleting, setDeleting] = useState<Location | null>(null)
   const [shift, setShift] = useState(false)
-  // Pin moves to undo (Ctrl+Z): the place and where it was.
-  const undo = useRef<{ id: string; pos: Pos | undefined }[]>([])
+  // What Ctrl+Z puts back: a pin move (the place and where it was) or a table drop (the keys it changed, as they were).
+  const undo = useRef<({ id: string; pos: Pos | undefined } | { keys: { id: string; key: string | undefined }[] })[]>([])
   const isEvent = !!here.location?.event
   const map = hasMap(here)
   const table = !map || view === 'table'
@@ -138,6 +138,13 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   const newPlace = () => void create({ key: nextKey(places) })
   const newEvent = () => void create({ event: true })
   const moved = (place: Location, pos: Pos | undefined) => { undo.current.push({ id: place.id, pos }); setPlacing(null) }
+  // A row dragged in the table: the keys renumber (keysAfterDrop); Ctrl+Z puts them back.
+  const reorder = (from: number, to: number) => {
+    const changes = keysAfterDrop(places, from, to)
+    if (!changes.length) return
+    undo.current.push({ keys: changes.map(c => ({ id: c.place.id, key: c.from })) })
+    for (const c of changes) void saveLocation(latest(c.place.id) ?? c.place, { key: c.to })
+  }
   const partyHere = () => here.id && void movePcs(pcs.map(pc => pc.id), here.id)
   const pickImage = async (field: 'sceneImageId') => { const id = await window.api.image.importDialog(); if (id) onSaveHere({ [field]: id }) }
   const rotate = () => onSetMap({ mapRotation: nextRotation(here.mapRotation) || undefined })
@@ -195,8 +202,13 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
       if (id) { e.preventDefault(); open(id) }
     } else if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
       const last = undo.current.pop()
+      if (last && 'keys' in last) {
+        e.preventDefault()
+        for (const k of last.keys) { const l = latest(k.id); if (l) void saveLocation(l, { key: k.key }) }
+        return
+      }
       const l = last && latest(last.id)
-      if (l) { e.preventDefault(); void saveLocation(l, { mapPos: last!.pos }) }
+      if (l && last) { e.preventDefault(); void saveLocation(l, { mapPos: last.pos }) }
     } else if ((e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) && focused?.dataset.id) {
       e.preventDefault()
       const r = focused.getBoundingClientRect()
@@ -275,7 +287,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
                   onSave={(l, patch) => void saveLocation(latest(l.id) ?? l, patch)} onMoved={moved} onNewAt={newAt} onNewPlace={newPlace}
                   onSetMap={onSetMap} onRotate={rotate} canSketch={!!here.location} shift={shift} onBack={here.up ? back : undefined}
                   selectedConnectionId={mode.kind === 'connection' ? mode.id : null} onConnect={(a, b) => void connect(a, b)}
-                  onKeyPrefix={here.location ? keyPrefix => onSaveHere({ keyPrefix }) : undefined} />
+                  onKeyPrefix={here.location ? keyPrefix => onSaveHere({ keyPrefix }) : undefined} onReorder={reorder} />
               </div>
               <div className="location-side" style={{ flex: '0 1 520px', minWidth: 360, overflowY: 'auto', overflowX: 'hidden', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
                 <LocationPane {...paneProps} />

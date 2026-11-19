@@ -218,3 +218,27 @@ export function eventPlace(locations: readonly Place[], pcs: readonly PlayerChar
   if (inside(selectedId)) return selectedId
   return parent
 }
+
+/**
+ * Keys after a row of a map's table is dragged from `from` to `to` (indices into `rows`, the places in their key order;
+ * the dragged row ends up at index `to`). It takes N + 1, N being the number of the nearest row above it with one ("3a"
+ * counts as 3; none: 0, so the top is 1). The rows after it whose keys are plain numbers then move up by one while
+ * each would collide with the one before, stopping at the first gap (the number it left, or any free one), so only rows
+ * between its old and new places change. Other keys ("3a") are never renumbered: their rows only move. The changes only.
+ */
+export function keysAfterDrop<T extends Pick<Place, 'id' | 'key'>>(rows: readonly T[], from: number, to: number): { place: T; from: string | undefined; to: string }[] {
+  if (from < 0 || from >= rows.length || to < 0 || to >= rows.length) return []
+  const order = [...rows]
+  const [dragged] = order.splice(from, 1)
+  order.splice(to, 0, dragged)
+  const above = order.slice(0, to).reverse().map(r => parseInt(r.key ?? '', 10)).find(n => !isNaN(n)) ?? 0
+  let at = above + 1
+  const changes = [{ place: dragged, from: dragged.key, to: String(at) }]
+  for (const row of order.slice(to + 1)) {
+    if (!/^\d+$/.test(row.key ?? '')) continue
+    if (parseInt(row.key!, 10) !== at) break
+    at += 1
+    changes.push({ place: row, from: row.key, to: String(at) })
+  }
+  return changes.filter(c => c.from !== c.to)
+}

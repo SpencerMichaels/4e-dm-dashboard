@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Location, PlayerCharacter } from './types'
 import {
-  duplicateKeys, eventPlace, fitView, keyLabel, nextKey, nextKeyPrefix, nextRotation, parseKey, partyLocation, partyPlaces, pcsWithin, placesIn, playerMap, readingOrder,
+  duplicateKeys, eventPlace, fitView, keyLabel, keysAfterDrop, nextKey, nextKeyPrefix, nextRotation, parseKey, partyLocation, partyPlaces, pcsWithin, placesIn, playerMap, readingOrder,
   renumberChanges, rotatePoint, rotatedSize, toImage, toScreen, unrotatePoint, zoomAt,
 } from './location-map'
 
@@ -173,5 +173,41 @@ describe('where an event\'s encounter happens', () => {
     expect(eventPlace(top, [pc('a', 'fen')], 'storm')).toBe('fen')
     expect(eventPlace(top, [], 'storm')).toBeUndefined()
     expect(eventPlace(top, [], 'gone')).toBeUndefined()
+  })
+})
+
+describe('keys after a row is dragged in the table', () => {
+  const rows = (...keys: (string | undefined)[]) => keys.map((key, i) => loc(`p${i}`, `P${i}`, { key }))
+  const after = (list: Location[], from: number, to: number) =>
+    Object.fromEntries(keysAfterDrop(list, from, to).map(c => [c.place.id, c.to]))
+
+  it('takes the number after the row it lands below, and moves the rows up to the gap it left', () => {
+    // 1 2 3 4 5: the 5th dragged below 2 becomes 3; 3 and 4 move up to 4 and 5 (5 was left free).
+    expect(after(rows('1', '2', '3', '4', '5'), 4, 2)).toEqual({ p4: '3', p2: '4', p3: '5' })
+    // Dragged down: 2 below 4 becomes 5; 5 moves to 6, and nothing above it changes (its 2 is simply free).
+    expect(after(rows('1', '2', '3', '4', '5'), 1, 3)).toEqual({ p1: '5', p4: '6' })
+  })
+
+  it('is 1 at the top', () => {
+    expect(after(rows('1', '2', '3'), 2, 0)).toEqual({ p2: '1', p0: '2', p1: '3' })
+  })
+
+  it('changes nothing more when the next number is free', () => {
+    expect(after(rows('1', '2', '5', '6'), 3, 2)).toEqual({ p3: '3' })
+    expect(after(rows('1', '2', '3'), 1, 1)).toEqual({})
+  })
+
+  it('never renumbers a key that is not a plain number: its row only moves', () => {
+    // 1 2 3 3a 4 5: the 5 below 2 becomes 3; 3 → 4, the 3a stays, 4 → 5.
+    expect(after(rows('1', '2', '3', '3a', '4', '5'), 5, 2)).toEqual({ p5: '3', p2: '4', p4: '5' })
+    // Below a 3a: its number counts, so the row takes 4.
+    expect(after(rows('3', '3a', '7'), 2, 2)).toEqual({ p2: '4' })
+  })
+
+  it('numbers rows without a key the same way', () => {
+    // A row without a key dragged below 1 becomes 2; the 2 moves up to 3.
+    expect(after(rows('1', '2', undefined), 2, 1)).toEqual({ p2: '2', p1: '3' })
+    // Among rows without keys it takes the number after the last key above it.
+    expect(after(rows('1', '2', undefined, undefined), 0, 3)).toEqual({ p0: '3' })
   })
 })

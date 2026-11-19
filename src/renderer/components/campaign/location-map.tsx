@@ -19,6 +19,7 @@ import { useImage } from '../../hooks/use-image'
 import { useEncounterXp } from '../rewards/encounter-xp'
 import { useParty } from '../treasure/treasure-data'
 import { InPlaceText } from '../shared/InPlaceText'
+import { DragGrip, useDragReorder } from '../shared/drag-reorder'
 import { Icon } from '../shared/Icon'
 import { WarningIcon } from './level-warnings'
 import { MapImage, MapPin, SKETCH_SIZE, useBoxSize, useImageSize } from './location-pin'
@@ -87,6 +88,8 @@ export interface PlacesProps {
   selectedConnectionId: string | null
   /** Shift+right drag from one pin to another. */
   onConnect: (a: string, b: string) => void
+  /** A row of the table dragged by its grip from `from` to `to`: the keys renumber (keysAfterDrop). */
+  onReorder?: (from: number, to: number) => void
   /** A new letter for this map's keys (a place's map; the top level has none). */
   onKeyPrefix?: (letter: string) => void
 }
@@ -405,7 +408,9 @@ function dropPc(locationId: string) {
 }
 
 /** The places as a table: key, name, encounter (level and difficulty), treasure not yet found, the PCs there, the places connected to it. */
-function PlacesTable({ here, places, selectedId, onSelect, onOpen, onMenu, renamingId, onRenameEnd, onSave }: PlacesProps) {
+function PlacesTable({ here, places, selectedId, onSelect, onOpen, onMenu, renamingId, onRenameEnd, onSave, onReorder }: PlacesProps) {
+  // Rows drag by the grip before their key (clicks, double clicks and the menu stay the row's).
+  const drag = useDragReorder(places.length, onReorder)
   const xp = useEncounterXp()
   const party = useParty()
   const worth = useUnfoundWorth()
@@ -419,20 +424,23 @@ function PlacesTable({ here, places, selectedId, onSelect, onOpen, onMenu, renam
       {places.length === 0
         ? <div className="location-empty">No places</div>
         : <div className="striped-rows">
-            {places.map(p => {
+            {places.map((p, i) => {
               const inside = locations.filter(l => l.parentId === p.id && !l.event).length
               const here_ = pinPcs(locations, pcs, p.id)
               return (
-                <div key={p.id} role="row" tabIndex={0} data-id={p.id} aria-selected={selectedId === p.id}
+                <div key={p.id} {...drag?.row(i)} role="row" tabIndex={0} data-id={p.id} aria-selected={selectedId === p.id}
                   className={`sb-list-row location-row${dropOn === p.id ? ' droptarget' : ''}`}
                   onClick={() => onSelect(p.id)} onDoubleClick={() => onOpen(p.id)}
                   onContextMenu={e => { e.preventDefault(); onMenu(p.id, e.clientX, e.clientY) }}
                   onDragOver={e => { if (draggedPc.id) { e.preventDefault(); setDropOn(p.id) } }}
                   onDragLeave={() => setDropOn(d => d === p.id ? null : d)}
                   onDrop={e => { setDropOn(null); if (draggedPc.id) { e.preventDefault(); dropPc(p.id) } }}>
-                  <InPlaceText className="location-key" value={keyLabel(p.key, here.keyPrefix)} label="Key" title="Double click to change the key"
-                    shown={<KeyText place={p} prefix={here.keyPrefix} dup={isDuplicateKey(dups, p.key)} />}
-                    onCommit={text => onSave(p, { key: parseKey(text, here.keyPrefix) })} />
+                  <span className="location-key-cell" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <DragGrip drag={drag} index={i} />
+                    <InPlaceText className="location-key" value={keyLabel(p.key, here.keyPrefix)} label="Key" title="Double click to change the key"
+                      shown={<KeyText place={p} prefix={here.keyPrefix} dup={isDuplicateKey(dups, p.key)} />}
+                      onCommit={text => onSave(p, { key: parseKey(text, here.keyPrefix) })} />
+                  </span>
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {renamingId === p.id
                       ? <InPlaceText value={p.name} autoEdit label="Name" onCommit={name => { if (name) onSave(p, { name }) }} onEditEnd={onRenameEnd} />
