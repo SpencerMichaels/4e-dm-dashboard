@@ -421,6 +421,42 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.location-summary .location-summary-name')?.textContent === 'Market Square', 'the market selected in the town again')
     await key('Escape')
 
+    // ── Delete removes what is selected: a connection at once; a place after the confirm (its connections with it);
+    // nothing while text is being typed. "Del" shows in the menus ──
+    await js(ls => Promise.all(ls.map(l => window.api.entity.save('location', l))), [loc('shed', 'Net Shed', { parentId: 'town' })])
+    await js(c => window.api.entity.save('connection', c), { id: 'shed-path', a: 'shed', b: 'market', createdAt: now, updatedAt: now })
+    await until(() => !!document.querySelector('.location-tray-place[data-id="shed"]'), 'the shed in the strip')
+    await js(() => document.querySelector('.map-connection[data-a="inn"] .map-connection-hit').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300, button: 2 })))
+    await until(() => [...document.querySelectorAll('.location-menu button')].some(b => b.textContent === 'RemoveDel'), 'Del beside Remove in the connection\'s menu')
+    await js(() => window.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))
+    // Typing in its note: Delete is the note's.
+    await js(() => document.querySelector('.map-connection[data-a="inn"] .map-connection-hit').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })))
+    await until(() => !!document.querySelector('.location-connection-pane'), 'the connection selected')
+    await mouse('.location-connection-pane .location-description', 'dblclick')
+    await until(() => document.querySelector('.location-connection-pane .notes-prose')?.getAttribute('contenteditable') === 'true', 'the note being edited')
+    await js(() => document.querySelector('.location-connection-pane .notes-prose').focus())
+    await key('Delete')
+    await sleep(300)
+    if ((await conns()).length !== 3 || await js(() => !document.querySelector('.location-connection-pane'))) fail('Delete while typing removed the connection')
+    await js(() => document.querySelector('.location-connection-pane .notes-prose').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    await js(() => document.activeElement?.blur())
+    await key('Delete')
+    await until(() => window.api.entity.list('connection').then(cs => cs.length === 2 && !cs.some(c => c.a === 'inn')) && !document.querySelector('.location-connection-pane') && !document.querySelector('.map-connection[data-a="inn"]'), 'the connection removed by Delete')
+    // A place: the menu's Delete, with its confirm.
+    await js(() => document.querySelector('.location-tray-place[data-id="shed"]').click())
+    await until(() => document.querySelector('.location-summary .location-summary-name')?.textContent === 'Net Shed', 'the shed selected')
+    await mouse('.location-tray-place[data-id="shed"]', 'contextmenu')
+    await until(() => [...document.querySelectorAll('.location-menu button')].some(b => b.textContent === 'DeleteDel'), 'Del beside Delete in the place\'s menu')
+    await js(() => window.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))
+    await until(() => !document.querySelector('.location-menu'), 'the menu closed')
+    await js(() => document.activeElement?.blur())
+    await key('Delete')
+    await until(() => /Delete "Net Shed"\?/.test(document.querySelector('.dialog-shell')?.textContent ?? ''), 'the delete confirm')
+    if (await js(() => window.api.entity.get('location', 'shed').then(l => !l))) fail('Delete removed the place before the confirm')
+    await js(() => document.querySelector('.dialog-shell .btn-danger, .dialog-shell .btn-primary').click())
+    await until(() => Promise.all([window.api.entity.get('location', 'shed'), window.api.entity.list('connection')]).then(([l, cs]) => !l && cs.length === 1 && cs[0].b === 'abbey'), 'the shed and its connection deleted')
+    await until(() => !document.querySelector('.location-summary') && !document.querySelector('.location-tray-place[data-id="shed"]'), 'the shed gone from the page')
+
     // ── Show map to players: only pins revealed or with PCs there, named, with PC chips; it follows as PCs move ──
     await js(() => document.querySelector('.location-show-map').click())
     let player
@@ -440,7 +476,7 @@ app.whenReady().then(async () => {
     await mouse(pin('inn'), 'contextmenu')
     await until(() => !!document.querySelector('.location-menu'), 'the pin\'s menu')
     const items = await js(() => [...document.querySelectorAll('.location-menu > button, .location-menu > .location-menu-sub > button')].map(b => b.textContent).join('|'))
-    if (items !== 'Open Tidewatch InnEnter|Move PCs|Show to players|Connect to…|Move pinShift+drag|Remove from map|Delete') fail('The pin\'s menu is wrong: ' + items)
+    if (items !== 'Open Tidewatch InnEnter|Move PCs|Show to players|Connect to…|Move pinShift+drag|Remove from map|DeleteDel') fail('The pin\'s menu is wrong: ' + items)
     await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Move PCs').click())
     await until(() => document.querySelectorAll('.location-menu .location-menu-sub .record-menu button').length === 3, 'the Move PCs submenu')
     if (await js(() => [...document.querySelectorAll('.location-menu-sub .record-menu button')].map(b => b.textContent).join('|')) !== 'All PCs|Brannocin Nave|Ilsain Nave') fail('The Move PCs submenu is wrong')
@@ -500,6 +536,12 @@ app.whenReady().then(async () => {
     if (await js(() => !!document.querySelector('.location-detail .sb-header button[title^="Back to"]'))) fail('The stat block has a back button')
     await key('Escape')
     await until(() => !!document.querySelector('.location-here'), 'this location again')
+    // Delete removes the trap whose stat block the pane shows.
+    await js(() => document.querySelector('.location-trap-row').click())
+    await until(n => document.querySelector('.location-detail .sb-name')?.textContent === n, 'the trap\'s stat block again', trapName)
+    await js(() => document.activeElement?.blur())
+    await key('Delete')
+    await until(() => window.api.entity.get('location', 'town').then(l => !l.traps) && !!document.querySelector('.location-here') && !document.querySelector('.location-traps-section'), 'the trap removed by Delete')
     await js(() => document.querySelector('.location-add-treasure').click())
     await until(() => !!document.querySelector('.location-picker-treasure .location-add-currency'), 'the treasure picker')
     await key('Escape')
@@ -538,7 +580,7 @@ app.whenReady().then(async () => {
 
     // ── Deleting a place deletes its connections ──
     await js(() => window.api.entity.delete('location', 'abbey'))
-    await until(() => window.api.entity.list('connection').then(cs => cs.length === 1 && cs[0].a === 'inn'), 'the abbey\'s connection deleted with it')
+    await until(() => window.api.entity.list('connection').then(cs => cs.length === 0), 'the abbey\'s connection deleted with it')
     await until(() => !document.querySelector('.map-connection-stub'), 'the stub gone')
 
     // ── Home shows where the party is, the path of places a link each; split, each PC's place ──

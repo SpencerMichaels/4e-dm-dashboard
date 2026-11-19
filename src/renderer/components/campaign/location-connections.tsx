@@ -65,7 +65,7 @@ export function connectionMenu(c: Connection, actions: ConnectionActions): MenuI
     { label: 'One-way', checked: !!c.oneWay, title: 'It goes one way only (an arrow)', onSelect: () => void saveConnection(c, { oneWay: c.oneWay ? undefined : true }) },
     ...(c.oneWay ? [{ label: 'Reverse direction', icon: 'arrow-left-right', onSelect: () => void saveConnection(c, { a: c.b, b: c.a }) } as MenuItem] : []),
     { label: 'Note…', icon: 'notebook-pen', separated: true, onSelect: () => actions.select(c.id, true) },
-    { label: 'Remove', icon: 'trash', danger: true, separated: true, onSelect: () => void window.api.entity.delete('connection', c.id) },
+    { label: 'Remove', icon: 'trash', hint: 'Del', danger: true, separated: true, onSelect: () => void window.api.entity.delete('connection', c.id) },
   ]
 }
 
@@ -140,8 +140,10 @@ export function ConnectionPane({ connection: stored, editNote }: { connection: C
         <span className="sb-name location-connection-ends" style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
           {end(c.a)} {c.oneWay ? '→' : '↔'} {end(c.b)}
         </span>
-        <button className="sb-icon-btn location-connection-remove" style={{ marginLeft: 'auto' }} onClick={() => void window.api.entity.delete('connection', c.id)}
-          aria-label="Remove connection" title="Remove this connection"><Icon name="trash" /></button>
+        <span className="sb-header-actions">
+          <button className="sb-icon-btn location-connection-remove" onClick={() => void window.api.entity.delete('connection', c.id)}
+            aria-label="Remove connection" title="Remove this connection (Del)"><Icon name="trash" /></button>
+        </span>
       </div>
       <dl className="location-facts">
         <dt>Label</dt>

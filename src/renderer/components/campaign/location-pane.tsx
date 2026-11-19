@@ -363,13 +363,16 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: 
       <div className="sb-header" style={{ gap: 6 }}>
         {place.event
           ? <Icon name="zap" label="Event" />
-          : <InPlaceText className="sb-name location-summary-key" value={key} shown={key || '·'} label="Key" title="Double click to change the key" style={{ flex: 'none' }}
+          : <InPlaceText className="sb-name location-summary-key" value={key} shown={key || '·'} label="Key" title="Double click to change the key" style={{ flex: 'none', minWidth: 0 }}
               onCommit={text => save({ key: parseKey(text, here.keyPrefix) })} />}
         <InPlaceText className="sb-name location-summary-name" value={place.name} label="Name" title="Double click to rename" placeholder="Unnamed" style={{ flex: '0 1 auto', minWidth: 0 }}
           autoEdit={renamingId === place.id} onEditEnd={renamingId === place.id ? onRenameEnd : undefined}
           onCommit={name => { if (name) save({ name }) }} />
-        <button className="sb-icon-btn location-summary-open" onClick={() => onOpen(place.id)} aria-label="Open its page" title="Open its page (Enter, or double click)">
-          <Icon name="square-arrow-up-right-exit" /></button>
+        {/* Right after the name, as an entry's controls are (key, name, icons; nothing centred). */}
+        <span className="sb-header-actions" style={{ marginLeft: 2 }}>
+          <button className="sb-icon-btn location-summary-open" onClick={() => onOpen(place.id)} aria-label="Open its page" title="Open its page (Enter, or double click)">
+            <Icon name="square-arrow-up-right-exit" /></button>
+        </span>
       </div>
       {art && <div className="location-summary-art" style={{ backgroundImage: `url("${art}")` }} />}
       <Description className="location-summary-prose" value={place.description} onChange={description => save({ description })} />

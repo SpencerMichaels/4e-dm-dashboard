@@ -5,6 +5,8 @@
 // (location-map.tsx), and at the right one location at a time (location-pane.tsx): this one, or the place or event
 // selected. No edit mode: text is edited in place by double click, pins move by Shift+drag, a menu (right click, or ⋯)
 // holds the rest. Esc steps back one thing at a time: a field, a menu or dialog, a picker, Move pin, the selection.
+// Delete removes what is selected: a connection at once, a place or event after the menu's confirm, a trap or treasure
+// of this location shown in the pane.
 // Connections between places (location-connections.tsx) are drawn on the map, made by Shift+right drag or Connect to…,
 // and shown in the pane when selected.
 
@@ -20,7 +22,8 @@ import { Icon } from '../shared/Icon'
 import { InPlaceText } from '../shared/InPlaceText'
 import { Modal } from '../shared/Modal'
 import { ConfirmDialog } from '../shared/ConfirmDialog'
-import { useLiveRecord } from '../treasure/treasure-data'
+import { deleteTreasure, useLiveRecord } from '../treasure/treasure-data'
+import { trapKey } from './EncounterTraps'
 import { LocationPath, movePcs, useActivePcs } from './location-places'
 import { PlacesBox, hasMap, usePlacesView, type Here, type Pos } from './location-map'
 import { LocationPane, type PaneMode } from './location-pane'
@@ -144,6 +147,25 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
     return table ? 'row' : l.mapPos ? 'pin' : 'summary'
   })()
 
+  // Delete (nothing typed in, no menu or dialog open): what is selected goes. A connection at once (its ends stay); a
+  // place or event as its menu's Delete does, after the confirm; this location's trap or treasure shown in the pane.
+  const deleteSelected = (): boolean => {
+    if (mode.kind === 'connection') { void window.api.entity.delete('connection', mode.id); setMode({ kind: 'here' }); return true }
+    if (mode.kind === 'detail' && here.location) {
+      const { detail } = mode
+      if (detail.kind === 'trap' && detail.key.startsWith('here:trap:')) {
+        const rest = (here.location.traps ?? []).filter(t => trapKey(t) !== trapKey(detail.ref))
+        onSaveHere({ traps: rest.length ? rest : undefined })
+      } else if (detail.kind === 'item' && detail.key.startsWith('treasure:')) void deleteTreasure(detail.key.slice('treasure:'.length))
+      else return false
+      setMode({ kind: 'here' })
+      return true
+    }
+    const l = mode.kind === 'here' && selectedId ? latest(selectedId) : undefined
+    if (l) { setDeleting(l); return true }
+    return false
+  }
+
   // The page's keys: Esc steps back (Move pin, a picker or stat block, the selection), Enter opens the selected place,
   // Ctrl+Z puts the last pin move back, the context menu key (or Shift+F10) opens a focused place's menu.
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {})
@@ -162,6 +184,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
       return
     }
     if (typing) return
+    if (e.key === 'Delete' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) { if (deleteSelected()) e.preventDefault(); return }
     const focused = t.closest?.('.location-page [data-id]') as HTMLElement | null
     if (e.key === 'Enter' && !t.closest('button, a')) {
       const id = focused?.dataset.id ?? selectedId
@@ -204,7 +227,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
       ...(!l.event ? [{ label: 'Connect to…', icon: 'link', title: 'A way from here to another place (or Shift+right drag to a pin)', onSelect: () => connectFrom(id) } as MenuItem] : []),
       ...(!l.event && l.mapPos && map && !table ? [{ label: 'Move pin', icon: 'move', hint: 'Shift+drag', onSelect: () => { select(id); setPlacing(id) } } as MenuItem] : []),
       ...(!l.event && l.mapPos ? [{ label: 'Remove from map', icon: 'map-pin-off', onSelect: () => { undo.current.push({ id, pos: l.mapPos }); void saveLocation(l, { mapPos: undefined }) } } as MenuItem] : []),
-      { label: 'Delete', icon: 'trash', danger: true, separated: true, onSelect: () => setDeleting(l) },
+      { label: 'Delete', icon: 'trash', hint: 'Del', danger: true, separated: true, onSelect: () => setDeleting(l) },
     ]
   }
   const pageMenu = (mapOnly?: boolean): MenuItem[] => [
