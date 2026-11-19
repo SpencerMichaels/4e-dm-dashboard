@@ -5,10 +5,10 @@
 // (ConnectionActions): an end on this map is selected, any other is shown on the map holding it.
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import type { Connection, Location } from '@common/types'
+import type { Connection, ConnectionArc, Location } from '@common/types'
 import { ancestorsOf, byName } from '@common/location-tree'
 import { MARKER_RADIUS } from './location-pin'
-import { bendThrough, trimCurve, connectionBetween, connectionsOf, curveControl, curveMid, curveTangent, directionFrom, liveConnections, mapConnections, newConnection, otherEnd, reversed, stubDirections } from '@common/location-connections'
+import { arcControl, arcOf, arcPoint, arcThrough, distanceToSegment, trimCurve, connectionBetween, connectionsOf, curveTangent, directionFrom, liveConnections, mapConnections, newConnection, otherEnd, reversed, stubDirections } from '@common/location-connections'
 import { useCampaignStore } from '../../stores/campaign-store'
 import { generateId } from '@common/utils/id'
 import { Icon } from '../shared/Icon'
@@ -20,9 +20,12 @@ import type { MenuItem } from './location-menus'
 
 const now = () => new Date().toISOString()
 
+/** A change as written: an older `bend` goes, carried over into `arc` unless the change sets one. */
+const written = (c: Connection, patch: Partial<Connection>): Partial<Connection> => ({ ...patch, ...(!('arc' in patch) && { arc: arcOf(c) }), bend: undefined } as Partial<Connection>)
+
 export function saveConnection(c: Connection, patch: Partial<Connection>) {
   const latest = useCampaignStore.getState().connections.find(x => x.id === c.id) ?? c
-  return window.api.entity.save('connection', { ...latest, ...patch, updatedAt: now() })
+  return window.api.entity.save('connection', { ...latest, ...written(latest, patch), updatedAt: now() })
 }
 
 /** Connects two places; nothing when they are connected already (or one is gone, or an event). The new one, if made. */
@@ -64,8 +67,8 @@ export function connectionMenu(c: Connection, actions: ConnectionActions): MenuI
   return [
     { label: 'Secret', checked: !!c.secret, title: 'The players don\'t know of it (drawn dashed)', onSelect: () => void saveConnection(c, { secret: c.secret ? undefined : true }) },
     { label: 'One-way', checked: !!c.oneWay, title: 'It goes one way only (an arrow)', onSelect: () => void saveConnection(c, { oneWay: c.oneWay ? undefined : true }) },
-    ...(c.bend ? [{ label: 'Straighten', icon: 'minus', title: 'A straight line again', onSelect: () => void saveConnection(c, { bend: undefined }) } as MenuItem] : []),
-    ...(c.oneWay ? [{ label: 'Reverse direction', icon: 'arrow-left-right', onSelect: () => { const r = reversed(c); void saveConnection(c, { a: r.a, b: r.b, bend: r.bend }) } } as MenuItem] : []),
+    ...(arcOf(c) ? [{ label: 'Straighten', icon: 'minus', title: 'A straight line again', onSelect: () => void saveConnection(c, { arc: undefined }) } as MenuItem] : []),
+    ...(c.oneWay ? [{ label: 'Reverse direction', icon: 'arrow-left-right', onSelect: () => { const r = reversed(c); void saveConnection(c, { a: r.a, b: r.b, arc: r.arc }) } } as MenuItem] : []),
     { label: 'Note…', icon: 'notebook-pen', separated: true, onSelect: () => actions.select(c.id, true) },
     { label: 'Remove', icon: 'trash', hint: 'Del', danger: true, separated: true, onSelect: () => void window.api.entity.delete('connection', c.id) },
   ]
@@ -123,7 +126,8 @@ export function ConnectedTo({ id, terse, none = null }: { id: string; terse?: bo
 
 /** A connection selected: its ends (links), label (double click), Secret, One-way (and Reverse), its note; remove in its header. */
 export function ConnectionPane({ connection: stored, editNote }: { connection: Connection; editNote?: number }) {
-  const [c, save] = useLiveRecord(stored, 'connection')
+  const [c, liveSave] = useLiveRecord(stored, 'connection')
+  const save = (patch: Partial<Connection>) => liveSave(written(c, patch))
   const locations = useCampaignStore(s => s.locations)
   const actions = useContext(ConnectionActionsContext)
   const name = (id: string) => locations.find(l => l.id === id)?.name || 'Unnamed location'
@@ -221,13 +225,13 @@ type Pt = { x: number; y: number }
 
 /** A stub's length on screen, from its marker's rim. */
 const STUB = 46
-/** A bend released within this many pixels of straight is straight. */
+/** An arc released within this many pixels of the straight segment is straight. */
 const SNAP = 6
 
 /**
  * The lines between pins and the stubs off the map, an SVG layer under the pins, and their labels (HTML, upright,
- * screen-sized). A line may bend into an arc (`Connection.bend`, @common/location-connections): Shift+drag on it bends
- * it (its middle follows the pointer), and released nearly straight it is straight again.
+ * screen-sized). A line may bend into an arc (`Connection.arc`, @common/location-connections): Shift+drag on it moves
+ * the arc's point to the pointer (the curve passes through it), and released nearly straight it is straight again.
  */
 export function ConnectionLayer({ parentId, posOf, project, unproject, img, box, selectedId, draft, panned, onSelect, onMenu, onFollow }: {
   parentId: string | undefined
@@ -253,8 +257,8 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, box,
   // The connection whose new label is being typed (double click on a line without one).
   const [labelling, setLabelling] = useState<string | null>(null)
   const svg = useRef<SVGSVGElement>(null)
-  // A line being bent (Shift+drag): its bend as it goes, kept after the release until the saved one comes back.
-  const [bending, setBending] = useState<{ id: string; bend: number | undefined; done?: boolean } | null>(null)
+  // A line being bent (Shift+drag): its arc as it goes, kept after the release until the saved one comes back.
+  const [bending, setBending] = useState<{ id: string; arc: ConnectionArc | undefined; done?: boolean } | null>(null)
   const connections = useCampaignStore(s => s.connections)
   useEffect(() => setBending(b => b?.done ? null : b), [connections])
   // A place's point on the screen: its marker's centre. Lines run between centres, drawn from rim to rim.
@@ -267,10 +271,10 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, box,
   const drawn = lines.flatMap(({ connection: c, a, b }) => {
     const pa = posOf(a as Location), pb = posOf(b as Location)
     if (!pa || !pb) return []
-    const bend = bending?.id === c.id ? bending.bend : c.bend
+    const arc = bending?.id === c.id ? bending.arc : arcOf(c)
     const p = project(pa), q = project(pb)
-    const ctl = bend ? project(curveControl(pa, pb, bend, img)) : null
-    return [{ c, pa, pb, bend, p, q, ctl, mid: project(curveMid(pa, pb, bend, img)), shown: trimCurve(p, ctl ?? { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, q, MARKER_RADIUS) }]
+    const ctl = arc ? project(arcControl(pa, pb, arc, img)) : null
+    return [{ c, pa, pb, p, q, ctl, mid: project(arcPoint(pa, pb, arc, img)), shown: trimCurve(p, ctl ?? { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, q, MARKER_RADIUS) }]
   })
   const startBend = (e: React.PointerEvent, c: Connection, pa: Pt, pb: Pt) => {
     if (e.button !== 0 || !e.shiftKey) return
@@ -279,21 +283,24 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, box,
     const r = svg.current!.getBoundingClientRect()
     const start = { x: e.clientX, y: e.clientY }
     let moved = false
-    let bend = c.bend ?? 0
+    // The arc's point goes where the pointer is.
+    let at = { x: e.clientX - r.left, y: e.clientY - r.top }
     const move = (ev: PointerEvent) => {
       if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 3) return
       moved = true
-      bend = bendThrough(pa, pb, unproject({ x: ev.clientX - r.left, y: ev.clientY - r.top }), img)
-      setBending({ id: c.id, bend })
+      at = { x: ev.clientX - r.left, y: ev.clientY - r.top }
+      setBending({ id: c.id, arc: arcThrough(pa, pb, unproject(at), img) })
     }
     const up = () => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       if (!moved) return
-      const a = project(pa), b = project(pb)
-      const final = Math.abs(bend) * Math.hypot(b.x - a.x, b.y - a.y) < SNAP ? undefined : Math.round(bend * 10000) / 10000
-      setBending({ id: c.id, bend: final, done: true })
-      void saveConnection(c, { bend: final })
+      // Dropped within a few pixels of the straight segment: straight.
+      const round = (n: number) => Math.round(n * 10000) / 10000
+      const arc = arcThrough(pa, pb, unproject(at), img)
+      const final = distanceToSegment(at, project(pa), project(pb)) < SNAP ? undefined : { along: round(arc.along), across: round(arc.across) }
+      setBending({ id: c.id, arc: final, done: true })
+      void saveConnection(c, { arc: final })
     }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)

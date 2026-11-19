@@ -370,7 +370,7 @@ app.whenReady().then(async () => {
     await typeInPlace('Harbour Road')
     await until(() => window.api.entity.list('connection').then(cs => cs[0].label === 'Harbour Road') && document.querySelector('.location-map .map-connection-label')?.textContent === 'Harbour Road', 'the label changed')
     if (await js(() => window.api.entity.list('location').then(ls => ls.length)) !== 10) fail('Double clicks on a line or its label made a place')
-    // ── Arcs: Shift+drag on a line bends it (its middle follows the pointer), a plain drag pans; the label sits at the
+    // ── Arcs: Shift+drag on a line bends it (the arc passes through where it is dropped), a plain drag pans; the label sits at the
     // arc's middle; the shape keeps through a turn and a pin moved; released nearly straight it is straight; Straighten ──
     const arc = () => js(() => {
       const g = document.querySelector('.map-connection[data-a="market"]').dataset, r = document.querySelector('.location-map').getBoundingClientRect()
@@ -390,20 +390,30 @@ app.whenReady().then(async () => {
       window.dispatchEvent(ev('pointermove', to.x, to.y))
       window.dispatchEvent(ev('pointerup', to.x, to.y))
     }, ...(a => [{ x: a.left + a.m.x, y: a.top + a.m.y }, to(a), shiftKey])(await arc()))
-    const bendOf = () => js(() => window.api.entity.list('connection').then(cs => cs.find(c => c.a === 'market')?.bend ?? null))
+    const arcOf = () => js(() => window.api.entity.list('connection').then(cs => cs.find(c => c.a === 'market')?.arc ?? null))
     // A plain drag on the line pans the map.
     const panFrom = await mapView()
     await lineDrag(a => ({ x: a.left + a.m.x + 40, y: a.top + a.m.y + 30 }), false)
     await until(v => Math.abs(+document.querySelector('.location-map').dataset.x - v.x - 40) < 0.5, 'a plain drag on a line panning', panFrom)
-    if (await bendOf() !== null) fail('A plain drag bent the line')
+    if (await arcOf() !== null) fail('A plain drag bent the line')
     await js(() => document.querySelector('.location-map-tools [aria-label="Fit"]').click())
     await sleep(200)
     // Shift+drag 40px to one side of the line's middle.
     await lineDrag(a => ({ x: a.left + a.c.x + a.n.x * 40, y: a.top + a.c.y + a.n.y * 40 }), true)
-    await until(() => window.api.entity.list('connection').then(cs => !!cs.find(c => c.a === 'market')?.bend), 'the bend saved')
-    const bent = await arc()
+    await until(() => window.api.entity.list('connection').then(cs => !!cs.find(c => c.a === 'market')?.arc), 'the arc saved')
+    let bent = await arc()
     if (Math.abs(bent.ratio * bent.len - 40) > 2 || !await js(() => document.querySelector('.map-connection[data-a="market"]').classList.contains('bent'))) fail('The arc\'s middle is not where it was dragged: ' + JSON.stringify(bent))
     if (bent.label == null || bent.label > 12) fail('The label does not follow the arc\'s middle: ' + JSON.stringify(bent))
+    // Off-centre: dropped a quarter of the way from the market, the curve passes through that point, the label there.
+    const quarter = a => ({ x: a.p.x + (a.q.x - a.p.x) * 0.25 + a.n.x * 30, y: a.p.y + (a.q.y - a.p.y) * 0.25 + a.n.y * 30 })
+    const dropAt = quarter(await arc())
+    await lineDrag(a => ({ x: a.left + quarter(a).x, y: a.top + quarter(a).y }), true)
+    await until(() => window.api.entity.list('connection').then(cs => { const r = cs.find(c => c.a === 'market')?.arc; return !!r && Math.abs(r.along - 0.25) < 0.02 && !('bend' in cs.find(c => c.a === 'market')) }), 'an off-centre arc saved')
+    bent = await arc()
+    if (Math.hypot(bent.m.x - dropAt.x, bent.m.y - dropAt.y) > 1) fail('The curve does not pass through the point dropped: ' + JSON.stringify({ m: bent.m, dropAt }))
+    if (bent.label == null || bent.label > 12) fail('The label is not at the arc\'s point: ' + JSON.stringify(bent))
+    // The drawn curve passes through it: its point at t = ½ (of the untrimmed curve, symmetric trimming aside) is near.
+    if (await js(p => { const el = document.querySelector('.map-connection[data-a="market"] .map-connection-line'); const len = el.getTotalLength(); let best = 1e9; for (let i = 0; i <= 200; i++) { const q = el.getPointAtLength(len * i / 200); best = Math.min(best, Math.hypot(q.x - p.x, q.y - p.y)) } return best }, dropAt) > 1.5) fail('The drawn curve misses the point dropped')
     // The same shape through a whole turn round, and with a pin moved (then put back).
     for (let turn = 0; turn < 4; turn++) {
       const was = await js(() => +document.querySelector('.location-map').dataset.rotation)
@@ -421,17 +431,17 @@ app.whenReady().then(async () => {
     await until(() => window.api.entity.get('location', 'inn').then(l => l.mapPos.x === 0.25 && l.mapPos.y === 0.65), 'the inn put back')
     // Released within a few pixels of straight: straight again.
     await lineDrag(a => ({ x: a.left + a.c.x + a.n.x * 3, y: a.top + a.c.y + a.n.y * 3 }), true)
-    await until(() => window.api.entity.list('connection').then(cs => cs.find(c => c.a === 'market')?.bend === undefined), 'the line straight again')
+    await until(() => window.api.entity.list('connection').then(cs => cs.find(c => c.a === 'market')?.arc === undefined), 'the line straight again')
     // Straighten in its menu.
     await lineDrag(a => ({ x: a.left + a.c.x - a.n.x * 30, y: a.top + a.c.y - a.n.y * 30 }), true)
-    await until(() => window.api.entity.list('connection').then(cs => !!cs.find(c => c.a === 'market')?.bend), 'bent the other way')
+    await until(() => window.api.entity.list('connection').then(cs => !!cs.find(c => c.a === 'market')?.arc), 'bent the other way')
     await js(() => document.querySelector('.map-connection .map-connection-hit').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300, button: 2 })))
     await until(() => [...document.querySelectorAll('.location-menu button')].some(b => b.textContent === 'Straighten'), 'Straighten in the menu')
     await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Straighten').click())
-    await until(() => window.api.entity.list('connection').then(cs => cs.find(c => c.a === 'market')?.bend === undefined) && !document.querySelector('.map-connection.bent'), 'straightened')
+    await until(() => window.api.entity.list('connection').then(cs => cs.find(c => c.a === 'market')?.arc === undefined) && !document.querySelector('.map-connection.bent'), 'straightened')
     // Left bent for what follows (and its screenshot).
     await lineDrag(a => ({ x: a.left + a.c.x + a.n.x * 45, y: a.top + a.c.y + a.n.y * 45 }), true)
-    await until(() => window.api.entity.list('connection').then(cs => !!cs.find(c => c.a === 'market')?.bend), 'bent again')
+    await until(() => window.api.entity.list('connection').then(cs => !!cs.find(c => c.a === 'market')?.arc), 'bent again')
     // Right click the line: Secret dashes it, One-way gives it an arrow, Reverse direction turns it round.
     const lineMenu = async item => {
       await js(() => document.querySelector('.map-connection .map-connection-hit').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300, button: 2 })))

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Connection } from './types'
-import { bendThrough, trimCurve, canConnect, connectionBetween, connectionsOf, curveControl, curveMid, curveTangent, directionFrom, liveConnections, mapConnections, newConnection, otherEnd, reversed, stubDirections } from './location-connections'
+import { arcControl, arcOf, arcPoint, arcThrough, distanceToSegment, trimCurve, canConnect, connectionBetween, connectionsOf, curveTangent, directionFrom, liveConnections, mapConnections, newConnection, otherEnd, reversed, stubDirections, withoutBend } from './location-connections'
 import { toImage, toScreen } from './location-map'
 
 const loc = (id: string, more: { parentId?: string; mapPos?: { x: number; y: number }; event?: boolean } = {}) => ({ id, name: id, ...more })
@@ -56,7 +56,7 @@ describe('location connections', () => {
     expect(directionFrom(path, 'abbey')).toBe('in')
     expect(directionFrom(all[0], 'inn')).toBe('both')
     expect(directionFrom(reversed(path), 'abbey')).toBe('out')
-    expect(reversed({ ...path, bend: 0.2 }).bend).toBe(-0.2)
+    expect(reversed({ ...path, arc: { along: 0.5, across: 0.2 } }).arc).toEqual({ along: 0.5, across: -0.2 })
   })
 
   it('points stubs outward from the map\'s centre, fanned out around that', () => {
@@ -76,45 +76,69 @@ describe('location connections', () => {
   })
 })
 
-describe('bent connections', () => {
+describe('arcs', () => {
   const square = { w: 100, h: 100 }
-  it('puts the midpoint to the left of a→b for a positive bend, and the control point twice as far', () => {
+  const a = { x: 0, y: 0.5 }, b = { x: 1, y: 0.5 }
+  it('puts the arc\'s point along a→b and to its left for a positive across, the curve through it', () => {
     // East from (0, 0.5) to (1, 0.5): left is up (y down).
-    const a = { x: 0, y: 0.5 }, b = { x: 1, y: 0.5 }
-    expect(curveMid(a, b, 0.25, square)).toEqual({ x: 0.5, y: 0.25 })
-    expect(curveControl(a, b, 0.25, square)).toEqual({ x: 0.5, y: 0 })
-    expect(curveMid(a, b, -0.25, square)).toEqual({ x: 0.5, y: 0.75 })
-    expect(curveMid(a, b, undefined, square)).toEqual({ x: 0.5, y: 0.5 })
-    expect(bendThrough(a, b, { x: 0.3, y: 0.25 }, square)).toBeCloseTo(0.25)
-    expect(bendThrough(a, b, { x: 0.3, y: 0.5 }, square)).toBeCloseTo(0)
+    expect(arcPoint(a, b, { along: 0.5, across: 0.25 }, square)).toEqual({ x: 0.5, y: 0.25 })
+    expect(arcPoint(a, b, { along: 0.2, across: -0.25 }, square)).toEqual({ x: 0.2, y: 0.75 })
+    expect(arcPoint(a, b, undefined, square)).toEqual({ x: 0.5, y: 0.5 })
+    // Control = 2P − (A+B)/2: the curve's middle (t = ½) is P.
+    const arc = { along: 0.2, across: 0.3 }
+    const c = arcControl(a, b, arc, square), mid = { x: 0.25 * a.x + 0.5 * c.x + 0.25 * b.x, y: 0.25 * a.y + 0.5 * c.y + 0.25 * b.y }
+    const pt = arcPoint(a, b, arc, square)
+    expect(mid.x).toBeCloseTo(pt.x)
+    expect(mid.y).toBeCloseTo(pt.y)
+    const back = arcThrough(a, b, { x: 0.2, y: 0.2 }, square)
+    expect(back.along).toBeCloseTo(0.2)
+    expect(back.across).toBeCloseTo(0.3)
   })
 
   it('works in the image\'s pixels, whatever its proportions', () => {
-    // A 200x100 image: a→b is 200px long, a bend of 0.25 is 50px up, half the height.
-    const a = { x: 0, y: 0.5 }, b = { x: 1, y: 0.5 }
-    expect(curveMid(a, b, 0.25, { w: 200, h: 100 })).toEqual({ x: 0.5, y: 0 })
-    // A diagonal: the midpoint's offset is perpendicular in pixels, and bendThrough reads it back.
+    // A 200x100 image: a→b is 200px long; across 0.25 is 50px up, half the height.
+    expect(arcPoint(a, b, { along: 0.5, across: 0.25 }, { w: 200, h: 100 })).toEqual({ x: 0.5, y: 0 })
     const c = { x: 0.1, y: 0.2 }, d = { x: 0.7, y: 0.9 }, img = { w: 300, h: 120 }
-    const m = curveMid(c, d, 0.3, img)
-    const dot = ((m.x - (c.x + d.x) / 2) * img.w) * ((d.x - c.x) * img.w) + ((m.y - (c.y + d.y) / 2) * img.h) * ((d.y - c.y) * img.h)
-    expect(dot).toBeCloseTo(0)
-    expect(bendThrough(c, d, m, img)).toBeCloseTo(0.3)
+    const p = arcPoint(c, d, { along: 0.3, across: 0.4 }, img)
+    const r = arcThrough(c, d, p, img)
+    expect(r.along).toBeCloseTo(0.3)
+    expect(r.across).toBeCloseTo(0.4)
   })
 
   it('keeps its shape on the screen under a turn, a zoom and a pan', () => {
-    const img = { w: 900, h: 600 }, a = { x: 0.45, y: 0.4 }, b = { x: 0.25, y: 0.65 }
+    const img = { w: 900, h: 600 }, pa = { x: 0.45, y: 0.4 }, pb = { x: 0.25, y: 0.65 }, arc = { along: 0.3, across: 0.2 }
     for (const rotation of [0, 90, 180, 270]) {
       const view = { scale: 0.7, x: 30, y: -12 }
-      const sa = toScreen(a, img, rotation, view), sb = toScreen(b, img, rotation, view)
-      // The same construction on the screen (square pixels) gives the midpoint drawn there.
-      const want = curveMid(sa, sb, 0.2, { w: 1, h: 1 })
-      const got = toScreen(curveMid(a, b, 0.2, img), img, rotation, view)
+      const sa = toScreen(pa, img, rotation, view), sb = toScreen(pb, img, rotation, view)
+      // The same construction on the screen (square pixels) gives the point drawn there.
+      const want = arcPoint(sa, sb, arc, { w: 1, h: 1 })
+      const got = toScreen(arcPoint(pa, pb, arc, img), img, rotation, view)
       expect(got.x).toBeCloseTo(want.x)
       expect(got.y).toBeCloseTo(want.y)
-      // And a point on the screen reads back as the same bend.
-      expect(bendThrough(a, b, toImage(got, img, rotation, view), img)).toBeCloseTo(0.2)
+      // And a point on the screen reads back as the same arc.
+      const back = arcThrough(pa, pb, toImage(got, img, rotation, view), img)
+      expect(back.along).toBeCloseTo(0.3)
+      expect(back.across).toBeCloseTo(0.2)
     }
     expect(curveTangent({ x: 0, y: 0 }, { x: 3, y: 4 })).toEqual({ x: 0.6, y: 0.8 })
+  })
+
+  it('reads an older bend as an arc, keeps the shape when reversed, and measures straightness', () => {
+    const c = { id: 'x', a: 'p', b: 'q', createdAt: '', updatedAt: '', bend: 0.2 }
+    expect(arcOf(c)).toEqual({ along: 0.5, across: 0.2 })
+    const written = withoutBend(c) as Record<string, unknown>
+    expect('bend' in written).toBe(false)
+    expect(written.arc).toEqual({ along: 0.5, across: 0.2 })
+    const r = reversed({ ...c, bend: undefined, arc: { along: 0.3, across: 0.2 } }) as Record<string, unknown>
+    expect(r.arc).toEqual({ along: 0.7, across: -0.2 })
+    expect('bend' in r).toBe(false)
+    // The same point either way round.
+    const img = { w: 300, h: 200 }, pa = { x: 0.1, y: 0.2 }, pb = { x: 0.8, y: 0.6 }
+    const one = arcPoint(pa, pb, { along: 0.3, across: 0.2 }, img), other = arcPoint(pb, pa, { along: 0.7, across: -0.2 }, img)
+    expect(one.x).toBeCloseTo(other.x)
+    expect(one.y).toBeCloseTo(other.y)
+    expect(distanceToSegment({ x: 5, y: 3 }, { x: 0, y: 0 }, { x: 10, y: 0 })).toBeCloseTo(3)
+    expect(distanceToSegment({ x: 14, y: 3 }, { x: 0, y: 0 }, { x: 10, y: 0 })).toBeCloseTo(5)
   })
 })
 

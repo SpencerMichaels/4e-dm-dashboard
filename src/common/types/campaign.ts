@@ -61,6 +61,8 @@ export interface Location {
  * toward a place off that map. Places only, never events; any two places, not only two on one map. DM only: never
  * sent to the Player window. One file each in `connections/`.
  */
+export interface ConnectionArc { along: number; across: number }
+
 export interface Connection {
   id: string
   /** Its ends, location ids; a one-way connection goes from `a` to `b`. */
@@ -73,10 +75,11 @@ export interface Connection {
   /** A note (Markdown, like a description). */
   note?: string
   /**
-   * Drawn as an arc: its midpoint off the straight line's middle by this fraction of the a→b length, to the left of
-   * a→b (negative: the right), in the map image's pixels; none or 0 is straight (@common/location-connections).
+   * Drawn as an arc through a point given relative to a→b, in the map image's pixels, as fractions of the a→b length:
+   * `along` it (0 at a, 1 at b) and `across` it (positive: to the left of a→b). None is straight
+   * (@common/location-connections; an older `bend` reads as `{ along: 0.5, across: bend }`, `arcOf`).
    */
-  bend?: number
+  arc?: ConnectionArc
   createdAt: string
   updatedAt: string
 }

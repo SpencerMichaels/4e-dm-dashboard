@@ -3,7 +3,7 @@
 // toward the place off the map. Places only, never events; any two places, not only two on one map. DM only. Shared by
 // main (deleting a location deletes its connections) and the renderer (the location page).
 
-import type { Connection, Location } from './types'
+import type { Connection, ConnectionArc, Location } from './types'
 import { placesIn } from './location-map'
 
 type Place = Pick<Location, 'id' | 'name' | 'parentId' | 'event' | 'key' | 'mapPos'>
@@ -45,8 +45,23 @@ export function newConnection(connections: readonly Pick<Connection, 'a' | 'b'>[
   return canConnect(connections, locations, a, b) ? { id, a, b, createdAt: now, updatedAt: now } : null
 }
 
-/** Its ends the other way round (Reverse direction), its arc kept where it was (a bend is to the left of a→b). */
-export const reversed = <C extends Connection>(c: C): C => ({ ...c, a: c.b, b: c.a, bend: c.bend ? -c.bend : undefined })
+/** Its ends the other way round (Reverse direction), its arc kept where it was (its point is given from a). */
+export function reversed<C extends Connection>(c: C): C {
+  const arc = arcOf(c)
+  return { ...withoutBend(c), a: c.b, b: c.a, arc: arc && { along: 1 - arc.along, across: -arc.across } }
+}
+
+/** Its arc: `arc`, or an older file's `bend` (a midpoint offset across a→b) read as one. */
+export function arcOf(c: Connection & { bend?: number }): ConnectionArc | undefined {
+  return c.arc ?? (c.bend ? { along: 0.5, across: c.bend } : undefined)
+}
+
+/** A connection as written: its arc in `arc`, never an older `bend` beside it. */
+export function withoutBend<C extends Connection>(c: C & { bend?: number }): C {
+  if (!('bend' in c)) return c
+  const { bend: _, ...rest } = c
+  return { ...rest, arc: arcOf(c) } as C
+}
 
 export interface MapConnections<C> {
   /** Both ends are pins on this map: a line between them. */
@@ -97,11 +112,11 @@ export function stubDirections(at: { x: number; y: number }, centre: { x: number
   })
 }
 
-// ── Bent lines ──
-// A connection may bend into an arc (`Connection.bend`): a quadratic curve whose midpoint lies off the straight line's
-// middle by `bend` times the a→b length, perpendicular to it, to the left of a→b (positive) or the right (negative).
-// It is worked out in the map image's pixels (the 0-1 positions times its size), so the arc keeps its shape whatever
-// the image's proportions, and a zoom, a pan, a turn (toScreen) or a pin moved keeps it, being relative.
+// ── Arcs ──
+// A connection may bend into an arc (`Connection.arc`): a quadratic curve through a point given relative to a→b,
+// `along` it and `across` it (to the left positive) as fractions of its length. It is worked out in the map image's
+// pixels (the 0-1 positions times its size), so the arc keeps its shape whatever the image's proportions, and a zoom,
+// a pan, a turn (toScreen) or a pin moved keeps it, being relative.
 
 type Pt = { x: number; y: number }
 type Size = { w: number; h: number }
@@ -113,27 +128,35 @@ function normal(a: Pt, b: Pt, img: Size): { n: Pt; len: number } {
   return { n: len ? { x: dy / len, y: -dx / len } : { x: 0, y: 0 }, len }
 }
 
-/** The curve's midpoint (0-1 image positions in and out): the middle of a→b, moved by `bend`. */
-export function curveMid(a: Pt, b: Pt, bend: number | undefined, img: Size): Pt {
+/** The arc's point (0-1 image positions in and out); the middle of a→b when straight. */
+export function arcPoint(a: Pt, b: Pt, arc: ConnectionArc | undefined, img: Size): Pt {
   const { n, len } = normal(a, b, img)
-  const k = (bend ?? 0) * len
-  return { x: (a.x + b.x) / 2 + n.x * k / img.w, y: (a.y + b.y) / 2 + n.y * k / img.h }
+  const along = arc?.along ?? 0.5, k = (arc?.across ?? 0) * len
+  return { x: a.x + (b.x - a.x) * along + n.x * k / img.w, y: a.y + (b.y - a.y) * along + n.y * k / img.h }
 }
 
-/** The quadratic curve's control point: twice the midpoint's offset, so the curve passes through curveMid. */
-export function curveControl(a: Pt, b: Pt, bend: number | undefined, img: Size): Pt {
-  const m = curveMid(a, b, bend, img)
+/** The quadratic curve's control point: 2P − (A+B)/2, so the curve passes through the arc's point (at its middle, t = ½). */
+export function arcControl(a: Pt, b: Pt, arc: ConnectionArc | undefined, img: Size): Pt {
+  const m = arcPoint(a, b, arc, img)
   return { x: 2 * m.x - (a.x + b.x) / 2, y: 2 * m.y - (a.y + b.y) / 2 }
 }
 
-/** The bend that puts the curve's midpoint level with `p` (its signed distance from the a–b line, over a→b's length). */
-export function bendThrough(a: Pt, b: Pt, p: Pt, img: Size): number {
+/** The arc through `p` (0-1 image positions): where it lies along a→b and across it, as fractions of its length. */
+export function arcThrough(a: Pt, b: Pt, p: Pt, img: Size): ConnectionArc {
   const { n, len } = normal(a, b, img)
-  if (!len) return 0
-  return ((p.x - a.x) * img.w * n.x + (p.y - a.y) * img.h * n.y) / len
+  if (!len) return { along: 0.5, across: 0 }
+  const dx = (p.x - a.x) * img.w, dy = (p.y - a.y) * img.h
+  return { along: (dx * (b.x - a.x) * img.w + dy * (b.y - a.y) * img.h) / len / len, across: (dx * n.x + dy * n.y) / len }
 }
 
-/** The curve's direction at its midpoint (a unit vector in the space the points are in): a quadratic's is a→b's there. */
+/** How far `p` is from the segment a–b (any one space: the screen's pixels for snapping an arc straight). */
+export function distanceToSegment(p: Pt, a: Pt, b: Pt): number {
+  const dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy
+  const t = l2 ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2)) : 0
+  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy)
+}
+
+/** The curve's direction at the arc's point (a unit vector in the space the points are in): a quadratic's at its middle is a→b's. */
 export function curveTangent(a: Pt, b: Pt): Pt {
   const d = Math.hypot(b.x - a.x, b.y - a.y) || 1
   return { x: (b.x - a.x) / d, y: (b.y - a.y) / d }
