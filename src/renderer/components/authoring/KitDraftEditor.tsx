@@ -11,7 +11,7 @@ import { DiseaseStatblock } from '../disease/DiseaseStatblock'
 import { TemplateStatblock } from '../template/TemplateStatblock'
 import { ThemeStatblock } from '../theme/ThemeStatblock'
 import { ChallengeStatblock } from '../challenge/ChallengeStatblock'
-import { Dnd4eItemEditor } from '../campaign/Dnd4eItemEditor'
+import { Dnd4eItemEditor } from '../adventure/Dnd4eItemEditor'
 import { draftToItemEditor, itemEditorChanges } from '@common/authoring/item-editor-adapter'
 import { useLiveEdits, type EditStatus } from './live-edits'
 

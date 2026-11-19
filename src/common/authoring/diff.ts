@@ -100,13 +100,13 @@ export function describeChanges(before: Version, after: Version, limit = 60): Fi
 
 const DRAFT_FIELDS = { intent: 'Design intent', decisions: 'Decisions', recipe: 'Numeric recipe' } as const
 
-/** Content changes plus the draft's own fields (intent, decisions, recipe, campaigns). */
+/** Content changes plus the draft's own fields (intent, decisions, recipe, adventures). */
 export function describeDraftChanges(before: Draft, after: Draft, limit = 60): FieldChange[] {
   const out = describeChanges(before, after, limit)
   for (const [key, label] of Object.entries(DRAFT_FIELDS) as [keyof typeof DRAFT_FIELDS, string][]) {
     if (!same(before[key], after[key])) out.push({ label, change: 'changed', before: showValue(before[key]), after: showValue(after[key]) })
   }
-  const campaigns = (d: Draft) => d.destinations.map(x => x.id).sort()
-  if (!same(campaigns(before), campaigns(after))) out.push({ label: 'Campaigns to save to', change: 'changed' })
+  const adventures = (d: Draft) => d.destinations.map(x => x.id).sort()
+  if (!same(adventures(before), adventures(after))) out.push({ label: 'Adventures to save to', change: 'changed' })
   return out.slice(0, limit)
 }

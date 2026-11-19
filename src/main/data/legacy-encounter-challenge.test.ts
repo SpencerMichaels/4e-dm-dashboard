@@ -5,7 +5,7 @@ import { join } from 'path'
 import { migrateLegacyEncounterChallenges } from './legacy-encounter-challenge'
 
 describe('legacy encounter challenges', () => {
-  it('turns an inline challenge into a campaign record and a row, keeping its progress', async () => {
+  it('turns an inline challenge into an adventure record and a row, keeping its progress', async () => {
     const root = mkdtempSync(join(tmpdir(), 'legacy-challenge-'))
     const encounters = join(root, 'encounters'), challenges = join(root, 'challenges')
     mkdirSync(encounters)

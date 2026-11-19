@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react'
 import { create } from 'zustand'
 import type { Treasure } from '@common/types'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { Modal } from '../shared/Modal'
 import { useItemFacts } from './item-refs'
 import { gp, saveTreasure } from './treasure-data'
@@ -22,7 +22,7 @@ const usePending = create<{ pending: Pending | null }>(() => ({ pending: null })
 const at = (t: Treasure, place: GrantPlace) => 'locationId' in place ? t.locationId === place.locationId : t.questId === place.questId
 
 /** The treasure at `place` not yet found. */
-export const ungranted = (place: GrantPlace) => useCampaignStore.getState().treasures.filter(t => at(t, place) && !t.found)
+export const ungranted = (place: GrantPlace) => useAdventureStore.getState().treasures.filter(t => at(t, place) && !t.found)
 
 /**
  * Offers to grant `place`'s treasure not yet found. Resolves `none` at once when there is none; otherwise when the DM

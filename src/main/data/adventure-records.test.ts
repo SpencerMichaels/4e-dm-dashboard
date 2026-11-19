@@ -4,24 +4,24 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import type { Trap } from '@kit'
 import { scaffold } from '@common/authoring/core'
-import { checkRecord, newRecord, RECORD_TYPES } from '@common/campaign-records'
+import { checkRecord, newRecord, RECORD_TYPES } from '@common/adventure-records'
 
-const root = mkdtempSync(join(tmpdir(), 'campaign-records-'))
+const root = mkdtempSync(join(tmpdir(), 'adventure-records-'))
 vi.mock('electron', () => ({ app: { getPath: () => root } }))
-const store = await import('./campaign-store')
+const store = await import('./adventure-store')
 afterAll(() => rmSync(root, { recursive: true, force: true }))
 
-describe('kit-native campaign records', () => {
-  it('creates a folder per record type in new campaigns', async () => {
-    const c = await store.createCampaign('Records')
-    for (const dir of ['traps', 'diseases', 'templates', 'themes']) expect(existsSync(join(root, 'campaigns', c.id, dir))).toBe(true)
+describe('kit-native adventure records', () => {
+  it('creates a folder per record type in new adventures', async () => {
+    const c = await store.createAdventure('Records')
+    for (const dir of ['traps', 'diseases', 'templates', 'themes']) expect(existsSync(join(root, 'adventures', c.id, dir))).toBe(true)
   })
 
   it('saves, lists, reads, and deletes records as human-readable envelopes', async () => {
     const trap = scaffold('trap', 'Poisoned needle', 3) as Trap
     const record = newRecord('needle', trap, '2026-11-12T00:00:00.000Z', 'published/trap/42')
     await store.saveEntity('trap', record)
-    const file = join(root, 'campaigns', store.getActiveCampaignId()!, 'traps', 'needle.json')
+    const file = join(root, 'adventures', store.getActiveAdventureId()!, 'traps', 'needle.json')
     const onDisk = JSON.parse(readFileSync(file, 'utf8'))
     expect(onDisk).toEqual({ id: 'needle', createdAt: record.createdAt, updatedAt: record.updatedAt, basedOn: 'published/trap/42', content: { ...trap, id: 'needle' } })
     expect(readFileSync(file, 'utf8')).toContain('\n  "content": {')
@@ -42,8 +42,8 @@ describe('kit-native campaign records', () => {
     expect((await store.getEntity<any>('disease', 'd2')).content.name).toBe('Half-written')
   })
 
-  it('lists records from campaigns made before the record folders existed', async () => {
-    rmSync(join(root, 'campaigns', store.getActiveCampaignId()!, 'templates'), { recursive: true })
+  it('lists records from adventures made before the record folders existed', async () => {
+    rmSync(join(root, 'adventures', store.getActiveAdventureId()!, 'templates'), { recursive: true })
     expect(await store.listEntities('template')).toEqual([])
     expect(RECORD_TYPES).toEqual(['creature', 'item', 'trap', 'disease', 'template', 'theme', 'challenge'])
     expect(() => checkRecord('trap', null)).toThrow('needs an id')

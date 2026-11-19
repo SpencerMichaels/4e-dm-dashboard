@@ -11,7 +11,7 @@ import { SettingsModal } from './SettingsModal'
 import { GrantTreasureHost } from '../treasure/grant'
 import styles from './AppShell.module.css'
 import { useAuthoringStore } from '../../stores/authoring-store'
-import { recordTypeFor } from '@common/campaign-records'
+import { recordTypeFor } from '@common/adventure-records'
 import type { Draft } from '@common/authoring/types'
 
 export function AppShell() {

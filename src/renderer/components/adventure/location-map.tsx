@@ -14,7 +14,7 @@
 import { useContext, useEffect, useRef, useState } from 'react'
 import type { Location } from '@common/types'
 import { duplicateKeys, fitView, isDuplicateKey, keyLabel, parseKey, toImage, toScreen, zoomAt, type MapView } from '@common/location-map'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { useImage } from '../../hooks/use-image'
 import { useEncounterXp } from '../rewards/encounter-xp'
 import { useParty } from '../treasure/treasure-data'
@@ -28,7 +28,7 @@ import { ConnectedTo, ConnectionActionsContext, ConnectionLayer } from './locati
 
 export type Pos = { x: number; y: number }
 
-/** The place a page shows: a location, or the campaign's top level (`id` undefined). */
+/** The place a page shows: a location, or the adventure's top level (`id` undefined). */
 export interface Here {
   id: string | undefined
   name: string
@@ -37,7 +37,7 @@ export interface Here {
   mapSketch?: boolean
   mapRotation?: number
   keyPrefix?: string
-  /** Its parent's id and name (none at the top level; the campaign's for a top-level place). */
+  /** Its parent's id and name (none at the top level; the adventure's for a top-level place). */
   up?: { id: string | undefined; name: string }
 }
 
@@ -80,7 +80,7 @@ export interface PlacesProps {
   onSetMap: (patch: { mapImageId?: string; mapSketch?: boolean; mapRotation?: number }) => void
   /** Turn the map a quarter turn clockwise. */
   onRotate: () => void
-  /** A blank sketch for its places (not at the campaign's top level, which takes a map image). */
+  /** A blank sketch for its places (not at the adventure's top level, which takes a map image). */
   canSketch: boolean
   shift: boolean
   onBack?: () => void
@@ -147,10 +147,10 @@ export function PlacesBox(props: PlacesProps) {
 /**
  * The map's key letter ("T" of T1, T2, …), before + Place: double click to change it (one letter, A-Z, upper-cased;
  * anything else puts it back). Places store their numbers alone, so their keys follow. Letters are picked distinct
- * across the campaign (nextKeyPrefix) so a key names one place; one another map has too is flagged, as a key used twice is.
+ * across the adventure (nextKeyPrefix) so a key names one place; one another map has too is flagged, as a key used twice is.
  */
 function KeyLetter({ here, onChange }: { here: Here; onChange: (letter: string) => void }) {
-  const locations = useCampaignStore(s => s.locations)
+  const locations = useAdventureStore(s => s.locations)
   const letter = here.keyPrefix ?? ''
   const other = letter ? locations.find(l => l.id !== here.id && l.keyPrefix?.toUpperCase() === letter.toUpperCase()) : undefined
   return (
@@ -190,7 +190,7 @@ function PlaceMap(props: PlacesProps) {
   const [moving, setMoving] = useState<{ id: string; pos: Pos } | null>(null)
   const panned = useRef(false)
   const pcs = useActivePcs()
-  const locations = useCampaignStore(s => s.locations)
+  const locations = useAdventureStore(s => s.locations)
   const dups = duplicateKeys(places)
   const local = (x: number, y: number) => { const r = box.current!.getBoundingClientRect(); return { x: x - r.left, y: y - r.top } }
   const imageAt = (x: number, y: number): Pos | null => {
@@ -403,7 +403,7 @@ function Pin({ place, at, prefix, dup, selected, pcs, renaming, onRenameEnd, onS
 function dropPc(locationId: string) {
   const id = draggedPc.id
   draggedPc.id = null
-  const pc = id && useCampaignStore.getState().playerCharacters.find(p => p.id === id)
+  const pc = id && useAdventureStore.getState().playerCharacters.find(p => p.id === id)
   if (pc && pc.locationId !== locationId) void window.api.entity.save('player-character', { ...pc, locationId, updatedAt: new Date().toISOString() })
 }
 
@@ -415,7 +415,7 @@ function PlacesTable({ here, places, selectedId, onSelect, onOpen, onMenu, renam
   const party = useParty()
   const worth = useUnfoundWorth()
   const pcs = useActivePcs()
-  const locations = useCampaignStore(s => s.locations)
+  const locations = useAdventureStore(s => s.locations)
   const dups = duplicateKeys(places)
   const [dropOn, setDropOn] = useState<string | null>(null)
   return (

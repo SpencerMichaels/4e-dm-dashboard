@@ -6,47 +6,47 @@ import { connectionsOf } from '@common/location-connections'
 import { applySnapshots, type ImportedFile, type ImportResult } from '@common/character/character-import'
 import { generateId } from '@common/utils/id'
 import { dirname } from 'path'
-import { isLibrary, isRecordType, LIBRARY, RECORD_STORAGE, RECORD_TYPES, type Home, type RecordType } from '@common/campaign-records'
-import { authoringCampaignDeleted, authoringCampaignOpened, authoringEntryChanged, authoringEntryDeleted, authoringEntryMoved } from './authoring-handlers'
+import { isLibrary, isRecordType, LIBRARY, RECORD_STORAGE, RECORD_TYPES, type Home, type RecordType } from '@common/adventure-records'
+import { authoringAdventureDeleted, authoringAdventureOpened, authoringEntryChanged, authoringEntryDeleted, authoringEntryMoved } from './authoring-handlers'
 import { moveEntry } from '../data/move-entry'
-import * as store from '../data/campaign-store'
+import * as store from '../data/adventure-store'
 import * as library from '../data/library-store'
 import { broadcastToDm } from '../windows'
 import { refreshSceneMap } from './system-handlers'
 import { invalidateCreatureIndex } from './compendium-handlers'
 
-export function registerCampaignHandlers(): void {
-  ipcMain.handle(CMD.CAMPAIGN_CREATE, async (_e, name: string) => {
-    const campaign = await store.createCampaign(name)
-    broadcastCampaignState()
-    return campaign
+export function registerAdventureHandlers(): void {
+  ipcMain.handle(CMD.ADVENTURE_CREATE, async (_e, name: string) => {
+    const adventure = await store.createAdventure(name)
+    broadcastAdventureState()
+    return adventure
   })
 
-  ipcMain.handle(CMD.CAMPAIGN_OPEN, async (_e, campaignId: string) => {
-    const campaign = await store.openCampaign(campaignId)
-    authoringCampaignOpened(campaignId)
-    broadcastCampaignState()
-    return campaign
+  ipcMain.handle(CMD.ADVENTURE_OPEN, async (_e, adventureId: string) => {
+    const adventure = await store.openAdventure(adventureId)
+    authoringAdventureOpened(adventureId)
+    broadcastAdventureState()
+    return adventure
   })
 
-  ipcMain.handle(CMD.CAMPAIGN_DELETE, async (_e, campaignId: string) => {
-    await store.deleteCampaign(campaignId)
-    await authoringCampaignDeleted(campaignId)
-    broadcastCampaignState()
+  ipcMain.handle(CMD.ADVENTURE_DELETE, async (_e, adventureId: string) => {
+    await store.deleteAdventure(adventureId)
+    await authoringAdventureDeleted(adventureId)
+    broadcastAdventureState()
   })
 
-  ipcMain.handle(CMD.CAMPAIGN_LIST, async () => {
-    return store.listCampaigns()
+  ipcMain.handle(CMD.ADVENTURE_LIST, async () => {
+    return store.listAdventures()
   })
 
-  ipcMain.handle(CMD.CAMPAIGN_UPDATE, async (_e, patch: Record<string, unknown>) => {
-    const updated = await store.updateCampaign(patch)
-    broadcastCampaignState()
+  ipcMain.handle(CMD.ADVENTURE_UPDATE, async (_e, patch: Record<string, unknown>) => {
+    const updated = await store.updateAdventure(patch)
+    broadcastAdventureState()
     void refreshSceneMap()
     return updated
   })
 
-  // `home`: LIBRARY for a Library entry; otherwise the open campaign.
+  // `home`: LIBRARY for a Library entry; otherwise the open adventure.
   ipcMain.handle(CMD.ENTITY_SAVE, async (_e, entityType: EntityType, entity: { id: string }, home?: Home) => {
     if (isLibrary(home)) {
       if (!isRecordType(entityType)) throw new Error(`The Library holds no ${entityType}`)
@@ -57,8 +57,8 @@ export function registerCampaignHandlers(): void {
       return entity
     }
     await store.saveEntity(entityType, entity)
-    const campaignId = store.getActiveCampaignId()
-    if (campaignId && isRecordType(entityType)) authoringEntryChanged(campaignId, entity.id)
+    const adventureId = store.getActiveAdventureId()
+    if (adventureId && isRecordType(entityType)) authoringEntryChanged(adventureId, entity.id)
     if (entityType === 'creature') invalidateCreatureIndex()
     broadcastEntityUpdate(entityType)
     if (entityType === 'location' || entityType === 'player-character') void refreshSceneMap()
@@ -90,8 +90,8 @@ export function registerCampaignHandlers(): void {
       if (connections.length) broadcastEntityUpdate('connection')
     }
     await store.deleteEntity(entityType, entityId)
-    const campaign = store.getActiveCampaignId()
-    if (campaign && isRecordType(entityType)) authoringEntryDeleted(campaign, entityId)
+    const adventure = store.getActiveAdventureId()
+    if (adventure && isRecordType(entityType)) authoringEntryDeleted(adventure, entityId)
     if (entityType === 'creature') invalidateCreatureIndex()
     broadcastEntityUpdate(entityType)
     if (entityType === 'location') void refreshSceneMap()
@@ -129,12 +129,12 @@ export function registerCampaignHandlers(): void {
   })
 
   // Images
-  // Images go into the open campaign, or into the Library for a Library entry's art (`home`).
+  // Images go into the open adventure, or into the Library for a Library entry's art (`home`).
   const imageHome = (home?: Home) => {
     if (isLibrary(home)) return LIBRARY
-    const campaignId = store.getActiveCampaignId()
-    if (!campaignId) throw new Error('No active campaign')
-    return campaignId
+    const adventureId = store.getActiveAdventureId()
+    if (!adventureId) throw new Error('No active adventure')
+    return adventureId
   }
   ipcMain.handle(CMD.IMAGE_IMPORT, async (_e, sourcePath: string, home?: Home) => {
     return store.importImage(imageHome(home), sourcePath)
@@ -162,13 +162,13 @@ export function registerCampaignHandlers(): void {
     return imageId
   })
 
-  // An image id names a file in the open campaign's assets or the Library's (ids are random, so they never
-  // clash): a Library entry's art shows in every campaign, in combat, and in the Player window.
+  // An image id names a file in the open adventure's assets or the Library's (ids are random, so they never
+  // clash): a Library entry's art shows in every adventure, in combat, and in the Player window.
   ipcMain.handle(CMD.IMAGE_GET, async (_e, imageId: string) => {
     const { readFileSync, existsSync } = await import('fs')
-    const campaignId = store.getActiveCampaignId()
-    const inCampaign = campaignId ? await store.getImagePath(campaignId, imageId) : null
-    const path = inCampaign && existsSync(inCampaign) ? inCampaign : await store.getImagePath(LIBRARY, imageId)
+    const adventureId = store.getActiveAdventureId()
+    const inAdventure = adventureId ? await store.getImagePath(adventureId, imageId) : null
+    const path = inAdventure && existsSync(inAdventure) ? inAdventure : await store.getImagePath(LIBRARY, imageId)
     try {
       const data = readFileSync(path)
       const ext = imageId.split('.').pop()?.toLowerCase() ?? 'png'
@@ -178,7 +178,7 @@ export function registerCampaignHandlers(): void {
   })
 }
 
-// Maps EntityType to the key used in the renderer campaign store
+// Maps EntityType to the key used in the renderer adventure store
 const entityTypeToStoreKey: Record<EntityType, string> = {
   encounter: 'encounters',
   location: 'locations',
@@ -209,26 +209,26 @@ export function broadcastEntityUpdate(entityType: EntityType): Promise<void> {
 }
 
 async function sendEntityUpdate(entityType: EntityType): Promise<void> {
-  const campaignId = store.getActiveCampaignId()
-  if (!campaignId) return
+  const adventureId = store.getActiveAdventureId()
+  if (!adventureId) return
 
   const data = await store.listEntities(entityType)
   const key = entityTypeToStoreKey[entityType]
 
-  broadcastToDm(SYNC.CAMPAIGN_ENTITY_UPDATE, {
+  broadcastToDm(SYNC.ADVENTURE_ENTITY_UPDATE, {
     entityType,
     key,
     data,
   })
 }
 
-async function broadcastCampaignState(): Promise<void> {
-  const campaignId = store.getActiveCampaignId()
-  if (!campaignId) return
+async function broadcastAdventureState(): Promise<void> {
+  const adventureId = store.getActiveAdventureId()
+  if (!adventureId) return
 
   // Broadcast a summary of current state to DM renderer
-  const [campaign, creatures, encounters, locations, pcs, treasures, levelPlans, quests, connections, annotations, ...records] = await Promise.all([
-    store.getActiveCampaign(),
+  const [adventure, creatures, encounters, locations, pcs, treasures, levelPlans, quests, connections, annotations, ...records] = await Promise.all([
+    store.getActiveAdventure(),
     store.listEntities('creature'),
     store.listEntities('encounter'),
     store.listEntities('location'),
@@ -237,13 +237,13 @@ async function broadcastCampaignState(): Promise<void> {
     store.listEntities('level'),
     store.listEntities('quest'),
     store.listEntities('connection'),
-    store.loadAnnotations(campaignId),
+    store.loadAnnotations(adventureId),
     ...RECORD_TYPES.map(type => store.listEntities(type)),
   ])
 
-  broadcastToDm(SYNC.CAMPAIGN_STATE, {
-    campaignId,
-    campaign,
+  broadcastToDm(SYNC.ADVENTURE_STATE, {
+    adventureId,
+    adventure,
     creatures,
     encounters,
     locations,

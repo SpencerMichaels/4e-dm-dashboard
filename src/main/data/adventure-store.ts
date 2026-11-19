@@ -1,9 +1,9 @@
-import type { Campaign, EntityType } from '@common/types'
+import type { Adventure, EntityType } from '@common/types'
 import type { CompendiumAnnotation, CompendiumEntry, CreatureRecord } from '@common/types'
 import {
-  getCampaignsRoot,
-  getCampaignDir,
-  getCampaignMetaPath,
+  getAdventuresRoot,
+  getAdventureDir,
+  getAdventureMetaPath,
   getEntityDir,
   getEntityPath,
   getAnnotationsPath,
@@ -22,39 +22,40 @@ import { migrateLegacyPcDiseases } from './legacy-pc-diseases'
 import { migrateLegacyEncounterChallenges } from './legacy-encounter-challenge'
 import { migrateLocationEncounters } from './legacy-location-encounters'
 import { migrateEncounterVariants } from './legacy-encounter-variants'
+import { migrateCampaignRefs } from './legacy-campaign-refs'
 import { migrateEncounterTreasure } from './legacy-encounter-treasure'
-import { RECORD_STORAGE, checkRecord, isLibrary, isRecordType } from '@common/campaign-records'
+import { RECORD_STORAGE, checkRecord, isLibrary, isRecordType } from '@common/adventure-records'
 import { monsterIndexRow } from '@common/compendium-index'
 
-let activeCampaignId: string | null = null
+let activeAdventureId: string | null = null
 
-export function getActiveCampaignId(): string | null {
-  return activeCampaignId
+export function getActiveAdventureId(): string | null {
+  return activeAdventureId
 }
 
-export async function listCampaigns(): Promise<Campaign[]> {
-  const root = getCampaignsRoot()
+export async function listAdventures(): Promise<Adventure[]> {
+  const root = getAdventuresRoot()
   await ensureDir(root)
   const dirs = await readdir(root, { withFileTypes: true })
-  const campaigns: Campaign[] = []
+  const adventures: Adventure[] = []
 
   for (const entry of dirs) {
     if (entry.isDirectory()) {
-      const meta = await readJson<Campaign>(getCampaignMetaPath(entry.name))
-      if (meta) campaigns.push(meta)
+      const meta = await readJson<Adventure>(getAdventureMetaPath(entry.name))
+      if (meta) adventures.push(meta)
     }
   }
 
-  return campaigns.sort((a, b) => b.lastOpenedAt.localeCompare(a.lastOpenedAt))
+  return adventures.sort((a, b) => b.lastOpenedAt.localeCompare(a.lastOpenedAt))
 }
 
-export async function createCampaign(name: string): Promise<Campaign> {
+export async function createAdventure(name: string): Promise<Adventure> {
   const id = generateId()
   const now = new Date().toISOString()
-  // systemId is kept in campaign.json for compatibility; the app is 4e-only.
-  const campaign: Campaign = { id, name, systemId: 'dnd-4e', createdAt: now, lastOpenedAt: now }
+  // systemId is kept in adventure.json for compatibility; the app is 4e-only.
+  const adventure: Adventure = { id, name, systemId: 'dnd-4e', createdAt: now, lastOpenedAt: now }
 
-  const dir = getCampaignDir(id)
+  const dir = getAdventureDir(id)
   await ensureDir(dir)
   await ensureDir(join(dir, 'creatures'))
   await ensureDir(join(dir, 'encounters'))
@@ -64,85 +65,87 @@ export async function createCampaign(name: string): Promise<Campaign> {
   for (const { dir: sub } of Object.values(RECORD_STORAGE)) await ensureDir(join(dir, sub))
   await ensureDir(join(dir, 'assets', 'images'))
 
-  await atomicWriteJson(getCampaignMetaPath(id), campaign)
+  await atomicWriteJson(getAdventureMetaPath(id), adventure)
 
-  activeCampaignId = id
-  return campaign
+  activeAdventureId = id
+  return adventure
 }
 
-export async function openCampaign(campaignId: string): Promise<Campaign | null> {
-  const meta = await readJson<Campaign & { partyLevel?: number }>(getCampaignMetaPath(campaignId))
+export async function openAdventure(adventureId: string): Promise<Adventure | null> {
+  const meta = await readJson<Adventure & { partyLevel?: number }>(getAdventureMetaPath(adventureId))
   if (!meta) return null
   // Items and creatures became kit records (2026-11-13); convert any legacy files once.
-  // The campaign-wide party level became each PC's own level (2026-11-14).
+  // The adventure-wide party level became each PC's own level (2026-11-14).
   // PC diseases became one kind of lasting condition (2026-11-14).
   // An encounter's inline skill challenge became a challenge record and a row (2026-11-17).
   // A location's list of encounters became at most one encounter, derived from Encounter.locationId (2026-11-17).
   // Encounters lost their level variants, and their treasure moved to their places (2026-11-18).
-  await withWriteLock(getCampaignMetaPath(campaignId), async () => {
-    await migrateLegacyItems(getEntityDir(campaignId, 'item'))
-    await migrateLegacyCreatures(getEntityDir(campaignId, 'creature'))
-    if (meta.partyLevel != null) await migratePartyLevel(getEntityDir(campaignId, 'player-character'), meta.partyLevel)
-    await migrateLegacyPcDiseases(getEntityDir(campaignId, 'player-character'))
-    await migrateLegacyEncounterChallenges(getEntityDir(campaignId, 'encounter'), getEntityDir(campaignId, 'challenge'))
-    await migrateLocationEncounters(getEntityDir(campaignId, 'location'), getEntityDir(campaignId, 'encounter'))
-    await migrateEncounterVariants(getEntityDir(campaignId, 'encounter'))
-    await migrateEncounterTreasure(getEntityDir(campaignId, 'treasure'), getEntityDir(campaignId, 'encounter'), getEntityDir(campaignId, 'location'))
+  // Campaigns became adventures, and encounters' "campaign:<id>" template and theme refs "adventure:<id>" (2026-11-19).
+  await withWriteLock(getAdventureMetaPath(adventureId), async () => {
+    await migrateLegacyItems(getEntityDir(adventureId, 'item'))
+    await migrateLegacyCreatures(getEntityDir(adventureId, 'creature'))
+    if (meta.partyLevel != null) await migratePartyLevel(getEntityDir(adventureId, 'player-character'), meta.partyLevel)
+    await migrateLegacyPcDiseases(getEntityDir(adventureId, 'player-character'))
+    await migrateLegacyEncounterChallenges(getEntityDir(adventureId, 'encounter'), getEntityDir(adventureId, 'challenge'))
+    await migrateLocationEncounters(getEntityDir(adventureId, 'location'), getEntityDir(adventureId, 'encounter'))
+    await migrateEncounterVariants(getEntityDir(adventureId, 'encounter'))
+    await migrateCampaignRefs(getEntityDir(adventureId, 'encounter'))
+    await migrateEncounterTreasure(getEntityDir(adventureId, 'treasure'), getEntityDir(adventureId, 'encounter'), getEntityDir(adventureId, 'location'))
     delete meta.partyLevel
   })
 
   meta.lastOpenedAt = new Date().toISOString()
-  await atomicWriteJson(getCampaignMetaPath(campaignId), meta)
-  activeCampaignId = campaignId
+  await atomicWriteJson(getAdventureMetaPath(adventureId), meta)
+  activeAdventureId = adventureId
   return meta
 }
 
-export async function getActiveCampaign(): Promise<Campaign | null> {
-  if (!activeCampaignId) return null
-  return readJson<Campaign>(getCampaignMetaPath(activeCampaignId))
+export async function getActiveAdventure(): Promise<Adventure | null> {
+  if (!activeAdventureId) return null
+  return readJson<Adventure>(getAdventureMetaPath(activeAdventureId))
 }
 
-export async function updateCampaign(patch: Partial<Campaign>): Promise<Campaign | null> {
-  if (!activeCampaignId) throw new Error('No active campaign')
-  const meta = await readJson<Campaign>(getCampaignMetaPath(activeCampaignId))
+export async function updateAdventure(patch: Partial<Adventure>): Promise<Adventure | null> {
+  if (!activeAdventureId) throw new Error('No active adventure')
+  const meta = await readJson<Adventure>(getAdventureMetaPath(activeAdventureId))
   if (!meta) return null
   const updated = { ...meta, ...patch, id: meta.id }
-  await atomicWriteJson(getCampaignMetaPath(activeCampaignId), updated)
+  await atomicWriteJson(getAdventureMetaPath(activeAdventureId), updated)
   return updated
 }
 
-export async function deleteCampaign(campaignId: string): Promise<void> {
-  const dir = getCampaignDir(campaignId)
-  await withWriteLock(getCampaignMetaPath(campaignId), () => deleteDir(dir))
-  if (activeCampaignId === campaignId) activeCampaignId = null
+export async function deleteAdventure(adventureId: string): Promise<void> {
+  const dir = getAdventureDir(adventureId)
+  await withWriteLock(getAdventureMetaPath(adventureId), () => deleteDir(dir))
+  if (activeAdventureId === adventureId) activeAdventureId = null
 }
 
 export async function saveEntity<T extends { id: string }>(entityType: EntityType, input: T): Promise<void> {
-  if (!activeCampaignId) throw new Error('No active campaign')
+  if (!activeAdventureId) throw new Error('No active adventure')
   // Record envelopes are checked; their kit content is validated in the editor, not refused here.
   const entity = isRecordType(entityType) ? checkRecord(entityType, input) : input
-  const campaignId = activeCampaignId
-  const path = getEntityPath(campaignId, entityType, entity.id)
-  await withWriteLock(getCampaignMetaPath(campaignId), async () => {
-    if (!await readJson(getCampaignMetaPath(campaignId))) throw new Error('Campaign no longer exists')
+  const adventureId = activeAdventureId
+  const path = getEntityPath(adventureId, entityType, entity.id)
+  await withWriteLock(getAdventureMetaPath(adventureId), async () => {
+    if (!await readJson(getAdventureMetaPath(adventureId))) throw new Error('Adventure no longer exists')
     await withWriteLock(path, () => atomicWriteJson(path, entity))
   })
 }
 
 export async function deleteEntity(entityType: EntityType, entityId: string): Promise<void> {
-  if (!activeCampaignId) throw new Error('No active campaign')
-  const path = getEntityPath(activeCampaignId, entityType, entityId)
+  if (!activeAdventureId) throw new Error('No active adventure')
+  const path = getEntityPath(activeAdventureId, entityType, entityId)
   await withWriteLock(path, () => deleteFile(path))
 }
 
 export async function getEntity<T>(entityType: EntityType, entityId: string): Promise<T | null> {
-  if (!activeCampaignId) return null
-  return readJson<T>(getEntityPath(activeCampaignId, entityType, entityId))
+  if (!activeAdventureId) return null
+  return readJson<T>(getEntityPath(activeAdventureId, entityType, entityId))
 }
 
 export async function listEntities<T>(entityType: EntityType): Promise<T[]> {
-  if (!activeCampaignId) return []
-  const dir = getEntityDir(activeCampaignId, entityType)
+  if (!activeAdventureId) return []
+  const dir = getEntityDir(activeAdventureId, entityType)
   const files = await listJsonFiles(dir)
   const entities: T[] = []
   for (const file of files) {
@@ -152,7 +155,7 @@ export async function listEntities<T>(entityType: EntityType): Promise<T[]> {
   return entities
 }
 
-// Images: a campaign's in its assets folder, a Library entry's in the Library's.
+// Images: an adventure's in its assets folder, a Library entry's in the Library's.
 const assetsDir = (home: string) => isLibrary(home) ? getLibraryAssetsDir() : getAssetsDir(home)
 
 export async function importImage(home: string, sourcePath: string): Promise<string> {
@@ -220,27 +223,27 @@ export async function getImagePath(home: string, imageId: string): Promise<strin
 }
 
 // Annotations
-export async function loadAnnotations(campaignId: string): Promise<Record<string, CompendiumAnnotation>> {
-  return (await readJson<Record<string, CompendiumAnnotation>>(getAnnotationsPath(campaignId))) ?? {}
+export async function loadAnnotations(adventureId: string): Promise<Record<string, CompendiumAnnotation>> {
+  return (await readJson<Record<string, CompendiumAnnotation>>(getAnnotationsPath(adventureId))) ?? {}
 }
 
-export async function saveAnnotation(campaignId: string, compendiumId: string, annotation: CompendiumAnnotation): Promise<Record<string, CompendiumAnnotation>> {
-  const all = await loadAnnotations(campaignId)
+export async function saveAnnotation(adventureId: string, compendiumId: string, annotation: CompendiumAnnotation): Promise<Record<string, CompendiumAnnotation>> {
+  const all = await loadAnnotations(adventureId)
   if (Object.keys(annotation).length === 0) {
     delete all[compendiumId]
   } else {
     all[compendiumId] = annotation
   }
-  await atomicWriteJson(getAnnotationsPath(campaignId), all)
+  await atomicWriteJson(getAnnotationsPath(adventureId), all)
   return all
 }
 
-// Custom creature index — builds CompendiumEntry[] from campaign creatures
-export async function buildCreatureIndex(campaignId: string): Promise<CompendiumEntry[]> {
+// Custom creature index — builds CompendiumEntry[] from adventure creatures
+export async function buildCreatureIndex(adventureId: string): Promise<CompendiumEntry[]> {
   return creatureIndexEntries(await listEntities<CreatureRecord>('creature'), 'Custom')
 }
 
-/** Index rows for custom creature records: the open campaign's ("Custom") or the Library's ("Library"). */
+/** Index rows for custom creature records: the open adventure's ("Custom") or the Library's ("Library"). */
 export function creatureIndexEntries(creatures: CreatureRecord[], source: 'Custom' | 'Library'): CompendiumEntry[] {
   return creatures.filter(r => r.content).map(r => monsterIndexRow(r.content, r.id, source))
 }

@@ -1,5 +1,5 @@
 // Encounters could hold treasure (`Treasure.encounterId`) until 2026-11-18; now treasure belongs to a place (a location
-// or an event, `Location.event`) or a quest. When a campaign opens, an encounter's treasure moves to the encounter's
+// or an event, `Location.event`) or a quest. When an adventure opens, an encounter's treasure moves to the encounter's
 // location; an encounter with no location (or one that is gone) first gets an event of its own, at the top level and
 // named after it, as its place. The treasure keeps the level frame it had: its encounter's level, else its own.
 

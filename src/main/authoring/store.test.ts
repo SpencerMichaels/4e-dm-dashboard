@@ -10,8 +10,8 @@ import { testPower } from '../../common/authoring/fixtures'
 let root: string
 beforeEach(async () => { root = await mkdtemp(join(tmpdir(), 'authoring-test-')) })
 afterEach(async () => { await rm(root, { recursive: true, force: true }) })
-/** Every working copy has one campaign; stores without a publisher never write to it. */
-function home() { return [{ type: 'campaign' as const, id: 'a' }] }
+/** Every working copy has one adventure; stores without a publisher never write to it. */
+function home() { return [{ type: 'adventure' as const, id: 'a' }] }
 function content() { const m = scaffold('monster', 'Synthetic shade', 7, 'lurker') as Monster; m.powers.push(testPower()); return m }
 describe('draft collaboration', () => {
   it('survives restart and preserves comments across independent content revisions', async () => {
@@ -99,7 +99,7 @@ describe('draft collaboration', () => {
   })
 })
 
-describe('live writes into the campaign', () => {
+describe('live writes into the adventure', () => {
   function publisher() {
     const saved = new Map<string, unknown>(); let writes = 0, failAt = 0
     const p: Publisher = {
@@ -111,10 +111,10 @@ describe('live writes into the campaign', () => {
   }
   it('creates the entry with the first version and updates that entry with every later one', async () => {
     const p = publisher(); const s = new DraftStore(root, p.p)
-    const d = await s.create('monster', content(), '', [{ type: 'campaign', id: 'a' }])
+    const d = await s.create('monster', content(), '', [{ type: 'adventure', id: 'a' }])
     const entityId = d.destinations[0].entityId!
     expect(p.saved.get(`a/${entityId}`)).toMatchObject({ id: entityId, content: { id: entityId, name: 'Synthetic shade' } })
-    expect(d.destinations).toEqual([{ type: 'campaign', id: 'a', entityId, expectedHash: digest(p.saved.get(`a/${entityId}`)) }])
+    expect(d.destinations).toEqual([{ type: 'adventure', id: 'a', entityId, expectedHash: digest(p.saved.get(`a/${entityId}`)) }])
     expect((await new DraftStore(root).get(d.id)).destinations[0].entityId).toBe(entityId)
     await s.patch({ id: d.id, revision: 1, changes: [{ path: '/content/hp', value: 31 }] }, 'agent')
     expect(p.saved.size).toBe(1)
@@ -126,7 +126,7 @@ describe('live writes into the campaign', () => {
   })
   it('moves a working copy with its entry into the Library, keeping its history and merge base', async () => {
     const p = publisher(); const s = new DraftStore(root, p.p)
-    const d = await s.create('monster', content(), '', [{ type: 'campaign', id: 'a' }])
+    const d = await s.create('monster', content(), '', [{ type: 'adventure', id: 'a' }])
     const entityId = d.destinations[0].entityId!
     // The entry moves (main's move-entry), then its working copy.
     p.saved.set(`library/${entityId}`, p.saved.get(`a/${entityId}`)); p.saved.delete(`a/${entityId}`)
@@ -141,14 +141,14 @@ describe('live writes into the campaign', () => {
   })
   it('restoring an earlier version writes it into the entry', async () => {
     const p = publisher(); const s = new DraftStore(root, p.p)
-    const d = await s.create('monster', content(), '', [{ type: 'campaign', id: 'a' }])
+    const d = await s.create('monster', content(), '', [{ type: 'adventure', id: 'a' }])
     const next = await s.patch({ id: d.id, revision: 1, changes: [{ path: '/content/hp', value: 31 }] }, 'dm')
     await s.restore(d.id, next.revision, 1, 'agent')
     expect(p.content(`a/${d.destinations[0].entityId}`).hp).toBe((d.content as Monster).hp)
   })
   it('folds a change made to the entry elsewhere into the draft; a field both changed keeps the draft value', async () => {
     const p = publisher(); const s = new DraftStore(root, p.p)
-    const d = await s.create('monster', content(), '', [{ type: 'campaign', id: 'a' }])
+    const d = await s.create('monster', content(), '', [{ type: 'adventure', id: 'a' }])
     const key = `a/${d.destinations[0].entityId}`
     await s.patch({ id: d.id, revision: 1, changes: [{ path: '/content/hp', value: 31 }] }, 'agent')
     // Renamed outside the draft (say, an older editor): the draft takes the new name at once.
@@ -164,9 +164,9 @@ describe('live writes into the campaign', () => {
     expect((await s.get(d.id)).content).toMatchObject({ hp: 40, speed: { walk: 4 } })
     expect((await s.syncState(d.id)).error).toBeUndefined()
   })
-  it('gives a new entry the campaign-side fields it was created with, and archives drafts of a deleted entry', async () => {
+  it('gives a new entry the adventure-side fields it was created with, and archives drafts of a deleted entry', async () => {
     const p = publisher(); const s = new DraftStore(join(root, 'drafts'), p.p)
-    const d = await s.create('monster', content(), '', [{ type: 'campaign', id: 'a' }], 'dm', { basedOn: 'published/creature/m1', art: { imageId: 'x' } })
+    const d = await s.create('monster', content(), '', [{ type: 'adventure', id: 'a' }], 'dm', { basedOn: 'published/creature/m1', art: { imageId: 'x' } })
     expect(p.saved.get(`a/${d.destinations[0].entityId}`)).toMatchObject({ basedOn: 'published/creature/m1', art: { imageId: 'x' } })
     await s.entryDeleted('a', d.destinations[0].entityId!)
     expect(await s.list()).toEqual([])
@@ -174,7 +174,7 @@ describe('live writes into the campaign', () => {
   it('keeps the edit when the entry cannot be written, says why, and writes it with the next change', async () => {
     const p = publisher(); p.fail(2)
     const s = new DraftStore(root, p.p)
-    const d = await s.create('monster', content(), '', [{ type: 'campaign', id: 'a' }])
+    const d = await s.create('monster', content(), '', [{ type: 'adventure', id: 'a' }])
     const edited = await s.patch({ id: d.id, revision: 1, changes: [{ path: '/content/hp', value: 33 }] }, 'dm')
     expect((edited.content as Monster).hp).toBe(33)
     expect((await s.syncState(d.id)).error).toMatch(/disk full/)
@@ -184,7 +184,7 @@ describe('live writes into the campaign', () => {
   })
   it('lists versions with who changed which fields, skipping comment-only events', async () => {
     const s = new DraftStore(root, publisher().p)
-    const d = await s.create('monster', content(), '', [{ type: 'campaign', id: 'a' }], 'agent')
+    const d = await s.create('monster', content(), '', [{ type: 'adventure', id: 'a' }], 'agent')
     await s.patch({ id: d.id, revision: 1, changes: [{ path: '/content/hp', value: 44 }] }, 'dm')
     await s.comment(d.id, 'Too tough?', '/content/hp', 'agent')
     await s.patch({ id: d.id, revision: 2, changes: [{ path: `/content/powers/@${d.nodes.powers[0]}/name`, value: 'Gloom bite' }], reconciled: [`/content/powers/@${d.nodes.powers[0]}`] }, 'agent')
@@ -196,41 +196,41 @@ describe('live writes into the campaign', () => {
   it('stamps new content human (whoever wrote it) and keeps a copy\'s provenance', async () => {
     const s = new DraftStore(root, publisher().p)
     const agentMade = content(); agentMade.provenance = { origin: 'agent', at: '2026-01-01T00:00:00.000Z' }
-    expect((await s.create('monster', agentMade, '', [{ type: 'campaign', id: 'a' }], 'agent')).content.provenance.origin).toBe('human')
+    expect((await s.create('monster', agentMade, '', [{ type: 'adventure', id: 'a' }], 'agent')).content.provenance.origin).toBe('human')
     const published = content(); published.sources = [{ book: 'Monster Manual', page: 1 }]; published.provenance = { origin: 'parser', at: '2026-01-01T00:00:00.000Z', by: 'parser' }
-    expect((await s.create('monster', published, '', [{ type: 'campaign', id: 'a' }], 'agent')).content.provenance).toEqual(published.provenance)
+    expect((await s.create('monster', published, '', [{ type: 'adventure', id: 'a' }], 'agent')).content.provenance).toEqual(published.provenance)
   })
-  it('creates nothing when the entry cannot be written, and writes unwritten working copies into their campaign', async () => {
+  it('creates nothing when the entry cannot be written, and writes unwritten working copies into their adventure', async () => {
     const p = publisher(); p.fail(1)
     const s = new DraftStore(root, p.p)
-    await expect(s.create('monster', content(), '', [{ type: 'campaign', id: 'a' }])).rejects.toThrow('disk full')
+    await expect(s.create('monster', content(), '', [{ type: 'adventure', id: 'a' }])).rejects.toThrow('disk full')
     expect(await s.list()).toEqual([])
-    // A working copy from before entries were written live: bound to a campaign, no entry yet.
-    const old = await new DraftStore(root).create('monster', content(), '', [{ type: 'campaign', id: 'a' }])
+    // A working copy from before entries were written live: bound to an adventure, no entry yet.
+    const old = await new DraftStore(root).create('monster', content(), '', [{ type: 'adventure', id: 'a' }])
     expect(old.destinations[0].entityId).toBeUndefined()
     await s.writeUnwritten('a')
     const written = await s.get(old.id)
     expect(p.content(`a/${written.destinations[0].entityId}`)).toMatchObject({ name: 'Synthetic shade' })
   })
-  it('gives every working copy exactly one campaign, fixed at creation', async () => {
+  it('gives every working copy exactly one adventure, fixed at creation', async () => {
     const s = new DraftStore(root, publisher().p)
-    await expect(s.create('monster', content(), '', [])).rejects.toThrow('exactly one campaign')
-    await expect(s.create('monster', content(), '', [{ type: 'campaign', id: 'a' }, { type: 'campaign', id: 'b' }])).rejects.toThrow('exactly one campaign')
+    await expect(s.create('monster', content(), '', [])).rejects.toThrow('exactly one adventure')
+    await expect(s.create('monster', content(), '', [{ type: 'adventure', id: 'a' }, { type: 'adventure', id: 'b' }])).rejects.toThrow('exactly one adventure')
     expect(await s.list()).toEqual([])
-    const d = await s.create('monster', content(), '', [{ type: 'campaign', id: 'a' }])
-    await expect(s.patch({ id: d.id, revision: 1, changes: [{ path: '/destinations', value: [] }] }, 'agent')).rejects.toThrow('stays in its campaign or the Library')
+    const d = await s.create('monster', content(), '', [{ type: 'adventure', id: 'a' }])
+    await expect(s.patch({ id: d.id, revision: 1, changes: [{ path: '/destinations', value: [] }] }, 'agent')).rejects.toThrow('stays in its adventure or the Library')
   })
-  it('archives the working copies of a deleted campaign, and at startup those whose campaign or entry is gone', async () => {
+  it('archives the working copies of a deleted adventure, and at startup those whose adventure or entry is gone', async () => {
     const p = publisher(); const gone = new Set<string>()
     p.p.check = async d => { if (gone.has(d.id)) throw new Error('Destination no longer exists') }
     const s = new DraftStore(join(root, 'drafts'), p.p)
-    const [a, b, c, kept] = await Promise.all(['a', 'b', 'c', 'c'].map(id => s.create('monster', content(), '', [{ type: 'campaign', id }])))
-    await s.campaignDeleted('a')
+    const [a, b, c, kept] = await Promise.all(['a', 'b', 'c', 'c'].map(id => s.create('monster', content(), '', [{ type: 'adventure', id }])))
+    await s.adventureDeleted('a')
     expect((await s.list()).map(r => r.id).sort()).toEqual([b.id, c.id, kept.id].sort())
-    // Deleted while the app was closed: campaign b, and one of c's entries.
+    // Deleted while the app was closed: adventure b, and one of c's entries.
     gone.add('b')
     p.saved.delete(`c/${c.destinations[0].entityId}`)
-    // An old Workshop draft that never had a campaign.
+    // An old Workshop draft that never had an adventure.
     const homeless = await new DraftStore(join(root, 'drafts')).create('monster', content(), '', home())
     await writeFile(join(root, 'drafts', homeless.id, 'current.json'), JSON.stringify({ ...homeless, destinations: [] }))
     expect((await s.archiveOrphans()).sort()).toEqual([b.id, c.id, homeless.id].sort())
@@ -238,9 +238,24 @@ describe('live writes into the campaign', () => {
   })
   it('moves an archived session out of the drafts list, keeping its files', async () => {
     const s = new DraftStore(join(root, 'drafts'), publisher().p)
-    const d = await s.create('monster', content(), '', [{ type: 'campaign', id: 'a' }])
+    const d = await s.create('monster', content(), '', [{ type: 'adventure', id: 'a' }])
     await s.archive(d.id)
     expect(await s.list()).toEqual([])
     await expect(s.get(d.id)).rejects.toThrow('not found')
+  })
+})
+describe('drafts saved before campaigns were renamed adventures', () => {
+  it('read "campaign" homes and sync keys as "adventure"', async () => {
+    const s = new DraftStore(root); const d = await s.create('monster', content(), '', home())
+    const dir = join(root, d.id)
+    const saved = JSON.parse(await readFile(join(dir, 'current.json'), 'utf8'))
+    saved.destinations = [{ type: 'campaign', id: 'a', entityId: 'e1' }]
+    saved.receipt = { revision: 1, at: '', targets: [{ destination: { type: 'campaign', id: 'a' }, entityId: 'e1' }] }
+    await writeFile(join(dir, 'current.json'), JSON.stringify(saved))
+    await writeFile(join(dir, 'sync.json'), JSON.stringify({ hashes: { 'campaign/a/e1': 'h', 'library/library/x': 'l' }, written: { 'campaign/a/e1': { name: 'x' } } }))
+    const read = await s.get(d.id)
+    expect(read.destinations).toEqual([{ type: 'adventure', id: 'a', entityId: 'e1' }])
+    expect(read.receipt!.targets[0].destination.type).toBe('adventure')
+    expect(await s.syncState(d.id)).toEqual({ hashes: { 'adventure/a/e1': 'h', 'library/library/x': 'l' }, written: { 'adventure/a/e1': { name: 'x' } } })
   })
 })

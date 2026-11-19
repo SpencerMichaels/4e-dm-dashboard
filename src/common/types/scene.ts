@@ -4,8 +4,8 @@ export interface SceneState {
   backgroundImageId?: string    // From location's sceneImageId
   title?: string
   /**
-   * Show a place's map (the location page's Show map): the location whose map it is, null for the campaign's top
-   * level. Main fills `map` from the campaign and refreshes it as PCs move and pins are revealed.
+   * Show a place's map (the location page's Show map): the location whose map it is, null for the adventure's top
+   * level. Main fills `map` from the adventure and refreshes it as PCs move and pins are revealed.
    */
   mapOf?: { locationId: string | null }
   map?: PlayerMap

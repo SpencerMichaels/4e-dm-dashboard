@@ -2,12 +2,13 @@ import { app, BrowserWindow } from 'electron'
 import { join } from 'path'
 import { spawn } from 'child_process'
 import { createDmWindow, createPlayerWindow } from './windows'
-import { registerCampaignHandlers } from './ipc/campaign-handlers'
+import { registerAdventureHandlers } from './ipc/adventure-handlers'
 import { registerCombatHandlers } from './ipc/combat-handlers'
 import { registerSystemHandlers } from './ipc/system-handlers'
 import { registerCompendiumHandlers } from './ipc/compendium-handlers'
 import { registerSettingsHandlers } from './ipc/settings-handlers'
 import { migrateLegacyUserData } from './data/migrate-user-data'
+import { migrateCampaignsToAdventures } from './data/migrate-adventures'
 import { loadAppSettings } from './data/app-settings-store'
 import { registerAuthoringHandlers } from './ipc/authoring-handlers'
 import { conditionDescriptions, onContentChanged, recoverInterruptedImport } from './content/store'
@@ -35,6 +36,8 @@ function start(): void {
   }
   app.setAppUserModelId('io.github.spencermichaels.4e-dm-dashboard')
   migrateLegacyUserData()
+  // Before anything reads adventures (startup archives working copies whose adventure is gone).
+  migrateCampaignsToAdventures(app.getPath('userData'))
 
   app.whenReady().then(async () => {
     // Load the theme before any window exists so the first paint uses it
@@ -46,7 +49,7 @@ function start(): void {
     onContentChanged(() => setConditionText(conditionDescriptions()))
 
     // Register IPC handlers
-    registerCampaignHandlers()
+    registerAdventureHandlers()
     registerCombatHandlers()
     registerSystemHandlers()
     registerCompendiumHandlers()

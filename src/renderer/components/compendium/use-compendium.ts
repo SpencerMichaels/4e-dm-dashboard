@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback, useDeferredValue } from 'react'
 import type { CompendiumEntry } from '@common/types'
 import { XP_BY_LEVEL } from '../creature/dnd4e-utils'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { useLibraryStore } from '../../stores/library-store'
 import { useContentStore } from '../../stores/content-store'
 
@@ -74,15 +74,15 @@ export function useCompendium() {
       .finally(() => setLoading(false))
   }, [contentVersion])
 
-  // Reload index when campaign or Library creatures change (custom creatures appear in merged index)
+  // Reload index when adventure or Library creatures change (custom creatures appear in merged index)
   const reloadIndex = useCallback(() => {
     window.api.compendium.index()
       .then((entries: CompendiumEntry[]) => setIndex(entries))
   }, [])
-  const campaignCreatures = useCampaignStore(s => s.creatures)
+  const adventureCreatures = useAdventureStore(s => s.creatures)
   const libraryCreatures = useLibraryStore(s => s.creatures)
   const loaded = useRef(false)
-  useEffect(() => { if (loaded.current) reloadIndex(); loaded.current = true }, [campaignCreatures, libraryCreatures])
+  useEffect(() => { if (loaded.current) reloadIndex(); loaded.current = true }, [adventureCreatures, libraryCreatures])
 
   const filterOptions = useMemo(() => {
     if (!index) return { roles: [], sizes: [], origins: [], types: [], alignments: [], sources: [] }
@@ -107,7 +107,7 @@ export function useCompendium() {
       types: [...types].sort(),
       alignments: ['Lawful Good', 'Good', 'Unaligned', 'Evil', 'Chaotic Evil'].filter(a =>
         alignments.has(a) || alignments.has(a.toLowerCase())),
-      // The campaign's own first, then the Library's, then the books.
+      // The adventure's own first, then the Library's, then the books.
       sources: [...sources].sort((a, b) => sourceRank(a) - sourceRank(b) || a.localeCompare(b)),
     }
   }, [index])

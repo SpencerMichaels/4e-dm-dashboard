@@ -26,8 +26,8 @@ import { checksText, type CountermeasureUse } from './TrapCountermeasures'
 import { recordCheck, STOPS_TRAP } from '@common/combat/countermeasures'
 import { Icon } from '../shared/Icon'
 import { askGrantEncounter } from '../treasure/grant'
-import { useCampaignStore } from '../../stores/campaign-store'
-import { encounterName } from '../campaign/encounter-name'
+import { useAdventureStore } from '../../stores/adventure-store'
+import { encounterName } from '../adventure/encounter-name'
 import { CombatTitle, useCombatTitle } from './combat-title'
 import { withAlpha } from '../../utils/color'
 
@@ -285,7 +285,7 @@ export function CombatView() {
     // Ending an encounter's combat offers its treasure (Cancel keeps the combat going).
     const encounterId = combat?.encounterId
     if (encounterId) {
-      const { encounters, locations } = useCampaignStore.getState()
+      const { encounters, locations } = useAdventureStore.getState()
       const found = encounters.find(e => e.id === encounterId)
       const name = found && encounterName(found, locations)
       if (found && await askGrantEncounter(found, `Grant treasure: ${name || 'the encounter'}`, 'End without granting') === 'cancel') return

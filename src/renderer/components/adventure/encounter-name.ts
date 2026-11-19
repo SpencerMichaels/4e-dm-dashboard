@@ -3,12 +3,12 @@
 
 import type { Encounter } from '@common/types'
 import { encounterName } from '@common/encounter-name'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 
 export { encounterName, ownName } from '@common/encounter-name'
 
-/** `encounterName` with the open campaign's locations. */
+/** `encounterName` with the open adventure's locations. */
 export function useEncounterName(): (e: Encounter) => string {
-  const locations = useCampaignStore(s => s.locations)
+  const locations = useAdventureStore(s => s.locations)
   return e => encounterName(e, locations)
 }

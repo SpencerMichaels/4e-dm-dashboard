@@ -6,7 +6,7 @@
 import { useState } from 'react'
 import type { Quest, QuestKind } from '@common/types'
 import { QUEST_KIND_LABELS, questXp } from '@common/rules/rewards'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { Icon } from '../shared/Icon'
 import { TreasureSection } from '../treasure/TreasureSection'
 import { createQuest, useLiveRecord, useParty } from '../treasure/treasure-data'
@@ -18,7 +18,7 @@ const xpEach = (kind: QuestKind, level: number, size: number) => Math.round(ques
 
 /** The quests of a level (Rewards); adding one plans it for that level. */
 export function QuestSection({ level }: { level: number }) {
-  const quests = useCampaignStore(s => s.quests)
+  const quests = useAdventureStore(s => s.quests)
   const party = useParty()
   const shown = quests
     .filter(q => q.level === level)
@@ -38,7 +38,7 @@ export function QuestSection({ level }: { level: number }) {
 
 function QuestRow({ quest, partySize }: { quest: Quest; partySize: number }) {
   const [q, update] = useLiveRecord(quest, 'quest')
-  const treasures = useCampaignStore(s => s.treasures)
+  const treasures = useAdventureStore(s => s.treasures)
   const [open, setOpen] = useState(false)
   const rewards = treasures.filter(t => t.questId === q.id).length
   const kindTitle: Record<QuestKind, string> = {

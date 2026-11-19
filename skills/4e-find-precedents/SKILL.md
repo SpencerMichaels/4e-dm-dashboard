@@ -13,4 +13,4 @@ Combine prose queries with filters for kind, role, level, clause kind, or condit
 
 Return a small set of useful matches. For each, identify the entry and power, level/role, source and content key, shared mechanic, and important differences. Distinguish published content from homebrew. Explain what could be borrowed and what would need adjustment for the proposed level, action economy, or encounter.
 
-If no close precedent exists, say so. Do not fabricate a citation or treat a thematic match as a numeric balance rule. When porting from another system, map the intended play experience to 4e actions/defenses/durations instead of copying numbers. Reading precedents does not authorize modifying campaign content.
+If no close precedent exists, say so. Do not fabricate a citation or treat a thematic match as a numeric balance rule. When porting from another system, map the intended play experience to 4e actions/defenses/durations instead of copying numbers. Reading precedents does not authorize modifying adventure content.

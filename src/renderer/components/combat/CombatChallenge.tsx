@@ -5,15 +5,15 @@
 import type { CombatEventType, CombatState, Encounter, EncounterChallenge } from '@common/types'
 import { challengeLevel } from '@common/rules/rewards'
 import { partyLevel } from '@common/rules/party'
-import { useCampaignStore } from '../../stores/campaign-store'
-import { ChallengeCounter } from '../campaign/SkillChallenges'
+import { useAdventureStore } from '../../stores/adventure-store'
+import { ChallengeCounter } from '../adventure/SkillChallenges'
 import { challengeKey, useChallengeFacts } from '../challenge/challenge-refs'
 import { useLiveRecord } from '../treasure/treasure-data'
 
 type AddEvent = (type: CombatEventType, targetId: string, targetName: string, data?: Record<string, unknown>) => void
 
 export function CombatChallenge({ combat, addEvent }: { combat: CombatState; addEvent: AddEvent }) {
-  const encounter = useCampaignStore(s => s.encounters.find(e => e.id === combat.encounterId))
+  const encounter = useAdventureStore(s => s.encounters.find(e => e.id === combat.encounterId))
   if (!encounter?.challenges?.length) return null
   return <Strip encounter={encounter} addEvent={addEvent} />
 }
@@ -21,7 +21,7 @@ export function CombatChallenge({ combat, addEvent }: { combat: CombatState; add
 function Strip({ encounter, addEvent }: { encounter: Encounter; addEvent: AddEvent }) {
   const [e, update] = useLiveRecord(encounter, 'encounter')
   const facts = useChallengeFacts()
-  const party = partyLevel(useCampaignStore(s => s.playerCharacters))
+  const party = partyLevel(useAdventureStore(s => s.playerCharacters))
   const rows = e.challenges ?? []
   const setRow = (key: string, patch: Partial<EncounterChallenge>) => update({ challenges: rows.map(r => challengeKey(r) === key ? { ...r, ...patch } : r) })
   return (

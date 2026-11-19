@@ -9,7 +9,7 @@ import { describeDraftChanges } from '../../common/authoring/diff'
 import { allAnchorPaths, within } from '../../common/authoring/anchors'
 
 export const digest = (value: unknown) => createHash('sha256').update(JSON.stringify(value) ?? 'undefined').digest('hex')
-/** The kit content of a campaign record (or the value itself, for publishers that store content bare). */
+/** The kit content of an adventure record (or the value itself, for publishers that store content bare). */
 const contentOf = (value: unknown): Record<string, unknown> => ((value as { content?: unknown })?.content ?? value ?? {}) as Record<string, unknown>
 /** Node ids follow their arrays: kept by position, new ones for added entries (after an outside change). */
 function alignNodes(d: Draft) {
@@ -38,8 +38,15 @@ export async function atomicJson(path: string, value: unknown) {
  * so older content is already valid; raise this when a bump changes existing shapes.
  */
 const COMPATIBLE_SINCE = 4
+/** Campaigns were renamed Adventures (2026-11-19): a draft or sync key saved before then says "campaign". */
+const renamedType = <T extends { type: string }>(x: T): T => x.type === 'campaign' ? { ...x, type: 'adventure' } : x
+const renamedKey = (key: string) => key.startsWith('campaign/') ? 'adventure/' + key.slice('campaign/'.length) : key
 function upgrade(d: Draft | null): Draft | null {
   if (d?.version === 1 && d.schemaVersion >= COMPATIBLE_SINCE && d.schemaVersion < SCHEMA_VERSION) d.schemaVersion = SCHEMA_VERSION
+  if (d) {
+    d.destinations = d.destinations.map(renamedType)
+    if (d.receipt) d.receipt = { ...d.receipt, targets: d.receipt.targets.map(t => ({ ...t, destination: renamedType(t.destination) })) }
+  }
   return d
 }
 export interface Publisher {
@@ -85,7 +92,7 @@ export class DraftStore {
   private async persist(d: Draft, by: Actor, action: DraftAction) {
     await this.record(d, by, action)
     const dir = this.dir(d.id)
-    // Every change goes straight into the draft's campaign entries (live editing with AI). The draft change
+    // Every change goes straight into the draft's adventure entries (live editing with AI). The draft change
     // stands even if the entry cannot be written; the panel shows why.
     try { await this.sync(d) } catch (e) { await atomicJson(join(dir, 'sync.json'), { ...(await this.syncState(d.id)), error: `Could not save to the entry: ${e instanceof Error ? e.message : String(e)}` }) }
     this.changed(d)
@@ -96,10 +103,12 @@ export class DraftStore {
     return upgrade(await readJson<Draft>(join(this.dir(id), 'history', `${event}.json`)))
   }
   async syncState(id: string): Promise<SyncState> {
-    return await readJson<SyncState>(join(this.dir(id), 'sync.json')) ?? { hashes: {} }
+    const state = await readJson<SyncState>(join(this.dir(id), 'sync.json')) ?? { hashes: {} }
+    const renamed = <V>(map: Record<string, V>) => Object.fromEntries(Object.entries(map).map(([k, v]) => [renamedKey(k), v]))
+    return { ...state, hashes: renamed(state.hashes), ...(state.written ? { written: renamed(state.written) } : {}) }
   }
   /**
-   * Keeps the draft (the entry's working copy) and its campaign entries one: writes each valid version
+   * Keeps the draft (the entry's working copy) and its adventure entries one: writes each valid version
    * into the entries (creating an entry the first time, with the `entry` fields given at creation), and
    * folds a change made to an entry elsewhere into the draft first. That merge is per top-level field:
    * a field the draft changed since the last write keeps the draft's value; any other takes the entry's.
@@ -147,7 +156,7 @@ export class DraftStore {
       if (!destination.entityId) { destination.entityId = randomUUID(); bound = true }
       const key = `${destination.type}/${destination.id}/${destination.entityId}`
       const previous = await this.publisher.read(destination, destination.entityId, d.kind)
-      // The record's campaign-side fields (artwork, the published entry it came from) are kept; a new
+      // The record's adventure-side fields (artwork, the published entry it came from) are kept; a new
       // entry starts with the ones given when the draft was created.
       const kept = Object.fromEntries(['art', 'basedOn'].flatMap(k => (previous as any)?.[k] !== undefined ? [[k, (previous as any)[k]]] : []))
       const value = { ...(this.publisher.encode(d.content, d.kind, destination.entityId, at) as object), ...(previous ? {} : state.entry), ...kept, createdAt: (previous as any)?.createdAt ?? at }
@@ -162,27 +171,27 @@ export class DraftStore {
     return folded
   }
   /** Folds a change made to an entry outside its draft (art set from the preview, an old migration) into the drafts bound to it. */
-  entryChanged(campaignId: string, entityId: string) {
+  entryChanged(adventureId: string, entityId: string) {
     return this.serial(async () => {
       for (const row of await this.list()) {
-        if (!row.destinations.some(x => x.id === campaignId && x.entityId === entityId)) continue
+        if (!row.destinations.some(x => x.id === adventureId && x.entityId === entityId)) continue
         const d = await this.get(row.id)
         try { if (await this.sync(d)) this.changed(d) } catch { /* the next change retries; the panel shows the error then */ }
       }
     })
   }
-  /** Writes the working copies bound to a campaign but not yet to an entry (from before entries were written live) into it. */
-  writeUnwritten(campaignId: string) {
+  /** Writes the working copies bound to an adventure but not yet to an entry (from before entries were written live) into it. */
+  writeUnwritten(adventureId: string) {
     return this.serial(async () => {
       for (const row of await this.list()) {
-        if (!row.destinations.some(x => x.id === campaignId && !x.entityId)) continue
+        if (!row.destinations.some(x => x.id === adventureId && !x.entityId)) continue
         const d = await this.get(row.id)
         try { await this.sync(d); this.changed(d) } catch { /* it stays a working copy; the next edit retries */ }
       }
     })
   }
   /**
-   * An entry moved between a campaign and the Library under the same id (shared or taken back): its working
+   * An entry moved between an adventure and the Library under the same id (shared or taken back): its working
    * copy moves with it, keeping its history and merge base. No new version: nothing in the content changed.
    */
   rehome(from: string, to: string, entityId: string) {
@@ -192,7 +201,7 @@ export class DraftStore {
         const d = await this.get(row.id)
         const home = d.destinations[0]
         const oldKey = `${home.type}/${home.id}/${entityId}`
-        home.type = to === 'library' ? 'library' : 'campaign'
+        home.type = to === 'library' ? 'library' : 'adventure'
         home.id = to
         const newKey = `${home.type}/${home.id}/${entityId}`
         const state = await this.syncState(d.id)
@@ -206,16 +215,16 @@ export class DraftStore {
     })
   }
   /** An entry was deleted: its drafts are archived (nothing would bring the entry back). */
-  async entryDeleted(campaignId: string, entityId: string) {
-    for (const row of await this.list()) if (row.destinations.some(x => x.id === campaignId && x.entityId === entityId)) await this.archive(row.id)
+  async entryDeleted(adventureId: string, entityId: string) {
+    for (const row of await this.list()) if (row.destinations.some(x => x.id === adventureId && x.entityId === entityId)) await this.archive(row.id)
   }
-  /** A campaign was deleted: the working copies of its entries are archived with it. */
-  async campaignDeleted(campaignId: string) {
-    for (const row of await this.list()) if (row.destinations.some(x => x.id === campaignId)) await this.archive(row.id)
+  /** An adventure was deleted: the working copies of its entries are archived with it. */
+  async adventureDeleted(adventureId: string) {
+    for (const row of await this.list()) if (row.destinations.some(x => x.id === adventureId)) await this.archive(row.id)
   }
   /**
    * Archives working copies that have no home (run at startup): no destination (an old Workshop draft), a
-   * campaign that no longer exists, or an entry that was written once and has since been deleted outside the app.
+   * adventure that no longer exists, or an entry that was written once and has since been deleted outside the app.
    */
   async archiveOrphans() {
     const archived: string[] = []
@@ -244,7 +253,7 @@ export class DraftStore {
       return { archived: id }
     })
   }
-  /** `entry`: campaign-side fields for a new entry (the published entry it copies, its art), set by its first write. */
+  /** `entry`: adventure-side fields for a new entry (the published entry it copies, its art), set by its first write. */
   create(kind: ContentKind, content: Content, intent = '', destinations: Destination[] = [], actor: Actor = 'agent', entry?: { basedOn?: string; art?: unknown }) {
     return this.serial(async () => {
       const normalized = normalizeContent(content)
@@ -252,7 +261,7 @@ export class DraftStore {
       if (errors.length) throw new Error(JSON.stringify(errors))
       this.checkDestinations(destinations)
       const id = randomUUID(), at = new Date().toISOString()
-      // Campaign content is the DM's homebrew whoever wrote it: new content is stamped "human", and a copy keeps
+      // Adventure content is the DM's homebrew whoever wrote it: new content is stamped "human", and a copy keeps
       // the provenance of what it copies (a published entry stays "parser").
       normalized.id = id
       if (!normalized.provenance || normalized.provenance.origin === 'agent') normalized.provenance = { origin: 'human', at }
@@ -271,10 +280,10 @@ export class DraftStore {
     })
   }
   private checkDestinations(destinations: Destination[]) {
-    // One home per working copy, fixed at creation: an entry never floats free of its campaign.
-    if (!Array.isArray(destinations) || destinations.length !== 1) throw new Error('A working copy belongs to exactly one campaign or the Library')
+    // One home per working copy, fixed at creation: an entry never floats free of its adventure.
+    if (!Array.isArray(destinations) || destinations.length !== 1) throw new Error('A working copy belongs to exactly one adventure or the Library')
     for (const d of destinations) {
-      if (!d || !(d.type === 'campaign' || (d.type === 'library' && d.id === 'library'))) throw new Error('Invalid destination: content saves to a campaign or the Library')
+      if (!d || !(d.type === 'adventure' || (d.type === 'library' && d.id === 'library'))) throw new Error('Invalid destination: content saves to an adventure or the Library')
       safeId(d.id)
       if (d.entityId) { safeId(d.entityId); if (!/^[a-f0-9]{64}$/.test(d.expectedHash ?? '')) throw new Error('Updates need an expectedHash from destination content') }
     }

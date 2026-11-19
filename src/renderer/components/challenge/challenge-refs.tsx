@@ -1,4 +1,4 @@
-// Skill challenges by reference (a campaign challenge record, a Library one, or a published one), shared by
+// Skill challenges by reference (an adventure challenge record, a Library one, or a published one), shared by
 // encounters, locations and combat: the sources to resolve them, a row's facts (name, level, complexity) for
 // lists, and the whole challenge for its statblock. Library challenges are used live, like published ones.
 
@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { SkillChallenge } from '@kit'
 import type { EncounterChallenge } from '@common/types'
 import type { KitIndexRow } from '@common/compendium-index'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { useLibraryStore } from '../../stores/library-store'
 import { cachedPerVersion, useContentStore } from '../../stores/content-store'
 
@@ -20,7 +20,7 @@ export interface ChallengeFacts { name: string; level: number | null; complexity
 
 /** The facts of a challenge reference: undefined while the published index loads, null when it no longer exists. */
 export function useChallengeFacts(): (ref: Ref) => ChallengeFacts | null | undefined {
-  const records = useCampaignStore(s => s.challenges)
+  const records = useAdventureStore(s => s.challenges)
   const library = useLibraryStore(s => s.challenges)
   const [index, setIndex] = useState<KitIndexRow[] | null>(null)
   const version = useContentStore(s => s.version)
@@ -36,7 +36,7 @@ export function useChallengeFacts(): (ref: Ref) => ChallengeFacts | null | undef
 
 /** The whole challenge for a reference: undefined while loading, null when it no longer exists. */
 export function useChallenge(ref: Ref | undefined): SkillChallenge | null | undefined {
-  const records = useCampaignStore(s => s.challenges)
+  const records = useAdventureStore(s => s.challenges)
   const library = useLibraryStore(s => s.challenges)
   const [published, setPublished] = useState<SkillChallenge | null | undefined>(undefined)
   useEffect(() => {

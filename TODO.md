@@ -242,7 +242,7 @@ Plan: [docs/shared-library-plan.md](docs/shared-library-plan.md) (2026-11-14). A
   - [x] ~~Phase 4: the Encounters page as a compendium-style list~~ (dropped 2026-11-18: covered by locations, events, Rewards and the command palette; the sidebar's Encounters entry and the flat encounter list were removed 2026-11-19)
   - [x] Where an event's encounter happens (2026-11-19, inferred rather than asked): when its combat starts, the active PCs' place if all are at one place inside the event's parent, else the place last selected on a Location page if inside it, else the parent (`eventPlace` in `src/common/location-map.ts`); `CombatState.placeId`, its banner the Player window's background (the encounter's own wins), "at …" in the combat header, the Home board's combat panel and the log's first entry
 - [ ] Story and NPCs (decided 2026-11-18/19 in the "Story: Proposal" and "NPCs: Proposal" docs; spec and steps in `docs/story-and-npcs-plan.md`, mock-up `docs/story-mock.html`):
-  - [ ] 1. Rename Campaign → Adventure (code, disk, UI)
+  - [x] 1. Rename Campaign → Adventure (code, disk, UI): done 2026-11-19; `campaigns/` moves to `adventures/` at startup (`migrate-adventures.ts`), old `campaign:<id>` refs and draft homes are read and converted
   - [ ] 2. NPCs: the record, the NPCs page and pane, `npc` links, "NPCs here" on places
   - [ ] 3. NPC creatures (linked or own)
   - [ ] 4. NPCs in combat (encounter rows, Dead / Knocked out) and on the Player window

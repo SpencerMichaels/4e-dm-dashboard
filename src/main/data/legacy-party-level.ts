@@ -1,7 +1,7 @@
-// The campaign-wide party level (campaign.json `partyLevel`) was replaced on 2026-11-14 by each
-// PC's own level (`pcLevel`, src/common/rules/party.ts). When a campaign that still has one
+// The adventure-wide party level (adventure.json `partyLevel`) was replaced on 2026-11-14 by each
+// PC's own level (`pcLevel`, src/common/rules/party.ts). When an adventure that still has one
 // opens, the PCs without an imported sheet or a level of their own get it; the caller then
-// drops it from campaign.json.
+// drops it from adventure.json.
 
 import { join } from 'path'
 import type { PlayerCharacter } from '@common/types'

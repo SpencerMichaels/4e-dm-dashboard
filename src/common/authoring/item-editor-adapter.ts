@@ -1,5 +1,5 @@
 // The Workshop edits kit Items with the existing item statblock editor (Dnd4eItemEditor), which
-// works on the legacy campaign Item (`extra` fields). This projects a draft into that shape and
+// works on the legacy adventure Item (`extra` fields). This projects a draft into that shape and
 // turns only the fields the DM changed back into kit patches, as the creature adapter does.
 // Unrepresented kit data (description parts, armor, property scaling, clauses) stays untouched.
 

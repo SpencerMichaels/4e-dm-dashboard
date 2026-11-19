@@ -1,12 +1,12 @@
-// One-time conversion of legacy campaign creatures (the app's `Creature` with a `statBlock` record)
-// to kit monster records, run when a campaign opens. Artwork moves to the record's `art`, the
+// One-time conversion of legacy adventure creatures (the app's `Creature` with a `statBlock` record)
+// to kit monster records, run when an adventure opens. Artwork moves to the record's `art`, the
 // published entry a clone came from to `basedOn`. The original file is kept beside the record as
 // `_legacy-<id>.json` (files starting with "_" are not listed as entities).
 
 import { join } from 'path'
 import type { Monster } from '@kit'
-import type { CampaignRecord, Creature, RecordArt } from '@common/types'
-import { newRecord } from '@common/campaign-records'
+import type { AdventureRecord, Creature, RecordArt } from '@common/types'
+import { newRecord } from '@common/adventure-records'
 import { monsterToCreature } from '@common/authoring/legacy'
 import { draftOf, editorModel, monsterFromEditor, monsterToEditor, withDraftNodes } from '@common/authoring/creature-editor-adapter'
 import { entryToPower, toEditorEntry } from '@common/authoring/power-adapter'
@@ -26,7 +26,7 @@ export function statBlockToMonster(c: Creature): Monster {
   if (Array.isArray(sb.senses)) sb.senses = sb.senses.join(', ')
   if (Array.isArray(sb.languages)) sb.languages = sb.languages.join(', ')
   if (Array.isArray(sb.equipment)) sb.equipment = sb.equipment.join(', ')
-  const m = convertMonster(c.id, { name: c.name, hp: c.maxHp || c.hp || sb.hp, statBlock: sb }, ctx('campaign-creature'))
+  const m = convertMonster(c.id, { name: c.name, hp: c.maxHp || c.hp || sb.hp, statBlock: sb }, ctx('adventure-creature'))
   const actions = ((sb.actions ?? []) as any[]).filter(a => a.entryType !== 'trait' && a.entryType !== 'aura')
   m.powers = m.powers.map((p, i) => actions[i]?.printed ? p : entryToPower(p, {}, toEditorEntry(actions[i])))
   return m
@@ -59,7 +59,7 @@ function savedDescription(m: Monster): string {
 }
 
 /** A legacy creature as a kit monster record. */
-export function legacyCreatureToRecord(c: Creature): CampaignRecord<Monster> {
+export function legacyCreatureToRecord(c: Creature): AdventureRecord<Monster> {
   const now = new Date().toISOString()
   const record = newRecord(c.id, creatureToMonster(c), c.createdAt ?? now, c.compendiumId ? `published/creature/${c.compendiumId}` : undefined)
   record.updatedAt = c.updatedAt ?? now
@@ -68,12 +68,12 @@ export function legacyCreatureToRecord(c: Creature): CampaignRecord<Monster> {
   return record
 }
 
-/** Converts every legacy creature file in a campaign's creatures folder; returns how many were converted. */
+/** Converts every legacy creature file in an adventure's creatures folder; returns how many were converted. */
 export async function migrateLegacyCreatures(creaturesDir: string): Promise<number> {
   let converted = 0
   for (const file of await listJsonFiles(creaturesDir)) {
     const path = join(creaturesDir, file)
-    const value = await readJson<Creature | CampaignRecord<Monster>>(path)
+    const value = await readJson<Creature | AdventureRecord<Monster>>(path)
     if (!value || 'content' in value) continue
     await atomicWriteJson(join(creaturesDir, `_legacy-${file}`), value)
     await atomicWriteJson(path, legacyCreatureToRecord(value))

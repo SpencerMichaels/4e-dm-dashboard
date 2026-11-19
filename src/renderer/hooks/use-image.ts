@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 
 const imageCache = new Map<string, string>()
 
-/** Load a campaign image by imageId, returning a data URL. Caches results. */
+/** Load an adventure image by imageId, returning a data URL. Caches results. */
 export function useImage(imageId: string | undefined): string | null {
   const [url, setUrl] = useState<string | null>(imageId ? imageCache.get(imageId) ?? null : null)
 

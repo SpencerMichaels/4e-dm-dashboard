@@ -187,13 +187,13 @@ describe('native creature editor adapter', () => {
     const d = draft(m => { m.speed = { walk: 6, fly: 8, notes: 'hover' }; m.languages = 'Common, Elven' })
     const { next } = edit(d, s => {
       s.speeds = { climb: 4 }; s.skills = { stealth: '' }; s.languages = [...s.languages, 'Abyssal']
-      s.source = 'Homebrew notes, 3; Campaign journal'
+      s.source = 'Homebrew notes, 3; Adventure journal'
     })
     const m = content(next)
     expect(m.speed).toEqual({ walk: 6, climb: 4, notes: 'hover' })
     expect(m.skills).toEqual({ stealth: 0 })
     expect(m.languages).toBe('Common, Elven, Abyssal')
-    expect(m.sources).toEqual([{ book: 'Homebrew notes', page: 3 }, { book: 'Campaign journal' }])
+    expect(m.sources).toEqual([{ book: 'Homebrew notes', page: 3 }, { book: 'Adventure journal' }])
   })
 
   it('rejects a batch built on a stale revision instead of overwriting newer edits', () => {

@@ -5,7 +5,7 @@
 import type { ReactNode } from 'react'
 import type { StageTally, TreasureTally } from '@common/rules/treasure'
 import { gp } from '../treasure/treasure-data'
-import { WarningIcon } from '../campaign/level-warnings'
+import { WarningIcon } from '../adventure/level-warnings'
 
 /** DMG p. 126: "Don't give out more than about three to five potions over the course of a level." */
 const POTION_GUIDE = 5

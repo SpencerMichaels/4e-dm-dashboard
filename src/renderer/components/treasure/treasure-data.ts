@@ -1,4 +1,4 @@
-// Treasure records and level plans in the open campaign: saving them, and what the treasure views
+// Treasure records and level plans in the open adventure: saving them, and what the treasure views
 // need around them (the party, where a treasure is placed).
 
 import { useMemo, useReducer, useRef } from 'react'
@@ -7,7 +7,7 @@ import { generateId } from '@common/utils/id'
 import { BASE_PARTY_SIZE, planSlots, tallyTreasure, treasureBudget, type ItemFacts } from '@common/rules/treasure'
 import { isActivePc, partyLevel } from '@common/rules/party'
 import { treasureFrame } from '@common/rules/rewards'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 
 const now = () => new Date().toISOString()
 
@@ -29,7 +29,7 @@ export const saveLevelPlan = (plan: LevelPlan) => window.api.entity.save('level'
 
 /** The active party: its level (undefined with no levelled PC) and size (the books' five when none is active). */
 export function useParty(): { level: number | undefined; size: number } {
-  const pcs = useCampaignStore(s => s.playerCharacters)
+  const pcs = useAdventureStore(s => s.playerCharacters)
   return useMemo(() => {
     const active = pcs.filter(isActivePc).length
     return { level: partyLevel(pcs), size: active || BASE_PARTY_SIZE }
@@ -41,8 +41,8 @@ export function useParty(): { level: number | undefined; size: number } {
  * deleted); and its level frame (`treasureFrame`: its quest's level, else its own).
  */
 export function usePlaces() {
-  const locations = useCampaignStore(s => s.locations)
-  const quests = useCampaignStore(s => s.quests)
+  const locations = useAdventureStore(s => s.locations)
+  const quests = useAdventureStore(s => s.quests)
   return useMemo(() => {
     const placeOf = (t: Treasure): { kind: 'location' | 'quest'; id: string; name: string } | null => {
       if (t.locationId) { const l = locations.find(x => x.id === t.locationId); if (l) return { kind: 'location', id: l.id, name: l.name } }

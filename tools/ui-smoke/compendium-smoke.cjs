@@ -32,7 +32,7 @@ app.whenReady().then(async () => {
     const screenshot = async path => { frame = null; wc.invalidate(); for (let i = 0; i < 50 && !frame; i++) await sleep(100); if (frame && !frame.isEmpty()) writeFileSync(join(process.cwd(), path), frame.toPNG()) }
     // Type into a field through the DOM selection, the way a user's typing replaces it.
     const typeInto = async (selector, text, last = false) => { await js((s, l) => { const all = document.querySelectorAll(s); const el = l ? all[all.length - 1] : all[0]; el.focus(); el.select() }, selector, last); await wc.insertText(text); await sleep(100) }
-    // New: a blank entry in the open campaign (or the Library without one).
+    // New: a blank entry in the open adventure (or the Library without one).
     const newEntry = () => js(() => [...document.querySelectorAll('.record-compendium button')].find(b => b.textContent.trim() === 'New').click())
     // The entry's controls in its stat block title bar: where it lives, Edit/Done, and the ⋯ menu.
     const headerButton = label => js(l => document.querySelector(`.compendium-preview .sb-header-actions button[aria-label="${l}"]`).click(), label)
@@ -49,7 +49,7 @@ app.whenReady().then(async () => {
     const records = type => js(t => window.api.entity.list(t), type)
 
     await js(() => { window.__confirms = []; window.confirm = m => { window.__confirms.push(m); return true } })
-    // ── The Library: custom entries outside every campaign. With none open, New makes one there. ──
+    // ── The Library: custom entries outside every adventure. With none open, New makes one there. ──
     const library = type => js(async key => (await window.api.library.state())[key] ?? [], { trap: 'traps', creature: 'creatures' }[type])
     const search = text => js(t => { const i = document.querySelector('.record-compendium input.sb-name'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, t); i.dispatchEvent(new Event('input', { bubbles: true })) }, text)
     // The source filter (after the kind's own filters): Published or Custom, then a book or a home beside it.
@@ -63,10 +63,10 @@ app.whenReady().then(async () => {
     }
     const rowNames = () => js(() => [...document.querySelectorAll('.record-row .record-name')].map(n => n.textContent))
     await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim().endsWith('Traps')).click())
-    await until(() => document.querySelectorAll('.record-row').length > 3, 'the trap list without a campaign')
+    await until(() => document.querySelectorAll('.record-row').length > 3, 'the trap list without an adventure')
     await js(() => [...document.querySelectorAll('.record-compendium button')].find(b => b.textContent.trim() === 'New').click())
     await until(() => !!document.querySelector('.compendium-preview input.sb-name'), 'the new Library trap editor')
-    if (await homeChip() !== 'New' || !(await homeChipTitle()).includes('as a shared entry')) throw new Error('A new entry without a campaign does not say it goes into the Library')
+    if (await homeChip() !== 'New' || !(await homeChipTitle()).includes('as a shared entry')) throw new Error('A new entry without an adventure does not say it goes into the Library')
     // The controls sit in the stat block's title bar, right after the name and before the level.
     const order = await js(() => [...document.querySelector('.compendium-preview .sb-header').children].map(c => c.className))
     if (order[0] !== 'ghost sb-name' || order[1] !== 'sb-header-actions') throw new Error('The entry controls are not right after the name: ' + JSON.stringify(order))
@@ -93,7 +93,7 @@ app.whenReady().then(async () => {
     await filterSource('')
     if (await js(() => !!document.querySelector('.record-compendium select[aria-label="Book"]'))) throw new Error('The book filter stays without Published')
 
-    await js(async () => { const c = await window.api.campaign.create('Compendium smoke'); await window.api.campaign.open(c.id) })
+    await js(async () => { const c = await window.api.adventure.create('Compendium smoke'); await window.api.adventure.open(c.id) })
     await sleep(800)
 
     // ── Traps: a published entry is read-only; editing it clones on the first change ──
@@ -129,20 +129,20 @@ app.whenReady().then(async () => {
     const vault = saved[0].content
     const kept = JSON.stringify(vault.countermeasures.slice(0, -1)) === JSON.stringify(original.countermeasures) && vault.countermeasures.at(-1).text === 'Shoring the ceiling with timber stops the collapse.'
     if (vault.trigger.text !== 'A creature pries at the loose keystone.' || !kept) throw new Error('In-place edits were not saved: ' + JSON.stringify({ trigger: vault.trigger, counters: vault.countermeasures.map(c => c.text) }))
-    if (await homeChip() !== 'Campaign') throw new Error('The saved copy does not say it is in the campaign')
+    if (await homeChip() !== 'Adventure') throw new Error('The saved copy does not say it is in the adventure')
     if (!(await js(() => [...document.querySelectorAll('.compendium-preview .sb-header-actions button')].some(b => b.title.includes('saved at'))))) throw new Error('No saved indicator')
     await screenshot('out/compendium-trap-edit.png')
 
-    // Back to the preview: the copy is listed as a campaign entry; delete it from the context menu.
+    // Back to the preview: the copy is listed as an adventure entry; delete it from the context menu.
     await done()
     await js(() => { const i = document.querySelector('.record-compendium input.sb-name'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'Falling'); i.dispatchEvent(new Event('input', { bubbles: true })) })
-    await until(() => [...document.querySelectorAll('.record-row')].some(r => r.textContent.includes('Falling Slab')), 'the campaign row')
+    await until(() => [...document.querySelectorAll('.record-row')].some(r => r.textContent.includes('Falling Slab')), 'the adventure row')
     // Custom content sorts in with published entries (by level, then name: the level-2 copy between the two published Falling Rubbles).
     if (JSON.stringify((await rowNames()).slice(0, 2)) !== JSON.stringify(['Falling Rubble', 'Falling Slab'])) throw new Error('Custom rows do not sort with published ones: ' + JSON.stringify(await rowNames()))
     await js(() => { const r = [...document.querySelectorAll('.record-row')].find(r => r.textContent.includes('Falling Slab')); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 300, clientY: 300 })) })
     await until(() => !!document.querySelector('.record-menu'), 'the context menu')
     const items = await js(() => [...document.querySelectorAll('.record-menu button')].map(b => b.textContent.trim()))
-    if (JSON.stringify(items) !== JSON.stringify(['Shared with every campaign', 'Duplicate', 'Delete'])) throw new Error('Entry menu: ' + JSON.stringify(items))
+    if (JSON.stringify(items) !== JSON.stringify(['Shared with every adventure', 'Duplicate', 'Delete'])) throw new Error('Entry menu: ' + JSON.stringify(items))
     await js(() => [...document.querySelectorAll('.record-menu button')].find(b => b.textContent === 'Delete').click())
     await sleep(400)
     if ((await records('trap')).length) throw new Error('Delete did not remove the record')
@@ -156,11 +156,11 @@ app.whenReady().then(async () => {
     for (let i = 0; i < 30 && (saved = await records('trap')).length !== 1; i++) await sleep(100)
     if (saved.length !== 1 || saved[0].content.name !== 'Spiked Pit' || saved[0].basedOn) throw new Error('New trap was not saved by its first edit')
 
-    // Shared with every campaign: the entry moves into the Library under the same id, and this campaign's uses
+    // Shared with every adventure: the entry moves into the Library under the same id, and this adventure's uses
     // of it follow; turned off, it moves back. The editor stays open on it throughout.
     const pit = saved[0]
     await js(id => window.api.entity.save('encounter', { id: 'pit-room', name: 'Pit room', creatures: [], traps: [{ trapId: id, count: 1 }] }), pit.id)
-    await menuItem('Shared with every campaign')
+    await menuItem('Shared with every adventure')
     // The move writes the new home first and removes the old one last: wait for the end of it.
     for (let i = 0; i < 50 && (!(await library('trap')).some(r => r.id === pit.id) || (await records('trap')).length); i++) await sleep(100)
     if (!(await library('trap')).some(r => r.id === pit.id && r.content.name === 'Spiked Pit') || (await records('trap')).length) throw new Error('Sharing did not move the entry into the Library')
@@ -170,17 +170,17 @@ app.whenReady().then(async () => {
     for (let i = 0; i < 30 && (await library('trap')).find(r => r.id === pit.id)?.content.name !== 'Shared Pit'; i++) await sleep(100)
     if ((await library('trap')).find(r => r.id === pit.id)?.content.name !== 'Shared Pit') throw new Error('Editing after sharing did not reach the Library entry')
     if ((await js(() => window.api.authoring.call('list_drafts'))).filter(d => d.name === 'Shared Pit').length !== 1) throw new Error('Sharing left the entry with more than one working copy')
-    await menuItem('Shared with every campaign')
+    await menuItem('Shared with every adventure')
     for (let i = 0; i < 50 && (await library('trap')).some(r => r.id === pit.id); i++) await sleep(100)
     if ((await library('trap')).some(r => r.id === pit.id) || (await js(() => window.api.entity.get('encounter', 'pit-room'))).traps[0].trapId !== pit.id) throw new Error('Unsharing did not move the entry and its uses back')
-    await until(() => document.querySelector('.compendium-preview .sb-header-home')?.textContent === 'Campaign', 'the entry back in the campaign')
+    await until(() => document.querySelector('.compendium-preview .sb-header-home')?.textContent === 'Adventure', 'the entry back in the adventure')
 
-    // The Library's entries show in the campaign too. Duplicate copies one beside it, at once, based on it;
+    // The Library's entries show in the adventure too. Duplicate copies one beside it, at once, based on it;
     // deleting a Library entry asks first.
     await done()
     await search('Shared Snare')
     await filterSource('custom', 'library')
-    await until(() => [...document.querySelectorAll('.record-row .record-name')].some(n => n.textContent === 'Shared Snare'), 'the Library row in the campaign')
+    await until(() => [...document.querySelectorAll('.record-row .record-name')].some(n => n.textContent === 'Shared Snare'), 'the Library row in the adventure')
     await js(() => [...document.querySelectorAll('.record-row')].find(r => r.querySelector('.record-name').textContent === 'Shared Snare').click())
     await until(() => document.querySelector('.compendium-preview .sb-header-home')?.textContent === 'Shared', 'the Library entry preview')
     await menuItem('Duplicate')
@@ -198,7 +198,7 @@ app.whenReady().then(async () => {
     await menuItem('Delete')
     for (let i = 0; i < 30 && (await library('trap')).some(r => r.id === copy.id); i++) await sleep(100)
     if ((await library('trap')).some(r => r.id === copy.id)) throw new Error('Deleting a Library entry did not remove it')
-    if (!(await js(() => window.__confirms.some(m => m.includes('Delete the shared'))))) throw new Error('Deleting a Library entry did not warn about campaigns using it')
+    if (!(await js(() => window.__confirms.some(m => m.includes('Delete the shared'))))) throw new Error('Deleting a Library entry did not warn about adventures using it')
     await js(() => { window.__confirms = [] })
 
     // ── Diseases: new disease, add a stage, set the DCs ──
@@ -251,7 +251,7 @@ app.whenReady().then(async () => {
     if (typedType !== 'Any heavy blade' || searing.content.itemType !== 'Any heavy blade') throw new Error('Typing lost characters: ' + JSON.stringify([typedType, searing.content.itemType]))
     await screenshot('out/compendium-item-edit.png')
 
-    // ── Templates and themes: published entries clone into campaign records ──
+    // ── Templates and themes: published entries clone into adventure records ──
     await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim().endsWith('Templates')).click())
     await until(() => [...document.querySelectorAll('.record-row')].some(r => r.textContent.includes('Hollow King')), 'the template list')
     await js(() => [...document.querySelectorAll('.record-row')].find(r => r.querySelector('.record-name').textContent === 'Hollow King').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
@@ -340,7 +340,7 @@ app.whenReady().then(async () => {
     const pop = fn => popWin.webContents.executeJavaScript(`(${fn})()`)
     for (let i = 0; i < 50 && !(await pop(() => document.querySelector('.record-entry-editor input.sb-name')?.value === 'Sewer Rat')); i++) await sleep(100)
     const popControls = await pop(() => [...document.querySelectorAll('.sb-header-actions > *')].map(e => e.getAttribute('aria-label') ?? e.textContent))
-    if (JSON.stringify(popControls) !== JSON.stringify(['Campaign', 'Done', 'More actions'])) throw new Error('Pop-out controls: ' + JSON.stringify(popControls))
+    if (JSON.stringify(popControls) !== JSON.stringify(['Adventure', 'Done', 'More actions'])) throw new Error('Pop-out controls: ' + JSON.stringify(popControls))
     await pop(() => { const el = document.querySelector('input.sb-name'); el.focus(); el.select() })
     await popWin.webContents.insertText('Sewer Brute')
     for (let i = 0; i < 30 && (await records('creature')).find(r => r.id === sewer.id)?.content.name !== 'Sewer Brute'; i++) await sleep(100)
@@ -407,7 +407,7 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.compendium-preview .challenge-statblock')?.textContent.includes('Athletics (DC 12, moderate)'), 'the published challenge at the party level')
     await search('')
 
-    console.log('COMPENDIUM_SMOKE_OK: the entry controls in the stat block title bar (same-height icons), an editor popped out into an OS window (same controls, edits reach the entry, its own e key), the Library (new entry with no campaign open, listed in a campaign, Duplicate with its source, delete with a warning), sharing an entry with every campaign and back (references and working copy follow), the open creature as current_entry with agent edits reaching the open editor, the entry, and the preview (with comment markers), published trap preview, clone on first edit (lossless, focus kept), in-place edits with autosave, Custom listing, delete, new trap and disease saved by their first edit, item price sort, use filter and enhancement line, item clone with typed edits, template clone and new theme, a new skill challenge (following the party, a skill with its DC at the party level) and a published one, creatures (published preview, art carried into a lossless copy, new creature); screenshots out/compendium-trap-edit.png, out/compendium-disease-edit.png')
+    console.log('COMPENDIUM_SMOKE_OK: the entry controls in the stat block title bar (same-height icons), an editor popped out into an OS window (same controls, edits reach the entry, its own e key), the Library (new entry with no adventure open, listed in an adventure, Duplicate with its source, delete with a warning), sharing an entry with every adventure and back (references and working copy follow), the open creature as current_entry with agent edits reaching the open editor, the entry, and the preview (with comment markers), published trap preview, clone on first edit (lossless, focus kept), in-place edits with autosave, Custom listing, delete, new trap and disease saved by their first edit, item price sort, use filter and enhancement line, item clone with typed edits, template clone and new theme, a new skill challenge (following the party, a skill with its DC at the party level) and a published one, creatures (published preview, art carried into a lossless copy, new creature); screenshots out/compendium-trap-edit.png, out/compendium-disease-edit.png')
     clearTimeout(timeout); finish(0)
   } catch (e) { console.error(e); clearTimeout(timeout); finish(1) }
 })

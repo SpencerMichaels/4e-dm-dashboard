@@ -1,12 +1,12 @@
 // The encounter builder's selectors, as tabs under the encounter: Monsters (the creature search), Traps and Skill
-// challenges (the compendium pages' lists: published, Shared and campaign entries). Click previews on the right; double
+// challenges (the compendium pages' lists: published, Shared and adventure entries). Click previews on the right; double
 // click adds to the encounter (a creature row, a trap row, a skill challenge row). The location page's pickers (location-pane.tsx) add
 // Encounters and Items (its treasure; an encounter holds none, its place does).
 
 import { useEffect, useState } from 'react'
 import type { Item } from '@kit'
 import type { EncounterChallenge, ItemRef, TrapRef } from '@common/types'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { useLibraryStore } from '../../stores/library-store'
 import { ItemStatblock } from '../item/ItemStatblock'
 import { RecordListPanel, type RecordListState } from '../compendium/RecordList'
@@ -20,7 +20,7 @@ export const BUILDER_TABS: { key: SelectorTab; label: string }[] = [{ key: 'mons
 /** What the builder previews from a selector: a trap, a skill challenge or an item, by reference (`key` identifies the row). */
 export type SelectorPick = { kind: 'trap'; ref: TrapRef; key: string } | { kind: 'challenge'; ref: EncounterChallenge; key: string } | { kind: 'item'; ref: ItemRef & { itemLevel: number }; key: string }
 
-const rowKey = (r: RecordRow) => `${r.custom ? (r.library ? 'library' : 'campaign') : 'published'}:${r.id}`
+const rowKey = (r: RecordRow) => `${r.custom ? (r.library ? 'library' : 'adventure') : 'published'}:${r.id}`
 export const trapRefOf = (r: RecordRow): TrapRef => r.custom ? (r.library ? { libraryId: r.id } : { trapId: r.id }) : { compendiumId: r.id }
 export const challengeRefOf = (r: RecordRow): EncounterChallenge => r.custom ? (r.library ? { libraryId: r.id } : { challengeId: r.id }) : { compendiumId: r.id }
 /** An item row as treasure: its lowest version. */
@@ -59,9 +59,9 @@ export function RecordSelector({ list, pick, onPick, onAdd, kind, headerExtra, f
   )
 }
 
-/** An item's stat block by reference: a campaign or Library record, or a published item. */
+/** An item's stat block by reference: an adventure or Library record, or a published item. */
 export function ItemPreview({ item }: { item: ItemRef }) {
-  const records = useCampaignStore(s => s.items)
+  const records = useAdventureStore(s => s.items)
   const library = useLibraryStore(s => s.items)
   const [published, setPublished] = useState<Item | null>(null)
   useEffect(() => {

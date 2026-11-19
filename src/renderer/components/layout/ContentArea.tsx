@@ -1,9 +1,9 @@
 import { useUiStore } from '../../stores/ui-store'
-import { useCampaignStore } from '../../stores/campaign-store'
-import { HomeView } from '../campaign/HomeView'
-import { EncounterEditor } from '../campaign/EncounterEditor'
-import { LocationEditor } from '../campaign/LocationEditor'
-import { EntityList } from '../campaign/EntityList'
+import { useAdventureStore } from '../../stores/adventure-store'
+import { HomeView } from '../adventure/HomeView'
+import { EncounterEditor } from '../adventure/EncounterEditor'
+import { LocationEditor } from '../adventure/LocationEditor'
+import { EntityList } from '../adventure/EntityList'
 import { CombatView } from '../combat/CombatView'
 import { RewardsView } from '../rewards/RewardsView'
 import { RecordCompendium } from '../compendium/RecordCompendium'
@@ -11,13 +11,13 @@ import { RECORD_KINDS } from '../compendium/record-kinds'
 
 export function ContentArea() {
   const view = useUiStore((s) => s.view)
-  const campaignId = useCampaignStore((s) => s.campaignId)
+  const adventureId = useAdventureStore((s) => s.adventureId)
 
-  // Compendium pages work without a campaign: published entries and Workshop drafts.
+  // Compendium pages work without an adventure: published entries and Workshop drafts.
   if (view.type === 'compendium') {
     return <RecordCompendium kind={RECORD_KINDS[view.kind]} initialId={view.id} draftId={view.draftId} key={view.kind} />
   }
-  if (!campaignId) {
+  if (!adventureId) {
     return <HomeView />
   }
 

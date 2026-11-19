@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import type { Encounter } from '@common/types'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { Dnd4eEncounterEditor } from './Dnd4eEncounterEditor'
 import { generateId } from '@common/utils/id'
@@ -11,7 +11,7 @@ interface Props {
 
 export function EncounterEditor({ encounterId }: Props) {
   const [encounter, setEncounter] = useState<Encounter | null>(null)
-  const creatures = useCampaignStore((s) => s.creatures)
+  const creatures = useAdventureStore((s) => s.creatures)
   const { setView } = useUiStore()
 
   useEffect(() => {

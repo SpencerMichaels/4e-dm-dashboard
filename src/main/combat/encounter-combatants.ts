@@ -1,30 +1,30 @@
-// An encounter's creatures as combatants: each row resolved to a kit monster (a campaign creature
+// An encounter's creatures as combatants: each row resolved to a kit monster (an adventure creature
 // record, a Library one, or the published entry; a clone never stands in for its original) with the row's
 // templates, theme, level adjustment, and minion setting applied. Library entries are used live, like
-// published ones: an edit to one shows in every campaign's encounters (combat keeps what it started with).
+// published ones: an edit to one shows in every adventure's encounters (combat keeps what it started with).
 
 import type { Monster, MonsterTemplate, MonsterTheme, SkillChallenge, Trap } from '@kit'
-import type { CampaignRecord, ChallengeRecord, CombatantState, CompendiumAnnotation, CreatureRecord, Encounter, EncounterChallenge, EncounterCreature, EncounterRowPreview, EncounterTrap, Location, PlayerCharacter, TrapRef } from '@common/types'
+import type { AdventureRecord, ChallengeRecord, CombatantState, CompendiumAnnotation, CreatureRecord, Encounter, EncounterChallenge, EncounterCreature, EncounterRowPreview, EncounterTrap, Location, PlayerCharacter, TrapRef } from '@common/types'
 import { generateId } from '@common/utils/id'
 import type { EncounterContents } from '@common/encounter-name'
 import { adjustMonster, templateAllowed } from '@common/rules/adjust-monster'
 import { challengeLevel, challengeXp, isSkillChallenge } from '@common/rules/rewards'
 import { partyLevel } from '@common/rules/party'
 import { getKitEntry, publishedTemplateList, publishedThemeList } from '../compendium/kit'
-import { getActiveCampaignId, getEntity, listEntities, loadAnnotations } from '../data/campaign-store'
+import { getActiveAdventureId, getEntity, listEntities, loadAnnotations } from '../data/adventure-store'
 import { listLibrary } from '../data/library-store'
 
 export interface EncounterSources {
   creatures: CreatureRecord[]
   /** The Library's creatures and traps (referenced by `libraryId`). */
-  library?: { creatures: CreatureRecord[]; traps: CampaignRecord<Trap>[] }
+  library?: { creatures: CreatureRecord[]; traps: AdventureRecord<Trap>[] }
   published: (id: string) => Monster | null
   templates: { ref: string; template: MonsterTemplate }[]
   themes: { ref: string; theme: MonsterTheme }[]
   annotations: Record<string, CompendiumAnnotation>
   traps: Trap[]
   publishedTrap: (id: string) => Trap | null
-  /** Skill challenges: campaign records, the Library's, and a published one by id. */
+  /** Skill challenges: adventure records, the Library's, and a published one by id. */
   challenges?: ChallengeRecord[]
   libraryChallenges?: ChallengeRecord[]
   publishedChallenge?: (id: string) => SkillChallenge | null
@@ -34,7 +34,7 @@ export interface EncounterSources {
   locationTraps?: TrapRef[]
 }
 
-/** By ref ("campaign:<id>", "library:<id>", or a published name), falling back to the name (older encounters). */
+/** By ref ("adventure:<id>", "library:<id>", or a published name), falling back to the name (older encounters). */
 function byRef<T extends { ref: string }>(list: T[], ref: string, name: (t: T) => string): T | undefined {
   return list.find(t => t.ref === ref) ?? list.find(t => name(t) === ref)
 }
@@ -92,7 +92,7 @@ function creatureCombatants(encounter: Encounter, s: EncounterSources): Combatan
   })
 }
 
-/** A trap row's trap: a campaign record, a Library one, or a published trap. */
+/** A trap row's trap: an adventure record, a Library one, or a published trap. */
 export function rowTrap(et: EncounterTrap, s: EncounterSources): Trap | null {
   if (et.trapId) return s.traps.find(t => t.id === et.trapId) ?? null
   if (et.libraryId) return s.library?.traps.find(r => r.id === et.libraryId)?.content ?? null
@@ -111,7 +111,7 @@ export function encounterTrapRows(encounter: Encounter, locationTraps: TrapRef[]
 }
 
 
-/** A challenge row's challenge: a campaign record, a Library one, or a published one. */
+/** A challenge row's challenge: an adventure record, a Library one, or a published one. */
 export function rowChallenge(row: EncounterChallenge, s: EncounterSources): SkillChallenge | null {
   if (row.challengeId) return s.challenges?.find(r => r.id === row.challengeId)?.content ?? null
   if (row.libraryId) return s.libraryChallenges?.find(r => r.id === row.libraryId)?.content ?? null
@@ -158,15 +158,15 @@ function trapCombatants(encounter: Encounter, s: EncounterSources): CombatantSta
   })
 }
 
-/** The active campaign's creatures, templates, themes, traps, and compendium annotations, the Library's, and the traps on `locationId`. */
-export async function campaignSources(locationId?: string): Promise<EncounterSources> {
-  const campaignId = getActiveCampaignId()
+/** The active adventure's creatures, templates, themes, traps, and compendium annotations, the Library's, and the traps on `locationId`. */
+export async function adventureSources(locationId?: string): Promise<EncounterSources> {
+  const adventureId = getActiveAdventureId()
   const [creatures, templates, themes, annotations, traps, libCreatures, libTemplates, libThemes, libTraps, challenges, libChallenges, pcs] = await Promise.all([
     listEntities<CreatureRecord>('creature'),
-    listEntities<CampaignRecord<MonsterTemplate>>('template'),
-    listEntities<CampaignRecord<MonsterTheme>>('theme'),
-    campaignId ? loadAnnotations(campaignId) : Promise.resolve({}),
-    listEntities<CampaignRecord<Trap>>('trap'),
+    listEntities<AdventureRecord<MonsterTemplate>>('template'),
+    listEntities<AdventureRecord<MonsterTheme>>('theme'),
+    adventureId ? loadAnnotations(adventureId) : Promise.resolve({}),
+    listEntities<AdventureRecord<Trap>>('trap'),
     listLibrary<Monster>('creature'),
     listLibrary<MonsterTemplate>('template'),
     listLibrary<MonsterTheme>('theme'),
@@ -180,8 +180,8 @@ export async function campaignSources(locationId?: string): Promise<EncounterSou
     creatures,
     library: { creatures: libCreatures, traps: libTraps },
     published: id => getKitEntry('monster', id) as Monster | null,
-    templates: [...publishedTemplateList().map(t => ({ ref: t.name, template: t })), ...templates.map(r => ({ ref: `campaign:${r.id}`, template: r.content })), ...libTemplates.map(r => ({ ref: `library:${r.id}`, template: r.content }))],
-    themes: [...publishedThemeList().map(t => ({ ref: t.name, theme: t })), ...themes.map(r => ({ ref: `campaign:${r.id}`, theme: r.content })), ...libThemes.map(r => ({ ref: `library:${r.id}`, theme: r.content }))],
+    templates: [...publishedTemplateList().map(t => ({ ref: t.name, template: t })), ...templates.map(r => ({ ref: `adventure:${r.id}`, template: r.content })), ...libTemplates.map(r => ({ ref: `library:${r.id}`, template: r.content }))],
+    themes: [...publishedThemeList().map(t => ({ ref: t.name, theme: t })), ...themes.map(r => ({ ref: `adventure:${r.id}`, theme: r.content })), ...libThemes.map(r => ({ ref: `library:${r.id}`, theme: r.content }))],
     annotations,
     traps: traps.map(r => r.content),
     publishedTrap: id => getKitEntry('trap', id) as Trap | null,

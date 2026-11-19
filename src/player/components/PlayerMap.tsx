@@ -2,7 +2,7 @@ import { useRef } from 'react'
 import type { PlayerMap as PlayerMapState } from '@common/types'
 import { fitView, toScreen } from '@common/location-map'
 import { useImage } from '@renderer/hooks/use-image'
-import { MapImage, MapPin, PcChip, SKETCH_SIZE, useBoxSize, useImageSize } from '@renderer/components/campaign/location-pin'
+import { MapImage, MapPin, PcChip, SKETCH_SIZE, useBoxSize, useImageSize } from '@renderer/components/adventure/location-pin'
 
 /**
  * A map shown to players (the location page's Show map): the whole image fitted to the window, turned as the DM reads

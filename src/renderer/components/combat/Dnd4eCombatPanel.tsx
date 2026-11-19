@@ -14,8 +14,8 @@ import { capitalize } from '@common/utils/format'
 import { combatStatBlock } from './combat-view'
 import { normalizeStringArray } from '@common/utils/arrays'
 import { hpPercentage, hpColor, formatConditionName } from '@renderer/utils/combat-utils'
-import { useCampaignStore } from '../../stores/campaign-store'
-import { PcSheetRows, sheetSubtitle } from '../campaign/PcSheet'
+import { useAdventureStore } from '../../stores/adventure-store'
+import { PcSheetRows, sheetSubtitle } from '../adventure/PcSheet'
 import '../creature/statblock.css'
 
 
@@ -29,7 +29,7 @@ export function Dnd4eCombatPanel({
 }: PluginCombatPanelProps) {
   const sb = combatStatBlock(c)
   // A PC's imported sheet: players track their own hit points, so the panel shows it for reference.
-  const sheet = useCampaignStore(s => c.isPC ? s.playerCharacters.find(p => p.id === c.entityId)?.sheet : undefined)
+  const sheet = useAdventureStore(s => c.isPC ? s.playerCharacters.find(p => p.id === c.entityId)?.sheet : undefined)
   const isTrap = c.kind === 'trap'
   const actions = Array.isArray(sb.actions) ? sb.actions as PowerEntry[] : []
   const diseaseNames = useDiseaseNames()

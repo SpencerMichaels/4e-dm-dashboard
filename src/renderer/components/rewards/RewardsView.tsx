@@ -11,9 +11,9 @@ import { useMemo, useState } from 'react'
 import type { Encounter, LevelPlan, Treasure, TreasureMode, TreasureSlot } from '@common/types'
 import { MODE_LABELS, rollRcLevel, treasureShare, type ItemFacts, type TreasureTally } from '@common/rules/treasure'
 import { encounterFrame, encounterPartySize, isSkillChallenge, questXp, xpToNextLevel } from '@common/rules/rewards'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
-import { useCampaignActions } from '../../hooks/use-campaign'
+import { useAdventureActions } from '../../hooks/use-adventure'
 import { Icon } from '../shared/Icon'
 import { ItemSearch, randomItem, useItemChoices, useItemFacts } from '../treasure/item-refs'
 import { TreasureRow } from '../treasure/TreasureRow'
@@ -23,7 +23,7 @@ import { useEncounterXp } from './encounter-xp'
 import { QuestSection } from './Quests'
 import '../creature/statblock.css'
 import { askGrantEncounter } from '../treasure/grant'
-import { encounterName } from '../campaign/encounter-name'
+import { encounterName } from '../adventure/encounter-name'
 
 const LIST_COLUMNS = 'max-content 1fr 1fr 1fr max-content'
 const small = { fontSize: 'var(--font-size-xs)' }
@@ -42,10 +42,10 @@ interface LevelSummary {
 }
 
 export function RewardsView({ initialLevel }: { initialLevel?: number }) {
-  const treasures = useCampaignStore(s => s.treasures)
-  const plans = useCampaignStore(s => s.levelPlans)
-  const encounters = useCampaignStore(s => s.encounters)
-  const quests = useCampaignStore(s => s.quests)
+  const treasures = useAdventureStore(s => s.treasures)
+  const plans = useAdventureStore(s => s.levelPlans)
+  const encounters = useAdventureStore(s => s.encounters)
+  const quests = useAdventureStore(s => s.quests)
   const party = useParty()
   const facts = useItemFacts()
   const encounterXp = useEncounterXp()
@@ -222,8 +222,8 @@ function LevelPane({ summary: s, encounterXp, partySize, isPartyLevel, facts, on
 /** The level's encounters (planned for it, or with no level of their own at the party's level): each opens its editor. */
 function LevelEncounters({ level, encounters, encounterXp, partySize }: { level: number; encounters: Encounter[]; encounterXp: Record<string, number>; partySize: number }) {
   const setView = useUiStore(s => s.setView)
-  const locations = useCampaignStore(s => s.locations)
-  const { createEncounter } = useCampaignActions()
+  const locations = useAdventureStore(s => s.locations)
+  const { createEncounter } = useAdventureActions()
   const add = async () => { const e = await createEncounter('New Encounter', level); setView({ type: 'encounter', encounterId: e.id }) }
   return (
     <div className="level-encounters" style={{ borderTop: '1px solid var(--sb-separator)' }}>

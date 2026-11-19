@@ -8,7 +8,7 @@ import { pcPlace, pcsWithin } from '@common/location-map'
 import { isActivePc } from '@common/rules/party'
 import { encounterFrame, encounterPartySize, isSkillChallenge } from '@common/rules/rewards'
 import { treasureShare } from '@common/rules/treasure'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { gp, usePlaces } from '../treasure/treasure-data'
 import { useItemFacts } from '../treasure/item-refs'
@@ -21,7 +21,7 @@ const FITS = { overflow: 'visible' } as const
 
 /** A place's encounter: its level and its difficulty for the party it's planned for (none for a skill challenge). */
 export function useEncounterFacts(locationId: string, xp: Record<string, number>, party: { level: number | undefined; size: number }) {
-  const e = useCampaignStore(s => s.encounters.find(x => x.locationId === locationId))
+  const e = useAdventureStore(s => s.encounters.find(x => x.locationId === locationId))
   if (!e) return null
   const total = xp[e.id] ?? 0
   const size = encounterPartySize(e, party.size)
@@ -47,12 +47,12 @@ export function EncounterCell({ locationId, xp, party }: { locationId: string; x
   )
 }
 
-/** The places that hold this one, outermost first, after the campaign (its top level), each a link to its page. */
+/** The places that hold this one, outermost first, after the adventure (its top level), each a link to its page. */
 export function LocationPath({ location, style }: { location: Location; style?: React.CSSProperties }) {
-  const locations = useCampaignStore(s => s.locations)
-  const campaignName = useCampaignStore(s => s.campaign?.name)
+  const locations = useAdventureStore(s => s.locations)
+  const adventureName = useAdventureStore(s => s.adventure?.name)
   const setView = useUiStore(s => s.setView)
-  const path = [{ id: undefined as string | undefined, name: campaignName || 'Campaign' }, ...ancestorsOf(locations, location.id)]
+  const path = [{ id: undefined as string | undefined, name: adventureName || 'Adventure' }, ...ancestorsOf(locations, location.id)]
   return (
     <nav className="location-path" aria-label="Where this location is" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4, fontFamily: 'var(--font-ui)', fontSize: 'var(--font-size-sm)', fontWeight: 400, ...style }}>
       {path.map(l => (
@@ -74,7 +74,7 @@ export interface Worth { items: number; gp: number }
  * below the level) in gp.
  */
 export function useUnfoundWorth(): Map<string, Worth> {
-  const treasures = useCampaignStore(s => s.treasures)
+  const treasures = useAdventureStore(s => s.treasures)
   const itemFacts = useItemFacts()
   const { frameOf } = usePlaces()
   return useMemo(() => {
@@ -97,7 +97,7 @@ export function worthText(w: Worth | undefined): string {
 
 /** The active PCs (stable while the store's PCs are). */
 export function useActivePcs(): PlayerCharacter[] {
-  const pcs = useCampaignStore(s => s.playerCharacters)
+  const pcs = useAdventureStore(s => s.playerCharacters)
   return useMemo(() => pcs.filter(isActivePc), [pcs])
 }
 
@@ -122,7 +122,7 @@ export function PcChips({ pcs, draggable }: { pcs: PinPc[]; draggable?: boolean 
 
 /** Moves PCs to a place. */
 export async function movePcs(pcIds: string[], locationId: string) {
-  const all = useCampaignStore.getState().playerCharacters
+  const all = useAdventureStore.getState().playerCharacters
   for (const pc of all.filter(p => pcIds.includes(p.id) && p.locationId !== locationId)) {
     await window.api.entity.save('player-character', { ...pc, locationId, updatedAt: new Date().toISOString() })
   }

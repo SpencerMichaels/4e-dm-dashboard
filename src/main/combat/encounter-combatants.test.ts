@@ -98,7 +98,7 @@ describe('encounter XP', () => {
     expect(encounterXp(encounter, sources)).toBe(expected)
     expect(encounterXp(encounter, { ...sources, locationTraps: [{ compendiumId: 'trap40' }, { trapId: 'pit' }] }))
       .toBe(expected + sources.publishedTrap('trap40')!.xp)
-    // Skill challenges add complexity x a standard monster of their level each (RC p. 293): a campaign one at its
+    // Skill challenges add complexity x a standard monster of their level each (RC p. 293): an adventure one at its
     // own level 7 (900), and a published one that follows the party, at the encounter's level 2 (2 x 125).
     const bridge = scaffold('challenge', 'Cross the Bridge') as SkillChallenge
     const ritual = { ...(scaffold('challenge', 'Stop the Ritual') as SkillChallenge), id: 'ritual', complexity: 2 }

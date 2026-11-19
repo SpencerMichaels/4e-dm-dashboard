@@ -9,7 +9,7 @@ afterAll(() => rmSync(dir, { recursive: true, force: true }))
 const read = (f: string) => JSON.parse(readFileSync(join(dir, f), 'utf8'))
 const pc = (id: string, patch = {}) => writeFileSync(join(dir, `${id}.json`), JSON.stringify({ id, name: id, playerName: '', createdAt: '', updatedAt: '', ...patch }))
 
-describe('campaign party level migration', () => {
+describe('adventure party level migration', () => {
   it('gives the old party level only to PCs without a sheet or a level', async () => {
     pc('plain')
     pc('leveled', { level: 2 })

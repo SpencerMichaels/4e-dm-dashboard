@@ -1,9 +1,9 @@
 import { create } from 'zustand'
-import type { Campaign, CreatureRecord, Encounter, Location, PlayerCharacter, CompendiumAnnotation, ItemRecord, TrapRecord, DiseaseRecord, TemplateRecord, ThemeRecord, ChallengeRecord, Treasure, LevelPlan, Quest, Connection } from '@common/types'
+import type { Adventure, CreatureRecord, Encounter, Location, PlayerCharacter, CompendiumAnnotation, ItemRecord, TrapRecord, DiseaseRecord, TemplateRecord, ThemeRecord, ChallengeRecord, Treasure, LevelPlan, Quest, Connection } from '@common/types'
 
-export interface CampaignState {
-  campaignId: string | null
-  campaign: Campaign | null
+export interface AdventureState {
+  adventureId: string | null
+  adventure: Adventure | null
   creatures: CreatureRecord[]
   encounters: Encounter[]
   locations: Location[]
@@ -16,7 +16,7 @@ export interface CampaignState {
   // Ways between places (DM only)
   connections: Connection[]
   annotations: Record<string, CompendiumAnnotation>
-  // Kit-native campaign records (CampaignRecord envelopes)
+  // Kit-native adventure records (AdventureRecord envelopes)
   traps: TrapRecord[]
   diseases: DiseaseRecord[]
   templates: TemplateRecord[]
@@ -24,13 +24,13 @@ export interface CampaignState {
   challenges: ChallengeRecord[]
 
   // Actions — populated from IPC broadcasts, not local mutations
-  setCampaignState: (state: Partial<CampaignState>) => void
+  setAdventureState: (state: Partial<AdventureState>) => void
   reset: () => void
 }
 
 const initialState = {
-  campaignId: null as string | null,
-  campaign: null as Campaign | null,
+  adventureId: null as string | null,
+  adventure: null as Adventure | null,
   creatures: [] as CreatureRecord[],
   encounters: [] as Encounter[],
   locations: [] as Location[],
@@ -48,8 +48,8 @@ const initialState = {
   challenges: [] as ChallengeRecord[],
 }
 
-export const useCampaignStore = create<CampaignState>()((set) => ({
+export const useAdventureStore = create<AdventureState>()((set) => ({
   ...initialState,
-  setCampaignState: (state) => set(state),
+  setAdventureState: (state) => set(state),
   reset: () => set(initialState),
 }))

@@ -12,8 +12,8 @@ import { PowerCardView } from '../creature/PowerCardView'
 import { Icon } from '../shared/Icon'
 import { getCreatureReactions, triggerMatchesNotification, toggleReaction, type CreatureReaction } from './reaction-utils'
 import { hpColor, hpPercentage, formatConditionName } from '../../utils/combat-utils'
-import { useCampaignStore } from '../../stores/campaign-store'
-import { defenseLine } from '../campaign/PcSheet'
+import { useAdventureStore } from '../../stores/adventure-store'
+import { defenseLine } from '../adventure/PcSheet'
 
 interface Props {
   combat: CombatState
@@ -33,7 +33,7 @@ interface Props {
 
 export function InitiativeList({ combat, currentId, selectedIds, onSelect, onContextMenu, attackMode, conditionDefs = [], notifications = [], onUndelay, onResolveReady, onCancelReady, reorderMode, onReorder }: Props) {
   // PCs have no kit content: their defenses come from the imported sheet.
-  const playerCharacters = useCampaignStore(s => s.playerCharacters)
+  const playerCharacters = useAdventureStore(s => s.playerCharacters)
   const sheetOf = (c: { isPC: boolean; entityId?: string }) => c.isPC ? playerCharacters.find(p => p.id === c.entityId)?.sheet : undefined
   const defensesOf = (c: Parameters<typeof defenses>[0] & { isPC: boolean; entityId?: string }) => sheetOf(c)?.defenses ?? defenses(c)
   const containerRef = useRef<HTMLDivElement>(null)

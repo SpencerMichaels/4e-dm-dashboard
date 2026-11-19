@@ -1,17 +1,17 @@
 import { ipcMain } from 'electron'
 import { CMD, SYNC } from '@common/ipc-channels'
-import type { AppliedCondition, AppliedEffect, CampaignRecord, DiseaseRef, Encounter, EncounterCreature, Location, PlayerCharacter } from '@common/types'
+import type { AppliedCondition, AppliedEffect, AdventureRecord, DiseaseRef, Encounter, EncounterCreature, Location, PlayerCharacter } from '@common/types'
 import type { Disease } from '@kit'
 import { carriedConditions, diseaseKey, pcDiseases } from '@common/rules/pc-conditions'
 import { getLibraryRecord } from '../data/library-store'
 import { getKitEntry } from '../compendium/kit'
 import * as engine from '../combat/combat-engine'
-import { getActiveCampaignId, getEntity, listEntities, saveEntity } from '../data/campaign-store'
+import { getActiveAdventureId, getEntity, listEntities, saveEntity } from '../data/adventure-store'
 import { broadcastToAll, broadcastToPlayer, getPlayerWindow, createPlayerWindow } from '../windows'
 import { setCurrentScene } from './system-handlers'
 import { eventPlace } from '@common/location-map'
-import { broadcastEntityUpdate } from './campaign-handlers'
-import { campaignSources, encounterCombatants, encounterContents, encounterXp, resolveRow, type RowTheme } from '../combat/encounter-combatants'
+import { broadcastEntityUpdate } from './adventure-handlers'
+import { adventureSources, encounterCombatants, encounterContents, encounterXp, resolveRow, type RowTheme } from '../combat/encounter-combatants'
 
 function handlePostResolve(): void {
   const state = engine.getCombatState()
@@ -70,7 +70,7 @@ export function registerCombatHandlers(): void {
     const state = engine.initCombat(encounterId, placeId)
 
     // The encounter's creatures join as kit monsters with the encounter's adjustments applied.
-    if (encounter) for (const c of encounterCombatants(encounter, await campaignSources(encounter.locationId))) engine.addCombatant(c)
+    if (encounter) for (const c of encounterCombatants(encounter, await adventureSources(encounter.locationId))) engine.addCombatant(c)
     // Background image: the encounter's own, else the banner of the place it happens (an event's own banner when that
     // place has none), else none.
     const place = locations.find(l => l.id === placeId)
@@ -184,17 +184,17 @@ export function registerCombatHandlers(): void {
 
   // The encounter editor's preview of a row: the adjusted kit monster and what each adjustment changed.
   ipcMain.handle(CMD.COMBAT_PREVIEW_ROW, async (_e, row: EncounterCreature, theme?: RowTheme) =>
-    resolveRow(row, await campaignSources(), theme === undefined ? row.monsterTheme : theme))
+    resolveRow(row, await adventureSources(), theme === undefined ? row.monsterTheme : theme))
 
   // What one encounter holds, resolved as combat would (sources read once): a selected place's summary line.
   ipcMain.handle(CMD.COMBAT_ENCOUNTER_CONTENTS, async (_e, encounterId: string) => {
     const encounter = await getEntity<Encounter>('encounter', encounterId)
-    return encounter ? encounterContents(encounter, await campaignSources(encounter.locationId)) : null
+    return encounter ? encounterContents(encounter, await adventureSources(encounter.locationId)) : null
   })
 
   // Every encounter's XP, by id, for the Rewards page (sources read once; each encounter gets its location's traps).
   ipcMain.handle(CMD.COMBAT_ENCOUNTER_XP, async () => {
-    const [sources, encounters, locations] = await Promise.all([campaignSources(), listEntities<Encounter>('encounter'), listEntities<Location>('location')])
+    const [sources, encounters, locations] = await Promise.all([adventureSources(), listEntities<Encounter>('encounter'), listEntities<Location>('location')])
     return Object.fromEntries(encounters.map(e => [e.id, encounterXp(e, { ...sources, locationTraps: locations.find(l => l.id === e.locationId)?.traps ?? [] })]))
   })
 }
@@ -203,7 +203,7 @@ export function registerCombatHandlers(): void {
 async function pcDiseaseLookup(pc: PlayerCharacter): Promise<(ref: DiseaseRef) => Disease | null> {
   const found = new Map<string, Disease | null>()
   for (const ref of pcDiseases(pc)) {
-    const disease = ref.diseaseId ? (await getEntity<CampaignRecord<Disease>>('disease', ref.diseaseId))?.content
+    const disease = ref.diseaseId ? (await getEntity<AdventureRecord<Disease>>('disease', ref.diseaseId))?.content
       : ref.libraryId ? (await getLibraryRecord<Disease>('disease', ref.libraryId))?.content
       : ref.compendiumId ? getKitEntry('disease', ref.compendiumId) as Disease | null
       : null

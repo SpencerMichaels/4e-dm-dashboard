@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import { THEME_PREFERENCE_LABELS } from '@kit/theme'
 import { useUiStore, type ViewMode } from '../../stores/ui-store'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { useCombatStore } from '../../stores/combat-store'
 import { partyLocation } from '@common/location-map'
 import styles from './Sidebar.module.css'
@@ -12,14 +12,14 @@ interface NavItem {
   view: ViewMode
 }
 
-// With no campaign open, the Campaign section holds only browseItem.
-const navSections: { title: string; campaign?: true; items: NavItem[] }[] = [
+// With no adventure open, the Adventure section holds only browseItem.
+const navSections: { title: string; adventure?: true; items: NavItem[] }[] = [
   {
-    title: 'Campaign',
-    campaign: true,
+    title: 'Adventure',
+    adventure: true,
     items: [
       { icon: '🏠', label: 'Home', view: { type: 'home' } },
-      // Where the party is (partyLocation), or the campaign's top level.
+      // Where the party is (partyLocation), or the adventure's top level.
       { icon: '📍', label: 'Locations', view: { type: 'location' } },
       { icon: '🏆', label: 'Rewards', view: { type: 'rewards' } },
       { icon: '🧑', label: 'PCs', view: { type: 'entity-list', entityType: 'player-character' } },
@@ -88,33 +88,33 @@ export function Sidebar({ onShowHotkeys, onShowSettings }: SidebarProps) {
     return false
   }
 
-  const campaignId = useCampaignStore((s) => s.campaignId)
-  const campaignName = useCampaignStore((s) => s.campaign?.name)
-  const resetCampaign = useCampaignStore((s) => s.reset)
+  const adventureId = useAdventureStore((s) => s.adventureId)
+  const adventureName = useAdventureStore((s) => s.adventure?.name)
+  const resetAdventure = useAdventureStore((s) => s.reset)
   const setSkipAutoOpen = useUiStore((s) => s.setSkipAutoOpen)
-  const headerText = campaignId ? campaignName ?? '' : 'DM Dashboard'
+  const headerText = adventureId ? adventureName ?? '' : 'DM Dashboard'
   const headerRef = useFitText<HTMLSpanElement>(headerText, MIN_HEADER_SCALE)
 
-  const closeCampaign = () => {
-    resetCampaign()
+  const closeAdventure = () => {
+    resetAdventure()
     setSkipAutoOpen(true)
     setView({ type: 'home' })
   }
 
   return (
     <div className={styles.sidebar}>
-      <div className={styles.header} title={campaignId ? `Open campaign: ${campaignName}` : undefined}>
+      <div className={styles.header} title={adventureId ? `Open adventure: ${adventureName}` : undefined}>
         <span ref={headerRef} className={styles.headerText}>{headerText}</span>
       </div>
 
       {navSections.map((section) => (
         <nav key={section.title} className={styles.section} aria-label={section.title}>
           <div className={styles.sectionTitle}>{section.title}</div>
-          {(section.campaign && !campaignId ? [browseItem] : section.items).map((item) => (
+          {(section.adventure && !adventureId ? [browseItem] : section.items).map((item) => (
             <button
               key={item.label}
               className={`${styles.item} ${isActive(item.view) ? styles.active : ''}`}
-              onClick={() => setView(item.view.type === 'location' ? { type: 'location', locationId: partyLocation(useCampaignStore.getState().locations, useCampaignStore.getState().playerCharacters) } : item.view)}
+              onClick={() => setView(item.view.type === 'location' ? { type: 'location', locationId: partyLocation(useAdventureStore.getState().locations, useAdventureStore.getState().playerCharacters) } : item.view)}
             >
               <span className={styles.itemIcon}>{item.icon}</span>
               {item.label}
@@ -136,11 +136,11 @@ export function Sidebar({ onShowHotkeys, onShowSettings }: SidebarProps) {
         </nav>
       )}
 
-      <nav className={styles.footer} aria-label="Campaign actions">
-        {campaignId && (
-          <button className={styles.item} onClick={closeCampaign}>
+      <nav className={styles.footer} aria-label="Adventure actions">
+        {adventureId && (
+          <button className={styles.item} onClick={closeAdventure}>
             <span className={styles.itemIcon}>📕</span>
-            Close Campaign
+            Close Adventure
           </button>
         )}
       </nav>

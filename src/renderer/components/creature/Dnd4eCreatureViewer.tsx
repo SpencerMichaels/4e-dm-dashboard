@@ -6,7 +6,7 @@ import { PowerCardView, type PowerCardEntry } from './PowerCardView'
 import type { FieldDiff as TemplateFieldDiff } from '@common/rules/adjust-monster'
 import { useImage } from '@renderer/hooks/use-image'
 import { CreatureImageEditor } from '@renderer/components/shared/CreatureImageEditor'
-import { useCampaignStore } from '@renderer/stores/campaign-store'
+import { useAdventureStore } from '@renderer/stores/adventure-store'
 import { copyPower } from './power-clipboard'
 import { Annotation, type StatAnchor } from './annotations'
 import { xpForCreature, sign, THEME_COLOR, LEVEL_ADJUST_COLOR, templateColor } from './dnd4e-utils'
@@ -83,7 +83,7 @@ export function Dnd4eCreatureViewer({ creature, tooltip: tip, compendiumId: comp
   const sb = creature.statBlock
   // Merge annotation overrides for compendium creatures (image, token, crop)
   const annotationKey = compendiumIdProp ?? creature.compendiumId
-  const annotations = useCampaignStore(s => s.annotations)
+  const annotations = useAdventureStore(s => s.annotations)
   const ann = annotationKey ? annotations[annotationKey] : undefined
   const effectiveImageId = creature.imageId ?? ann?.imageId
   const effectiveTokenImageId = creature.tokenImageId ?? ann?.tokenImageId

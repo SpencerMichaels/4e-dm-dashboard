@@ -82,7 +82,7 @@ export function cardApplies(e: PowerCardEntry, diseaseNames: DiseaseName<Disease
 
 function applyItem(effect: ClauseEffect, names: DiseaseName<DiseaseRef>[]): ApplyItem[] {
   if (effect.kind === 'condition') return [{ kind: 'condition', condition: effect.apply }]
-  // A disease applies when the campaign, the Library, or the content pack has it.
+  // A disease applies when the adventure, the Library, or the content pack has it.
   const id = effect.diseaseId
   const match = names.find(n => id && (n.ref.compendiumId === id || n.ref.diseaseId === id || n.ref.libraryId === id))
     ?? names.find(n => n.name.toLowerCase() === effect.disease.toLowerCase())

@@ -2,7 +2,7 @@
  * App types for D&D 4e monster templates and themes, as the encounter editor's template list, theme
  * picker, and template viewer display them (applying them happens on kit monsters, in
  * src/common/rules/adjust-monster.ts). Published templates and themes come from the content pack as
- * kit entries and are converted with kit-templates.ts, like campaign and Library ones.
+ * kit entries and are converted with kit-templates.ts, like adventure and Library ones.
  */
 
 export interface TemplatePower {
@@ -62,7 +62,7 @@ export interface MonsterTheme {
   description: string         // flavor text
   skillModifications?: string // e.g., '+2 bonus to Intimidate checks'
   originChange?: string       // e.g., 'origin becomes fey'
-  /** Already-parsed skill bonuses (campaign themes from kit content); used instead of skillModifications. */
+  /** Already-parsed skill bonuses (adventure themes from kit content); used instead of skillModifications. */
   skills?: ParsedSkillMods
   powers: ThemePower[]
 }

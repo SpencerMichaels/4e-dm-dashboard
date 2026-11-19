@@ -24,7 +24,7 @@ export function KitPowers<P extends Power>({ powers, onChange, level, role, blan
 }) {
   const rules = useUiStore(s => s.systemPlugin?.creatureBuilder) as CreatureBuilderConfig | undefined
   const list = useId()
-  // The rules normally load when a campaign opens; editors also work without one.
+  // The rules normally load when an adventure opens; editors also work without one.
   useEffect(() => { if (onChange && !rules) void window.api.system.getRules().then(useUiStore.getState().setSystemPlugin) }, [onChange, rules])
   if (!onChange || !rules) return <>{powers.map((p, i) => <div key={i} style={{ position: 'relative' }}>
     <PowerCardView entry={{ ...powerToLegacy(p), kit: p } as PowerCardEntry} />

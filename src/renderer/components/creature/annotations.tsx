@@ -11,7 +11,7 @@ export type Anchor = { kind: 'stat'; key: StatAnchor } | { kind: 'entry'; entry:
 
 /**
  * Optional annotation layer for the stat block viewer and editor. Without a provider
- * (the compendium and campaign pages) nothing extra renders. The Workshop
+ * (the compendium and adventure pages) nothing extra renders. The Workshop
  * provides one to anchor comment threads to rows and power cards.
  */
 export const AnnotationContext = createContext<((anchor: Anchor) => ReactNode) | null>(null)

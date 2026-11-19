@@ -79,14 +79,14 @@ app.whenReady().then(async () => {
     const result = await js(`(async () => {
       // The AI agent connection is off by default; this test works with an agent.
       await window.api.settings.setAgentConnection(true);
-      const campaign = await window.api.campaign.create('Authoring smoke campaign');
+      const adventure = await window.api.adventure.create('Authoring smoke adventure');
       const content = await window.api.authoring.call('scaffold', {kind:'monster', name:'Thorn witch',level:8,role:'controller'});
       content.powers.push({name:'Briar lash',action:'standard',usage:'at-will',keywords:['poison'],attacks:[{label:'primary',range:{kind:'melee',reach:2},target:'one creature',bonus:{kind:'fixed',value:12},vs:'reflex',hit:{text:'1d8 + 5 poison damage, and the target is slowed until the end of its next turn.',clauses:[{kind:'unparsed',quote:'the target is slowed until the end of its next turn'}]}},{label:'secondary',after:'hit',range:{kind:'melee',reach:2},target:'the same creature',bonus:{kind:'fixed',value:10},vs:'fortitude',hit:{text:'The target is restrained (save ends).',clauses:[]}}]});
-      const draft = await window.api.authoring.call('create_draft',{kind:'monster',content,intent:'Accurate attacks, low damage, fast but brittle.',destinations:[{type:'campaign',id:campaign.id}]});
-      return {id:draft.id,campaignId:campaign.id};
+      const draft = await window.api.authoring.call('create_draft',{kind:'monster',content,intent:'Accurate attacks, low damage, fast but brittle.',destinations:[{type:'adventure',id:adventure.id}]});
+      return {id:draft.id,adventureId:adventure.id};
     })()`)
     const id = JSON.stringify(result.id)
-    // Kit-native campaign records (traps, diseases, templates, themes) save and list through the entity IPC.
+    // Kit-native adventure records (traps, diseases, templates, themes) save and list through the entity IPC.
     const records = await js(`(async () => { const trap = await window.api.authoring.call('scaffold', { kind: 'trap', name: 'Smoke needle', level: 2 });
       await window.api.entity.save('trap', { id: 'smoke-needle', createdAt: '2026-11-12T00:00:00.000Z', updatedAt: '2026-11-12T00:00:00.000Z', content: trap });
       return (await window.api.entity.list('trap')).map(r => r.content.name + ':' + r.content.id) })()`)
@@ -94,10 +94,10 @@ app.whenReady().then(async () => {
     await sleep(500)
     await js(`__smoke.openDraft('monster', 'Thorn witch')`)
     await sleep(300)
-    // The agent's creature went straight into the campaign; Edit opened the agent's working copy of it.
+    // The agent's creature went straight into the adventure; Edit opened the agent's working copy of it.
     const witch = (await js(`window.api.entity.list('creature')`)).find(r => r.content.name === 'Thorn witch')
     const live = await js(`__smoke.draft(${id})`)
-    if (!witch || live.destinations[0]?.entityId !== witch.id) throw new Error('The agent creature is not a campaign entry bound to its session: ' + JSON.stringify([witch?.id, live.destinations]))
+    if (!witch || live.destinations[0]?.entityId !== witch.id) throw new Error('The agent creature is not an adventure entry bound to its session: ' + JSON.stringify([witch?.id, live.destinations]))
     if ((await js(`window.api.authoring.call('list_drafts')`)).filter(d => d.name === 'Thorn witch').length !== 1) throw new Error('Edit made a second working copy instead of using the agent working copy')
     await sleep(500)
     const opened = await js(`({ panel: true, accept: true, power: [...document.querySelectorAll('.record-entry-editor input')].some(i => i.value === 'Briar lash') })`)
@@ -190,10 +190,10 @@ app.whenReady().then(async () => {
     if (await js(`!!document.querySelector('.record-entry-editor')`)) throw new Error('Done did not close the editor')
 
     // Every other kind edits with its own statblock in the AI editor, with comment markers.
-    const campaignDest = JSON.stringify([{ type: 'campaign', id: result.campaignId }])
+    const adventureDest = JSON.stringify([{ type: 'adventure', id: result.adventureId }])
     for (const kind of ['item', 'trap', 'disease', 'template', 'theme']) {
       const name = 'UI ' + kind + ' test'
-      await js(`window.api.authoring.call('create_draft',{kind:${JSON.stringify(kind)},name:${JSON.stringify(name)},level:7,destinations:${campaignDest}})`)
+      await js(`window.api.authoring.call('create_draft',{kind:${JSON.stringify(kind)},name:${JSON.stringify(name)},level:7,destinations:${adventureDest}})`)
       await sleep(250)
       await js(`__smoke.openDraft(${JSON.stringify(kind)}, ${JSON.stringify(name)})`)
       await sleep(300)
@@ -203,8 +203,8 @@ app.whenReady().then(async () => {
       if (slots < 1) throw new Error(kind + ' statblock editor has no comment markers')
     }
 
-    // A trap end to end: an agent's trap is a campaign record at once, and a statblock edit in the AI editor reaches it.
-    const trapDraft = await js(`window.api.authoring.call('create_draft',{kind:'trap',name:'Smoke snare',level:4,destinations:${campaignDest}})`)
+    // A trap end to end: an agent's trap is an adventure record at once, and a statblock edit in the AI editor reaches it.
+    const trapDraft = await js(`window.api.authoring.call('create_draft',{kind:'trap',name:'Smoke snare',level:4,destinations:${adventureDest}})`)
     await js(`__smoke.openDraft('trap', 'Smoke snare')`)
     await sleep(300)
     await replaceText(`document.querySelector('.native-draft-editor textarea[aria-label="When the trap acts"]')`, 'A creature steps on the tripwire.')
@@ -213,10 +213,10 @@ app.whenReady().then(async () => {
     if (snare.content.trigger?.text !== 'A creature steps on the tripwire.' || !snare.overrides.includes('/content/trigger')) throw new Error('Trap statblock edit was not applied: ' + JSON.stringify(snare.content.trigger))
     const trapRecords = await js(`window.api.entity.list('trap')`)
     const savedSnare = trapRecords.find(r => r.content.name === 'Smoke snare')
-    if (!savedSnare || savedSnare.content.trigger.text !== 'A creature steps on the tripwire.' || savedSnare.id !== snare.destinations[0].entityId) throw new Error('The trap edit did not reach its campaign record as a campaign record')
+    if (!savedSnare || savedSnare.content.trigger.text !== 'A creature steps on the tripwire.' || savedSnare.id !== snare.destinations[0].entityId) throw new Error('The trap edit did not reach its adventure record as an adventure record')
     const confirms = await js(`window.__confirms`)
     if (confirms.length) throw new Error('Unexpected confirmation prompts: ' + JSON.stringify(confirms))
-    console.log('UI_SMOKE_OK: trap campaign record, compendium creature editor on the working copy (HP, damage, hit prose applied without an Apply step, agent merge, the DM winning a same-field change without a prompt, version history, anchored power comment), an agent creature becoming a campaign entry at once, Edit opening its working copy, edits live in the entry and History restore reaching it, statblock editors with comment markers for every kind, a trap edit reaching its campaign record; screenshots out/authoring-edit-smoke.png, out/authoring-smoke.png')
+    console.log('UI_SMOKE_OK: trap adventure record, compendium creature editor on the working copy (HP, damage, hit prose applied without an Apply step, agent merge, the DM winning a same-field change without a prompt, version history, anchored power comment), an agent creature becoming an adventure entry at once, Edit opening its working copy, edits live in the entry and History restore reaching it, statblock editors with comment markers for every kind, a trap edit reaching its adventure record; screenshots out/authoring-edit-smoke.png, out/authoring-smoke.png')
     await sleep(100)
     clearTimeout(timeout); app.exit(0)
   } catch (e) { console.error(e); clearTimeout(timeout); app.exit(1) }

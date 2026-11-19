@@ -6,11 +6,11 @@
 
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import type { CampaignRecord, RecordArt } from '@common/types'
-import { contentKindFor, LIBRARY, RECORD_STORAGE, type RecordType } from '@common/campaign-records'
+import type { AdventureRecord, RecordArt } from '@common/types'
+import { contentKindFor, LIBRARY, RECORD_STORAGE, type RecordType } from '@common/adventure-records'
 import type { Content, Draft } from '@common/authoring/types'
 import { unsavedDraft } from '@common/authoring/unsaved'
-import { useCampaignStore } from '@renderer/stores/campaign-store'
+import { useAdventureStore } from '@renderer/stores/adventure-store'
 import { useLibraryStore } from '@renderer/stores/library-store'
 import { useUiStore } from '@renderer/stores/ui-store'
 import { useAuthoringStore } from '@renderer/stores/authoring-store'
@@ -24,7 +24,7 @@ import type { RecordKind, RecordRow } from './RecordCompendium'
 
 /**
  * What a pane's editor has open: the entry's working copy, or a new entry's unsaved one, which its first
- * edit creates in `home` (a campaign id or LIBRARY), as a copy of `from` when given.
+ * edit creates in `home` (an adventure id or LIBRARY), as a copy of `from` when given.
  */
 export type Edit = { copy: true } | { fresh: Draft; key: string; home: string; from?: string }
 /** A pane's state, handed to a popped-out window so it opens as the entry was shown. */
@@ -33,11 +33,11 @@ export interface PaneState<T> { selected: RecordRow | null; preview: T | null; c
 /** One entry's state and actions (the page's preview, or a popped-out window). */
 export function useEntryPane<T extends { id: string; name: string }>(kind: RecordKind<T>, initial?: PaneState<T>) {
   const storeKey = RECORD_STORAGE[kind.type].storeKey
-  const records = useCampaignStore(s => (s as unknown as Record<string, CampaignRecord<T>[]>)[storeKey]) ?? []
-  const libraryRecords = useLibraryStore(s => (s as unknown as Record<string, CampaignRecord<T>[]>)[storeKey]) ?? []
-  const annotations = useCampaignStore(s => s.annotations)
-  const campaignId = useCampaignStore(s => s.campaignId)
-  const campaignName = useCampaignStore(s => s.campaign?.name) ?? 'Campaign'
+  const records = useAdventureStore(s => (s as unknown as Record<string, AdventureRecord<T>[]>)[storeKey]) ?? []
+  const libraryRecords = useLibraryStore(s => (s as unknown as Record<string, AdventureRecord<T>[]>)[storeKey]) ?? []
+  const annotations = useAdventureStore(s => s.annotations)
+  const adventureId = useAdventureStore(s => s.adventureId)
+  const adventureName = useAdventureStore(s => s.adventure?.name) ?? 'Adventure'
   const agent = useUiStore(s => s.agentConnection)
   const contentKind = contentKindFor(kind.type)
   const [selected, setSelected] = useState<RecordRow | null>(initial?.selected ?? null)
@@ -51,19 +51,19 @@ export function useEntryPane<T extends { id: string; name: string }>(kind: Recor
   const editorKeys = useRef<Record<string, string>>(initial?.edit && 'fresh' in initial.edit && initial.copyId ? { [initial.copyId]: initial.edit.key } : {})
 
   // ── The entry where it lives now: a custom entry follows its record into or out of the Library ──
-  const inCampaign = !!selected?.custom && records.some(r => r.id === selected.id)
+  const inAdventure = !!selected?.custom && records.some(r => r.id === selected.id)
   const inLibrary = !!selected?.custom && libraryRecords.some(r => r.id === selected.id)
-  const current: RecordRow | null = selected && (inCampaign || inLibrary) && !!selected.library !== inLibrary ? { ...selected, library: inLibrary } : selected
+  const current: RecordRow | null = selected && (inAdventure || inLibrary) && !!selected.library !== inLibrary ? { ...selected, library: inLibrary } : selected
   // Deleted (it was there once, and no longer is): the pane empties.
   const seen = useRef<string | null>(null)
-  if (inCampaign || inLibrary) seen.current = selected!.id
-  const gone = !!selected?.custom && seen.current === selected.id && !inCampaign && !inLibrary
+  if (inAdventure || inLibrary) seen.current = selected!.id
+  const gone = !!selected?.custom && seen.current === selected.id && !inAdventure && !inLibrary
 
-  const homeOf = (row: RecordRow) => row.library ? LIBRARY : campaignId
+  const homeOf = (row: RecordRow) => row.library ? LIBRARY : adventureId
   const recordOf = (row: RecordRow) => records.find(r => r.id === row.id) ?? libraryRecords.find(r => r.id === row.id)
   /** A copy's source key: a published entry's search key, or a custom entry's (main reads it from there). */
-  const keyOf = (row: RecordRow) => !row.custom ? `published/${contentKind}/${row.id}` : row.library ? `library/${contentKind}/${row.id}` : `campaign/${campaignId}/${contentKind}/${row.id}`
-  const destination = (home: string) => home === LIBRARY ? { type: 'library', id: LIBRARY } : { type: 'campaign', id: home }
+  const keyOf = (row: RecordRow) => !row.custom ? `published/${contentKind}/${row.id}` : row.library ? `library/${contentKind}/${row.id}` : `adventure/${adventureId}/${contentKind}/${row.id}`
+  const destination = (home: string) => home === LIBRARY ? { type: 'library', id: LIBRARY } : { type: 'adventure', id: home }
 
   // ── Artwork: a custom record's own, or a published entry's compendium annotation ──
   const artFor = (row: RecordRow) => row.custom ? recordOf(row)?.art : annotations[row.id]
@@ -86,7 +86,7 @@ export function useEntryPane<T extends { id: string; name: string }>(kind: Recor
   const loadCopy = async (row: RecordRow): Promise<string | null> => {
     const home = homeOf(row)
     if (!home) return null
-    const d: Draft = await window.api.authoring.call('working_copy', { campaignId: home, kind: contentKind, entityId: row.id })
+    const d: Draft = await window.api.authoring.call('working_copy', { adventureId: home, kind: contentKind, entityId: row.id })
     receive(d)
     return d.id
   }
@@ -108,7 +108,7 @@ export function useEntryPane<T extends { id: string; name: string }>(kind: Recor
     receive(d)
     setEdit(null); setSelected(entryRow(d)); setPreview(null); setCopyId(d.id)
   }
-  /** Edit: a custom entry edits its working copy; a published one becomes a new entry on the first edit (in the open campaign, or the Library). */
+  /** Edit: a custom entry edits its working copy; a published one becomes a new entry on the first edit (in the open adventure, or the Library). */
   const startEdit = async (row: RecordRow | null = current) => {
     if (!row || !leaveEdit()) return
     if (row.custom) {
@@ -119,7 +119,7 @@ export function useEntryPane<T extends { id: string; name: string }>(kind: Recor
     const content = await kind.get(row.id)
     if (!content) return
     setSelected(row); setCopyId(null)
-    setEdit({ fresh: unsavedDraft(contentKind, content as unknown as Content), key: `new-${Date.now()}`, home: campaignId ?? LIBRARY, from: keyOf(row) })
+    setEdit({ fresh: unsavedDraft(contentKind, content as unknown as Content), key: `new-${Date.now()}`, home: adventureId ?? LIBRARY, from: keyOf(row) })
   }
   const startNew = (home: string) => {
     if (!leaveEdit()) return
@@ -149,13 +149,13 @@ export function useEntryPane<T extends { id: string; name: string }>(kind: Recor
     setEdit(null); setSelected(entryRow(d)); setPreview(d.content as unknown as T); setCopyId(d.id)
     scrollRef.current?.scrollTo(0, 0)
   }
-  /** Shared with every campaign: the entry moves into the Library (or back into the open campaign); this pane follows it. */
+  /** Shared with every adventure: the entry moves into the Library (or back into the open adventure); this pane follows it. */
   const share = (row: RecordRow, shared: boolean) => window.api.library.share(kind.type, row.id, shared)
   const remove = async (row: RecordRow) => {
-    // A Library entry may be used by any campaign: those uses show it as missing afterwards.
+    // A Library entry may be used by any adventure: those uses show it as missing afterwards.
     if (row.library) {
       const usage = await window.api.library.usage(kind.type, row.id)
-      const where = usage.length ? `It is used in ${usage.map(u => `${u.name} (${u.uses})`).join(', ')}; there it will show as missing.` : 'No campaign uses it.'
+      const where = usage.length ? `It is used in ${usage.map(u => `${u.name} (${u.uses})`).join(', ')}; there it will show as missing.` : 'No adventure uses it.'
       if (!window.confirm(`Delete the shared “${row.name}”? ${where}`)) return
     }
     if (current?.id === row.id) clear()
@@ -166,24 +166,24 @@ export function useEntryPane<T extends { id: string; name: string }>(kind: Recor
   const shown = (current?.custom && recordOf(current)?.content) || preview
   const state: PaneState<T> = { selected: current, preview: shown, copyId, edit }
   return {
-    kind, current, shown, copy, edit, state, gone, scrollRef, editorKeys, agent, campaignId, campaignName,
+    kind, current, shown, copy, edit, state, gone, scrollRef, editorKeys, agent, adventureId, adventureName,
     homeOf, artFor, setArt, select, showDraft, startEdit, startNew, created, exit, toggleEdit, clear, duplicate, share, remove,
   }
 }
 export type EntryPane<T extends { id: string; name: string }> = ReturnType<typeof useEntryPane<T>>
 
-/** The ⋯ menu of a custom entry (in its title bar, or on its row's right-click): Shared with every campaign, Duplicate, Delete. */
-export function EntryMenu({ type, row, x, y, campaignId, campaignName, onShare, onDuplicate, onDelete, onClose }: {
-  type: RecordType; row: RecordRow; x: number; y: number; campaignId: string | null; campaignName: string
+/** The ⋯ menu of a custom entry (in its title bar, or on its row's right-click): Shared with every adventure, Duplicate, Delete. */
+export function EntryMenu({ type, row, x, y, adventureId, adventureName, onShare, onDuplicate, onDelete, onClose }: {
+  type: RecordType; row: RecordRow; x: number; y: number; adventureId: string | null; adventureName: string
   onShare: (shared: boolean) => void; onDuplicate: () => void; onDelete: () => void; onClose: () => void
 }) {
   const ref = useRef<HTMLDivElement>(null)
-  // A Library entry goes back into this campaign only while no other campaign uses it.
+  // A Library entry goes back into this adventure only while no other adventure uses it.
   const [elsewhere, setElsewhere] = useState<string[] | undefined>(row.library ? undefined : [])
   useEffect(() => {
-    if (!row.library || !campaignId) return
-    void window.api.library.usage(type, row.id).then(usage => setElsewhere(usage.filter(u => u.campaignId !== campaignId).map(u => u.name)))
-  }, [type, row.id, row.library, campaignId])
+    if (!row.library || !adventureId) return
+    void window.api.library.usage(type, row.id).then(usage => setElsewhere(usage.filter(u => u.adventureId !== adventureId).map(u => u.name)))
+  }, [type, row.id, row.library, adventureId])
   // Closes on a click anywhere else in its own window (the page, or a popped-out one).
   useEffect(() => {
     const win = ref.current?.ownerDocument.defaultView ?? window
@@ -193,13 +193,13 @@ export function EntryMenu({ type, row, x, y, campaignId, campaignName, onShare, 
   }, [onClose])
   const act = (fn: () => void) => () => { onClose(); fn() }
   return <div ref={ref} className="record-menu" role="menu" style={{ left: x, top: y }} onMouseDown={e => e.stopPropagation()}>
-    {/* Shared: in the Library, for every campaign. Only with a campaign open (to share from, or take it back into). */}
-    {campaignId && <button role="menuitemcheckbox" aria-checked={!!row.library} className="neutral"
+    {/* Shared: in the Library, for every adventure. Only with an adventure open (to share from, or take it back into). */}
+    {adventureId && <button role="menuitemcheckbox" aria-checked={!!row.library} className="neutral"
       disabled={!!row.library && (!elsewhere || elsewhere.length > 0)}
-      title={!row.library ? `Share it with every campaign; ${campaignName} keeps using it`
-        : elsewhere?.length ? `Also used in ${elsewhere.join(', ')}: duplicate it to change it for ${campaignName} only` : `Move it back into ${campaignName} only`}
-      onClick={act(() => onShare(!row.library))}><Icon name={row.library ? 'square-check' : 'square'} /> Shared with every campaign</button>}
-    <button role="menuitem" className="neutral" title={row.library ? 'A shared copy beside it' : `A copy beside it, in ${campaignName}`} onClick={act(onDuplicate)}>Duplicate</button>
+      title={!row.library ? `Share it with every adventure; ${adventureName} keeps using it`
+        : elsewhere?.length ? `Also used in ${elsewhere.join(', ')}: duplicate it to change it for ${adventureName} only` : `Move it back into ${adventureName} only`}
+      onClick={act(() => onShare(!row.library))}><Icon name={row.library ? 'square-check' : 'square'} /> Shared with every adventure</button>}
+    <button role="menuitem" className="neutral" title={row.library ? 'A shared copy beside it' : `A copy beside it, in ${adventureName}`} onClick={act(onDuplicate)}>Duplicate</button>
     <button role="menuitem" onClick={act(onDelete)}>Delete</button>
   </div>
 }
@@ -213,7 +213,7 @@ function HeaderIcon({ icon, label, title, pressed, menu, onClick }: {
 }
 
 /**
- * A pane's stat block or editor. Its title bar carries, after the name: where the entry lives (Campaign,
+ * A pane's stat block or editor. Its title bar carries, after the name: where the entry lives (Adventure,
  * Shared, or New until the first change adds it), then the icons: pop out (on the page), Edit (pressed while
  * editing; press again for done), and a custom entry's ⋯ menu.
  */
@@ -224,26 +224,26 @@ export function EntryView<T extends { id: string; name: string }>({ pane, popped
   onPopout?: () => void
   emptyText: string
 }) {
-  const { kind, current, shown, copy, edit, agent, campaignId, campaignName } = pane
+  const { kind, current, shown, copy, edit, agent, adventureId, adventureName } = pane
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const fresh = !!edit && 'fresh' in edit
   const editDraft = edit ? ('fresh' in edit ? edit.fresh : copy) : undefined
-  // Where a first change adds a new entry: the campaign, or shared (no campaign open).
-  const addsTo = (home: string) => home === LIBRARY ? 'as a shared entry, for every campaign' : `to ${campaignName}`
+  // Where a first change adds a new entry: the adventure, or shared (no adventure open).
+  const addsTo = (home: string) => home === LIBRARY ? 'as a shared entry, for every adventure' : `to ${adventureName}`
   const freshHome = edit && 'fresh' in edit ? addsTo(edit.home) : ''
-  const newHomeName = addsTo(campaignId ?? LIBRARY)
+  const newHomeName = addsTo(adventureId ?? LIBRARY)
   // Where the shown entry lives (its art is stored there too): a new entry's home, or the entry's own.
   const shownHome = edit && 'fresh' in edit ? edit.home : current?.library ? LIBRARY : undefined
   const savedAt = copy?.updatedAt && new Date(copy.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
 
   const homeChip = fresh ? <span className="sb-header-home" title={`Your first change adds it ${freshHome}`}>New</span>
-    : current?.custom && <span className="sb-header-home" title={current.library ? 'Shared by every campaign: changes show wherever it is used' : `In ${campaignName} only`}>{current.library ? 'Shared' : 'Campaign'}</span>
+    : current?.custom && <span className="sb-header-home" title={current.library ? 'Shared by every adventure: changes show wherever it is used' : `In ${adventureName} only`}>{current.library ? 'Shared' : 'Adventure'}</span>
   const actions: ReactNode = (edit || current) && <>
     {homeChip}
     {onPopout && <HeaderIcon icon="square-arrow-up-right-exit" label="Pop out" title="Open in its own window" onClick={onPopout} />}
     <HeaderIcon icon="pencil" label={edit ? 'Done' : 'Edit'} pressed={!!edit} onClick={() => pane.toggleEdit()}
       title={edit ? (fresh ? 'Done: back without adding it (e)' : `Done editing (e)${savedAt ? `; saved at ${savedAt}` : ''}`)
-        : current?.custom ? (current.library ? 'Edit (e); it changes in every campaign that uses it' : 'Edit (e)') : `Edit a copy (e); your first change adds it ${newHomeName}`} />
+        : current?.custom ? (current.library ? 'Edit (e); it changes in every adventure that uses it' : 'Edit (e)') : `Edit a copy (e); your first change adds it ${newHomeName}`} />
     {!fresh && current?.custom && <HeaderIcon icon="ellipsis" label="More actions" title="Share, duplicate, delete" menu
       onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setMenu(m => m ? null : { x: r.left, y: r.bottom }) }} />}
   </>
@@ -257,7 +257,7 @@ export function EntryView<T extends { id: string; name: string }>({ pane, popped
       <div ref={pane.scrollRef} className={popped ? 'record-popout-body' : 'compendium-preview'}>
         {edit ? <div className="record-entry-editor">
           {editDraft ? <EntryEditor key={'fresh' in edit ? edit.key : pane.editorKeys.current[editDraft.id] ?? editDraft.id} draft={editDraft}
-            create={'fresh' in edit ? { destinations: [edit.home === LIBRARY ? { type: 'library', id: LIBRARY } : { type: 'campaign', id: edit.home }], from: edit.from } : undefined} onCreated={pane.created}
+            create={'fresh' in edit ? { destinations: [edit.home === LIBRARY ? { type: 'library', id: LIBRARY } : { type: 'adventure', id: edit.home }], from: edit.from } : undefined} onCreated={pane.created}
             art={artEditable ? pane.artFor(current!) : undefined} onArtChange={artEditable ? art => void pane.setArt(current!, art) : undefined} />
             : <div className="record-empty">Loading…</div>}
         </div>
@@ -265,7 +265,7 @@ export function EntryView<T extends { id: string; name: string }>({ pane, popped
           : current && shown ? (agent && copy ? <DraftAnnotations draft={copy} enabled>{previewBlock}</DraftAnnotations> : previewBlock)
           : <div className="record-empty">{emptyText}</div>}
       </div>
-      {menu && current && <EntryMenu type={kind.type} row={current} x={menu.x} y={menu.y} campaignId={campaignId} campaignName={campaignName}
+      {menu && current && <EntryMenu type={kind.type} row={current} x={menu.x} y={menu.y} adventureId={adventureId} adventureName={adventureName}
         onShare={shared => void pane.share(current, shared)} onDuplicate={() => void pane.duplicate(current)} onDelete={() => void pane.remove(current)} onClose={() => setMenu(null)} />}
     </RecordHeaderContext.Provider>
   </RecordHomeContext.Provider>

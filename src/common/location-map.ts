@@ -1,6 +1,6 @@
 // Places on maps (location-tree.ts gives the tree): each location may hold a map (`Location.mapImageId`, or a blank
 // sketch), and the places directly in it are pins on it at `mapPos` (0-1 of its width and height); the top-level places
-// are pins on the campaign's map. Keys: the place holding the map has one letter (`keyPrefix`, "C"), each place on it a
+// are pins on the adventure's map. Keys: the place holding the map has one letter (`keyPrefix`, "C"), each place on it a
 // number (`key`, "3" or "3a"), shown together ("C3"); never nested (a keyed place with its own map gets its own letter).
 // Where the PCs are (`PlayerCharacter.locationId`) and what the Player window may see of a map. Shared by main (the
 // Player window's map) and the renderer (the location page).

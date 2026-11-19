@@ -2,18 +2,18 @@
 
 > **Scope note (2026-11):** The app is now D&D 4e only. Pathfinder 2e, Delta Green, user plugins, the system picker, URL import (aonprd.com), and plugin turn hooks have been removed. Notes (the story tree, the note editor, and bi-directional links) were removed 2026-11-14: the DM keeps notes in an external tool such as Obsidian. Sections below that describe multi-system plugins or those features are historical; see `AGENTS.md` and `TODO.md` for the current architecture and plan.
 
-This document specifies **4e DM Dashboard** (formerly Tabletop Dashboard), a virtual-tabletop companion application for pen-and-paper TTRPG games played at a physical table. It is not for tracking token positions on a grid map, but rather for things like initiative order, monster HP, status effects, scene presentation, and campaign organization.
+This document specifies **4e DM Dashboard** (formerly Tabletop Dashboard), a virtual-tabletop companion application for pen-and-paper TTRPG games played at a physical table. It is not for tracking token positions on a grid map, but rather for things like initiative order, monster HP, status effects, scene presentation, and adventure organization.
 
 The primary assumption is that the DM is the sole operator — players do not have laptops. Players track their own HP, spell slots, etc. on paper; the application tracks initiative order, monster HP/status, conditions, effects, and presents information to players via a second display.
 
-In addition to live combat tracking, the application is used by the DM to draft campaigns, set up encounters, manage NPCs/creatures, organize notes, and (in later versions) calculate treasure budgets.
+In addition to live combat tracking, the application is used by the DM to draft adventures, set up encounters, manage NPCs/creatures, organize notes, and (in later versions) calculate treasure budgets.
 
 ---
 
 ## 1. Tech Stack
 
 - **Framework:** Electron (portable across Linux, macOS, Windows).
-- **Data storage:** Human-readable, non-proprietary formats. Campaign data is stored as JSON files in a directory tree — no SQL database. Images and audio are stored as regular files alongside the JSON.
+- **Data storage:** Human-readable, non-proprietary formats. Adventure data is stored as JSON files in a directory tree — no SQL database. Images and audio are stored as regular files alongside the JSON.
 - **Libraries:** Well-known, well-vetted libraries used sparingly. Trivial utilities are implemented in-house rather than pulling in dependencies.
 - **Priority:** Interoperability and portability over marginal performance gains. The performance requirements are minimal (human-speed interactions, not real-time rendering).
 - **Saving:** Autosave on every change. (If performance becomes an issue, fall back to periodic autosave, but this is unlikely at human editing speeds.)
@@ -25,11 +25,11 @@ In addition to live combat tracking, the application is used by the DM to draft 
 The application runs on the DM's computer. An external display facing the players shows a second window (the **Player Screen**). The DM's primary window (the **DM Screen**) is where all interaction happens.
 
 On launch, the user can:
-- Select an existing campaign to open.
-- Create a new campaign (which requires choosing a System).
-- Optionally, a setting allows auto-opening the last-used campaign.
+- Select an existing adventure to open.
+- Create a new adventure (which requires choosing a System).
+- Optionally, a setting allows auto-opening the last-used adventure.
 
-Only one campaign may be open at a time.
+Only one adventure may be open at a time.
 
 ---
 
@@ -44,10 +44,10 @@ Only one campaign may be open at a time.
 
 ## 4. DM Screen
 
-### 4.1 Campaign Management View (out of combat)
+### 4.1 Adventure Management View (out of combat)
 
 A workspace with:
-- **Sidebar:** Hierarchical campaign browser — Story (notes tree), Maps, Locations, Creatures, Encounters, Items, Player Characters. Clicking an entry opens it in the main content area.
+- **Sidebar:** Hierarchical adventure browser — Story (notes tree), Maps, Locations, Creatures, Encounters, Items, Player Characters. Clicking an entry opens it in the main content area.
 - **Main content area:** Displays the selected object (note editor, creature stat block, encounter setup, map viewer, etc.).
 - All objects support **bi-directional linking**: if a Location references an NPC, the NPC's page also lists that Location. If a Note links to a Creature, the Creature's page shows that Note in a "Referenced by" section. Links are maintained automatically.
 
@@ -69,7 +69,7 @@ When combat is active, the DM screen switches to a **split view**:
   - System-provided hints (e.g., what a condition does mechanically).
 
 - **Encounter notes** are accessible on demand via a quick-access shortcut/button (not permanently visible, but fast to bring up).
-- The DM can **tab out** to other parts of the campaign (e.g., to check a note or NPC) without ending combat. This access is available but not prominent — it's an occasional need, not a primary workflow.
+- The DM can **tab out** to other parts of the adventure (e.g., to check a note or NPC) without ending combat. This access is available but not prominent — it's an occasional need, not a primary workflow.
 
 ---
 
@@ -164,15 +164,15 @@ A system plugin provides:
 
 ### 7.2 Plugin Extensibility
 
-Systems are designed to be created by the DM as needed. A new system plugin is a JS/TS module placed in a known directory. The application loads it and makes it available for new campaigns.
+Systems are designed to be created by the DM as needed. A new system plugin is a JS/TS module placed in a known directory. The application loads it and makes it available for new adventures.
 
 ---
 
-## 8. Campaign Data Model
+## 8. Adventure Data Model
 
-A campaign is a directory on disk containing JSON data files and asset subdirectories (images, audio).
+An adventure is a directory on disk containing JSON data files and asset subdirectories (images, audio).
 
-### 8.1 Campaign
+### 8.1 Adventure
 
 - **System reference:** Set at creation, immutable.
 - **Player Characters:** List of PCs (see 8.7).
@@ -180,11 +180,11 @@ A campaign is a directory on disk containing JSON data files and asset subdirect
 
 ### 8.2 Story
 
-A hierarchical structure of directories and **Notes**. Functions as the DM's campaign notebook — session plans, world lore, NPC backstories, plot threads, etc.
+A hierarchical structure of directories and **Notes**. Functions as the DM's adventure notebook — session plans, world lore, NPC backstories, plot threads, etc.
 
 ### 8.3 Note
 
-One or more paragraphs of formatted text (Markdown). Can contain **links** to other campaign objects (Locations, Creatures, Items, other Notes, etc.). Links are bi-directional — the linked object's page shows a "Referenced by" backlink.
+One or more paragraphs of formatted text (Markdown). Can contain **links** to other adventure objects (Locations, Creatures, Items, other Notes, etc.). Links are bi-directional — the linked object's page shows a "Referenced by" backlink.
 
 ### 8.4 Map
 
@@ -216,7 +216,7 @@ All associations are bi-directional.
 A **template** (class, not instance). Represents a type of creature, not an individual combatant. Has:
 - **Full-body image:** Uploaded by the DM.
 - **Circular icon:** By default, auto-cropped from the full-body image. The DM can override with a separate image and adjust crop parameters (e.g., centering on the face).
-- **Stat block:** Fields defined by the campaign's System plugin.
+- **Stat block:** Fields defined by the adventure's System plugin.
 - **Name.**
 
 When added to an encounter, creatures are **instantiated** — each instance gets its own HP, conditions, effects, and initiative.
@@ -270,7 +270,7 @@ This two-layer model means: the System defines what Conditions exist and how the
 1. DM opens an Encounter template (or creates an ad-hoc encounter).
 2. The player screen switches to **combat mode** with the encounter's scene (or current Location's scene).
 3. The app prompts the DM to enter initiative for each **PC**, one at a time. The flow is fast: show creature name → DM types a number → Enter → next creature.
-4. **Monster initiative** is either rolled automatically by the app or entered manually by the DM (configurable per-campaign or per-encounter).
+4. **Monster initiative** is either rolled automatically by the app or entered manually by the DM (configurable per-adventure or per-encounter).
 5. All combatants are sorted by initiative. Combat begins at round 1.
 
 ### 9.2 During Combat
@@ -315,7 +315,7 @@ A utility for calculating encounter treasure and tracking party wealth by level.
 ## 12. Feature Prioritization
 
 ### Core (v1)
-- Campaign structure and data model (story, notes, creatures, encounters, locations, items, PCs).
+- Adventure structure and data model (story, notes, creatures, encounters, locations, items, PCs).
 - Bi-directional linking between all objects.
 - System plugin architecture (JS/TS modules).
 - Creature and PC management with stat blocks.

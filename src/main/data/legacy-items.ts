@@ -1,18 +1,18 @@
-// One-time conversion of legacy campaign items (the app's `Item` with an `extra` bag) to kit item
-// records, run when a campaign opens. The original file is kept beside the record as
+// One-time conversion of legacy adventure items (the app's `Item` with an `extra` bag) to kit item
+// records, run when an adventure opens. The original file is kept beside the record as
 // `_legacy-<id>.json` (files starting with "_" are not listed as entities).
 
 import { join } from 'path'
 import type { Item as KitItem } from '@kit'
-import type { CampaignRecord, Item as LegacyItem } from '@common/types'
-import { newRecord } from '@common/campaign-records'
+import type { AdventureRecord, Item as LegacyItem } from '@common/types'
+import { newRecord } from '@common/adventure-records'
 import { entryToPower } from '@common/authoring/power-adapter'
 import { convertItem } from '../../../tools/content/convert/item'
 import { atomicWriteJson, listJsonFiles, readJson } from './file-io'
 
-const ctx = (at: string) => ({ provenance: { origin: 'human' as const, at, by: 'legacy-campaign-item' } })
+const ctx = (at: string) => ({ provenance: { origin: 'human' as const, at, by: 'legacy-adventure-item' } })
 
-/** The kit item for a legacy campaign item. Workshop items already carry their kit content. */
+/** The kit item for a legacy adventure item. Workshop items already carry their kit content. */
 export function legacyItemToKit(item: LegacyItem): KitItem {
   if (item.authoredContent) return { ...item.authoredContent, id: item.id }
   const x = (item.extra ?? {}) as Record<string, any>
@@ -31,12 +31,12 @@ export function legacyItemToKit(item: LegacyItem): KitItem {
   return kit
 }
 
-/** Converts every legacy item file in a campaign's items folder; returns how many were converted. */
+/** Converts every legacy item file in an adventure's items folder; returns how many were converted. */
 export async function migrateLegacyItems(itemsDir: string): Promise<number> {
   let converted = 0
   for (const file of await listJsonFiles(itemsDir)) {
     const path = join(itemsDir, file)
-    const value = await readJson<LegacyItem | CampaignRecord<KitItem>>(path)
+    const value = await readJson<LegacyItem | AdventureRecord<KitItem>>(path)
     if (!value || 'content' in value) continue
     const now = new Date().toISOString()
     const record = newRecord(value.id, legacyItemToKit(value), value.createdAt ?? now)

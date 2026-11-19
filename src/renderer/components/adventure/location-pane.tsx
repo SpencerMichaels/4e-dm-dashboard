@@ -13,7 +13,7 @@ import { contentsLine, ownName, type EncounterContents } from '@common/encounter
 import { isSkillChallenge } from '@common/rules/rewards'
 import { treasureShare } from '@common/rules/treasure'
 import { eventsIn, keyLabel, parseKey, pcPlace, pcsWithin, placesIn } from '@common/location-map'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { useImage } from '../../hooks/use-image'
 import { Icon } from '../shared/Icon'
@@ -136,7 +136,7 @@ export function LocationPane(props: PaneProps) {
 }
 
 function PaneConnection({ id, note, onGone }: { id: string; note?: number; onGone: () => void }) {
-  const connection = useCampaignStore(s => s.connections.find(c => c.id === id))
+  const connection = useAdventureStore(s => s.connections.find(c => c.id === id))
   // Removed (here or elsewhere): back to this location. A new one shows once its broadcast arrives.
   const seen = useRef(false)
   if (connection) seen.current = true
@@ -145,7 +145,7 @@ function PaneConnection({ id, note, onGone }: { id: string; note?: number; onGon
 }
 
 function PaneConnect({ from, onDone }: { from: string; onDone: () => void }) {
-  const place = useCampaignStore(s => s.locations.find(l => l.id === from))
+  const place = useAdventureStore(s => s.locations.find(l => l.id === from))
   useEffect(() => { if (!place) onDone() }, [!place])
   return place ? <ConnectPicker from={place} onDone={onDone} /> : null
 }
@@ -178,7 +178,7 @@ function AddIcon({ label, onClick }: { label: string; onClick: () => void }) {
 function HereView({ location, onMode, onSaveHere, onSelect, onOpen, onNewEvent }: PaneProps & { location: Location }) {
   const encounter = useLocationEncounter(location.id)
   const treasure = usePlaceTreasure({ locationId: location.id })
-  const locations = useCampaignStore(s => s.locations)
+  const locations = useAdventureStore(s => s.locations)
   const events = useMemo(() => location.event ? [] : eventsIn(locations, location.id), [locations, location.id, location.event])
   const unplaced = useUnplacedEncounters()
   const setView = useUiStore(s => s.setView)
@@ -244,7 +244,7 @@ function HereView({ location, onMode, onSaveHere, onSelect, onOpen, onNewEvent }
 
 /** This location's own connections (a building's door to the street), when it has any. */
 function OwnConnections({ id, onAdd }: { id: string; onAdd: () => void }) {
-  const connections = useCampaignStore(s => s.connections)
+  const connections = useAdventureStore(s => s.connections)
   if (!connections.some(c => c.a === id || c.b === id)) return null
   return (
     <div className="stat-block-4e location-connections-section" style={{ fontSize: 12, lineHeight: 1.5, flexShrink: 0 }}>
@@ -262,8 +262,8 @@ function OwnConnections({ id, onAdd }: { id: string; onAdd: () => void }) {
  */
 function TreasureSummary({ locationId }: { locationId: string }) {
   const party = useParty()
-  const treasures = useCampaignStore(s => s.treasures)
-  const levelPlans = useCampaignStore(s => s.levelPlans)
+  const treasures = useAdventureStore(s => s.treasures)
+  const levelPlans = useAdventureStore(s => s.levelPlans)
   const itemFacts = useItemFacts()
   const { placeOf, frameOf } = usePlaces()
   const level = party.level
@@ -322,7 +322,7 @@ function PanePicker({ location, what, onClose, onSaveHere }: { location: Locatio
         : what === 'challenge'
           ? <RecordSelector kind="challenge" list={challengeList} pick={pick} onPick={setPick} style={list} onAdd={r => done(addChallengeHere(location, challengeRefOf(r)))}
               headerExtra={<>
-                <button className="btn btn-sm" title="A new skill challenge in this campaign, here (it follows the party's level; edit it where it shows)"
+                <button className="btn btn-sm" title="A new skill challenge in this adventure, here (it follows the party's level; edit it where it shows)"
                   onClick={async () => { const c = await createChallenge(); done(addChallengeHere(location, { challengeId: c.challengeId })) }}>New</button>
               </>} />
           : <RecordSelector kind="item" list={itemList} pick={pick} onPick={setPick} style={list}
@@ -362,10 +362,10 @@ function Fact({ kind, icon, label, children }: { kind: string; icon: string; lab
  * (one call for the encounter, again when it or what its rows name changes).
  */
 function EncounterLine({ encounter: e }: { encounter: Encounter }) {
-  const locations = useCampaignStore(s => s.locations)
-  const creatures = useCampaignStore(s => s.creatures)
-  const traps = useCampaignStore(s => s.traps)
-  const challenges = useCampaignStore(s => s.challenges)
+  const locations = useAdventureStore(s => s.locations)
+  const creatures = useAdventureStore(s => s.creatures)
+  const traps = useAdventureStore(s => s.traps)
+  const challenges = useAdventureStore(s => s.challenges)
   const [contents, setContents] = useState<EncounterContents | null>(null)
   useEffect(() => {
     let cancelled = false
@@ -384,7 +384,7 @@ function EncounterLine({ encounter: e }: { encounter: Encounter }) {
 function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: PaneProps & { place: Location }) {
   // Edits go on the latest version at once (a broadcast older than the last edit is ignored), so typing never jumps back.
   const [place, save] = useLiveRecord(stored, 'location')
-  const locations = useCampaignStore(s => s.locations)
+  const locations = useAdventureStore(s => s.locations)
   const connections = useConnections()
   const pcs = useActivePcs()
   const xp = useEncounterXp()

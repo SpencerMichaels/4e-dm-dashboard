@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import type { PlayerCharacter } from '@common/types'
-import { useCampaignStore } from '../../stores/campaign-store'
-import { useCampaignActions } from '../../hooks/use-campaign'
+import { useAdventureStore } from '../../stores/adventure-store'
+import { useAdventureActions } from '../../hooks/use-adventure'
 import { useHotkeys } from '../../hooks/use-hotkeys'
 import { CreatureImageEditor } from '../shared/CreatureImageEditor'
 import { ConfirmDialog } from '../shared/ConfirmDialog'
@@ -12,7 +12,7 @@ import { CombatToken } from '../combat/CombatToken'
 import { ImportErrorsDialog, PcSheetRows, useCharacterImport } from './PcSheet'
 import '../creature/statblock.css'
 
-// The PCs page is the campaign's character library, laid out like a compendium page: a searchable,
+// The PCs page is the adventure's character library, laid out like a compendium page: a searchable,
 // sortable list beside the selected character's pane. The active party (its level, diseases, the
 // numbers asked at the table) is the Home board's.
 
@@ -38,8 +38,8 @@ const sortValue: Record<SortKey, (pc: PlayerCharacter) => string | number> = {
 const savePC = (pc: PlayerCharacter) => window.api.entity.save('player-character', { ...pc, updatedAt: new Date().toISOString() })
 
 export function PCListView() {
-  const playerCharacters = useCampaignStore((s) => s.playerCharacters)
-  const { createPC } = useCampaignActions()
+  const playerCharacters = useAdventureStore((s) => s.playerCharacters)
+  const { createPC } = useAdventureActions()
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<{ key: SortKey; asc: boolean }>({ key: 'name', asc: true })
   const [selectedId, setSelectedId] = useState<string | null>(null)

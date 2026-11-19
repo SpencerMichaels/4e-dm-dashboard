@@ -3,20 +3,20 @@
 // Commands (DM renderer → main process via invoke)
 export const CMD = {
   AUTHORING_CALL: 'authoring:call',
-  // Campaign
-  CAMPAIGN_CREATE: 'campaign:create',
-  CAMPAIGN_OPEN: 'campaign:open',
-  CAMPAIGN_LIST: 'campaign:list',
-  CAMPAIGN_UPDATE: 'campaign:update',
-  CAMPAIGN_DELETE: 'campaign:delete',
+  // Adventure
+  ADVENTURE_CREATE: 'adventure:create',
+  ADVENTURE_OPEN: 'adventure:open',
+  ADVENTURE_LIST: 'adventure:list',
+  ADVENTURE_UPDATE: 'adventure:update',
+  ADVENTURE_DELETE: 'adventure:delete',
 
   // Entities
   ENTITY_SAVE: 'entity:save',
-  /** Every Library record list, keyed like the campaign store. */
+  /** Every Library record list, keyed like the adventure store. */
   LIBRARY_STATE: 'library:state',
-  /** The campaigns that use a Library entry: [{ campaignId, name, uses }]. */
+  /** The adventures that use a Library entry: [{ adventureId, name, uses }]. */
   LIBRARY_USAGE: 'library:usage',
-  /** Shares a campaign entry with every campaign (moves it into the Library), or takes it back into the open campaign. */
+  /** Shares an adventure entry with every adventure (moves it into the Library), or takes it back into the open adventure. */
   ENTRY_SHARE: 'entry:share',
   ENTITY_DELETE: 'entity:delete',
   ENTITY_GET: 'entity:get',
@@ -106,8 +106,8 @@ export const CMD = {
 // Broadcasts (main process → all renderers via send)
 export const SYNC = {
   AUTHORING: 'sync:authoring',
-  CAMPAIGN_STATE: 'sync:campaign-state',
-  CAMPAIGN_ENTITY_UPDATE: 'sync:campaign-entity-update',
+  ADVENTURE_STATE: 'sync:adventure-state',
+  ADVENTURE_ENTITY_UPDATE: 'sync:adventure-entity-update',
   /** One Library record type's entries changed: { entityType, key, data }. */
   LIBRARY_UPDATE: 'sync:library-update',
   COMBAT_STATE: 'sync:combat-state',

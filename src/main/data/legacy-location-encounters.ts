@@ -1,7 +1,7 @@
 // A location listed its encounters (`Location.encounterIds`) until 2026-11-17; by the books' convention it has at
 // most one encounter (a fight, a skill challenge, or both), which is now derived from `Encounter.locationId`. When a
-// campaign opens, a location that still has the list keeps its first encounter (shown with the location's name, its
-// own kept); the others stay in the campaign, unlinked. The list is dropped. Level variant groups, if any, are taken
+// adventure opens, a location that still has the list keeps its first encounter (shown with the location's name, its
+// own kept); the others stay in the adventure, unlinked. The list is dropped. Level variant groups, if any, are taken
 // apart after this (legacy-encounter-variants.ts).
 
 import { join } from 'path'

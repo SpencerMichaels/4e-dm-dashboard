@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { CombatantState, CombatState } from '@common/types'
 import { useUiStore } from '../../stores/ui-store'
 import { useCombatStore } from '../../stores/combat-store'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { withAlpha } from '../../utils/color'
 import { Glyph, Icon } from '../shared/Icon'
 import { getConditionStyle } from './condition-styles'
@@ -65,8 +65,8 @@ export function QuickConditionMenu({ combatantId, combatant, position, onClose, 
   const currentTurnName = currentTurnId ? combat?.combatants[currentTurnId]?.name : undefined
 
   // Build the list of PCs in combat that have a markType set on their PlayerCharacter.
-  // We look up each PC by combatant.entityId and join with the campaign's playerCharacters list.
-  const playerCharacters = useCampaignStore(s => s.playerCharacters)
+  // We look up each PC by combatant.entityId and join with the adventure's playerCharacters list.
+  const playerCharacters = useAdventureStore(s => s.playerCharacters)
   const markablePCs: { combatantId: string; pcName: string; color?: string; mark: ClassMark }[] = []
   if (combat) {
     for (const c of Object.values(combat.combatants)) {

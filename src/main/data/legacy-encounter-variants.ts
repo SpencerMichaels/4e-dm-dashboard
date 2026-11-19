@@ -1,5 +1,5 @@
 // Encounters could have level variants (copies planned for other parties, sharing `variantGroup`) until 2026-11-18.
-// When a campaign opens, each group comes apart: every variant stays in the campaign as an encounter of its own, and
+// When an adventure opens, each group comes apart: every variant stays in the adventure as an encounter of its own, and
 // the group's original (the encounter whose id is the group's, else the oldest) keeps its location; the others, which
 // shared it, lose it, since a location has one encounter. `variantGroup` is dropped.
 

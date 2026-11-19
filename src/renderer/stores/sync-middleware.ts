@@ -1,4 +1,4 @@
-import { useCampaignStore } from './campaign-store'
+import { useAdventureStore } from './adventure-store'
 import { useLibraryStore } from './library-store'
 import { useCombatStore } from './combat-store'
 import { useUiStore } from './ui-store'
@@ -16,18 +16,18 @@ export function initSyncListeners(): () => void {
   const unsubscribers: (() => void)[] = []
 
   unsubscribers.push(
-    window.api.on.campaignState((state) => {
-      useCampaignStore.getState().setCampaignState(state)
+    window.api.on.adventureState((state) => {
+      useAdventureStore.getState().setAdventureState(state)
     })
   )
 
   unsubscribers.push(
-    window.api.on.campaignEntityUpdate((update) => {
-      useCampaignStore.getState().setCampaignState({ [update.key]: update.data })
+    window.api.on.adventureEntityUpdate((update) => {
+      useAdventureStore.getState().setAdventureState({ [update.key]: update.data })
     })
   )
 
-  // The Library is there with or without a campaign: load it, then follow its changes.
+  // The Library is there with or without an adventure: load it, then follow its changes.
   unsubscribers.push(window.api.on.libraryUpdate(update => useLibraryStore.getState().set({ [update.key]: update.data })))
   void window.api.library.state().then(state => useLibraryStore.getState().set(state as Partial<ReturnType<typeof useLibraryStore.getState>>))
 
@@ -39,7 +39,7 @@ export function initSyncListeners(): () => void {
 
   unsubscribers.push(
     window.api.on.annotations((annotations) => {
-      useCampaignStore.getState().setCampaignState({ annotations })
+      useAdventureStore.getState().setAdventureState({ annotations })
     })
   )
 
@@ -65,7 +65,7 @@ export function initSyncListeners(): () => void {
 
   // Load annotations on init
   window.api.annotation.getAll().then(annotations => {
-    useCampaignStore.getState().setCampaignState({ annotations })
+    useAdventureStore.getState().setAdventureState({ annotations })
   })
 
   return () => unsubscribers.forEach(unsub => unsub())

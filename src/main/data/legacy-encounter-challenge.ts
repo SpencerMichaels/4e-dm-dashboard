@@ -1,10 +1,10 @@
 // An encounter's skill challenge was one inline `challenge` (level, complexity, notes, name, progress) from
 // 2026-11-17 until skill challenges became records of their own the same day (kit v16, like traps). When a
-// campaign opens, each encounter that still has one gets a campaign challenge record and a row referring to it.
+// adventure opens, each encounter that still has one gets an adventure challenge record and a row referring to it.
 
 import { join } from 'path'
 import type { SkillChallenge } from '@kit'
-import { newRecord } from '@common/campaign-records'
+import { newRecord } from '@common/adventure-records'
 import { scaffold } from '@common/authoring/core'
 import { generateId } from '@common/utils/id'
 import { atomicWriteJson, listJsonFiles, readJson } from './file-io'

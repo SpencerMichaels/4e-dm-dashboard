@@ -73,8 +73,8 @@ app.whenReady().then(async () => {
     }
 
     await js(() => { window.__confirms = []; window.confirm = m => { window.__confirms.push(m); return true } })
-    await audit('home without a campaign')
-    await js(async () => { const c = await window.api.campaign.create('Button smoke'); await window.api.campaign.open(c.id) })
+    await audit('home without an adventure')
+    await js(async () => { const c = await window.api.adventure.create('Button smoke'); await window.api.adventure.open(c.id) })
     await sleep(800)
     await js((e, h, l) => Promise.all([window.api.entity.save('encounter', e), window.api.entity.save('player-character', h), window.api.entity.save('location', l)]), encounter, hero, vault)
     await sleep(300)
@@ -151,12 +151,12 @@ app.whenReady().then(async () => {
       await sleep(600)
       await audit(`${kind} editor`)
       if (kind !== 'Traps') continue
-      // A first edit adds the campaign copy; its right-click menu holds plain menu items.
+      // A first edit adds the adventure copy; its right-click menu holds plain menu items.
       await js(() => { const el = document.querySelector('.compendium-preview input.sb-name'); el.focus(); el.select() })
       await wc.insertText('Button Smoke Trap')
-      await until(async () => (await window.api.entity.list('trap')).length > 0, 'the campaign trap')
+      await until(async () => (await window.api.entity.list('trap')).length > 0, 'the adventure trap')
       await js(() => document.querySelector('.compendium-preview button[aria-label="Done"]').click())
-      await until(() => [...document.querySelectorAll('.record-row')].some(r => r.textContent.includes('Button Smoke Trap')), 'the campaign trap row')
+      await until(() => [...document.querySelectorAll('.record-row')].some(r => r.textContent.includes('Button Smoke Trap')), 'the adventure trap row')
       await js(() => { const r = [...document.querySelectorAll('.record-row')].find(r => r.textContent.includes('Button Smoke Trap')); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 300, clientY: 300 })) })
       await until(() => !!document.querySelector('.record-menu'), 'the right-click menu')
       await audit('compendium right-click menu')

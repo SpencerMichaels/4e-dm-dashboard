@@ -5,8 +5,8 @@ export const CONTENT_KINDS: readonly ContentKind[] = ['monster', 'item', 'trap',
 export type Content = Monster | Item | Trap | Disease | MonsterTemplate | MonsterTheme | SkillChallenge
 export type Actor = 'dm' | 'agent'
 export interface Destination {
-  /** A campaign (`id`: its id), or the Library (`id`: "library"): custom entries shared by every campaign. */
-  type: 'campaign' | 'library'
+  /** An adventure (`id`: its id), or the Library (`id`: "library"): custom entries shared by every adventure. */
+  type: 'adventure' | 'library'
   id: string
   /** Omit to create a copy; updates require a matching hash. */
   entityId?: string
@@ -37,16 +37,16 @@ export interface Review {
   at: string
 }
 /**
- * Main writes each valid version of a draft into its campaign entries as it changes (`sync.json` beside the
+ * Main writes each valid version of a draft into its adventure entries as it changes (`sync.json` beside the
  * draft): when it last did, the hash it wrote per entry (to notice edits made elsewhere), and why the
  * latest version was not written, if it was not.
  */
 export interface SyncState {
   at?: string
-  /** Per entry ("campaign/<id>/<entity id>"): the hash of the content last written, and that content (the merge base). */
+  /** Per entry ("adventure/<id>/<entity id>"): the hash of the content last written, and that content (the merge base). */
   hashes: Record<string, string>
   written?: Record<string, unknown>
-  /** Campaign-side fields for a new entry, used by its first write. */
+  /** Adventure-side fields for a new entry, used by its first write. */
   entry?: Record<string, unknown>
   error?: string
 }
@@ -88,7 +88,7 @@ export interface DraftVersion {
   action: DraftAction
   /** What changed from the previous version, by readable field name. */
   changes: FieldChange[]
-  /** Campaign names are resolved by the renderer. */
+  /** Adventure names are resolved by the renderer. */
   savedTo?: Destination[]
 }
 export interface FieldChange { label: string; change: 'added' | 'removed' | 'changed'; before?: string; after?: string }

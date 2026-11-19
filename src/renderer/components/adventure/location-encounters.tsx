@@ -1,12 +1,12 @@
 // The location page's encounter (location-rows.tsx): its section in the right pane, and the Encounters picker (its + Encounter),
-// which lists the campaign's encounters that no location has, like the compendium lists the other pickers show: double click
-// makes it the location's encounter (shown with its name; the one it replaces stays in the campaign). Another
+// which lists the adventure's encounters that no location has, like the compendium lists the other pickers show: double click
+// makes it the location's encounter (shown with its name; the one it replaces stays in the adventure). Another
 // location's encounter is not offered: it belongs there.
 
 import { useEffect, useMemo, useState } from 'react'
 import type { Encounter, EncounterCreature, EncounterRowPreview, Location } from '@common/types'
 import { challengeLevel, challengeXp, encounterFrame, encounterPartySize, isSkillChallenge } from '@common/rules/rewards'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { Icon } from '../shared/Icon'
 import { VirtualizedList } from '../shared/VirtualizedList'
@@ -31,13 +31,13 @@ export function DifficultyPill({ difficulty }: { difficulty: { label: string; co
   return <span className="location-encounter-difficulty" style={{ padding: '0 6px', borderRadius: 999, fontSize: 10, fontWeight: 700, letterSpacing: '0.02em', background: difficulty.color, color: 'var(--on-fill)', fontFamily: 'var(--font-ui)' }}>{difficulty.label}</span>
 }
 
-/** The campaign's encounters that no location has, by name (the Encounters tab's rows). */
+/** The adventure's encounters that no location has, by name (the Encounters tab's rows). */
 export function useUnplacedEncounters() {
-  const encounters = useCampaignStore(s => s.encounters)
+  const encounters = useAdventureStore(s => s.encounters)
   return useMemo(() => encounters.filter(e => !e.locationId).sort((a, b) => a.name.localeCompare(b.name)), [encounters])
 }
 
-/** The campaign's encounters that no location has. `footer`, `style`: as the record lists'. */
+/** The adventure's encounters that no location has. `footer`, `style`: as the record lists'. */
 export function EncounterSelector({ pickId, onPick, onAdd, headerExtra, footer, style }: {
   pickId: string | null
   onPick: (encounter: Encounter) => void
@@ -110,7 +110,7 @@ export function EncounterSection({ location, editing, collapsed, onToggle, selec
   const party = useParty()
   const setView = useUiStore(s => s.setView)
   const xp = useEncounterXp()
-  const locations = useCampaignStore(s => s.locations)
+  const locations = useAdventureStore(s => s.locations)
   // Its own name, double click to rename (cleared, it is called after the location again); unnamed, what it is, muted.
   const named = (title: string) => e && (
     <InPlaceText className="sb-name location-encounter-name" value={ownName(e, locations) ?? ''} label="Encounter name" title="Double click to name it (empty: called after the location)"
@@ -151,7 +151,7 @@ export function EncounterSection({ location, editing, collapsed, onToggle, selec
           {(e.creatures.length > 0 || (e.traps ?? []).length > 0) && <button className="sb-icon-btn location-encounter-start" onClick={() => void start()} aria-label="Start combat"
             title="Start combat with this encounter"><Icon name="play" /></button>}
           {editing && <button className="sb-icon-btn" onClick={() => void detachEncounter(location.id)} aria-label="Unlink the encounter"
-            title="Unlink the encounter from this location (it stays in the campaign)"><Icon name="unlink" /></button>}
+            title="Unlink the encounter from this location (it stays in the adventure)"><Icon name="unlink" /></button>}
         </span>
       ), total > 0 ? encounterLevel(total, encounterPartySize(e, party.size)) : undefined, difficulty)}
       <div className="sb-subheader" style={{ gap: 8 }}>

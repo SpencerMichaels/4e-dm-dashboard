@@ -1,4 +1,4 @@
-export interface Campaign {
+export interface Adventure {
   id: string
   name: string
   systemId: string
@@ -6,7 +6,7 @@ export interface Campaign {
   lastOpenedAt: string
   /** A thematic image for the Home board's banner, decoration only (never shown to players). */
   bannerImageId?: string
-  /** The campaign's description on the Home board: a note (Markdown, with entity links), like a location's. */
+  /** The adventure's description on the Home board: a note (Markdown, with entity links), like a location's. */
   description?: string
   /** The adventure's widest map, holding the top-level places as pins (the Locations page's top level). */
   mapImageId?: string
@@ -14,10 +14,10 @@ export interface Campaign {
   mapRotation?: number
 }
 
-/** A trap by reference: a campaign trap record, a Library one, or a published trap. */
+/** A trap by reference: an adventure trap record, a Library one, or a published trap. */
 export interface TrapRef {
   trapId?: string
-  /** A Library entry (shared by every campaign), used live like a published one. */
+  /** A Library entry (shared by every adventure), used live like a published one. */
   libraryId?: string
   compendiumId?: string
 }
@@ -42,7 +42,7 @@ export interface Location {
   mapSketch?: boolean
   /** Its map turned clockwise in quarter turns (0, 90, 180, 270) as the DM reads it, here and on the Player window; `mapPos` stays in the unturned image's coordinates. */
   mapRotation?: number
-  /** Its pin on the map of the place holding it (the campaign's map at the top level), 0-1 of its width and height; none: not on it. */
+  /** Its pin on the map of the place holding it (the adventure's map at the top level), 0-1 of its width and height; none: not on it. */
   mapPos?: { x: number; y: number }
   /** The letter of its map's keys ("C"), on the place holding the map. */
   keyPrefix?: string
@@ -90,7 +90,7 @@ export type EntityType =
   | 'location'
   | 'item'
   | 'player-character'
-  // Kit-native records in a CampaignRecord envelope
+  // Kit-native records in an AdventureRecord envelope
   | 'trap'
   | 'disease'
   | 'template'

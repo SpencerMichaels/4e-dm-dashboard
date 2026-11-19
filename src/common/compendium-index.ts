@@ -1,5 +1,5 @@
 // Compendium index rows from kit entries: the published content pack's (built when a pack is
-// installed, src/main/content/store.ts) and the campaign's and Library's custom creatures.
+// installed, src/main/content/store.ts) and the adventure's and Library's custom creatures.
 
 import type { Disease, Item, Monster, MonsterTemplate, MonsterTheme, SkillChallenge, Trap } from '@kit'
 import type { CompendiumEntry, DiseaseIndexEntry, ItemIndexEntry, TrapIndexEntry } from './types/compendium'

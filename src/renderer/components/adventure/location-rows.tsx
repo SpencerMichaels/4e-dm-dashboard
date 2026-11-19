@@ -7,7 +7,7 @@ import { useState } from 'react'
 import type { Encounter, EncounterChallenge, EncounterRowPreview, EncounterTrap, ItemRef, Location, TrapRef } from '@common/types'
 import { isActivePc, partyLevel } from '@common/rules/party'
 import { generateId } from '@common/utils/id'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { TrapPreview, useTrapRows, trapKey } from './EncounterTraps'
 import { useTrapMissing } from '../trap/trap-refs'
 import { missingName } from '../shared/missing'
@@ -56,12 +56,12 @@ export function SectionHeader({ title, titleNode, collapsed, onToggle, children 
 
 /** The location's encounter, or null. */
 export function useLocationEncounter(locationId: string): Encounter | null {
-  return useCampaignStore(s => s.encounters.find(e => e.locationId === locationId)) ?? null
+  return useAdventureStore(s => s.encounters.find(e => e.locationId === locationId)) ?? null
 }
 
-const encountersAt = (locationId: string) => useCampaignStore.getState().encounters.filter(e => e.locationId === locationId)
+const encountersAt = (locationId: string) => useAdventureStore.getState().encounters.filter(e => e.locationId === locationId)
 
-/** Makes `encounter` the location's encounter (shown with its name; the encounter keeps its own); the one it replaces stays in the campaign, unlinked. */
+/** Makes `encounter` the location's encounter (shown with its name; the encounter keeps its own); the one it replaces stays in the adventure, unlinked. */
 export async function attachEncounter(location: Location, encounter: Encounter) {
   for (const e of encountersAt(location.id)) if (e.id !== encounter.id) await window.api.entity.save('encounter', unlinked(e, location) as unknown as Record<string, unknown>)
   await window.api.entity.save('encounter', { ...encounter, locationId: location.id, updatedAt: now() })
@@ -71,15 +71,15 @@ export async function attachEncounter(location: Location, encounter: Encounter) 
 const unlinked = (e: Encounter, location: Location | undefined): Encounter =>
   ({ ...e, locationId: undefined, name: e.name?.trim() || location?.name || '', updatedAt: now() })
 
-/** Unlinks the location's encounter (it stays in the campaign). */
+/** Unlinks the location's encounter (it stays in the adventure). */
 export async function detachEncounter(locationId: string) {
-  const location = useCampaignStore.getState().locations.find(l => l.id === locationId)
+  const location = useAdventureStore.getState().locations.find(l => l.id === locationId)
   for (const e of encountersAt(locationId)) await window.api.entity.save('encounter', unlinked(e, location) as unknown as Record<string, unknown>)
 }
 
 /** A new encounter here, unnamed (so called after the location) and planned for the active party now. */
 export async function createLocationEncounter(location: Location, patch: Partial<Encounter> = {}): Promise<Encounter> {
-  const pcs = useCampaignStore.getState().playerCharacters
+  const pcs = useAdventureStore.getState().playerCharacters
   const e: Encounter = { id: generateId(), name: '', creatures: [], tags: [], locationId: location.id, createdAt: now(), updatedAt: now(), ...patch }
   const level = partyLevel(pcs)
   if (level != null) e.level = level

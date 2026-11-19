@@ -2,15 +2,15 @@
 
 A desktop companion for a Dungeon Master running Dungeons & Dragons 4th Edition at a physical table.
 It tracks initiative, monster hit points, conditions and effects, and shows a player-facing window on
-a second display. It also holds the campaign itself: creatures, encounters, locations, items, traps,
+a second display. It also holds the adventure itself: creatures, encounters, locations, items, traps,
 maps and player characters. Players keep their own sheets; the dashboard is the DM's.
 
 - **Combat tracker**: initiative, damage and healing, conditions with automatic durations and saves,
   ongoing damage, recharges, delay/ready, reactions, and click-to-apply effects from power cards.
 - **Player window**: initiative order, HP descriptors (never exact HP), and story displays.
-- **Campaign data as JSON files** in a plain directory tree, readable and editable outside the app.
+- **Adventure data as JSON files** in a plain directory tree, readable and editable outside the app.
 - **Compendium pages** for creatures, items, traps, diseases, templates and themes, with editors and
-  the published 4e monster math, plus a shared Library of custom entries across campaigns.
+  the published 4e monster math, plus a shared Library of custom entries across adventures.
 - **Character Builder import** (`.dnd4e`) for the party's defenses and passive skills.
 - **Keyboard-first**, with hotkeys for the common actions.
 - An optional local **MCP server**, so an AI agent such as Claude Code can draft and review entries

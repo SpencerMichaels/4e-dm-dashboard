@@ -1,5 +1,5 @@
 // Skill challenges in encounters (RC p. 157: standing on their own as a noncombat encounter, or part of a combat
-// one), by reference to challenge entries (campaign, Shared, published). In the encounter builder each is one
+// one), by reference to challenge entries (adventure, Shared, published). In the encounter builder each is one
 // line like a creature row (level here, complexity, XP), its statblock in the right pane; they're added from the
 // builder's Skill challenges tab. A standalone one is a location's encounter
 // holding only it ("a skill challenge to cross the bridge in B6"), so it has a level, treasure, XP on the
@@ -10,10 +10,10 @@ import { useState } from 'react'
 import type { SkillChallenge } from '@kit'
 import type { ChallengeRecord, Encounter, EncounterChallenge } from '@common/types'
 import { challengeLevel, challengeOutcome, challengeSuccesses, challengeXp, CHALLENGE_FAILURES, isSkillChallenge, recordChallengeCheck, type ChallengeProgress } from '@common/rules/rewards'
-import { newRecord } from '@common/campaign-records'
+import { newRecord } from '@common/adventure-records'
 import { scaffold } from '@common/authoring/core'
 import { generateId } from '@common/utils/id'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { WarningIcon } from './level-warnings'
 import { ListRow, LevelStepper, PlainNumber, RemoveButton, RowCells, RowName, controlsCell, kindCell, mutedCell, totalCell } from './encounter-rows'
@@ -27,7 +27,7 @@ import { useEncounterName } from './encounter-name'
 const small = { fontSize: 'var(--font-size-xs)' }
 const now = () => new Date().toISOString()
 
-/** A new skill challenge entry in the open campaign (following the party's level), saved; returns its row reference. */
+/** A new skill challenge entry in the open adventure (following the party's level), saved; returns its row reference. */
 export async function createChallenge(name = 'New Skill Challenge'): Promise<{ challengeId: string; content: SkillChallenge }> {
   const id = generateId()
   const record = newRecord(id, scaffold('challenge', name) as SkillChallenge, now())
@@ -91,7 +91,7 @@ export function EncounterChallenges({ encounter, frame, save, selectedKey, onSel
   </>
 }
 
-/** A challenge's statblock by reference at a level, with an Edit link to its compendium page for the campaign's own. */
+/** A challenge's statblock by reference at a level, with an Edit link to its compendium page for the adventure's own. */
 export function ChallengePreview({ challenge: ref, level }: { challenge: EncounterChallenge; level?: number }) {
   const c = useChallenge(ref)
   const setView = useUiStore(s => s.setView)
@@ -106,14 +106,14 @@ export function ChallengePreview({ challenge: ref, level }: { challenge: Encount
 
 /**
  * A location's skill challenge standing on its own (its encounter holds only it), where it runs: its statblock at its
- * level (the campaign's own edited in place), the running counter, and Done.
+ * level (the adventure's own edited in place), the running counter, and Done.
  */
 export function StandaloneChallenge({ encounter }: { encounter: Encounter }) {
   const [e, update] = useLiveRecord(encounter, 'encounter')
   const party = useParty()
   const row = e.challenges![0]
   const c = useChallenge(row)
-  const record = useCampaignStore(s => row.challengeId ? s.challenges.find(r => r.id === row.challengeId) : undefined)
+  const record = useAdventureStore(s => row.challengeId ? s.challenges.find(r => r.id === row.challengeId) : undefined)
   const [editing, setEditing] = useState(false)
   const level = challengeLevel(row, c, e.level ?? party.level)
   const nameOf = useEncounterName()
@@ -139,13 +139,13 @@ export function StandaloneChallenge({ encounter }: { encounter: Encounter }) {
           Done
         </label>
         <span style={{ flex: 1 }} />
-        {record && <button className="btn btn-sm" aria-pressed={editing} onClick={() => setEditing(!editing)} title="Edit this campaign's skill challenge here">{editing ? 'Done editing' : 'Edit'}</button>}
+        {record && <button className="btn btn-sm" aria-pressed={editing} onClick={() => setEditing(!editing)} title="Edit this adventure's skill challenge here">{editing ? 'Done editing' : 'Edit'}</button>}
       </div>
     </div>
   )
 }
 
-/** The campaign's own challenge edited in place (its record saved as it changes). */
+/** The adventure's own challenge edited in place (its record saved as it changes). */
 function RecordEditor({ record }: { record: ChallengeRecord }) {
   const [r, update] = useLiveRecord(record, 'challenge')
   return <ChallengeStatblock challenge={r.content} onChange={content => { update({ content }) }} />

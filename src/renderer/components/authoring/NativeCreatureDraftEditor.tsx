@@ -17,7 +17,7 @@ interface Props {
 /** The Creatures compendium editor on an entry's working copy; edits go into it as you make them (see live-edits). */
 export function NativeCreatureDraftEditor({ draft, status, apply, art, onArtChange }: Props) {
   const config = useUiStore(s => s.systemPlugin?.creatureBuilder)
-  // The rules normally load when a campaign opens; the workshop works without one.
+  // The rules normally load when an adventure opens; the workshop works without one.
   useEffect(() => { if (!config) void window.api.system.getRules().then(useUiStore.getState().setSystemPlugin) }, [config])
   const { value: creature, edit, notice } = useLiveEdits<Creature>({
     draft, apply, status, project: draftToCreatureEditor,

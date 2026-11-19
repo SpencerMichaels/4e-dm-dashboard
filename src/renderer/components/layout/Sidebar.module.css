@@ -5,7 +5,7 @@
   padding: var(--space-2);
 }
 
-/* "DM Dashboard", or the open campaign's name: at most two lines, then an ellipsis (full name in the tooltip). */
+/* "DM Dashboard", or the open adventure's name: at most two lines, then an ellipsis (full name in the tooltip). */
 .header {
   padding: var(--space-3) var(--space-2);
   font-family: var(--font-display);
@@ -19,7 +19,7 @@
 }
 
 /* One line; useFitText shrinks the font for long names, then the ellipsis takes over.
-   The line height stays at the full size so the nav doesn't shift between campaigns. */
+   The line height stays at the full size so the nav doesn't shift between adventures. */
 .headerText {
   display: block;
   line-height: calc(var(--font-size-xl) * 1.2);
@@ -64,7 +64,7 @@
   color: var(--text);
 }
 
-/* Rare actions (Close Campaign): plain nav rows, set apart from the pages by sitting at the bottom above the icon row. */
+/* Rare actions (Close Adventure): plain nav rows, set apart from the pages by sitting at the bottom above the icon row. */
 .footer {
   margin-top: auto;
   padding-bottom: var(--space-2);

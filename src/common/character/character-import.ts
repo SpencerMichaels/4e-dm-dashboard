@@ -174,7 +174,7 @@ export interface ImportedFile { name: string; text: string }
 export interface ImportResult { created: string[]; updated: string[]; errors: string[] }
 
 /**
- * Snapshots onto the campaign's PCs. With `targetId`, the file's one character updates that PC; otherwise a PC
+ * Snapshots onto the adventure's PCs. With `targetId`, the file's one character updates that PC; otherwise a PC
  * whose sheet has the same sourceId is updated, or a new PC is made. Names and player names the DM set stay; a sheet's mark comes from the sheet (pcMarkType).
  */
 export function applySnapshots(

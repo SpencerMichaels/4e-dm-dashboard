@@ -36,7 +36,7 @@ export function WorkshopIntro() {
       <h2>Working with an AI agent</h2>
       <p>A coding agent such as Claude Code, running in a terminal on this computer, can design and revise creatures, items, traps, diseases, templates, and themes with you. It connects here on its own and works on whatever you have open.</p>
       <ol>
-        <li><b>Open an entry</b> on its compendium page and ask your agent for what you want, for example “make this lurker steal healing surges”, or ask for something new (“use the 4e-author-content skill to make a level 7 lurker”); a new one appears in the open campaign.</li>
+        <li><b>Open an entry</b> on its compendium page and ask your agent for what you want, for example “make this lurker steal healing surges”, or ask for something new (“use the 4e-author-content skill to make a level 7 lurker”); a new one appears in the open adventure.</li>
         <li><b>Its changes appear as it makes them</b>, in the stat block and in the editor, alongside your own edits. Comment on a line with the marker at its edge; the agent reads comments and replies there.</li>
         <li>Changes go straight into the entry. To undo one, ask the agent: it keeps every earlier version and can restore any of them.</li>
       </ol>
@@ -46,7 +46,7 @@ export function WorkshopIntro() {
 }
 
 /**
- * The editor for a campaign entry: the kind's usual editor on the entry's working copy (a draft the AI agent
+ * The editor for an adventure entry: the kind's usual editor on the entry's working copy (a draft the AI agent
  * also edits; main writes each version straight into the entry), so the DM's and the agent's edits merge as
  * they land. With the AI agent connection on (Settings), comment markers sit on the stat block's lines
  * (talk about the entry as a whole in chat with the agent). A new entry's working copy is unsaved until its first edit creates it (`create`, `onCreated`).

@@ -1,12 +1,12 @@
 // App-wide preferences stored by the main process in
-// <userData>/app-settings.json (not per campaign, not localStorage).
+// <userData>/app-settings.json (not per adventure, not localStorage).
 
 import { DEFAULT_THEME_PREFERENCE, isThemePreference, type ThemePreference } from '@kit/theme'
 
 export interface AppSettings {
   /** Color theme for both windows; the Player window follows the DM's choice. */
   theme: ThemePreference
-  /** Let a local AI agent (MCP server or CLI) connect and work on campaign entries; off by default. */
+  /** Let a local AI agent (MCP server or CLI) connect and work on adventure entries; off by default. */
   agentConnection: boolean
 }
 

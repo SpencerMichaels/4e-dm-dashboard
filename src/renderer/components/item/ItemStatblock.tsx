@@ -1,5 +1,5 @@
 // A kit Item as its printed statblock (the item viewer). Editing is the entry's working-copy editor
-// (authoring/EntryEditor through the item adapter), the same for every campaign entry.
+// (authoring/EntryEditor through the item adapter), the same for every adventure entry.
 
 import type { Item, Power } from '@kit'
 import { powerToLegacy } from '@common/authoring/legacy'

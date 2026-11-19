@@ -28,7 +28,7 @@ import { TemplateViewer } from '../creature/TemplateViewer'
 import { VirtualizedList } from '../shared/VirtualizedList'
 import { FloatingPanel } from '@renderer/components/shared/FloatingPanel'
 import { useUiStore } from '@renderer/stores/ui-store'
-import { useCampaignStore } from '@renderer/stores/campaign-store'
+import { useAdventureStore } from '@renderer/stores/adventure-store'
 import { useLibraryStore } from '@renderer/stores/library-store'
 import { capitalize } from '@common/utils/format'
 import { isActivePc, partyLevel as derivePartyLevel } from '@common/rules/party'
@@ -52,9 +52,9 @@ type RowTheme = { name: string; attackPower: string; utilityPower: string; skill
 /** Each row as main resolves it (kit monster plus adjustments), refreshed when the rows or anything they use changes. */
 function useRowPreviews(rows: EncounterCreature[], creatures: CreatureRecord[]): Record<string, EncounterRowPreview | null> {
   const [previews, setPreviews] = useState<Record<string, EncounterRowPreview | null>>({})
-  const templates = useCampaignStore(s => s.templates)
-  const themes = useCampaignStore(s => s.themes)
-  const annotations = useCampaignStore(s => s.annotations)
+  const templates = useAdventureStore(s => s.templates)
+  const themes = useAdventureStore(s => s.themes)
+  const annotations = useAdventureStore(s => s.annotations)
   // Library entries are used live: a change to one refreshes the rows that use it.
   const library = useLibraryStore()
   useEffect(() => {
@@ -116,10 +116,10 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
   // Encounter row selection (click a row in the encounter list to preview it on the right)
   const [selectedRowKey, setSelectedRowKey] = useState<string | null>(null)
 
-  // The Library's creatures (shared by every campaign): rows use them by libraryId, live.
+  // The Library's creatures (shared by every adventure): rows use them by libraryId, live.
   const libraryCreatures = useLibraryStore(s => s.creatures)
   // The party it's planned for (its frame): its own size and level, set when it was made, else the active party's now.
-  const playerCharacters = useCampaignStore(s => s.playerCharacters)
+  const playerCharacters = useAdventureStore(s => s.playerCharacters)
   const currentPartySize = playerCharacters.filter(isActivePc).length
   const partySize = encounter.partySize ?? currentPartySize
   const currentPartyLevel = derivePartyLevel(playerCharacters)
@@ -132,7 +132,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
   }
 
 
-  // Resolve creature info from campaign creatures or compendium index
+  // Resolve creature info from adventure creatures or compendium index
   const resolveInfo = useCallback((ec: EncounterCreature): { name: string; level: number; role: string; modifier: string; imageId?: string; preview?: EncounterRowPreview | null } | null => {
     if (ec.creatureId || ec.libraryId) {
       const record = ec.creatureId ? creatures.find(c => c.id === ec.creatureId) : libraryCreatures.find(c => c.id === ec.libraryId)
@@ -150,8 +150,8 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
   }, [creatures, libraryCreatures, comp.index, rowPreviews])
 
   // Traps noted on the encounter's location join its combat too (once; the encounter's own row wins).
-  const locations = useCampaignStore(s => s.locations)
-  const encounters = useCampaignStore(s => s.encounters)
+  const locations = useAdventureStore(s => s.locations)
+  const encounters = useAdventureStore(s => s.encounters)
   const location = encounter.locationId ? locations.find(l => l.id === encounter.locationId) : undefined
   // (Not for a skill challenge standing on its own: no fight, so its location's traps don't join it.)
   const alone = isSkillChallenge(encounter)
@@ -225,10 +225,10 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
     if (adding) return
     setAdding(entryId)
     try {
-      // A campaign creature (Custom), a Library one (shared, used live), or a compendium entry
-      const campaignCreature = creatures.find(c => c.id === entryId)
-      const libraryCreature = campaignCreature ? undefined : libraryCreatures.find(c => c.id === entryId)
-      const record = campaignCreature ?? libraryCreature
+      // An adventure creature (Custom), a Library one (shared, used live), or a compendium entry
+      const adventureCreature = creatures.find(c => c.id === entryId)
+      const libraryCreature = adventureCreature ? undefined : libraryCreatures.find(c => c.id === entryId)
+      const record = adventureCreature ?? libraryCreature
       const existing = encounter.creatures.find(c => ecMatches(c, entryId))
       // Auto-detect native minions by name suffix
       const entryName = record?.content.name ?? comp.index?.find(e => e.id === entryId)?.name ?? ''
@@ -240,8 +240,8 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
             ecMatches(c, entryId) ? { ...c, count: c.count + 1 } : c
           ),
         })
-      } else if (campaignCreature) {
-        // Custom/campaign creature — reference by creatureId
+      } else if (adventureCreature) {
+        // Custom/adventure creature — reference by creatureId
         save({ creatures: [...encounter.creatures, { creatureId: entryId, count: 1, isMinion: autoMinion || undefined }] })
       } else if (libraryCreature) {
         // Library creature — reference by libraryId (live, like a published one)
@@ -270,7 +270,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
     previewRef.current?.scrollTo(0, 0)
   }, [previewId, creatures, libraryCreatures])
 
-  // A campaign creature's artwork lives on its record.
+  // An adventure creature's artwork lives on its record.
   const saveCreatureArt = async (id: string, art: RecordArt) => {
     const record = creatures.find(c => c.id === id)
     if (record) await window.api.entity.save('creature', { ...record, art: { ...record.art, ...art }, updatedAt: new Date().toISOString() })
@@ -451,7 +451,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
     }
   }
 
-  const annotations = useCampaignStore(s => s.annotations)
+  const annotations = useAdventureStore(s => s.annotations)
 
   const startCombat = async () => {
     // Main adds the encounter's creatures as kit monsters with each row's adjustments applied.
@@ -777,7 +777,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
             : selectorTab === 'challenges'
               ? <RecordSelector kind="challenge" list={challengeList} pick={selectorPick} onPick={pickFromSelector}
                   onAdd={r => save({ challenges: withChallenge(encounter.challenges ?? [], challengeRefOf(r)) })}
-                  headerExtra={<button className="btn btn-sm" title="A new skill challenge in this campaign, added to the encounter (it follows the party's level; edit it on the Skill Challenges page)"
+                  headerExtra={<button className="btn btn-sm" title="A new skill challenge in this adventure, added to the encounter (it follows the party's level; edit it on the Skill Challenges page)"
                     onClick={async () => { const c = await createChallenge(); save({ challenges: withChallenge(encounter.challenges ?? [], { challengeId: c.challengeId }) }); selectChallenge(challengeKey({ challengeId: c.challengeId })) }}>New</button>} />
             : <RecordSelector kind="trap" list={trapList} pick={selectorPick} onPick={pickFromSelector}
                   onAdd={r => save({ traps: withTrap(encounter.traps ?? [], trapRefOf(r)) })} />}

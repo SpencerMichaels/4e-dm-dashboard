@@ -1,5 +1,5 @@
 // PC diseases (`PlayerCharacter.diseases`) became one kind of lasting condition
-// (`PlayerCharacter.conditions`) on 2026-11-14. When a campaign opens, PC files that still have
+// (`PlayerCharacter.conditions`) on 2026-11-14. When an adventure opens, PC files that still have
 // `diseases` are rewritten (migratePcDiseases in src/common/rules/pc-conditions.ts).
 
 import { join } from 'path'

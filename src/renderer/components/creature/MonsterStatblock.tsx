@@ -1,5 +1,5 @@
 // A kit Monster as its printed stat block (the creature viewer, with art and pop-out). Editing is the
-// entry's working-copy editor (authoring/EntryEditor), the same for every campaign entry.
+// entry's working-copy editor (authoring/EntryEditor), the same for every adventure entry.
 
 import type { StatblockProps } from '../compendium/RecordCompendium'
 import type { Monster } from '@kit'

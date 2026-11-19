@@ -1,20 +1,20 @@
 // One compendium page for every kind (creatures, items, traps, diseases, templates, themes): published
-// entries, the open campaign's entries, and the Library's (custom entries shared by every campaign), sorted
+// entries, the open adventure's entries, and the Library's (custom entries shared by every adventure), sorted
 // together, with a source filter. Published entries are read-only and copy into a new entry on edit; custom
 // entries edit through their working copy (a draft the AI also sees; main writes each change straight into
 // the entry), so the DM's and the agent's edits merge as they land; new entries are added by their first
-// edit, in the open campaign (or the Library without one). A campaign entry is shared with every campaign by
+// edit, in the open adventure (or the Library without one). An adventure entry is shared with every adventure by
 // moving it into the Library, and taken back the same way (its references follow; main's move-entry). The
 // shown entry is a pane (EntryPane): its controls (where it lives, pop out, Edit, its menu) sit in the stat
 // block's title bar after the name (shared/record-header), and popping it out moves it, preview or editor, into
 // an OS window of its own with the same controls. Kinds can opt into artwork (a record's `art`; compendium
-// annotations for published entries). Without an open campaign the page browses published entries and works on
+// annotations for published entries). Without an open adventure the page browses published entries and works on
 // the Library.
 
 import { useEffect, useRef, useState, type ComponentType } from 'react'
 import type { RecordArt } from '@common/types'
-import { LIBRARY, type RecordType } from '@common/campaign-records'
-import { useCampaignStore } from '@renderer/stores/campaign-store'
+import { LIBRARY, type RecordType } from '@common/adventure-records'
+import { useAdventureStore } from '@renderer/stores/adventure-store'
 import { useHotkeys } from '@renderer/hooks/use-hotkeys'
 import type { Draft } from '@common/authoring/types'
 import '../authoring/authoring.css'
@@ -25,7 +25,7 @@ import '../creature/statblock.css'
 /** A list row; `cells` line up with the kind's columns. */
 export interface RecordRow {
   id: string; name: string; level: number; cells: string[]
-  /** A custom entry: the open campaign's, or the Library's (`library`). */
+  /** A custom entry: the open adventure's, or the Library's (`library`). */
   custom?: boolean
   library?: boolean
   /** Sort values for columns whose text doesn't sort (a price); null sorts last either way. */
@@ -79,9 +79,9 @@ export function RecordCompendium<T extends { id: string; name: string }>({ kind,
   const [poppedOut, setPoppedOut] = useState<{ key: string; initial: PaneState<T> }[]>([])
   const popCount = useRef(0)
 
-  const campaignId = useCampaignStore(s => s.campaignId)
-  const campaignName = useCampaignStore(s => s.campaign?.name) ?? 'Campaign'
-  const newHome = campaignId ?? LIBRARY
+  const adventureId = useAdventureStore(s => s.adventureId)
+  const adventureName = useAdventureStore(s => s.adventure?.name) ?? 'Adventure'
+  const newHome = adventureId ?? LIBRARY
 
   /** Pop out: the shown entry moves, as shown (preview or editor), into a window of its own; the preview empties. */
   const popOut = () => {
@@ -92,11 +92,11 @@ export function RecordCompendium<T extends { id: string; name: string }>({ kind,
 
   // A working copy to show (an agent's open_review, the command palette).
   useEffect(() => { if (draftId) void pane.showDraft(draftId) }, [draftId])
-  // Open on the requested campaign entry once it has loaded.
+  // Open on the requested adventure entry once it has loaded.
   const opened = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (!initialId || opened.current === initialId) return
-    // A campaign or Shared entry, or a published one (a note's link to it).
+    // An adventure or Shared entry, or a published one (a note's link to it).
     const row = custom.find(r => r.id === initialId) ?? list.published?.find(r => r.id === initialId)
     if (row) { opened.current = initialId; void pane.select(row) }
   }, [initialId, custom, list.published])
@@ -106,9 +106,9 @@ export function RecordCompendium<T extends { id: string; name: string }>({ kind,
     if (!agent) return
     void window.api.authoring.call('focus', current || edit ? {
       kind: kind.type === 'creature' ? 'monster' : kind.type, editing: !!edit,
-      ...(current?.custom ? { campaignId: pane.homeOf(current), entityId: current.id } : current ? { publishedId: current.id } : {}),
+      ...(current?.custom ? { adventureId: pane.homeOf(current), entityId: current.id } : current ? { publishedId: current.id } : {}),
     } : {})
-  }, [current?.id, current?.library, !!edit, campaignId, kind, agent])
+  }, [current?.id, current?.library, !!edit, adventureId, kind, agent])
   // e: Edit, and done again (outside a text field). A popped-out window handles its own.
   useHotkeys([{ key: 'e', handler: () => pane.toggleEdit() }])
 
@@ -117,16 +117,16 @@ export function RecordCompendium<T extends { id: string; name: string }>({ kind,
       isActive={r => r.id === current?.id && !!r.library === !!current?.library}
       onSelect={r => void pane.select(r)} onActivate={r => void pane.startEdit(r)}
       onContextMenu={(r, e) => { if (r.custom) { e.preventDefault(); setMenu({ row: r, x: e.clientX, y: e.clientY }) } }}
-      headerExtra={/* New goes into the open campaign (or the Library without one); sharing it later moves it. */
+      headerExtra={/* New goes into the open adventure (or the Library without one); sharing it later moves it. */
         <button className="btn btn-sm" onClick={() => pane.startNew(newHome)} style={{ color: 'inherit', font: 'inherit' }}
-          title={campaignId ? `Create a new ${kind.singular} in ${campaignName}` : `Create a new ${kind.singular}, shared across every campaign`}>New</button>} />
+          title={adventureId ? `Create a new ${kind.singular} in ${adventureName}` : `Create a new ${kind.singular}, shared across every adventure`}>New</button>} />
 
     <EntryView pane={pane} onPopout={popOut} emptyText={`Click a ${kind.singular} to preview`} />
 
     {poppedOut.map(p => <PoppedEntry key={p.key} popKey={p.key} kind={kind} initial={p.initial}
       onClose={() => setPoppedOut(prev => prev.filter(x => x.key !== p.key))} />)}
 
-    {menu && <EntryMenu type={kind.type} row={menu.row} x={menu.x} y={menu.y} campaignId={campaignId} campaignName={campaignName}
+    {menu && <EntryMenu type={kind.type} row={menu.row} x={menu.x} y={menu.y} adventureId={adventureId} adventureName={adventureName}
       onShare={shared => void pane.share(menu.row, shared)} onDuplicate={() => void pane.duplicate(menu.row)} onDelete={() => void pane.remove(menu.row)} onClose={() => setMenu(null)} />}
   </div>
 }

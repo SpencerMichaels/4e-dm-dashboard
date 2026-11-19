@@ -4,17 +4,17 @@
 // then work in every note.
 
 import { useEffect, useState, type ReactNode } from 'react'
-import type { CampaignRecord, Encounter } from '@common/types'
+import type { AdventureRecord, Encounter } from '@common/types'
 import { markdownExcerpt } from '@common/utils/markdown-excerpt'
-import { RECORD_STORAGE, type RecordType } from '@common/campaign-records'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { RECORD_STORAGE, type RecordType } from '@common/adventure-records'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { useLibraryStore } from '../../stores/library-store'
 import { cachedPerVersion, useContentStore } from '../../stores/content-store'
 import { useUiStore } from '../../stores/ui-store'
 import { RECORD_KINDS } from '../compendium/record-kinds'
 import type { RecordRow } from '../compendium/RecordCompendium'
 import { useImage } from '../../hooks/use-image'
-import { encounterName } from '../campaign/encounter-name'
+import { encounterName } from '../adventure/encounter-name'
 
 /** An entry the @ picker offers. */
 export interface EntityHit { kind: string; id: string; name: string; detail?: string }
@@ -39,29 +39,29 @@ export interface EntityKind {
 const matches = (name: string, q: string) => name.toLowerCase().includes(q.toLowerCase())
 const setView = (...args: Parameters<ReturnType<typeof useUiStore.getState>['setView']>) => useUiStore.getState().setView(...args)
 
-/** A kind kept in the campaign store (locations, encounters, PCs). */
-function campaignKind<T extends { id: string; name: string }>(key: string, label: string, storeKey: 'locations' | 'encounters' | 'playerCharacters',
+/** A kind kept in the adventure store (locations, encounters, PCs). */
+function adventureKind<T extends { id: string; name: string }>(key: string, label: string, storeKey: 'locations' | 'encounters' | 'playerCharacters',
   info: (e: T) => EntityInfo, open: (id: string) => void, Card?: EntityKind['Card'], nameOf: (e: T) => string = e => e.name): EntityKind {
-  const all = () => (useCampaignStore.getState() as unknown as Record<string, T[]>)[storeKey] ?? []
+  const all = () => (useAdventureStore.getState() as unknown as Record<string, T[]>)[storeKey] ?? []
   return {
     key, label, open, Card,
     search: async q => all().filter(e => matches(nameOf(e), q)).map(e => ({ kind: key, id: e.id, name: nameOf(e) })),
     useInfo: id => {
-      const e = useCampaignStore(s => ((s as unknown as Record<string, T[]>)[storeKey] ?? []).find(x => x.id === id))
+      const e = useAdventureStore(s => ((s as unknown as Record<string, T[]>)[storeKey] ?? []).find(x => x.id === id))
       return e ? info(e) : null
     },
     nameNow: id => { const e = all().find(x => x.id === id); return e && nameOf(e) },
   }
 }
 
-/** A compendium kind: the campaign's entries, the Library's, and the installed content pack's. */
+/** A compendium kind: the adventure's entries, the Library's, and the installed content pack's. */
 function recordKind(type: RecordType, label: string): EntityKind {
   const kind = RECORD_KINDS[type]
   const { storeKey } = RECORD_STORAGE[type]
   const published = cachedPerVersion<RecordRow[]>(() => kind.index())
-  const custom = (): CampaignRecord<{ name: string }>[] => [
-    ...((useCampaignStore.getState() as unknown as Record<string, CampaignRecord<{ name: string }>[]>)[storeKey] ?? []),
-    ...((useLibraryStore.getState() as unknown as Record<string, CampaignRecord<{ name: string }>[]>)[storeKey] ?? []),
+  const custom = (): AdventureRecord<{ name: string }>[] => [
+    ...((useAdventureStore.getState() as unknown as Record<string, AdventureRecord<{ name: string }>[]>)[storeKey] ?? []),
+    ...((useLibraryStore.getState() as unknown as Record<string, AdventureRecord<{ name: string }>[]>)[storeKey] ?? []),
   ]
   return {
     key: type, label,
@@ -74,8 +74,8 @@ function recordKind(type: RecordType, label: string): EntityKind {
       ]
     },
     useInfo: id => {
-      const own = useCampaignStore(s => ((s as unknown as Record<string, CampaignRecord<{ name: string }>[]>)[storeKey] ?? []).find(r => r.id === id))
-      const shared = useLibraryStore(s => ((s as unknown as Record<string, CampaignRecord<{ name: string }>[]>)[storeKey] ?? []).find(r => r.id === id))
+      const own = useAdventureStore(s => ((s as unknown as Record<string, AdventureRecord<{ name: string }>[]>)[storeKey] ?? []).find(r => r.id === id))
+      const shared = useLibraryStore(s => ((s as unknown as Record<string, AdventureRecord<{ name: string }>[]>)[storeKey] ?? []).find(r => r.id === id))
       const record = own ?? shared
       const version = useContentStore(s => s.version)
       const [rows, setRows] = useState<RecordRow[] | undefined>(() => published.peek(version))
@@ -99,13 +99,13 @@ function LocationCard({ info }: { info: EntityInfo }) {
 }
 
 export const ENTITY_KINDS: EntityKind[] = [
-  campaignKind<{ id: string; name: string; sceneImageId?: string; description: string }>('location', 'location', 'locations',
+  adventureKind<{ id: string; name: string; sceneImageId?: string; description: string }>('location', 'location', 'locations',
     l => ({ name: l.name, imageId: l.sceneImageId, excerpt: markdownExcerpt(l.description) }), id => setView({ type: 'location', locationId: id }), LocationCard),
   // A location's encounter is named after its location (encounter-name.ts).
-  campaignKind<Encounter>('encounter', 'encounter', 'encounters', e => ({ name: encounterName(e, useCampaignStore.getState().locations) }), id => setView({ type: 'encounter', encounterId: id }),
-    undefined, e => encounterName(e, useCampaignStore.getState().locations)),
+  adventureKind<Encounter>('encounter', 'encounter', 'encounters', e => ({ name: encounterName(e, useAdventureStore.getState().locations) }), id => setView({ type: 'encounter', encounterId: id }),
+    undefined, e => encounterName(e, useAdventureStore.getState().locations)),
   // The PCs page has no per-PC address yet: a PC link opens the page.
-  campaignKind('pc', 'PC', 'playerCharacters', p => ({ name: p.name }), () => setView({ type: 'entity-list', entityType: 'player-character' })),
+  adventureKind('pc', 'PC', 'playerCharacters', p => ({ name: p.name }), () => setView({ type: 'entity-list', entityType: 'player-character' })),
   recordKind('creature', 'creature'),
   recordKind('item', 'item'),
   recordKind('trap', 'trap'),
@@ -115,7 +115,7 @@ export const ENTITY_KINDS: EntityKind[] = [
 
 export const entityKind = (key: string) => ENTITY_KINDS.find(k => k.key === key)
 
-/** The @ picker's entries for a query: each kind's matches, the campaign's own kinds first. */
+/** The @ picker's entries for a query: each kind's matches, the adventure's own kinds first. */
 export async function searchEntities(query: string, limit = 8): Promise<EntityHit[]> {
   const q = query.trim()
   const results = await Promise.all(ENTITY_KINDS.map(k => k.search(q)))

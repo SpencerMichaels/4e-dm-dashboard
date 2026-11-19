@@ -25,29 +25,29 @@ const api = {
       return () => { ipcRenderer.removeListener(SYNC.AUTHORING, handler) }
     },
   },
-  // Campaign commands
-  campaign: {
-    create: (name: string) => ipcRenderer.invoke(CMD.CAMPAIGN_CREATE, name),
-    open: (campaignId: string) => ipcRenderer.invoke(CMD.CAMPAIGN_OPEN, campaignId),
-    list: () => ipcRenderer.invoke(CMD.CAMPAIGN_LIST),
-    update: (patch: Record<string, unknown>) => ipcRenderer.invoke(CMD.CAMPAIGN_UPDATE, patch),
-    delete: (campaignId: string) => ipcRenderer.invoke(CMD.CAMPAIGN_DELETE, campaignId),
+  // Adventure commands
+  adventure: {
+    create: (name: string) => ipcRenderer.invoke(CMD.ADVENTURE_CREATE, name),
+    open: (adventureId: string) => ipcRenderer.invoke(CMD.ADVENTURE_OPEN, adventureId),
+    list: () => ipcRenderer.invoke(CMD.ADVENTURE_LIST),
+    update: (patch: Record<string, unknown>) => ipcRenderer.invoke(CMD.ADVENTURE_UPDATE, patch),
+    delete: (adventureId: string) => ipcRenderer.invoke(CMD.ADVENTURE_DELETE, adventureId),
   },
 
   // Entity CRUD
   entity: {
-    // `home`: "library" for a Library entry; otherwise the open campaign.
+    // `home`: "library" for a Library entry; otherwise the open adventure.
     save: (entityType: EntityType, entity: Record<string, unknown>, home?: string) => ipcRenderer.invoke(CMD.ENTITY_SAVE, entityType, entity, home),
     delete: (entityType: EntityType, entityId: string, home?: string) => ipcRenderer.invoke(CMD.ENTITY_DELETE, entityType, entityId, home),
     get: (entityType: EntityType, entityId: string) => ipcRenderer.invoke(CMD.ENTITY_GET, entityType, entityId),
     list: (entityType: EntityType) => ipcRenderer.invoke(CMD.ENTITY_LIST, entityType),
   },
 
-  // The Library: custom entries shared by every campaign (saved and deleted through entity with home "library").
+  // The Library: custom entries shared by every adventure (saved and deleted through entity with home "library").
   library: {
     state: () => ipcRenderer.invoke(CMD.LIBRARY_STATE) as Promise<Record<string, unknown[]>>,
-    usage: (entityType: EntityType, id: string) => ipcRenderer.invoke(CMD.LIBRARY_USAGE, entityType, id) as Promise<{ campaignId: string; name: string; uses: number }[]>,
-    /** Moves an entry into the Library (`shared`) or out of it into the open campaign; references follow it. */
+    usage: (entityType: EntityType, id: string) => ipcRenderer.invoke(CMD.LIBRARY_USAGE, entityType, id) as Promise<{ adventureId: string; name: string; uses: number }[]>,
+    /** Moves an entry into the Library (`shared`) or out of it into the open adventure; references follow it. */
     share: (entityType: EntityType, id: string, shared: boolean) => ipcRenderer.invoke(CMD.ENTRY_SHARE, entityType, id, shared) as Promise<void>,
   },
 
@@ -127,7 +127,7 @@ const api = {
 
   // Images
   image: {
-    // `home`: "library" stores the image with the Library (a Library entry's art); otherwise the open campaign.
+    // `home`: "library" stores the image with the Library (a Library entry's art); otherwise the open adventure.
     import: (sourcePath: string, home?: string) => ipcRenderer.invoke(CMD.IMAGE_IMPORT, sourcePath, home),
     importDialog: (home?: string) => ipcRenderer.invoke(CMD.IMAGE_IMPORT_DIALOG, home) as Promise<string | null>,
     saveData: (base64Data: string, ext: string, home?: string) => ipcRenderer.invoke(CMD.IMAGE_SAVE_DATA, base64Data, ext, home) as Promise<string>,
@@ -171,15 +171,15 @@ const api = {
 
   // Sync listeners
   on: {
-    campaignState: (callback: (state: Record<string, unknown> | null) => void) => {
+    adventureState: (callback: (state: Record<string, unknown> | null) => void) => {
       const handler = (_event: Electron.IpcRendererEvent, state: Record<string, unknown> | null) => callback(state)
-      ipcRenderer.on(SYNC.CAMPAIGN_STATE, handler)
-      return () => ipcRenderer.removeListener(SYNC.CAMPAIGN_STATE, handler)
+      ipcRenderer.on(SYNC.ADVENTURE_STATE, handler)
+      return () => ipcRenderer.removeListener(SYNC.ADVENTURE_STATE, handler)
     },
-    campaignEntityUpdate: (callback: (update: { entityType: EntityType; key: string; data: Record<string, unknown> | null }) => void) => {
+    adventureEntityUpdate: (callback: (update: { entityType: EntityType; key: string; data: Record<string, unknown> | null }) => void) => {
       const handler = (_event: Electron.IpcRendererEvent, update: { entityType: EntityType; key: string; data: Record<string, unknown> | null }) => callback(update)
-      ipcRenderer.on(SYNC.CAMPAIGN_ENTITY_UPDATE, handler)
-      return () => ipcRenderer.removeListener(SYNC.CAMPAIGN_ENTITY_UPDATE, handler)
+      ipcRenderer.on(SYNC.ADVENTURE_ENTITY_UPDATE, handler)
+      return () => ipcRenderer.removeListener(SYNC.ADVENTURE_ENTITY_UPDATE, handler)
     },
     libraryUpdate: (callback: (update: { entityType: EntityType; key: string; data: unknown[] }) => void) => {
       const handler = (_event: Electron.IpcRendererEvent, update: { entityType: EntityType; key: string; data: unknown[] }) => callback(update)

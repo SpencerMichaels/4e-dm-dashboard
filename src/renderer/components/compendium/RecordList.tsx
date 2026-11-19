@@ -1,12 +1,12 @@
-// A kind's filterable list: published, Library, and open-campaign entries sorted together, with search, a
+// A kind's filterable list: published, Library, and open-adventure entries sorted together, with search, a
 // level filter, the kind's own filters, and a source filter (Published then a book, or Custom then Shared
-// or the campaign). The compendium pages show it beside their entry pane; the encounter builder uses it as
+// or the adventure). The compendium pages show it beside their entry pane; the encounter builder uses it as
 // its Traps and Items selectors (click previews, double click adds).
 
 import { useDeferredValue, useEffect, useMemo, useState } from 'react'
-import type { CampaignRecord } from '@common/types'
-import { RECORD_STORAGE } from '@common/campaign-records'
-import { useCampaignStore } from '../../stores/campaign-store'
+import type { AdventureRecord } from '@common/types'
+import { RECORD_STORAGE } from '@common/adventure-records'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { useLibraryStore } from '../../stores/library-store'
 import { useContentStore } from '../../stores/content-store'
 import { NoContentNotice, useNoContent } from '../content/ContentPack'
@@ -23,7 +23,7 @@ const filterValue = (r: RecordRow, f: RecordKind<any>['filters'][number]) => 'fa
 const bookOf = (r: RecordRow) => (r.book ?? '').split(/[,;] /)[0].trim().replace(/\.$/, '').replace(/^((?:Dragon|Dungeon) Magazine)(?: \d+| Annual)$/, '$1')
 /**
  * The source filter: Published or Custom, each narrowed by a second dropdown. Published: a book (bookOf).
- * Custom: shared entries (`library`) or the campaign (`campaign`).
+ * Custom: shared entries (`library`) or the adventure (`adventure`).
  */
 function inSource(r: RecordRow, source: string, within: string) {
   if (source === 'published') return !r.custom && (!within || bookOf(r) === within)
@@ -34,8 +34,8 @@ function inSource(r: RecordRow, source: string, within: string) {
 /** The list's entries, filters and sort. */
 export function useRecordList<T extends { id: string; name: string }>(kind: RecordKind<T>) {
   const storeKey = RECORD_STORAGE[kind.type].storeKey
-  const records = useCampaignStore(s => (s as unknown as Record<string, CampaignRecord<T>[]>)[storeKey]) ?? []
-  const libraryRecords = useLibraryStore(s => (s as unknown as Record<string, CampaignRecord<T>[]>)[storeKey]) ?? []
+  const records = useAdventureStore(s => (s as unknown as Record<string, AdventureRecord<T>[]>)[storeKey]) ?? []
+  const libraryRecords = useLibraryStore(s => (s as unknown as Record<string, AdventureRecord<T>[]>)[storeKey]) ?? []
   const [published, setPublished] = useState<RecordRow[] | null>(null)
   const [search, setSearch] = useState('')
   const [levelStr, setLevelStr] = useState('')
@@ -95,8 +95,8 @@ export function RecordListPanel({ list, isActive, onSelect, onActivate, onContex
 }) {
   const { kind, rows, published, custom, options, books, search, setSearch, levelStr, setLevelStr, source, setSource, within, setWithin, selects, setSelects, sort, setSort } = list
   const noContent = useNoContent()
-  const campaignId = useCampaignStore(s => s.campaignId)
-  const campaignName = useCampaignStore(s => s.campaign?.name) ?? 'Campaign'
+  const adventureId = useAdventureStore(s => s.adventureId)
+  const adventureName = useAdventureStore(s => s.adventure?.name) ?? 'Adventure'
   const cols = `1fr ${kind.columns.map(c => c.width).join(' ')}${kind.levelless ? '' : ' 34px'}`
   const header = (label: string, key: number) => <span style={{ cursor: 'pointer', whiteSpace: 'nowrap' }}
     onClick={() => setSort(s => ({ key, asc: s.key === key ? !s.asc : true }))}>{label}{sort.key === key && <>{' '}<Icon name={sort.asc ? 'chevron-up' : 'chevron-down'} label={sort.asc ? 'ascending' : 'descending'} style={{ verticalAlign: '-0.125em' }} /></>}</span>
@@ -116,15 +116,15 @@ export function RecordListPanel({ list, isActive, onSelect, onActivate, onContex
           <option value="">{f.label}</option>{options[i].map(o => <option key={o} value={o}>{o}</option>)}
         </select>)}
         {/* Where entries come from (rows carry no home label; the stat block's title bar does), then, beside it,
-            which book (Published) or which home (Custom, with a campaign open). */}
+            which book (Published) or which home (Custom, with an adventure open). */}
         <select className="ghost" value={source} aria-label="Source" onChange={e => { setSource(e.target.value); setWithin('') }} style={{ color: 'inherit' }}>
           <option value="">source</option><option value="published">Published</option><option value="custom">Custom</option>
         </select>
         {source === 'published' && <select className="ghost" value={within} aria-label="Book" onChange={e => setWithin(e.target.value)} style={{ color: 'inherit' }}>
           <option value="">book</option>{books.map(b => <option key={b} value={b}>{b}</option>)}
         </select>}
-        {source === 'custom' && campaignId && <select className="ghost" value={within} aria-label="Custom source" onChange={e => setWithin(e.target.value)} style={{ color: 'inherit' }}>
-          <option value="">all custom</option><option value="library">Shared</option><option value="campaign">{campaignName}</option>
+        {source === 'custom' && adventureId && <select className="ghost" value={within} aria-label="Custom source" onChange={e => setWithin(e.target.value)} style={{ color: 'inherit' }}>
+          <option value="">all custom</option><option value="library">Shared</option><option value="adventure">{adventureName}</option>
         </select>}
       </div>
       <div className="record-columns" style={{ gridTemplateColumns: cols }}>

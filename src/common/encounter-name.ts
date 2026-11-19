@@ -1,7 +1,7 @@
 // What an encounter is called, and what it holds in a line. An encounter may have a name of its own; a location's
 // encounter without one (or whose name is its location's, as encounters made for a location used to be named) is
 // called after its location, live, so renaming the location renames it. Shared by the renderer's lists, links, panes
-// and headers (campaign/encounter-name.ts) and by the tests.
+// and headers (adventure/encounter-name.ts) and by the tests.
 
 import type { Encounter, Location } from './types'
 

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import type { CombatState, CombatantState } from '@common/types'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { generateId } from '@common/utils/id'
 import { rollD20 } from '@common/utils/dice'
 import { actsOnInitiative, initiativeBonus } from '@common/combat/facts'
@@ -63,7 +63,7 @@ function buildMonsterDisplayName(baseName: string, color?: string, miniNumber?: 
 }
 
 export function InitiativeEntry({ combat }: Props) {
-  const playerCharacters = useCampaignStore((s) => s.playerCharacters)
+  const playerCharacters = useAdventureStore((s) => s.playerCharacters)
   const [groupInitiative, setGroupInitiative] = useState(true)
   const [expandedGroups, setExpandedGroups] = useState<Set<string>>(new Set())
   const [surpriseEnabled, setSurpriseEnabled] = useState(false)

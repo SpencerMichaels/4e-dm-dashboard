@@ -3,7 +3,7 @@
 // for); a quest's takes that level from its quest (`treasureFrame`), so it has none.
 
 import type { Treasure } from '@common/types'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { Icon } from '../shared/Icon'
 import { ItemSearch, useItemFacts } from './item-refs'
@@ -18,7 +18,7 @@ type Place = { locationId: string } | { questId: string }
  * picker: the place is this one (moving treasure elsewhere is the Rewards page's).
  */
 export function TreasureSection({ place, label, encounterStyle, level: frame, search = true }: { place: Place; label?: React.ReactNode; encounterStyle?: boolean; level?: number; search?: boolean }) {
-  const treasures = useCampaignStore(s => s.treasures)
+  const treasures = useAdventureStore(s => s.treasures)
   const facts = useItemFacts()
   const party = useParty()
   const setView = useUiStore(s => s.setView)

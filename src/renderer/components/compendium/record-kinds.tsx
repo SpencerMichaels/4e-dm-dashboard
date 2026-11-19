@@ -5,7 +5,7 @@ import type { Disease, Item, Monster, MonsterTemplate, MonsterTheme, SkillChalle
 import type { CompendiumEntry, DiseaseIndexEntry, ItemIndexEntry, TrapIndexEntry } from '@common/types'
 import { scaffold } from '@common/authoring/core'
 import { decorate } from '@common/authoring/kit-editor-adapter'
-import type { RecordType } from '@common/campaign-records'
+import type { RecordType } from '@common/adventure-records'
 import { itemIndexRow, type KitIndexRow } from '@common/compendium-index'
 import { TrapStatblock } from '../trap/TrapStatblock'
 import { DiseaseStatblock } from '../disease/DiseaseStatblock'

@@ -1,5 +1,5 @@
-// A location's page, one level of the campaign's places at a time (location-tree.ts, location-map.ts): the place to
-// read and run at the table. The campaign's top level is the same page (its name, the campaign's map, the top-level
+// A location's page, one level of the adventure's places at a time (location-tree.ts, location-map.ts): the place to
+// read and run at the table. The adventure's top level is the same page (its name, the adventure's map, the top-level
 // places). A banner (its image, the path of places holding it, its name; icons after the name: Show on Player window, Show map
 // on Player window, map or table, The party is here, ⋯), then at the left the places in it, as pins on its map or as a table
 // (location-map.tsx), and at the right one location at a time (location-pane.tsx): this one, or the place or event
@@ -14,7 +14,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Location } from '@common/types'
 import { parentOf } from '@common/location-tree'
 import { eventsIn, keysAfterDrop, nextKey, nextKeyPrefix, nextRotation, partyPlaces, placesIn, readingOrder, renumberChanges, keyLabel } from '@common/location-map'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { useImage } from '../../hooks/use-image'
 import { generateId } from '@common/utils/id'
@@ -37,7 +37,7 @@ export function showLocation(location: Location) {
   void window.api.scene.set({ mode: 'story', locationId: location.id, backgroundImageId: location.sceneImageId, title: location.name })
 }
 
-/** Sends a map to the Player window (the campaign's for null): main shows only what players may see, and keeps it current. */
+/** Sends a map to the Player window (the adventure's for null): main shows only what players may see, and keeps it current. */
 export function showMap(locationId: string | null) {
   void window.api.scene.set({ mode: 'story', mapOf: { locationId } })
 }
@@ -46,29 +46,29 @@ const now = () => new Date().toISOString()
 const saveLocation = (l: Location, patch: Partial<Location>) => window.api.entity.save('location', { ...l, ...patch, updatedAt: now() })
 
 export function LocationEditor({ locationId, selectId }: { locationId?: string; selectId?: string }) {
-  const stored = useCampaignStore(s => locationId ? s.locations.find(l => l.id === locationId) : undefined)
+  const stored = useAdventureStore(s => locationId ? s.locations.find(l => l.id === locationId) : undefined)
   if (locationId && !stored) return <div style={{ color: 'var(--muted)', padding: 'var(--space-6)' }}>This location no longer exists.</div>
   return stored ? <PlacePage stored={stored} selectId={selectId} /> : <TopPage selectId={selectId} />
 }
 
-/** The campaign's top level: its name and map, the top-level places. */
+/** The adventure's top level: its name and map, the top-level places. */
 function TopPage({ selectId }: { selectId?: string }) {
-  const campaign = useCampaignStore(s => s.campaign)
-  const here: Here = { id: undefined, name: campaign?.name ?? 'Campaign', mapImageId: campaign?.mapImageId, mapRotation: campaign?.mapRotation }
-  return <LocationPage here={here} bannerImageId={campaign?.bannerImageId} selectId={selectId}
-    onSaveHere={() => {}} onSetMap={patch => void window.api.campaign.update({ ...('mapImageId' in patch && { mapImageId: patch.mapImageId }), ...('mapRotation' in patch && { mapRotation: patch.mapRotation }) })} />
+  const adventure = useAdventureStore(s => s.adventure)
+  const here: Here = { id: undefined, name: adventure?.name ?? 'Adventure', mapImageId: adventure?.mapImageId, mapRotation: adventure?.mapRotation }
+  return <LocationPage here={here} bannerImageId={adventure?.bannerImageId} selectId={selectId}
+    onSaveHere={() => {}} onSetMap={patch => void window.api.adventure.update({ ...('mapImageId' in patch && { mapImageId: patch.mapImageId }), ...('mapRotation' in patch && { mapRotation: patch.mapRotation }) })} />
 }
 
 function PlacePage({ stored, selectId }: { stored: Location; selectId?: string }) {
   // Edits go on the latest version at once (a broadcast older than the last edit is ignored), so typing never jumps back.
   const [location, save] = useLiveRecord(stored, 'location')
-  const locations = useCampaignStore(s => s.locations)
-  const campaignName = useCampaignStore(s => s.campaign?.name)
+  const locations = useAdventureStore(s => s.locations)
+  const adventureName = useAdventureStore(s => s.adventure?.name)
   const parentId = parentOf(locations, location)
   const parent = parentId ? locations.find(l => l.id === parentId) : undefined
   const here: Here = {
     id: location.id, name: location.name, location, mapImageId: location.mapImageId, mapSketch: location.mapSketch, mapRotation: location.mapRotation, keyPrefix: location.keyPrefix,
-    up: { id: parentId, name: parent?.name ?? campaignName ?? 'Campaign' },
+    up: { id: parentId, name: parent?.name ?? adventureName ?? 'Adventure' },
   }
   // A new map gets a letter for its keys.
   const setMap = (patch: { mapImageId?: string; mapSketch?: boolean; mapRotation?: number }) =>
@@ -85,7 +85,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   onSaveHere: (patch: Partial<Location>) => void
   onSetMap: (patch: { mapImageId?: string; mapSketch?: boolean; mapRotation?: number }) => void
 }) {
-  const locations = useCampaignStore(s => s.locations)
+  const locations = useAdventureStore(s => s.locations)
   const setView = useUiStore(s => s.setView)
   const pcs = useActivePcs()
   const [view, toggleView] = usePlacesView()
@@ -119,14 +119,14 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
     follow: id => {
       if (places.some(p => p.id === id)) { select(id); return }
       const l = latest(id)
-      if (l) setView({ type: 'location', locationId: parentOf(useCampaignStore.getState().locations, l), selectId: id })
+      if (l) setView({ type: 'location', locationId: parentOf(useAdventureStore.getState().locations, l), selectId: id })
     },
     select: (id, note) => { setSelectedId(null); setMode({ kind: 'connection', id, ...(note && { note: Date.now() }) }) },
     menu: (id, x, y) => setMenu({ kind: 'connection', id, x, y }),
   }
   const connect = async (a: string, b: string) => { const c = await connectPlaces(a, b); if (c) connectionActions.select(c.id) }
   const connectFrom = (id: string) => { setSelectedId(id === here.id ? null : id); setMode({ kind: 'connect', from: id }) }
-  const latest = (id: string) => useCampaignStore.getState().locations.find(l => l.id === id)
+  const latest = (id: string) => useAdventureStore.getState().locations.find(l => l.id === id)
   const create = async (patch: Partial<Location>) => {
     const l: Location = { id: generateId(), name: patch.event ? 'New Event' : 'New Location', description: '', tags: [], createdAt: now(), updatedAt: now(), ...(here.id && { parentId: here.id }), ...patch }
     await window.api.entity.save('location', l as unknown as Record<string, unknown>)
@@ -262,7 +262,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   ]
 
   const deletingInside = deleting ? locations.filter(l => l.parentId === deleting.id).length : 0
-  const menuConnection = menu?.kind === 'connection' ? useCampaignStore.getState().connections.find(c => c.id === menu.id) : undefined
+  const menuConnection = menu?.kind === 'connection' ? useAdventureStore.getState().connections.find(c => c.id === menu.id) : undefined
   const paneProps = {
     here, selected, mode, onMode: setMode, onSelect: select, onOpen: open, onSave: saveLocation, onSaveHere, onNewEvent: newEvent,
     renamingId: renamingAt === 'summary' ? renamingId : null, onRenameEnd: () => setRenamingId(null),
@@ -337,7 +337,7 @@ const BANNER_HEIGHT = 180
 
 /** Where the party is: here, in one place, or split (and where), with each PC's place in the tooltip. */
 function PartyMark({ here }: { here: Here }) {
-  const locations = useCampaignStore(s => s.locations)
+  const locations = useAdventureStore(s => s.locations)
   const pcs = useActivePcs()
   const at = partyPlaces(locations, pcs)
   if (!at.length) return null

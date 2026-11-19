@@ -2,8 +2,8 @@ import { create } from 'zustand'
 import type { CreatureRecord, ItemRecord, TrapRecord, DiseaseRecord, TemplateRecord, ThemeRecord, ChallengeRecord } from '@common/types'
 
 /**
- * The Library: custom entries shared by every campaign, with or without one open. Keyed like the
- * campaign store's records, and populated only from main (`library.state()` and LIBRARY_UPDATE broadcasts).
+ * The Library: custom entries shared by every adventure, with or without one open. Keyed like the
+ * adventure store's records, and populated only from main (`library.state()` and LIBRARY_UPDATE broadcasts).
  */
 export interface LibraryState {
   creatures: CreatureRecord[]

@@ -1,7 +1,7 @@
 import { BrowserWindow, dialog, ipcMain } from 'electron'
 import { CMD, SYNC } from '@common/ipc-channels'
 import type { CompendiumEntry, CompendiumAnnotation } from '@common/types'
-import * as store from '../data/campaign-store'
+import * as store from '../data/adventure-store'
 import { listLibrary } from '../data/library-store'
 import type { Monster } from '@kit'
 import { broadcastToAll, broadcastToDm } from '../windows'
@@ -9,15 +9,15 @@ import { getKitEntry, getKitIndex, publishedTemplateList, publishedThemeList, ty
 import { contentVersion, importPack, onContentChanged, publishedGlossary, publishedIndexes } from '../content/store'
 import { PackError } from '../content/pack'
 
-// Merged creature index cache (the content pack + the open campaign's creatures + the Library's)
+// Merged creature index cache (the content pack + the open adventure's creatures + the Library's)
 let mergedMonsterIndexCache: CompendiumEntry[] | null = null
 
 async function getMergedMonsterIndex(): Promise<CompendiumEntry[]> {
   if (mergedMonsterIndexCache) return mergedMonsterIndexCache
   const official = publishedIndexes().monsters
-  const campaignId = store.getActiveCampaignId()
-  const custom = campaignId ? await store.buildCreatureIndex(campaignId) : []
-  // The Library's creatures, shared by every campaign (source "Library").
+  const adventureId = store.getActiveAdventureId()
+  const custom = adventureId ? await store.buildCreatureIndex(adventureId) : []
+  // The Library's creatures, shared by every adventure (source "Library").
   const library = store.creatureIndexEntries(await listLibrary<Monster>('creature'), 'Library')
   mergedMonsterIndexCache = [...official, ...custom, ...library]
   return mergedMonsterIndexCache
@@ -64,17 +64,17 @@ export function registerCompendiumHandlers(): void {
   ipcMain.handle(CMD.COMPENDIUM_KIT_INDEX, async (_e, kind: 'template' | 'theme' | 'challenge') => getKitIndex(kind))
   ipcMain.handle(CMD.COMPENDIUM_KIT_LIST, async (_e, kind: 'template' | 'theme') => kind === 'template' ? publishedTemplateList() : publishedThemeList())
 
-  // Annotations (campaign-specific)
+  // Annotations (adventure-specific)
   ipcMain.handle(CMD.ANNOTATION_GET_ALL, async () => {
-    const campaignId = store.getActiveCampaignId()
-    if (!campaignId) return {}
-    return store.loadAnnotations(campaignId)
+    const adventureId = store.getActiveAdventureId()
+    if (!adventureId) return {}
+    return store.loadAnnotations(adventureId)
   })
 
   ipcMain.handle(CMD.ANNOTATION_SAVE, async (_e, compendiumId: string, annotation: CompendiumAnnotation) => {
-    const campaignId = store.getActiveCampaignId()
-    if (!campaignId) throw new Error('No active campaign')
-    const all = await store.saveAnnotation(campaignId, compendiumId, annotation)
+    const adventureId = store.getActiveAdventureId()
+    if (!adventureId) throw new Error('No active adventure')
+    const all = await store.saveAnnotation(adventureId, compendiumId, annotation)
     broadcastToDm(SYNC.ANNOTATIONS, all)
     return all
   })

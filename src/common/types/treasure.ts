@@ -1,11 +1,11 @@
-// Treasure and level plans. A campaign may span several levels, so plannable things carry the party
+// Treasure and level plans. An adventure may span several levels, so plannable things carry the party
 // level they are planned for (their level frame): a treasure's `level` now, encounters later. A
 // LevelPlan holds what belongs to a level as a whole (for now its treasure mode and rolled slots).
 
-/** An item by reference: a campaign item record, a Library one, or a published item. */
+/** An item by reference: an adventure item record, a Library one, or a published item. */
 export interface ItemRef {
   itemId?: string
-  /** A Library entry (shared by every campaign), used live like a published one. */
+  /** A Library entry (shared by every adventure), used live like a published one. */
   libraryId?: string
   compendiumId?: string
 }

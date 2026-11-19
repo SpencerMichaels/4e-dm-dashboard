@@ -263,8 +263,8 @@ export function Dnd4eItemEditor({ item, onSave }: Props) {
           <div className="sb-row" style={{ alignItems: 'flex-start', flexDirection: 'column', gap: 2 }}>
             <b className="sb-label">Set Items</b>
             {setItemIds().map((itemId, i) => {
-              // Look up the item from campaign items passed via props
-              const found = (item as any)._campaignItems?.find((ci: any) => ci.id === itemId)
+              // Look up the item from adventure items passed via props
+              const found = (item as any)._adventureItems?.find((ci: any) => ci.id === itemId)
               const label = found ? `${found.name} (L${found.extra?.level ?? '?'})` : itemId
               return (
                 <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 4, width: '100%' }}>
@@ -275,7 +275,7 @@ export function Dnd4eItemEditor({ item, onSave }: Props) {
               )
             })}
             <datalist id="dl-setitems">
-              {((item as any)._campaignItems ?? [])
+              {((item as any)._adventureItems ?? [])
                 .filter((ci: any) => !setItemIds().includes(ci.id) && ci.id !== item.id)
                 .map((ci: any) => <option key={ci.id} value={ci.name} />)}
             </datalist>
@@ -286,7 +286,7 @@ export function Dnd4eItemEditor({ item, onSave }: Props) {
                 const input = e.target as HTMLInputElement
                 const name = input.value.trim()
                 if (!name) return
-                const match = ((item as any)._campaignItems ?? []).find((ci: any) => ci.name === name)
+                const match = ((item as any)._adventureItems ?? []).find((ci: any) => ci.name === name)
                 if (match && !setItemIds().includes(match.id)) {
                   u('setItemIds', [...setItemIds(), match.id])
                   input.value = ''

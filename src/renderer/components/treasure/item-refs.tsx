@@ -1,4 +1,4 @@
-// Items by reference (a campaign item record, a Library one, or a published item), for treasure: the
+// Items by reference (an adventure item record, a Library one, or a published item), for treasure: the
 // sources to resolve them, their budget facts (level, consumable, price), a search to add one, and a
 // random pick for suggestions. Library items are used live, like published ones.
 
@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ItemIndexEntry, ItemRef } from '@common/types'
 import { itemIndexRow } from '@common/compendium-index'
 import type { ItemFacts } from '@common/rules/treasure'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { useLibraryStore } from '../../stores/library-store'
 import { cachedPerVersion, useContentStore } from '../../stores/content-store'
 
@@ -16,9 +16,9 @@ const loadIndex = cachedPerVersion<ItemIndexEntry[]>(() => window.api.compendium
 
 export interface ItemChoice { ref: ItemRef; entry: ItemIndexEntry; label: string }
 
-/** Index rows for the published items, the campaign's item records, and the Library's, each with its reference. */
+/** Index rows for the published items, the adventure's item records, and the Library's, each with its reference. */
 export function useItemChoices(): ItemChoice[] {
-  const records = useCampaignStore(s => s.items)
+  const records = useAdventureStore(s => s.items)
   const library = useLibraryStore(s => s.items)
   const [index, setIndex] = useState<ItemIndexEntry[]>([])
   const version = useContentStore(s => s.version)
@@ -55,7 +55,7 @@ export function useItemFacts() {
 
 /**
  * A random permanent item with a version at `level` (and of `rarity` when one of that rarity exists),
- * for a suggested treasure. Published, Library and campaign items alike.
+ * for a suggested treasure. Published, Library and adventure items alike.
  */
 export function randomItem(choices: ItemChoice[], level: number, rarity?: string, rng: () => number = Math.random): (ItemRef & { itemLevel: number }) | null {
   const fits = choices.filter(c => !c.entry.consumable && c.entry.category !== 'ritual' && c.entry.category !== 'set' && !c.entry.tier && itemVersions(c.entry).some(v => v.level === level))
@@ -67,7 +67,7 @@ export function randomItem(choices: ItemChoice[], level: number, rarity?: string
 }
 
 /**
- * A search box over campaign, Library, and published items; Enter adds the first match. With `level`,
+ * A search box over adventure, Library, and published items; Enter adds the first match. With `level`,
  * matches that have a version at that level come first, and the version nearest it is picked.
  */
 export function ItemSearch({ onAdd, level, placeholder = '+ Add an item…', style, autoFocus }: {

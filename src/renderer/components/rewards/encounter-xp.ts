@@ -2,16 +2,16 @@
 // page's encounter rows and a location's encounter rows show it.
 
 import { useEffect, useState } from 'react'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { useLibraryStore } from '../../stores/library-store'
 
 /** Every encounter's XP by id, refreshed when what it depends on changes. */
 export function useEncounterXp(): Record<string, number> {
-  const encounters = useCampaignStore(s => s.encounters)
-  const locations = useCampaignStore(s => s.locations)
-  const creatures = useCampaignStore(s => s.creatures)
-  const traps = useCampaignStore(s => s.traps)
-  const templates = useCampaignStore(s => s.templates)
+  const encounters = useAdventureStore(s => s.encounters)
+  const locations = useAdventureStore(s => s.locations)
+  const creatures = useAdventureStore(s => s.creatures)
+  const traps = useAdventureStore(s => s.traps)
+  const templates = useAdventureStore(s => s.templates)
   const library = useLibraryStore(s => s.creatures)
   const [xp, setXp] = useState<Record<string, number>>({})
   useEffect(() => {

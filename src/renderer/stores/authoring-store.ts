@@ -5,7 +5,7 @@ import type { ContentKind, Draft } from '@common/authoring/types'
 export interface DraftRow {
   id: string; kind: ContentKind; name: string; level?: number; revision: number; updatedAt?: string
   openQuestions?: number
-  /** Where it saves: a campaign, and the entry it revises (none: a new entry). */
+  /** Where it saves: an adventure, and the entry it revises (none: a new entry). */
   destinations?: { id: string; entityId?: string }[]
 }
 

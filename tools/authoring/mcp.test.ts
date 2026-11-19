@@ -25,11 +25,11 @@ it('negotiates MCP and completes draft/feedback tools without exposing approval'
       if (result.isError) throw new Error(JSON.stringify(result.content))
       return JSON.parse((result.content as { text: string }[])[0].text)
     }
-    // New content goes into a campaign: without one it is refused.
+    // New content goes into an adventure: without one it is refused.
     await expect(call('create_draft', { kind: 'monster', name: 'Synthetic test', level: 7, role: 'lurker' })).rejects.toThrow('needs a home')
-    await mkdir(join(root, 'campaigns', 'c1'), { recursive: true })
-    await writeFile(join(root, 'campaigns', 'c1', 'campaign.json'), JSON.stringify({ id: 'c1', name: 'Test' }))
-    const d = await call('create_draft', { kind: 'monster', name: 'Synthetic test', level: 7, role: 'lurker', destinations: [{ type: 'campaign', id: 'c1' }] })
+    await mkdir(join(root, 'adventures', 'c1'), { recursive: true })
+    await writeFile(join(root, 'adventures', 'c1', 'adventure.json'), JSON.stringify({ id: 'c1', name: 'Test' }))
+    const d = await call('create_draft', { kind: 'monster', name: 'Synthetic test', level: 7, role: 'lurker', destinations: [{ type: 'adventure', id: 'c1' }] })
     await service.drafts.patch({ id: d.id, revision: 1, changes: [{ path: '/content/hp', value: 40 }] }, 'dm')
     await service.drafts.comment(d.id, 'Keep the low HP', '/content/hp', 'dm')
     const current = await call('get_draft', { id: d.id })

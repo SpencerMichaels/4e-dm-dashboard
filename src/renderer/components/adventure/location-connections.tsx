@@ -9,7 +9,7 @@ import type { Connection, ConnectionArc, Location } from '@common/types'
 import { ancestorsOf, byName } from '@common/location-tree'
 import { MARKER_RADIUS } from './location-pin'
 import { arcControl, arcOf, arcPoint, arcThrough, distanceToSegment, trimCurve, connectionBetween, connectionsOf, curveTangent, directionFrom, liveConnections, mapConnections, newConnection, otherEnd, reversed, stubDirections } from '@common/location-connections'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { generateId } from '@common/utils/id'
 import { Icon } from '../shared/Icon'
 import { InPlaceText } from '../shared/InPlaceText'
@@ -24,13 +24,13 @@ const now = () => new Date().toISOString()
 const written = (c: Connection, patch: Partial<Connection>): Partial<Connection> => ({ ...patch, ...(!('arc' in patch) && { arc: arcOf(c) }), bend: undefined } as Partial<Connection>)
 
 export function saveConnection(c: Connection, patch: Partial<Connection>) {
-  const latest = useCampaignStore.getState().connections.find(x => x.id === c.id) ?? c
+  const latest = useAdventureStore.getState().connections.find(x => x.id === c.id) ?? c
   return window.api.entity.save('connection', { ...latest, ...written(latest, patch), updatedAt: now() })
 }
 
 /** Connects two places; nothing when they are connected already (or one is gone, or an event). The new one, if made. */
 export async function connectPlaces(a: string, b: string): Promise<Connection | null> {
-  const { connections, locations } = useCampaignStore.getState()
+  const { connections, locations } = useAdventureStore.getState()
   const c = newConnection(connections, locations, a, b, generateId(), now())
   if (c) await window.api.entity.save('connection', c as unknown as Record<string, unknown>)
   return c
@@ -38,15 +38,15 @@ export async function connectPlaces(a: string, b: string): Promise<Connection | 
 
 /** The connections whose ends both exist (a stable array while neither list changes). */
 export function useConnections(): Connection[] {
-  const connections = useCampaignStore(s => s.connections)
-  const locations = useCampaignStore(s => s.locations)
+  const connections = useAdventureStore(s => s.connections)
+  const locations = useAdventureStore(s => s.locations)
   return useMemo(() => liveConnections(connections, locations), [connections, locations])
 }
 
 /** What a map draws: lines between its pins, stubs to places off it. */
 export function useMapConnections(parentId: string | undefined) {
-  const connections = useCampaignStore(s => s.connections)
-  const locations = useCampaignStore(s => s.locations)
+  const connections = useAdventureStore(s => s.connections)
+  const locations = useAdventureStore(s => s.locations)
   return useMemo(() => mapConnections(connections, locations, parentId), [connections, locations, parentId])
 }
 
@@ -95,7 +95,7 @@ function describe(c: Connection, from: string, far: string): string {
  */
 export function ConnectedTo({ id, terse, none = null }: { id: string; terse?: boolean; none?: React.ReactNode }) {
   const connections = useConnections()
-  const locations = useCampaignStore(s => s.locations)
+  const locations = useAdventureStore(s => s.locations)
   const actions = useContext(ConnectionActionsContext)
   const mine = useMemo(() => {
     const name = (x: string) => locations.find(l => l.id === x)?.name || 'Unnamed location'
@@ -128,7 +128,7 @@ export function ConnectedTo({ id, terse, none = null }: { id: string; terse?: bo
 export function ConnectionPane({ connection: stored, editNote }: { connection: Connection; editNote?: number }) {
   const [c, liveSave] = useLiveRecord(stored, 'connection')
   const save = (patch: Partial<Connection>) => liveSave(written(c, patch))
-  const locations = useCampaignStore(s => s.locations)
+  const locations = useAdventureStore(s => s.locations)
   const actions = useContext(ConnectionActionsContext)
   const name = (id: string) => locations.find(l => l.id === id)?.name || 'Unnamed location'
   const end = (id: string) => (
@@ -177,7 +177,7 @@ export function ConnectionPane({ connection: stored, editNote }: { connection: C
  * picks, double click (or Enter) connects and closes. A place connected already is shown so, and does nothing.
  */
 export function ConnectPicker({ from, onDone }: { from: Location; onDone: (made: Connection | null) => void }) {
-  const locations = useCampaignStore(s => s.locations)
+  const locations = useAdventureStore(s => s.locations)
   const connections = useConnections()
   const [search, setSearch] = useState('')
   const [pick, setPick] = useState<string | null>(null)
@@ -253,13 +253,13 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, box,
   onFollow: (id: string) => void
 }) {
   const { lines, stubs } = useMapConnections(parentId)
-  const locations = useCampaignStore(s => s.locations)
+  const locations = useAdventureStore(s => s.locations)
   // The connection whose new label is being typed (double click on a line without one).
   const [labelling, setLabelling] = useState<string | null>(null)
   const svg = useRef<SVGSVGElement>(null)
   // A line being bent (Shift+drag): its arc as it goes, kept after the release until the saved one comes back.
   const [bending, setBending] = useState<{ id: string; arc: ConnectionArc | undefined; done?: boolean } | null>(null)
-  const connections = useCampaignStore(s => s.connections)
+  const connections = useAdventureStore(s => s.connections)
   useEffect(() => setBending(b => b?.done ? null : b), [connections])
   // A place's point on the screen: its marker's centre. Lines run between centres, drawn from rim to rim.
   const centre = (p: Location): Pt | null => { const pos = posOf(p); return pos && project(pos) }

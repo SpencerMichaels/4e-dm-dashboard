@@ -63,7 +63,7 @@ as a workflow artifact; pushing a `v*` tag also attaches them to that GitHub rel
 
 ## Application data
 
-Campaigns, the shared Library, the content pack and settings live in Electron's `userData`
+Adventures, the shared Library, the content pack and settings live in Electron's `userData`
 directory, the same for every kind of build:
 
 - Linux: `$XDG_CONFIG_HOME/4e-dm-dashboard` (normally `~/.config/4e-dm-dashboard`)

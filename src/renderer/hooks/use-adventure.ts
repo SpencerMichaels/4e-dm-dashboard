@@ -1,15 +1,15 @@
 import { useCallback } from 'react'
 import type { EntityType, CreatureRecord, Encounter, Location, ItemRecord, PlayerCharacter } from '@common/types'
 import type { Item as KitItem, Monster } from '@kit'
-import { newRecord } from '@common/campaign-records'
+import { newRecord } from '@common/adventure-records'
 import { scaffold } from '@common/authoring/core'
 import { generateId } from '@common/utils/id'
 import { isActivePc, partyLevel } from '@common/rules/party'
-import { useCampaignStore } from '../stores/campaign-store'
+import { useAdventureStore } from '../stores/adventure-store'
 
 // Convenience wrappers around window.api for use in components
 
-export function useCampaignActions() {
+export function useAdventureActions() {
   const saveEntity = useCallback(async (entityType: EntityType, entity: any) => {
     return window.api.entity.save(entityType, entity)
   }, [])
@@ -32,9 +32,9 @@ export function useCampaignActions() {
       name,
       creatures: [],
       // Planned for the party's level now (its level frame), so its difficulty holds as the party levels up.
-      level: level ?? partyLevel(useCampaignStore.getState().playerCharacters),
+      level: level ?? partyLevel(useAdventureStore.getState().playerCharacters),
       // And for the active party's size now (with the level, its frame).
-      partySize: useCampaignStore.getState().playerCharacters.filter(isActivePc).length || undefined,
+      partySize: useAdventureStore.getState().playerCharacters.filter(isActivePc).length || undefined,
       tags: [],
       createdAt: now,
       updatedAt: now,

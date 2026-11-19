@@ -1,4 +1,4 @@
-// Diseases by reference (a campaign disease record, a Library one, or a published disease): the names to look
+// Diseases by reference (an adventure disease record, a Library one, or a published disease): the names to look
 // for in power text, a loader for the kit disease, and chips that show a mentioned disease.
 
 import { useEffect, useMemo, useState } from 'react'
@@ -6,7 +6,7 @@ import type { Disease } from '@kit'
 import type { DiseaseIndexEntry, DiseaseRef, PcDisease } from '@common/types'
 import { findDiseaseMentions, type DiseaseName } from '@common/rules/diseases'
 import { diseaseKey, pcDiseases } from '@common/rules/pc-conditions'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { useLibraryStore } from '../../stores/library-store'
 import { cachedPerVersion, useContentStore } from '../../stores/content-store'
 import { DiseaseStatblock } from './DiseaseStatblock'
@@ -18,11 +18,11 @@ export { diseaseKey } from '@common/rules/pc-conditions'
 const loadIndex = cachedPerVersion<DiseaseIndexEntry[]>(() => window.api.compendium.diseaseIndex())
 
 /**
- * Every disease the campaign knows: its own records first, then the Library's, then published ones; an
+ * Every disease the adventure knows: its own records first, then the Library's, then published ones; an
  * earlier one wins over a later one of the same name.
  */
 export function useDiseaseNames(): DiseaseName<DiseaseRef>[] {
-  const records = useCampaignStore(s => s.diseases)
+  const records = useAdventureStore(s => s.diseases)
   const library = useLibraryStore(s => s.diseases)
   const [index, setIndex] = useState<DiseaseIndexEntry[]>([])
   const version = useContentStore(s => s.version)
@@ -40,7 +40,7 @@ export function useDiseaseNames(): DiseaseName<DiseaseRef>[] {
 
 /** The kit disease for a reference: undefined while loading, null when it no longer exists. */
 export function useDisease(ref: DiseaseRef | undefined): Disease | null | undefined {
-  const records = useCampaignStore(s => s.diseases)
+  const records = useAdventureStore(s => s.diseases)
   const library = useLibraryStore(s => s.diseases)
   const [disease, setDisease] = useState<Disease | null | undefined>(undefined)
   useEffect(() => {
@@ -57,7 +57,7 @@ export function useDisease(ref: DiseaseRef | undefined): Disease | null | undefi
 
 /** Adds a disease to a PC's conditions as "exposed" (unless the PC already has it). */
 export async function exposePc(pcId: string, ref: DiseaseRef) {
-  const pc = useCampaignStore.getState().playerCharacters.find(p => p.id === pcId)
+  const pc = useAdventureStore.getState().playerCharacters.find(p => p.id === pcId)
   if (!pc || pcDiseases(pc).some(d => diseaseKey(d) === diseaseKey(ref))) return
   const now = new Date().toISOString()
   const disease: PcDisease = { kind: 'disease', ...ref, stage: 'exposed', since: now }

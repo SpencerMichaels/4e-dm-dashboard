@@ -10,7 +10,7 @@ const dir = mkdtempSync(join(tmpdir(), 'legacy-items-'))
 afterAll(() => rmSync(dir, { recursive: true, force: true }))
 const read = (f: string) => JSON.parse(readFileSync(join(dir, f), 'utf8'))
 
-describe('legacy campaign item migration', () => {
+describe('legacy adventure item migration', () => {
   it('converts editor items and Workshop items to kit records, keeping the originals', async () => {
     const editorItem = {
       id: 'blade', name: 'Ember Blade', tags: [], createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-02T00:00:00.000Z',

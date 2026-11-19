@@ -7,7 +7,7 @@
 // the Rewards page, not here.
 
 import type { Treasure } from '@common/types'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { Icon } from '../shared/Icon'
 import { missingName } from '../shared/missing'
 import { GhostNumberInput } from '../shared/GhostNumberInput'
@@ -21,7 +21,7 @@ export type TreasurePlace = { locationId: string }
 
 /** The treasure placed in a location or an event, oldest first. */
 export const usePlaceTreasure = (place: TreasurePlace) => {
-  const treasures = useCampaignStore(s => s.treasures)
+  const treasures = useAdventureStore(s => s.treasures)
   return treasures
     .filter(t => t.locationId === place.locationId)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))

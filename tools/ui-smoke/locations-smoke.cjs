@@ -1,4 +1,4 @@
-// Locations as places on maps, end to end: the campaign's top level (its map, the top-level places as pins), a town's
+// Locations as places on maps, end to end: the adventure's top level (its map, the top-level places as pins), a town's
 // page with its map and pins placed from `mapPos`, the table in the same box, selection and the right pane, opening a
 // place, the back arrow, Shift+drag and plain drag, Move PCs from a pin's menu, hidden pins and what the Player window
 // shows, keys edited in place with the duplicate warning, Renumber, the + pickers in the pane, and connections (Shift+right
@@ -54,7 +54,7 @@ app.whenReady().then(async () => {
     const nav = label => js(l => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith(l)).click(), label)
 
     await js(() => { window.__confirms = []; window.confirm = m => { window.__confirms.push(m); return true } })
-    await js(async () => { const c = await window.api.campaign.create('Drowned Bell'); await window.api.campaign.open(c.id) })
+    await js(async () => { const c = await window.api.adventure.create('Drowned Bell'); await window.api.adventure.open(c.id) })
     await sleep(800)
     // Maps: drawn on a canvas (a 4:3 region, a 3:2 town).
     const image = (w, h, color) => js(async (w, h, color) => {
@@ -73,7 +73,7 @@ app.whenReady().then(async () => {
       g.fillStyle = '#f2d36b'; g.fillRect(294, 80, 12, 16)
       return window.api.image.saveData(c.toDataURL('image/png').split(',')[1], 'png')
     })
-    await js(id => window.api.campaign.update({ mapImageId: id }), regionMap)
+    await js(id => window.api.adventure.update({ mapImageId: id }), regionMap)
     await js(ls => Promise.all(ls.map(l => window.api.entity.save('location', l))), [
       loc('town', 'Harrowmere', { mapImageId: townMap, keyPrefix: 'T', mapPos: { x: 0.4, y: 0.5 }, revealed: true, sceneImageId: banner, description: 'A fishing town on a drowned coast.' }),
       loc('fen', 'Blackfen Marsh', { mapPos: { x: 0.7, y: 0.7 }, revealed: true }),
@@ -124,8 +124,8 @@ app.whenReady().then(async () => {
     await js(() => document.querySelector('.location-map-up').click())
     await onPage('Drowned Bell')
 
-    // ── The top level: the campaign's map with the top-level places as pins, placed from mapPos; one not placed waits in the tray ──
-    await until(() => !!document.querySelector('.location-map .location-map-image') && document.querySelectorAll('.location-map .map-pin').length === 2, 'the campaign map and its pins')
+    // ── The top level: the adventure's map with the top-level places as pins, placed from mapPos; one not placed waits in the tray ──
+    await until(() => !!document.querySelector('.location-map .location-map-image') && document.querySelectorAll('.location-map .map-pin').length === 2, 'the adventure map and its pins')
     if (await js(() => !!document.querySelector('.location-map-up'))) fail('The top level has a back arrow')
     if (await js(() => !!document.querySelector('.location-banner .location-party-here, .location-banner .location-show'))) fail('The top level has Show on Player window or The party is here')
     // The map box fits the window under the banner (the page never scrolls), the whole map fitted and centred in it.
@@ -136,7 +136,7 @@ app.whenReady().then(async () => {
         centred: Math.abs((l.left + l.right) - (m.left + m.right)) < 2 && Math.abs((l.top + l.bottom) - (m.top + m.bottom)) < 2 }
     })
     if (fit.scrolls || !fit.inWindow || !fit.inside || !fit.touches || !fit.centred) fail('The map does not fit the window, fitted and centred: ' + JSON.stringify(fit))
-    // Pins sit at their image coordinates (the 800x600 campaign map).
+    // Pins sit at their image coordinates (the 800x600 adventure map).
     const v0 = await mapView()
     const townAt = await js(s => { const p = document.querySelector(s); return { left: parseFloat(p.style.left), top: parseFloat(p.style.top) } }, pin('town'))
     const want = screenOf({ x: 0.4, y: 0.5 }, { w: 800, h: 600 }, v0)
@@ -576,7 +576,7 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.location-row[data-id="market"] .location-row-connected')?.textContent === 'Sunken Abbey, Tidewatch Inn', 'the table\'s Connected column')
     await js(() => document.querySelector('.location-view-toggle').click())
     await until(() => !!document.querySelector('.location-map .map-connection-stub-label'), 'the map again')
-    // The stub goes to the abbey, shown selected on the map holding it (the campaign's top level), its Connected to back.
+    // The stub goes to the abbey, shown selected on the map holding it (the adventure's top level), its Connected to back.
     await js(() => document.querySelector('.map-connection-stub-label[data-far="abbey"]').click())
     await onPage('Drowned Bell')
     await until(() => document.querySelector('.location-summary .location-summary-name')?.textContent === 'Sunken Abbey' && document.querySelector('.location-summary-connected')?.textContent === 'Market Square', 'the abbey selected at the top level')

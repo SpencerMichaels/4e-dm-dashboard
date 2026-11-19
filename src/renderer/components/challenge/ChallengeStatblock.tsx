@@ -7,7 +7,7 @@ import type { ChallengeSkill, SkillChallenge } from '@kit'
 
 import { challengeDc, challengeSuccesses, challengeXp, CHALLENGE_FAILURES } from '@common/rules/rewards'
 import { partyLevel } from '@common/rules/party'
-import { useCampaignStore } from '../../stores/campaign-store'
+import { useAdventureStore } from '../../stores/adventure-store'
 import { Annotation } from '../creature/annotations'
 import { Add, Choice, listOps, Move, Num, Prose, Remove, Text } from '../statblock/fields'
 import { useDragReorder } from '../shared/drag-reorder'
@@ -20,7 +20,7 @@ const DC_CHOICES = [{ value: '', label: 'no DC' }, { value: 'easy', label: 'easy
 
 export function ChallengeStatblock({ challenge: c, onChange, level: shownAt }: { challenge: SkillChallenge; onChange?: (next: SkillChallenge) => void; level?: number }) {
   const edit = !!onChange
-  const party = partyLevel(useCampaignStore(s => s.playerCharacters))
+  const party = partyLevel(useAdventureStore(s => s.playerCharacters))
   const level = shownAt ?? c.level ?? party ?? 1
   const set = onChange && (<K extends keyof SkillChallenge>(key: K, value: SkillChallenge[K] | undefined) => {
     const next = { ...c, [key]: value }

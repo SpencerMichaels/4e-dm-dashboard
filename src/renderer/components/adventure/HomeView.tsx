@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import { useCampaignStore, type CampaignState } from '../../stores/campaign-store'
+import { useAdventureStore, type AdventureState } from '../../stores/adventure-store'
 import { useCombatStore } from '../../stores/combat-store'
 import { useUiStore, type ViewMode } from '../../stores/ui-store'
 import { ConfirmDialog } from '../shared/ConfirmDialog'
@@ -22,12 +22,12 @@ import { PcLevelWarning } from './level-warnings'
 import { PcConditionsDialog } from './PcConditions'
 import { encounterName } from './encounter-name'
 import { useCombatTitle } from '../combat/combat-title'
-import { RECORD_STORAGE, RECORD_TYPES, type RecordType } from '@common/campaign-records'
-import type { Campaign, CampaignRecord, PcCondition, PcDisease } from '@common/types'
+import { RECORD_STORAGE, RECORD_TYPES, type RecordType } from '@common/adventure-records'
+import type { Adventure, AdventureRecord, PcCondition, PcDisease } from '@common/types'
 
 export function HomeView() {
-  const campaignId = useCampaignStore((s) => s.campaignId)
-  const [campaigns, setCampaigns] = useState<Campaign[]>([])
+  const adventureId = useAdventureStore((s) => s.adventureId)
+  const [adventures, setAdventures] = useState<Adventure[]>([])
   const [creating, setCreating] = useState(false)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [name, setName] = useState('')
@@ -35,22 +35,22 @@ export function HomeView() {
   const skipAutoOpen = useUiStore((s) => s.skipAutoOpen)
 
   useEffect(() => {
-    window.api.campaign.list().then((list: Campaign[]) => {
-      setCampaigns(list)
-      // Auto-open most recent campaign if none active (unless user explicitly closed)
-      if (!campaignId && !skipAutoOpen && list.length > 0) {
+    window.api.adventure.list().then((list: Adventure[]) => {
+      setAdventures(list)
+      // Auto-open most recent adventure if none active (unless user explicitly closed)
+      if (!adventureId && !skipAutoOpen && list.length > 0) {
         handleOpen(list[0].id)
       }
     })
   }, [])
 
-  if (campaignId) {
-    return <CampaignHome />
+  if (adventureId) {
+    return <AdventureHome />
   }
 
   const handleCreate = async () => {
     if (!name.trim()) return
-    await window.api.campaign.create(name.trim())
+    await window.api.adventure.create(name.trim())
     const plugin = await window.api.system.getRules()
     setSystemPlugin(plugin)
     setCreating(false)
@@ -58,8 +58,8 @@ export function HomeView() {
   }
 
   const handleOpen = async (id: string) => {
-    const campaign = await window.api.campaign.open(id)
-    if (campaign) {
+    const adventure = await window.api.adventure.open(id)
+    if (adventure) {
       const plugin = await window.api.system.getRules()
       setSystemPlugin(plugin)
     }
@@ -71,14 +71,14 @@ export function HomeView() {
         4e DM Dashboard
       </h1>
       <p style={{ color: 'var(--text-secondary)', marginBottom: 'var(--space-4)' }}>
-        No campaign is open. {campaigns.length > 0 ? 'Open one below or create a new one' : 'Create one to start'}: encounters, locations and PCs belong to a campaign. The compendium pages and shared entries work without one.
+        No adventure is open. {adventures.length > 0 ? 'Open one below or create a new one' : 'Create one to start'}: encounters, locations and PCs belong to an adventure. The compendium pages and shared entries work without one.
       </p>
 
       {creating ? (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
           <input
             autoFocus
-            placeholder="Campaign name"
+            placeholder="Adventure name"
             value={name}
             onChange={e => setName(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && handleCreate()}
@@ -103,16 +103,16 @@ export function HomeView() {
           onClick={() => setCreating(true)}
           className="btn btn-primary" style={{ padding: 'var(--space-2) var(--space-6)', marginBottom: 'var(--space-6)' }}
         >
-          + New Campaign
+          + New Adventure
         </button>
       )}
 
-      {campaigns.length > 0 && (
+      {adventures.length > 0 && (
         <div role="list" style={{ marginTop: 'var(--space-6)' }}>
           <h2 style={{ fontSize: 'var(--font-size-lg)', marginBottom: 'var(--space-3)', color: 'var(--text-secondary)' }}>
-            Recent Campaigns
+            Recent Adventures
           </h2>
-          {campaigns.map(c => (
+          {adventures.map(c => (
             <div
               key={c.id}
               role="listitem"
@@ -143,8 +143,8 @@ export function HomeView() {
               </button>
               <button
                 onClick={(e) => { e.stopPropagation(); setConfirmDeleteId(c.id) }}
-                title="Delete campaign"
-                aria-label="Delete campaign"
+                title="Delete adventure"
+                aria-label="Delete adventure"
                 style={{
                   padding: 'var(--space-2) var(--space-3)',
                   background: 'transparent', border: 'none',
@@ -161,13 +161,13 @@ export function HomeView() {
       )}
 
       {confirmDeleteId && (() => {
-        const campaign = campaigns.find(c => c.id === confirmDeleteId)
+        const adventure = adventures.find(c => c.id === confirmDeleteId)
         return (
           <ConfirmDialog
-            message={`Delete campaign "${campaign?.name ?? 'Unknown'}"? This cannot be undone.`}
+            message={`Delete adventure "${adventure?.name ?? 'Unknown'}"? This cannot be undone.`}
             onConfirm={async () => {
-              await window.api.campaign.delete(confirmDeleteId)
-              setCampaigns(prev => prev.filter(p => p.id !== confirmDeleteId))
+              await window.api.adventure.delete(confirmDeleteId)
+              setAdventures(prev => prev.filter(p => p.id !== confirmDeleteId))
               setConfirmDeleteId(null)
             }}
             onCancel={() => setConfirmDeleteId(null)}
@@ -178,14 +178,14 @@ export function HomeView() {
   )
 }
 
-// The session board: a one-page reference for running the campaign. It never scrolls; its rows
+// The session board: a one-page reference for running the adventure. It never scrolls; its rows
 // link to the pages where things are edited, and a few controls open dialogs that edit (a PC's
 // diseases). Its panels are stat block panels with striped lists, like the compendium's. The
-// campaign's banner image, like a location's, gives up its height first so the rest always fits.
+// adventure's banner image, like a location's, gives up its height first so the rest always fits.
 // No edit mode, as on the Location page: the name and the description are edited in place by
 // double click, and the banner's image is set or removed from its ⋯ (or a right click on it).
-function CampaignHome() {
-  const campaign = useCampaignStore((s) => s.campaign)
+function AdventureHome() {
+  const adventure = useAdventureStore((s) => s.adventure)
   // The main area doesn't pad the board (AppShell.module.css), so the banner reaches the window's edges; overflow clips
   // at the padding box, so the banner's bleed over the board's own padding still shows.
   return (
@@ -193,11 +193,11 @@ function CampaignHome() {
       height: '100%', padding: '0 var(--space-6) var(--space-6)',
       display: 'flex', flexDirection: 'column', overflow: 'hidden',
     }}>
-      {campaign && <CampaignBanner name={campaign.name} imageId={campaign.bannerImageId} />}
+      {adventure && <AdventureBanner name={adventure.name} imageId={adventure.bannerImageId} />}
       <CombatInProgress />
       {/* The description in the space left of the party: as tall as the party panel (it scrolls inside if longer). */}
       <div style={{ ...panel, display: 'flex', gap: 'var(--space-6)' }}>
-        {campaign && <CampaignDescription description={campaign.description ?? ''} />}
+        {adventure && <AdventureDescription description={adventure.description ?? ''} />}
         <Party />
       </div>
       <RecentlyChanged />
@@ -206,17 +206,17 @@ function CampaignHome() {
 }
 
 /**
- * The campaign's description, a note like a location's (Markdown shown formatted; `@` links an entity), edited in place
+ * The adventure's description, a note like a location's (Markdown shown formatted; `@` links an entity), edited in place
  * by double click (location-pane.tsx `Description`). It never sets the height of its row (size containment), editing
  * or not, so the board still fits and starting to edit moves nothing; it scrolls inside.
  */
-function CampaignDescription({ description }: { description: string }) {
-  // Typing shows at once; the campaign is saved after a pause (each save rebroadcasts the whole campaign).
+function AdventureDescription({ description }: { description: string }) {
+  // Typing shows at once; the adventure is saved after a pause (each save rebroadcasts the whole adventure).
   const [text, setText] = useState(description)
   const sent = useRef(description)
   const timer = useRef<ReturnType<typeof setTimeout>>()
   useEffect(() => { if (description !== sent.current) { sent.current = description; setText(description) } }, [description])
-  const flush = () => { clearTimeout(timer.current); if (text !== sent.current) { sent.current = text; void window.api.campaign.update({ description: text }) } }
+  const flush = () => { clearTimeout(timer.current); if (text !== sent.current) { sent.current = text; void window.api.adventure.update({ description: text }) } }
   const latestFlush = useRef(flush)
   latestFlush.current = flush
   useEffect(() => () => latestFlush.current(), [])
@@ -227,23 +227,23 @@ function CampaignDescription({ description }: { description: string }) {
   }
   return (
     <Description value={text} onChange={change} className="home-description"
-      placeholder="Describe the campaign: its premise, its threads, what the party is after. @ links a location, an encounter, a creature…"
+      placeholder="Describe the adventure: its premise, its threads, what the party is after. @ links a location, an encounter, a creature…"
       style={{ flex: '1 1 0', minWidth: 0, contain: 'size', overflowY: 'auto' }} />
   )
 }
 
-const pickBanner = async () => { const id = await window.api.image.importDialog(); if (id) await window.api.campaign.update({ bannerImageId: id }) }
+const pickBanner = async () => { const id = await window.api.image.importDialog(); if (id) await window.api.adventure.update({ bannerImageId: id }) }
 
 // Below this height the banner is a bar: a dark overlay with the name and its icons on one line, as a location's scrolled down.
 const BANNER_BAR = 64
 
 /**
- * The campaign's name over its banner image (decoration only, never shown to players), up to 180px tall with the name
+ * The adventure's name over its banner image (decoration only, never shown to players), up to 180px tall with the name
  * over a dark gradient at its foot; the first thing to shrink, down to a 32px bar, when the board needs the room.
- * Without an image, the name as a heading. Double click the name to rename the campaign; ⋯ right after it (also a right
+ * Without an image, the name as a heading. Double click the name to rename the adventure; ⋯ right after it (also a right
  * click on the banner) sets, replaces or removes the image, as the Location page's ⋯ does.
  */
-function CampaignBanner({ name, imageId }: { name: string; imageId?: string }) {
+function AdventureBanner({ name, imageId }: { name: string; imageId?: string }) {
   const url = useImage(imageId)
   const ref = useRef<HTMLDivElement>(null)
   const [short, setShort] = useState(false)
@@ -258,15 +258,15 @@ function CampaignBanner({ name, imageId }: { name: string; imageId?: string }) {
     return () => observer.disconnect()
   }, [!!url])
   const items: MenuItem[] = [
-    { label: url ? 'Replace banner' : 'Add banner', icon: 'image', title: 'The campaign\'s banner image (decoration on this page)', onSelect: () => void pickBanner() },
-    ...(url ? [{ label: 'Remove banner', icon: 'image-off', onSelect: () => void window.api.campaign.update({ bannerImageId: undefined }) }] : []),
+    { label: url ? 'Replace banner' : 'Add banner', icon: 'image', title: 'The adventure\'s banner image (decoration on this page)', onSelect: () => void pickBanner() },
+    ...(url ? [{ label: 'Remove banner', icon: 'image-off', onSelect: () => void window.api.adventure.update({ bannerImageId: undefined }) }] : []),
   ]
   const contextMenu = (e: React.MouseEvent) => { if ((e.target as HTMLElement).closest('a, button, [contenteditable]')) return; e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }) }
   const more = (className: string) => (
     <button className={className} aria-label="More" aria-haspopup="menu" title="The banner image"
       onMouseDown={e => e.stopPropagation()} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4 }) }}><Icon name="ellipsis" /></button>
   )
-  const title = <InPlaceText value={name} label="Campaign name" title="Double click to rename" onCommit={n => { if (n) void window.api.campaign.update({ name: n }) }} />
+  const title = <InPlaceText value={name} label="Adventure name" title="Double click to rename" onCommit={n => { if (n) void window.api.adventure.update({ name: n }) }} />
   const menuEl = menu && <Menu x={menu.x} y={menu.y} label="Banner" items={items} onClose={() => setMenu(null)} />
   if (!url) return (
     <div className="home-heading" onContextMenu={contextMenu} style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)', flexShrink: 0, paddingTop: 'var(--space-6)', marginBottom: 'var(--space-4)' }}>
@@ -319,7 +319,7 @@ const PARTY_COLUMNS = 'minmax(200px, 1fr) repeat(6, 36px) minmax(120px, auto)'
 
 /** The active PCs' numbers the DM asks about at the table, from their imported sheets. A row opens the PCs page. */
 function Party() {
-  const pcs = useCampaignStore((s) => s.playerCharacters)
+  const pcs = useAdventureStore((s) => s.playerCharacters)
   const setView = useUiStore((s) => s.setView)
   const combat = useCombatStore((s) => s.combat)
   const [conditionsOf, setConditionsOf] = useState<string | null>(null)
@@ -399,8 +399,8 @@ function Party() {
  * when they are split; each place a link to its page. Nothing while no PC has a place.
  */
 function PartyWhere() {
-  const locations = useCampaignStore((s) => s.locations)
-  const pcs = useCampaignStore((s) => s.playerCharacters)
+  const locations = useAdventureStore((s) => s.locations)
+  const pcs = useAdventureStore((s) => s.playerCharacters)
   const setView = useUiStore((s) => s.setView)
   const at = partyPlaces(locations, pcs)
   if (!at.length) return null
@@ -452,9 +452,9 @@ interface RecentColumn { label: string; rows: RecentRow[] }
 
 const newestFirst = (rows: RecentRow[]) => rows.filter(r => r.updatedAt).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 
-/** The campaign's most recently changed entries (by the DM or the agent), a column per kind, as many as fit. */
+/** The adventure's most recently changed entries (by the DM or the agent), a column per kind, as many as fit. */
 function RecentlyChanged() {
-  const state = useCampaignStore()
+  const state = useAdventureStore()
   const setView = useUiStore((s) => s.setView)
   const columns = useMemo(() => {
     const all: RecentColumn[] = [
@@ -462,7 +462,7 @@ function RecentlyChanged() {
       { label: 'Locations', rows: state.locations.map(l => ({ key: l.id, name: l.name, updatedAt: l.updatedAt, view: { type: 'location', locationId: l.id } })) },
       ...RECORD_TYPES.map((type): RecentColumn => ({
         label: RECORD_LABELS[type],
-        rows: (state[RECORD_STORAGE[type].storeKey as keyof CampaignState] as CampaignRecord<{ name: string }>[])
+        rows: (state[RECORD_STORAGE[type].storeKey as keyof AdventureState] as AdventureRecord<{ name: string }>[])
           .map(r => ({ key: r.id, name: r.content.name, updatedAt: r.updatedAt, view: { type: 'compendium', kind: type, id: r.id } })),
       })),
     ]

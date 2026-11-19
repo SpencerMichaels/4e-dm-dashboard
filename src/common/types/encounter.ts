@@ -1,8 +1,8 @@
-import type { TrapRef } from './campaign'
+import type { TrapRef } from './adventure'
 
 export interface EncounterCreature {
-  creatureId?: string            // Campaign creature ID (custom or cloned)
-  libraryId?: string             // Library creature ID: shared by every campaign, used live like a published one
+  creatureId?: string            // Adventure creature ID (custom or cloned)
+  libraryId?: string             // Library creature ID: shared by every adventure, used live like a published one
   compendiumId?: string          // Official compendium entry ID (no import needed)
   count: number
   overrideName?: string       // optional rename for this encounter only
@@ -12,14 +12,14 @@ export interface EncounterCreature {
   levelAdjust?: number         // ±1 to ±5 level adjustment (DMG p.174)
   monsterTemplates?: string[]  // functional template names, max 2 (1=elite, 2=solo)
   monsterTheme?: {
-    name: string              // theme ref: a published theme's name, campaign:<id>, or library:<id>
+    name: string              // theme ref: a published theme's name, adventure:<id>, or library:<id>
     attackPower: string       // selected attack power name
     utilityPower: string      // selected utility power name
     skillChoice?: number      // index into parsed skill choice groups (when theme has "X or Y" skills)
   }
 }
 
-/** A trap or hazard in an encounter: a campaign trap record or a published trap. */
+/** A trap or hazard in an encounter: an adventure trap record or a published trap. */
 export interface EncounterTrap extends TrapRef {
   count: number
   overrideName?: string
@@ -30,11 +30,11 @@ export interface EncounterTrap extends TrapRef {
 
 /**
  * A skill challenge in an encounter (RC p. 157: on its own as a noncombat encounter, or part of a combat one),
- * by reference like a trap: a campaign challenge record, a Library one, or a published one.
+ * by reference like a trap: an adventure challenge record, a Library one, or a published one.
  */
 export interface EncounterChallenge {
   challengeId?: string
-  /** A Library entry (shared by every campaign), used live like a published one. */
+  /** A Library entry (shared by every adventure), used live like a published one. */
   libraryId?: string
   compendiumId?: string
   /** Its level here: default the challenge's own, or for one that follows the party's, the encounter's. */
