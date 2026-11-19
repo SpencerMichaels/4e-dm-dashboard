@@ -1,11 +1,16 @@
 // The NPCs page: the adventure's NPCs, laid out like the PCs page (a list beside the selected NPC's pane). Rows: token,
 // name, attitude, place; dead ones greyed. + NPC makes one and types its name in the pane; Delete (the key, or the
 // trash in the pane's header) asks first. New and Delete are only here: elsewhere an NPC shows in place of the pane
-// its link is in (npc-host.tsx). One group for now (grouping by the story's Parts comes with the Story page).
+// its link is in (npc-host.tsx). The list is grouped by the story: under each Part (in story order) the NPCs its events'
+// notes link, each NPC once, under the first Part linking it; then those only events in no Part link ("No part"); then
+// "Not in the story yet" (`npcsByPart`).
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Npc } from '@common/types'
-import { byName } from '@common/npcs'
+import { npcsByPart } from '@common/npcs'
+import { eventsOfPart } from '@common/story-events'
+import { partTitle } from '@common/story'
+import { useStory } from '../../hooks/use-story'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { ConfirmDialog } from '../shared/ConfirmDialog'
 import { CombatToken } from '../combat/CombatToken'
@@ -35,10 +40,22 @@ export function NpcsView({ initialId }: { initialId?: string }) {
   // Opened again from a link to another NPC: that one is selected.
   useEffect(() => { if (initialId) setSelectedId(initialId) }, [initialId])
 
-  const rows = useMemo(() => {
+  const events = useAdventureStore(s => s.events)
+  const story = useStory()
+  // The groups (by Part, then No part, then the rest), each searched; `rows` in the order shown.
+  const groups = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return (q ? npcs.filter(n => n.name.toLowerCase().includes(q)) : [...npcs]).sort(byName)
-  }, [npcs, search])
+    const shown = q ? npcs.filter(n => n.name.toLowerCase().includes(q)) : npcs
+    const known = new Set(story.parts.map(p => p.part.id))
+    return npcsByPart(shown, [
+      ...story.parts.map(p => ({ partId: p.part.id, events: eventsOfPart(events, p.part.id) })),
+      { partId: undefined, events: events.filter(e => !e.partId || !known.has(e.partId)) },
+    ]).map(g => {
+      const info = story.byId(g.partId)
+      return { key: g.rest ? ':rest' : g.partId ?? ':none', title: g.rest ? 'Not in the story yet' : info ? partTitle(info) : 'No part', npcs: g.npcs }
+    })
+  }, [npcs, events, story, search])
+  const rows = useMemo(() => groups.flatMap(g => g.npcs), [groups])
   // The selected NPC, or the first one listed.
   const selected = npcs.find(n => n.id === selectedId) ?? rows[0]
   const placeName = (id?: string) => id ? locations.find(l => l.id === id)?.name : undefined
@@ -103,8 +120,11 @@ export function NpcsView({ initialId }: { initialId?: string }) {
           {npcs.length === 0 ? (
             <div className="record-empty" style={{ gridColumn: '1 / -1', padding: 'var(--space-3)', color: 'var(--muted)' }}>No NPCs yet</div>
           ) : (
+            groups.map(g => (
+            <Fragment key={g.key}>
+            <div className="npc-group-row" role="heading" aria-level={3} style={SUBGRID}><span style={{ gridColumn: '1 / -1' }}>{g.title}</span></div>
             <div className="striped-rows" role="list" style={SUBGRID}>
-              {rows.map(n => {
+              {g.npcs.map(n => {
                 const place = placeName(n.locationId)
                 return (
                   <div key={n.id} role="listitem" data-id={n.id} className={`sb-list-row npc-row${n.dead ? ' dead' : ''}`} aria-selected={n.id === selected?.id}
@@ -118,6 +138,8 @@ export function NpcsView({ initialId }: { initialId?: string }) {
                 )
               })}
             </div>
+            </Fragment>
+            ))
           )}
         </div>
         <div style={{ color: 'var(--muted)', padding: 'var(--space-2)', flexShrink: 0, fontSize: 'var(--font-size-xs)' }}>
