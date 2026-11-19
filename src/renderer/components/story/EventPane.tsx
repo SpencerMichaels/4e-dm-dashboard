@@ -7,7 +7,7 @@
 
 import { useState } from 'react'
 import type { EventLink, StoryEvent } from '@common/types'
-import { eventLabel, linkedIds } from '@common/story-events'
+import { eventLabel, eventsOfPart, linkedIds, milestoneMarks } from '@common/story-events'
 import { partLabel, partTitle } from '@common/story'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useImage } from '../../hooks/use-image'
@@ -22,6 +22,7 @@ import { TreasureSection } from '../treasure/TreasureSection'
 import { Description } from '../adventure/location-pane'
 import { EncounterSection } from '../adventure/location-encounters'
 import { Menu } from '../adventure/location-menus'
+import { WarningIcon } from '../adventure/level-warnings'
 import { saveEventLink } from './story-data'
 
 export function Fact({ kind, icon, label, children }: { kind: string; icon: string; label: string; children: React.ReactNode }) {
@@ -60,6 +61,8 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo }: 
   const art = useImage(ev.bannerImageId)
   const traps = useTraps(ev.traps ?? [])
   const part = story.byId(ev.partId)
+  // A second milestone in its Part is flagged (milestoneMarks).
+  const mark = part && ev.milestone ? milestoneMarks(eventsOfPart(events, part.part.id), part.level).get(ev.id) : undefined
   const places = linkedIds(ev.notes, 'location').filter(id => locations.some(l => l.id === id))
   const people = linkedIds(ev.notes, 'npc').filter(id => npcs.some(n => n.id === id))
   const live = (l: EventLink, other: string) => events.some(e => e.id === other) && l.a !== l.b
@@ -104,7 +107,9 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo }: 
         {after.length > 0 && <Fact kind="after" icon="arrow-left" label="Comes after"><EventLinks links={after} end="a" here={ev} onGo={onGo} /></Fact>}
         {leads.length > 0 && <Fact kind="leads" icon="arrow-right" label="Leads to"><EventLinks links={leads} end="b" here={ev} onGo={onGo} /></Fact>}
         {ev.milestone && <Fact kind="milestone" icon="chevrons-up" label="Milestone">
-          {part ? `The party reaches level ${part.level + 1} after this` : 'The party levels up after this'}</Fact>}
+          {!part ? 'The party levels up after this'
+            : mark?.extra ? <><WarningIcon icon="triangle-exclamation-point" text="Two level-ups in one Part: Parts are one level each" /> Another level-up in this Part</>
+            : `The party reaches level ${part.level + 1} after this`}</Fact>}
         {traps.length > 0 && <Fact kind="traps" icon="triangle-exclamation-point" label="Traps (they join its encounter's combat, hidden)">{traps.map(t => t.name).join(', ')}</Fact>}
       </div>
     </div>

@@ -3,13 +3,28 @@ import { THEME_PREFERENCE_LABELS } from '@kit/theme'
 import { useUiStore, type ViewMode } from '../../stores/ui-store'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useCombatStore } from '../../stores/combat-store'
-import { partyLocation } from '@common/location-map'
+import { locationsStart, storyPart } from '@common/story-events'
+import { storyOf } from '@common/story'
 import styles from './Sidebar.module.css'
 
 interface NavItem {
   icon: string
   label: string
   view: ViewMode
+}
+
+/**
+ * Where an entry opens: Locations at the party's place, else the first place a frontier event links, else the top
+ * level (locationsStart); Story on the Part where the story is (storyPart), else the Parts table.
+ */
+function entryView(view: ViewMode): ViewMode {
+  const s = useAdventureStore.getState()
+  if (view.type === 'location') return { type: 'location', locationId: locationsStart(s.locations, s.playerCharacters, s.events, s.eventLinks, s.parts) }
+  if (view.type === 'story') {
+    const now = storyPart(storyOf(s.adventure, s.parts), s.events, s.eventLinks)
+    return now ? { type: 'story', partId: now.part.id } : view
+  }
+  return view
 }
 
 // With no adventure open, the Adventure section holds only browseItem.
@@ -19,8 +34,9 @@ const navSections: { title: string; adventure?: true; items: NavItem[] }[] = [
     adventure: true,
     items: [
       { icon: '🏠', label: 'Home', view: { type: 'home' } },
-      // Where the party is (partyLocation), or the adventure's top level.
+      // Where the party is, else where the story is, else the top level (entryView).
       { icon: '📍', label: 'Locations', view: { type: 'location' } },
+      // The Part where the story is, else the Parts table (entryView).
       { icon: '📜', label: 'Story', view: { type: 'story' } },
       { icon: '👤', label: 'NPCs', view: { type: 'npcs' } },
       { icon: '🏆', label: 'Rewards', view: { type: 'rewards' } },
@@ -116,7 +132,7 @@ export function Sidebar({ onShowHotkeys, onShowSettings }: SidebarProps) {
             <button
               key={item.label}
               className={`${styles.item} ${isActive(item.view) ? styles.active : ''}`}
-              onClick={() => setView(item.view.type === 'location' ? { type: 'location', locationId: partyLocation(useAdventureStore.getState().locations, useAdventureStore.getState().playerCharacters) } : item.view)}
+              onClick={() => setView(entryView(item.view))}
             >
               <span className={styles.itemIcon}>{item.icon}</span>
               {item.label}

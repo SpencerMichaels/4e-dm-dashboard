@@ -218,8 +218,8 @@ export function firstStory(level: number, ids: { arc: string; part: string }, at
 
 /**
  * The Part new content goes into when nothing else says: the one at the party's level now, else the nearest end of the
- * story (the last below it, the first above it). Undefined only with no Parts. (Where the story is, by its events, comes
- * with them: docs/story-and-npcs-plan.md, step 7.)
+ * story (the last below it, the first above it). Undefined only with no Parts. (Where the story is, by its events, is
+ * `storyPart` in story-events.ts.)
  */
 export function currentPart<P extends Ordered>(story: Story<P>, partyLevel: number | undefined): PartInfo<P> | undefined {
   const { parts } = story

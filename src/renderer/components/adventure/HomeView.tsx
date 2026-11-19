@@ -19,6 +19,9 @@ import './location-map.css'
 import { isActivePc, partyLevel, pcLevel } from '@common/rules/party'
 import { partyPlaces } from '@common/location-map'
 import { ancestorsOf } from '@common/location-tree'
+import { storyPart } from '@common/story-events'
+import { partTitle } from '@common/story'
+import { useStory } from '../../hooks/use-story'
 import { PcLevelWarning } from './level-warnings'
 import { PcConditionsDialog } from './PcConditions'
 import { encounterName } from './encounter-name'
@@ -402,14 +405,19 @@ function Party() {
 
 /**
  * Where the party is, under the Party panel's title: the path of places to the active PCs' place, or each PC's place
- * when they are split; each place a link to its page. Nothing while no PC has a place.
+ * when they are split; each place a link to its page. At the right, the Part where the story is ("Part 2: The Old
+ * Chapel", storyPart), a link to it on the Story page. Nothing while there is neither.
  */
 function PartyWhere() {
   const locations = useAdventureStore((s) => s.locations)
   const pcs = useAdventureStore((s) => s.playerCharacters)
+  const events = useAdventureStore((s) => s.events)
+  const links = useAdventureStore((s) => s.eventLinks)
+  const story = useStory()
   const setView = useUiStore((s) => s.setView)
   const at = partyPlaces(locations, pcs)
-  if (!at.length) return null
+  const now = storyPart(story, events, links)
+  if (!at.length && !now) return null
   const link = (id: string, key?: string) => (
     <a key={key ?? id} href="#" className="home-party-place" onClick={e => { e.preventDefault(); setView({ type: 'location', locationId: id }) }}
       style={{ color: 'inherit' }}>{locations.find(l => l.id === id)?.name || 'Unnamed location'}</a>
@@ -418,10 +426,18 @@ function PartyWhere() {
     ? [...ancestorsOf(locations, at[0]).map(l => l.id), at[0]].map((id, i) => <span key={id}>{i > 0 && ' › '}{link(id)}</span>)
     : at.map((id, i) => <span key={id}>{i > 0 && ' · '}{pcs.filter(isActivePc).filter(pc => pc.locationId === id).map(pc => pc.name || '?').join(', ')}: {link(id)}</span>)
   return (
-    <div className="sb-subheader home-party-where" style={{ justifyContent: 'flex-start', gap: 4, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
-      title={at.length === 1 ? 'Where the party is' : 'Where the PCs are (the party is split)'}>
-      <Icon name="map-pin" style={{ verticalAlign: '-0.125em', flexShrink: 0 }} />
-      <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{parts}</span>
+    <div className="sb-subheader home-party-where" style={{ justifyContent: 'flex-start', gap: 4, whiteSpace: 'nowrap', overflow: 'hidden' }}>
+      {at.length > 0 && <>
+        <Icon name="map-pin" style={{ verticalAlign: '-0.125em', flexShrink: 0 }} />
+        <span className="home-party-places" style={{ overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }} title={at.length === 1 ? 'Where the party is' : 'Where the PCs are (the party is split)'}>{parts}</span>
+      </>}
+      {now && (
+        <a href="#" className="home-story-part" onClick={e => { e.preventDefault(); setView({ type: 'story', partId: now.part.id }) }}
+          title="Where the story is: its next event is in this Part" style={{ color: 'inherit', marginLeft: 'auto', paddingLeft: 'var(--space-3)', display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0, maxWidth: '50%', overflow: 'hidden' }}>
+          <Icon name="scroll-text" style={{ flexShrink: 0 }} />
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{partTitle(now)}</span>
+        </a>
+      )}
     </div>
   )
 }

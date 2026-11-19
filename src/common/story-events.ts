@@ -4,8 +4,9 @@
 // story is: the frontier, the events not done whose incoming events are all done, or that have a When (a trigger needs
 // no incoming link); the current Part holds the first frontier event without a When. Shared by main and the renderer.
 
-import type { EventLink, StoryEvent } from './types'
+import type { EventLink, Location, PlayerCharacter, StoryEvent } from './types'
 import { orderedParts, type PartInfo, type Story } from './story'
+import { partyLocation } from './location-map'
 
 type Numbered = Pick<StoryEvent, 'number'>
 
@@ -109,3 +110,43 @@ export const canLinkEvents = (links: readonly Pick<EventLink, 'a' | 'b'>[], a: s
 
 /** A new "leads to" link from `a` to `b`. */
 export const newEventLink = (id: string, a: string, b: string, at: string): EventLink => ({ id, a, b, createdAt: at, updatedAt: at })
+
+// ─── Level-up marks ───
+
+/** A milestone's mark: the level the party reaches after it, or `extra` for a second one in a Part (a warning). */
+export type MilestoneMark = { level: number; extra?: boolean }
+
+/**
+ * The milestones of a Part's events (in storyline order) at `partLevel`: a Part is one level, and a milestone means
+ * the party reaches the next Part's level after it, so the first reads `partLevel + 1` and any later one in the same
+ * Part is `extra` (two level-ups in one Part), never a level past the next Part's.
+ */
+export function milestoneMarks(events: readonly Pick<StoryEvent, 'id' | 'milestone'>[], partLevel: number): Map<string, MilestoneMark> {
+  const marks = new Map<string, MilestoneMark>()
+  for (const e of events) if (e.milestone) marks.set(e.id, marks.size ? { level: partLevel + 1, extra: true } : { level: partLevel + 1 })
+  return marks
+}
+
+// ─── Where the story is, on the Locations page ───
+
+/**
+ * The first place a frontier event links (its notes' first location link that still exists): the frontier events
+ * without a When first, in story order (they say where the story is), then those with one. Undefined when none links one.
+ */
+export function frontierPlace(events: readonly StoryEvent[], links: readonly Pick<EventLink, 'a' | 'b'>[], parts: readonly { id: string; order: number }[],
+  locations: readonly { id: string }[]): string | undefined {
+  const known = new Set(locations.map(l => l.id))
+  const ahead = frontier(events, links)
+  const ordered = [...storyOrder(ahead.filter(e => !e.when?.trim()), parts), ...storyOrder(ahead.filter(e => !!e.when?.trim()), parts)]
+  for (const e of ordered) for (const id of linkedIds(e.notes, 'location')) if (known.has(id)) return id
+  return undefined
+}
+
+/**
+ * Where the sidebar's Locations opens: the party's place (`partyLocation`), else the first place a frontier event
+ * links (`frontierPlace`), else the top level (undefined).
+ */
+export function locationsStart(locations: readonly Location[], pcs: readonly PlayerCharacter[], events: readonly StoryEvent[],
+  links: readonly Pick<EventLink, 'a' | 'b'>[], parts: readonly { id: string; order: number }[]): string | undefined {
+  return partyLocation(locations, pcs) ?? frontierPlace(events, links, parts, locations)
+}

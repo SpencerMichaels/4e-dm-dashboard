@@ -798,9 +798,9 @@ app.whenReady().then(async () => {
 
     // ── Home shows where the party is, the path of places a link each; split, each PC's place ──
     await nav('Home')
-    await until(() => document.querySelector('.home-party-where')?.textContent === 'Harrowmere', 'where the party is on Home')
+    await until(() => document.querySelector('.home-party-where .home-party-places')?.textContent === 'Harrowmere', 'where the party is on Home')
     await js(() => window.api.entity.get('player-character', 'ilsa').then(p => window.api.entity.save('player-character', { ...p, locationId: 'nave' })))
-    await until(() => document.querySelector('.home-party-where')?.textContent === 'Brannoc: Harrowmere · Ilsa: Nave', 'each PC\'s place on Home when the party is split')
+    await until(() => document.querySelector('.home-party-where .home-party-places')?.textContent === 'Brannoc: Harrowmere · Ilsa: Nave', 'each PC\'s place on Home when the party is split')
     if (await js(() => { const main = document.querySelector('.home-board').parentElement; return main.scrollHeight > main.clientHeight })) fail('The session board scrolls with where the party is')
     await sleep(300)
     await screenshot('out/locations-home.png')

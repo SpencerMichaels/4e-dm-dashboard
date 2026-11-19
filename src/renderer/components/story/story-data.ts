@@ -10,10 +10,10 @@ const now = () => new Date().toISOString()
 
 export const saveEvent = (ev: StoryEvent) => window.api.entity.save('event', { ...ev, updatedAt: now() } as unknown as Record<string, unknown>)
 
-/** A new event in a Part, numbered after its last. */
-export async function createEvent(partId: string, name = 'New event'): Promise<StoryEvent> {
+/** A new event in a Part, numbered after its last (`pos`: where it is on the Part's graph). */
+export async function createEvent(partId: string, name = 'New event', pos?: { x: number; y: number }): Promise<StoryEvent> {
   const events = useAdventureStore.getState().events
-  const ev: StoryEvent = { id: generateId(), partId, number: nextEventNumber(events, partId), name, notes: '', createdAt: now(), updatedAt: now() }
+  const ev: StoryEvent = { id: generateId(), partId, number: nextEventNumber(events, partId), name, notes: '', ...(pos && { pos }), createdAt: now(), updatedAt: now() }
   await window.api.entity.save('event', ev as unknown as Record<string, unknown>)
   return ev
 }
@@ -33,3 +33,6 @@ export async function linkEvents(a: string, b: string): Promise<EventLink | null
 }
 
 export const saveEventLink = (l: EventLink) => window.api.entity.save('event-link', { ...l, updatedAt: now() } as unknown as Record<string, unknown>)
+
+/** The event as last stored (a handler may outlive the render it was made in). */
+export const latestEvent = (ev: StoryEvent): StoryEvent => useAdventureStore.getState().events.find(e => e.id === ev.id) ?? ev

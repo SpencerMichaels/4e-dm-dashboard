@@ -10,8 +10,11 @@
 // Parts table by Arc with the pin, select, open and back, + Part, New Part before, Shift+drag into another Arc, the delete
 // confirm's level changes, + Arc; a Part's storyline with + Event, renames in place, When, Done, the milestone and XP
 // dividers, Connect to… with Leads to and Comes after, Move to Part, an NPC's link in place with Esc back; the NPCs page
-// grouped by Part; the button audit on it. Invented content only. Windows are hidden and render offscreen. Run with
-// `npm run test:ui -- story` (or `npm run build` and electron on this file).
+// grouped by Part; the button audit on it; and (step 7) where the story is (Locations falling back to a frontier
+// event's place, Home's Part, Story opening on it) and the storyline graph (the toggle, cards, labelled links, the
+// milestone and XP pills, Shift+drag and Ctrl+Z, a new event by double click, Shift+right drag connecting, a stub to
+// another Part). Invented content only. Windows are hidden and render offscreen. Run with `npm run test:ui -- story`
+// (or `npm run build` and electron on this file).
 process.env.FOUR_E_HIDDEN_WINDOWS = '1'
 const { app, BrowserWindow } = require('electron')
 const { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } = require('fs')
@@ -216,6 +219,9 @@ app.whenReady().then(async () => {
     await until(() => document.querySelectorAll('.rewards-level-row').length === 2, 'the migrated Parts on Rewards')
     if (await rows() !== 'Level 3 · Part 1 | Level 4 · Part 2') fail('The migrated rows are wrong: ' + await rows())
     if (await js(() => document.querySelectorAll('.rewards-level-row')[1].lastElementChild.textContent) !== 'Free') fail('The level plan\'s mode is not its Part\'s')
+    // With no event in it, the sidebar's Story opens the Parts table.
+    await nav('Story')
+    await until(() => !!document.querySelector('.story-parts .story-part-row') && !document.querySelector('.story-part-page'), 'the Parts table (no story yet)')
 
 
     // ── Location events become story events when an adventure opens (step 6): the event shows on the Story page with
@@ -242,7 +248,17 @@ app.whenReady().then(async () => {
     if ((await js(() => window.api.entity.get('location', 'quay'))).description !== 'Where [the wreckers](event:wreckers) come ashore.') fail('The link to the event was not repointed')
     if (!existsSync(join(evDir, 'locations', '_legacy-wreckers.json'))) fail('The event location was not kept')
     // The Story page: the Part's row counts the event; opened, the event's row, its pane with its Part, notes, encounter and treasure.
+    // The sidebar's Story opens on the Part where the story is (its one event, not done), as a graph by default; the
+    // toggle after the back arrow shows it as a table (remembered); the back arrow goes up to the Parts table.
     await nav('Story')
+    await until(() => document.querySelector('.story-bar .story-title')?.textContent === 'Part 1' && !!document.querySelector('.story-graph .story-node[data-id="wreckers"]'), 'Story on the Part where the story is, as a graph')
+    if (await js(() => document.querySelector('.story-box-top').firstElementChild.nextElementSibling?.classList.contains('story-view-toggle')) !== true) fail('The graph/table toggle is not after the back arrow')
+    const togglePos = await js(() => { const r = document.querySelector('.story-view-toggle').getBoundingClientRect(); return `${r.left},${r.top}` })
+    await js(() => document.querySelector('.story-view-toggle').click())
+    await until(() => !!document.querySelector('.story-event-row[data-id="wreckers"]') && !document.querySelector('.story-graph'), 'the storyline as a table')
+    if (await js(() => localStorage.getItem('story-storyline-view')) !== 'table') fail('The table view is not remembered')
+    if (await js(() => { const r = document.querySelector('.story-view-toggle').getBoundingClientRect(); return `${r.left},${r.top}` }) !== togglePos) fail('The toggle moved when switching')
+    await js(() => document.querySelector('.story-up').click())
     await until(id => document.querySelector(`.story-part-row[data-id="${id}"] .story-part-events`)?.textContent === '0 / 1', 'the event counted in its Part', evPart.id)
     await mouse(`.story-part-row[data-id="${evPart.id}"]`, 'dblclick')
     await until(() => !!document.querySelector('.story-event-row[data-id="wreckers"]'), 'the event in its Part\'s storyline')
@@ -313,6 +329,11 @@ app.whenReady().then(async () => {
     // Twenty trolls (400 XP each) for five PCs: 1,600 XP each, a level's worth.
     await js(e => window.api.entity.save('encounter', e), { id: 'nave-fight', name: 'Drowned Acolytes', tags: [], creatures: [{ compendiumId: 'monster9001', count: 20 }], eventId: 'nave', createdAt: now, updatedAt: now })
     await nav('Story')
+    // The sidebar opens on the Part where the story is (the nave: its only event before it is done); up to the Parts table.
+    await until(id => document.querySelector('.story-bar .story-title')?.textContent === 'Part 2: The Old Chapel', 'Story on Part 2')
+    await js(() => document.querySelector('.story-up').click())
+    await until(() => !!document.querySelector('.story-parts'), 'up to the Parts table')
+    await js(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
     await until(() => document.querySelectorAll('.story-part-row').length === 4 && document.querySelectorAll('.story-arc-row').length === 2, 'the Parts table by Arc')
     const table = () => js(() => [...document.querySelectorAll('.story-parts .story-arc-row, .story-parts .story-part-row')].map(r => r.classList.contains('story-arc-row') ? `[${r.querySelector('.story-arc-name').textContent}]` : `${r.firstElementChild.textContent} ${r.querySelector('.story-part-name').textContent}`).join(' | '))
     if (await table() !== '[Arc 1] | 1 Part 1: Strangers in Harrowmere | 2 Part 2: The Old Chapel | 3 Part 3: Under the Abbey | [Blackfen] | 4 Part 4: The Marsh Road') fail('The Parts table is wrong: ' + await table())
@@ -435,6 +456,9 @@ app.whenReady().then(async () => {
     await until(() => !!document.querySelector('.location-menu'), "the event's menu again")
     await menuItem('Level up after it')
     await until(() => document.querySelectorAll('.story-milestone').length === 2, 'the second milestone')
+    // A second milestone in the Part: a Part is one level, so it is flagged rather than reading Level 4.
+    const dividers = await js(() => [...document.querySelectorAll('.story-milestone')].map(d => d.textContent + (d.querySelector('.level-warning')?.title ?? '')).join(' | '))
+    if (dividers !== 'Level 3 (milestone) | Level up (milestone)Two level-ups in one Part: Parts are one level each') fail('The milestone dividers are wrong: ' + dividers)
     // Connect to…: the picker in the pane; the nave leads to the stair; Leads to and Comes after.
     await rightClick('.story-event-row[data-id="nave"]')
     await until(() => !!document.querySelector('.location-menu'), "the nave's menu")
@@ -490,6 +514,80 @@ app.whenReady().then(async () => {
     if (groups !== 'Part 1: The Old Chapel: Maud Callow | No part: Old Wenna | Not in the story yet: Ilse Varrow') fail('The NPCs page groups are wrong: ' + groups)
     await sleep(200)
     await screenshot('out/story-npcs-by-part.png')
+
+    // ── The storyline graph (step 7) and where the story is: the sidebar's Locations falls back to the place a frontier
+    // event links; Home names the current Part; Story opens on it; the graph's cards, a labelled link, the milestone
+    // pill and the second milestone's warning, the ≈ XP pill, Shift+drag moving a card (Ctrl+Z puts it back), a new
+    // event by double click, Shift+right drag connecting two cards, a stub to another Part going there ──
+    // No PC has a place: Locations opens at the Old Chapel, which the nave (on the frontier) links.
+    await nav('Locations')
+    await until(() => document.querySelector('.location-banner .location-name')?.textContent === 'Old Chapel', 'Locations at the frontier event\'s place')
+    // Home: the current Part in the Party panel's "where" line, a link to it.
+    await nav('Home')
+    await until(() => document.querySelector('.home-party-where .home-story-part')?.textContent === 'Part 1: The Old Chapel', "Home's current Part")
+    await sleep(200)
+    await screenshot('out/story-home-part.png')
+    await js(() => document.querySelector('.home-story-part').click())
+    await until(() => document.querySelector('.story-bar .story-title')?.textContent === 'Part 1: The Old Chapel', "Home's link to the Part")
+    await nav('Home')
+    await until(() => !!document.querySelector('.home-story-part'), 'Home again')
+    // The sidebar's Story: the same Part, still a table (remembered); the toggle shows the graph, remembered too.
+    await nav('Story')
+    await until(() => document.querySelector('.story-bar .story-title')?.textContent === 'Part 1: The Old Chapel' && !!document.querySelector('.story-event-row'), 'Story on the current Part, as a table')
+    await js(() => document.querySelector('.story-view-toggle').click())
+    await until(() => document.querySelectorAll('.story-graph .story-node').length === 3, 'the graph')
+    if (await js(() => localStorage.getItem('story-storyline-view')) !== 'graph') fail('The graph view is not remembered')
+    // Cards: done faded, the frontier outlined; a label on the door's link; a second milestone on the nave.
+    await js(l => window.api.entity.save('event-link', l), { id: 'door-nave', a: 'door', b: 'nave', label: 'They push inside', createdAt: now, updatedAt: now })
+    await js(() => window.api.entity.get('event', 'nave').then(e => window.api.entity.save('event', { ...e, milestone: true })))
+    await until(() => document.querySelector('.story-link-label[data-id="door-nave"]')?.textContent === 'They push inside' && !!document.querySelector('.story-link[data-id="door-nave"] .map-connection-line'), 'the labelled link')
+    if (!(await js(() => document.querySelector('.story-node[data-id="door"]').classList.contains('done') && document.querySelector('.story-node[data-id="nave"]').classList.contains('frontier') && !document.querySelector('.story-node[data-id="door"]').classList.contains('frontier'))))
+      fail('The done and frontier cards are not marked')
+    await until(() => document.querySelector('.story-node[data-id="nave"] .story-graph-milestone')?.textContent === 'Level 3' && !document.querySelector('.story-node[data-id="nave"] .story-graph-milestone.extra'), "the nave's milestone pill")
+    await until(() => document.querySelector('.story-node[data-id="nave"] .story-graph-xp')?.textContent === '≈ Level 3 by XP', "the nave's XP pill")
+    if (await js(() => document.querySelector('.story-node[data-id="nave"] .story-node-encounter')?.textContent ?? '') === '') fail("The nave's card does not show its encounter")
+    const crypt = (await js(() => window.api.entity.list('event'))).find(e => e.name === 'Down the crypt stair').id
+    if (await js(id => document.querySelector(`.story-node[data-id="${id}"] .story-graph-milestone.extra .level-warning`)?.title, crypt) !== 'Two level-ups in one Part: Parts are one level each') fail('The second milestone is not flagged')
+    // A link to another Part's event: a stub with its Part, number and name.
+    await js(l => window.api.entity.save('event-link', l), { id: 'nave-ossuary', a: 'nave', b: 'ossuary', createdAt: now, updatedAt: now })
+    await until(() => document.querySelector('.story-stub-label[data-far="ossuary"]')?.textContent === 'Part 2 · 1 The ossuary', 'the stub to the ossuary')
+    await audit('the storyline graph')
+    await sleep(200)
+    await screenshot('out/story-graph.png')
+    // Shift+drag moves the door's card to a quarter across, a fifth down; Ctrl+Z puts it back in its grid cell.
+    const graphPoint = (x, y) => js((x, y) => { const g = document.querySelector('.story-graph'), r = g.getBoundingClientRect(); return { x: r.left + +g.dataset.x + x * 1200 * +g.dataset.scale, y: r.top + +g.dataset.y + y * 900 * +g.dataset.scale } }, x, y)
+    const to = await graphPoint(0.25, 0.8)
+    await js(() => { const el = document.querySelector('.story-node[data-id="door"]'), b = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, shiftKey: true, button: 0, clientX: b.left + 20, clientY: b.top + 10 })) })
+    await js(p => window.dispatchEvent(new PointerEvent('pointermove', { clientX: p.x, clientY: p.y })), to)
+    await sleep(100)
+    await js(() => window.dispatchEvent(new PointerEvent('pointerup', { button: 0 })))
+    await until(() => window.api.entity.get('event', 'door').then(e => e.pos && Math.abs(e.pos.x - 0.25) < 0.01 && Math.abs(e.pos.y - 0.8) < 0.01), 'the card moved and saved')
+    await js(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })))
+    await until(() => window.api.entity.get('event', 'door').then(e => !e.pos), 'Ctrl+Z putting it back')
+    // Double click on the empty canvas: a new event there, its name typed on its card.
+    const at = await graphPoint(0.6, 0.85)
+    await js(p => document.querySelector('.story-graph').dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, clientX: p.x, clientY: p.y })), at)
+    await until(() => document.activeElement?.classList.contains('story-node-title'), 'the new card being named')
+    await typeInPlace('The bell tolls')
+    await until(id => window.api.entity.list('event').then(es => es.some(e => e.name === 'The bell tolls' && e.partId === id && e.number === '5' && Math.abs(e.pos.x - 0.6) < 0.01 && Math.abs(e.pos.y - 0.85) < 0.01)), 'the new event saved where it was made', p2.id)
+    const bell = (await js(() => window.api.entity.list('event'))).find(e => e.name === 'The bell tolls')
+    // Shift+right drag from the bell's card onto the door's: the bell leads to the door.
+    await until(id => !!document.querySelector(`.story-node[data-id="${id}"]`), 'the bell\'s card', bell.id)
+    await js(id => { const el = document.querySelector(`.story-node[data-id="${id}"]`), b = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, shiftKey: true, button: 2, clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 })) }, bell.id)
+    const door = await js(() => { const b = document.querySelector('.story-node[data-id="door"]').getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 } })
+    await js(p => window.dispatchEvent(new PointerEvent('pointermove', { clientX: p.x, clientY: p.y, shiftKey: true })), door)
+    await until(() => !!document.querySelector('.story-graph .map-connection-draft') && document.querySelector('.story-node[data-id="door"]').classList.contains('droptarget'), 'the link being drawn')
+    await sleep(100)
+    await screenshot('out/story-graph-connect.png')
+    await js(p => window.dispatchEvent(new PointerEvent('pointerup', { button: 2, clientX: p.x, clientY: p.y })), door)
+    await until(id => window.api.entity.list('event-link').then(ls => ls.some(l => l.a === id && l.b === 'door')), 'the bell leading to the door', bell.id)
+    await until(id => !!document.querySelector(`.story-link[data-a="${id}"][data-b="door"]`), 'its line', bell.id)
+    // The stub goes to the ossuary's Part with it selected; there the stub comes in "from" the nave.
+    await js(() => document.querySelector('.story-stub-label[data-far="ossuary"]').click())
+    await until(() => document.querySelector('.story-bar .story-title')?.textContent === 'Part 2: Under the Abbey' && document.querySelector('.story-node[data-id="ossuary"]')?.classList.contains('selected'), "the ossuary's Part, it selected")
+    await until(() => document.querySelector('.story-stub-label[data-far="nave"]')?.textContent === 'from Part 1 · 2 The flooded nave', 'the stub coming in')
+    await sleep(200)
+    await screenshot('out/story-graph-stub.png')
     if (!bellId) fail('No adventure')
     if ((await js(() => window.__confirms)).length) fail('A native confirm opened: ' + JSON.stringify(await js(() => window.__confirms)))
     if (!adventureId) fail('No adventure')
