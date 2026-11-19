@@ -168,17 +168,29 @@ function curveAt(p: Pt, c: Pt, q: Pt, t: number): Pt {
   return { x: u * u * p.x + 2 * u * t * c.x + t * t * q.x, y: u * u * p.y + 2 * u * t * c.y + t * t * q.y }
 }
 
-/** Where on the curve (its t, from the near end's side) it leaves the circle of radius `r` round that end. */
-function leaves(p: Pt, c: Pt, q: Pt, r: number, fromQ: boolean): number {
-  const end = fromQ ? q : p
+/** Where on the curve (its t, from the near end's side) it leaves the region round that end (`inside`). */
+function leaves(p: Pt, c: Pt, q: Pt, inside: (at: Pt) => boolean, fromQ: boolean): number {
   let lo = 0, hi = 0.5
-  // Close enough to the circle for a screen in 24 halvings.
+  // Close enough to the edge for a screen in 24 halvings.
   for (let i = 0; i < 24; i++) {
     const t = (lo + hi) / 2
-    const at = curveAt(p, c, q, fromQ ? 1 - t : t)
-    if (Math.hypot(at.x - end.x, at.y - end.y) < r) lo = t; else hi = t
+    if (inside(curveAt(p, c, q, fromQ ? 1 - t : t))) lo = t; else hi = t
   }
   return (lo + hi) / 2
+}
+
+/**
+ * The part of the quadratic curve p, c, q (screen points; a straight line has c midway) outside the regions round its
+ * ends (`insideP`, `insideQ`: whether a point is in the marker or the card there), as a quadratic curve of its own;
+ * null when the regions leave nothing between them (an end inside the other's region).
+ */
+export function trimCurveOutside(p: Pt, c: Pt, q: Pt, insideP: (at: Pt) => boolean, insideQ: (at: Pt) => boolean): { p: Pt; c: Pt; q: Pt } | null {
+  if (insideP(q) || insideQ(p)) return null
+  const t0 = leaves(p, c, q, insideP, false), t1 = 1 - leaves(p, c, q, insideQ, true)
+  if (t0 >= t1) return null
+  // The piece from t0 to t1: its ends on the curve, its control point the curve's blossom at (t0, t1).
+  const w = (a: number, b: number, k: number) => (1 - t0) * (1 - t1) * a + ((1 - t0) * t1 + t0 * (1 - t1)) * b + t0 * t1 * k
+  return { p: curveAt(p, c, q, t0), c: { x: w(p.x, c.x, q.x), y: w(p.y, c.y, q.y) }, q: curveAt(p, c, q, t1) }
 }
 
 /**
@@ -187,9 +199,6 @@ function leaves(p: Pt, c: Pt, q: Pt, r: number, fromQ: boolean): number {
  */
 export function trimCurve(p: Pt, c: Pt, q: Pt, r: number): { p: Pt; c: Pt; q: Pt } | null {
   if (Math.hypot(q.x - p.x, q.y - p.y) <= 2 * r) return null
-  const t0 = leaves(p, c, q, r, false), t1 = 1 - leaves(p, c, q, r, true)
-  if (t0 >= t1) return null
-  // The piece from t0 to t1: its ends on the curve, its control point the curve's blossom at (t0, t1).
-  const w = (a: number, b: number, k: number) => (1 - t0) * (1 - t1) * a + ((1 - t0) * t1 + t0 * (1 - t1)) * b + t0 * t1 * k
-  return { p: curveAt(p, c, q, t0), c: { x: w(p.x, c.x, q.x), y: w(p.y, c.y, q.y) }, q: curveAt(p, c, q, t1) }
+  const round = (end: Pt) => (at: Pt) => Math.hypot(at.x - end.x, at.y - end.y) < r
+  return trimCurveOutside(p, c, q, round(p), round(q))
 }

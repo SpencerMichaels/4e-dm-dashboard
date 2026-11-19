@@ -11,9 +11,9 @@
 // and stubs to places off the map; Shift+right drag from a pin to another connects them (released anywhere else, or
 // Esc, it doesn't), and a Shift+right click with no drag opens the pin's menu as a right click does.
 
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
 import type { Location } from '@common/types'
-import { duplicateKeys, fitView, isDuplicateKey, keyLabel, parseKey, toImage, toScreen, zoomAt, type MapView } from '@common/location-map'
+import { duplicateKeys, isDuplicateKey, keyLabel, parseKey, toImage, toScreen } from '@common/location-map'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useImage } from '../../hooks/use-image'
 import { useEncounterXp } from '../rewards/encounter-xp'
@@ -22,11 +22,12 @@ import { InPlaceText } from '../shared/InPlaceText'
 import { DragGrip, useDragReorder } from '../shared/drag-reorder'
 import { Icon } from '../shared/Icon'
 import { WarningIcon } from './level-warnings'
-import { MapImage, MapPin, SKETCH_SIZE, useBoxSize, useImageSize } from './location-pin'
+import { MapImage, MapPin, SKETCH_SIZE, useImageSize } from './location-pin'
+import { MapTools, useMapView, type Pos } from './use-map-view'
 import { EncounterCell, PcChips, draggedPc, pinPcs, useActivePcs, useEncounterFacts, useUnfoundWorth, worthText } from './location-places'
 import { ConnectedTo, ConnectionActionsContext, ConnectionLayer } from './location-connections'
 
-export type Pos = { x: number; y: number }
+export type { Pos }
 
 /** The place a page shows: a location, or the adventure's top level (`id` undefined). */
 export interface Here {
@@ -166,11 +167,6 @@ function KeyLetter({ here, onChange }: { here: Here; onChange: (letter: string) 
 /** A place from the tray being dragged onto the map. */
 const trayDrag: { id: string | null } = { id: null }
 
-const ZOOM_STEP = 1.25
-/** How far the map zooms out and in, from its fitted scale. */
-const ZOOM_MIN = 0.5
-const ZOOM_MAX = 12
-
 function PlaceMap(props: PlacesProps) {
   const { here, places, selectedId, onSelect, onOpen, onMenu, onMapMenu, placing, onMoved, onNewAt, onSave, shift } = props
   const url = useImage(here.mapImageId)
@@ -178,17 +174,12 @@ function PlaceMap(props: PlacesProps) {
   const size = here.mapImageId ? loaded : SKETCH_SIZE
   const rotation = here.mapRotation ?? 0
   const box = useRef<HTMLDivElement>(null)
-  const boxSize = useBoxSize(box)
-  const fitted = size && boxSize && boxSize.w > 0 && boxSize.h > 0 ? fitView(boxSize, size, rotation) : null
   // The view (zoom and pan): fitted until the DM zooms or pans, and again when the map, its turn or (while fitted) the box changes.
-  const [view, setView] = useState<MapView | null>(null)
-  const fitKey = `${here.id}:${here.mapImageId}:${size?.w}x${size?.h}:${rotation}`
-  useEffect(() => setView(null), [fitKey])
-  const shown = view ?? fitted
+  const mapView = useMapView(box, size, rotation, `${here.id}:${here.mapImageId}:${size?.w}x${size?.h}:${rotation}`, '.map-pin, button, .location-map-strip')
+  const { boxSize, shown, panned, startPan } = mapView
   const [dragOver, setDragOver] = useState(false)
   // A pin being Shift+dragged: where it shows until it is dropped (then saved once).
   const [moving, setMoving] = useState<{ id: string; pos: Pos } | null>(null)
-  const panned = useRef(false)
   const pcs = useActivePcs()
   const locations = useAdventureStore(s => s.locations)
   const dups = duplicateKeys(places)
@@ -197,35 +188,6 @@ function PlaceMap(props: PlacesProps) {
     if (!shown || !size) return null
     const p = toImage(local(x, y), size, rotation, shown)
     return p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1 ? null : { x: round(p.x), y: round(p.y) }
-  }
-  const zoom = (factor: number, at?: Pos) => {
-    if (!shown || !fitted || !boxSize) return
-    setView(zoomAt(shown, factor, at ?? { x: boxSize.w / 2, y: boxSize.h / 2 }, fitted.scale * ZOOM_MIN, fitted.scale * ZOOM_MAX))
-  }
-  // The wheel zooms (a listener of its own: React's wheel listener can't stop the page scrolling).
-  const zoomRef = useRef(zoom)
-  zoomRef.current = zoom
-  useEffect(() => {
-    const el = box.current
-    if (!el) return
-    const wheel = (e: WheelEvent) => { e.preventDefault(); const r = el.getBoundingClientRect(); zoomRef.current(Math.exp(-e.deltaY * 0.0015), { x: e.clientX - r.left, y: e.clientY - r.top }) }
-    el.addEventListener('wheel', wheel, { passive: false })
-    return () => el.removeEventListener('wheel', wheel)
-  }, [])
-  // A drag on the empty map pans it.
-  const startPan = (e: React.PointerEvent) => {
-    if (e.button !== 0 || e.shiftKey || !shown || (e.target as HTMLElement).closest('.map-pin, button, .location-map-strip')) return
-    const start = { x: e.clientX, y: e.clientY, view: shown }
-    panned.current = false
-    const move = (ev: PointerEvent) => {
-      const dx = ev.clientX - start.x, dy = ev.clientY - start.y
-      if (!panned.current && Math.hypot(dx, dy) < 4) return
-      panned.current = true
-      setView({ ...start.view, x: start.view.x + dx, y: start.view.y + dy })
-    }
-    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
   }
   // Shift+right drag from a pin: a line follows the pointer; released over another pin, they're connected. Without a
   // drag it opens the pin's menu (on Linux the menu event comes with the press, so the release opens it); either way
@@ -309,12 +271,7 @@ function PlaceMap(props: PlacesProps) {
         const at = imageAt(e.clientX, e.clientY)
         if (at) onNewAt(at)
       }}
-      onKeyDown={e => {
-        if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey) return
-        if (e.key === '+' || e.key === '=') { e.preventDefault(); zoom(ZOOM_STEP) }
-        else if (e.key === '-') { e.preventDefault(); zoom(1 / ZOOM_STEP) }
-        else if (e.key === '0') { e.preventDefault(); setView(null) }
-      }}
+      onKeyDown={mapView.onKeyDown}
       onContextMenu={e => { e.preventDefault(); onMapMenu(e.clientX, e.clientY) }}
       onDragOver={e => { if (trayDrag.id) { e.preventDefault(); setDragOver(true) } }}
       onDragLeave={() => setDragOver(false)}
@@ -345,12 +302,7 @@ function PlaceMap(props: PlacesProps) {
       })}
       {placing && <span className="location-map-placing" style={{ position: 'absolute', left: '50%', bottom: 8, transform: 'translateX(-50%)', zIndex: 3, background: 'var(--surface)', border: '1px solid var(--border)', padding: '2px 8px', fontSize: 12 }}>
         {places.find(p => p.id === placing)?.name}: click where it goes (Esc cancels)</span>}
-      <span className="location-map-tools" onDoubleClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
-        <button className="location-map-tool" onClick={props.onRotate} aria-label="Rotate" title="Turn the map a quarter turn clockwise"><Icon name="rotate-cw" /></button>
-        <button className="location-map-tool" onClick={() => zoom(ZOOM_STEP)} aria-label="Zoom in" title="Zoom in (+)"><Icon name="zoom-in" /></button>
-        <button className="location-map-tool" onClick={() => zoom(1 / ZOOM_STEP)} aria-label="Zoom out" title="Zoom out (-)"><Icon name="zoom-out" /></button>
-        <button className="location-map-tool" onClick={() => setView(null)} aria-label="Fit" title="Fit the whole map (0)"><Icon name="maximize" /></button>
-      </span>
+      <MapTools view={mapView} onRotate={props.onRotate} />
     </div>
   )
 }

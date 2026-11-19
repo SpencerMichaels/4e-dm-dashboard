@@ -224,9 +224,9 @@ export function ConnectPicker({ from, onDone }: { from: Location; onDone: (made:
 type Pt = { x: number; y: number }
 
 /** A stub's length on screen, from its marker's rim. */
-const STUB = 46
+export const STUB = 46
 /** An arc released within this many pixels of the straight segment is straight. */
-const SNAP = 6
+export const SNAP = 6
 
 /**
  * The lines between pins and the stubs off the map, an SVG layer under the pins, and their labels (HTML, upright,
@@ -387,7 +387,7 @@ function Segment({ p, q }: { p: Pt; q: Pt }) {
 }
 
 /** A one-way connection's arrowhead, pointing along `dir`. */
-function Arrow({ at, dir }: { at: Pt; dir: Pt }) {
+export function Arrow({ at, dir }: { at: Pt; dir: Pt }) {
   const n = { x: -dir.y, y: dir.x }
   const pts = [
     { x: at.x + dir.x * 7, y: at.y + dir.y * 7 },
@@ -399,7 +399,7 @@ function Arrow({ at, dir }: { at: Pt; dir: Pt }) {
 
 
 /** A line's label beside its middle (`dir`: its direction there): above a line that runs across, right of one that runs up and down. */
-function beside(mid: Pt, dir: Pt): React.CSSProperties {
+export function beside(mid: Pt, dir: Pt): React.CSSProperties {
   const across = Math.abs(dir.x) >= Math.abs(dir.y)
   return across
     ? { left: mid.x, top: mid.y - 6, transform: 'translate(-50%, -100%)' }
@@ -407,7 +407,7 @@ function beside(mid: Pt, dir: Pt): React.CSSProperties {
 }
 
 /** A stub's label just past its end, reaching away from its pin (a stub up and right: the label above and to the right of its end). */
-function past(end: Pt, dir: Pt): React.CSSProperties {
+export function past(end: Pt, dir: Pt): React.CSSProperties {
   const side = (d: number) => d > 0.35 ? '0' : d < -0.35 ? '-100%' : '-50%'
   return { left: end.x + dir.x * 5, top: end.y + dir.y * 5, transform: `translate(${side(dir.x)}, ${side(dir.y)})` }
 }
