@@ -67,6 +67,16 @@ app.whenReady().then(async () => {
     const screenshot = async path => { frame = null; wc.invalidate(); for (let i = 0; i < 50 && !frame; i++) await sleep(100); if (frame && !frame.isEmpty()) writeFileSync(join(process.cwd(), path), frame.toPNG()) }
     const until = async (fn, what, ...args) => { for (let i = 0; i < 80; i++) { if (await js(fn, ...args)) return; await sleep(100) } await screenshot('out/combat-smoke-failure.png'); throw new Error('Timed out waiting for ' + what + '\n' + (await js(() => document.body.innerText)).replace(/^[\s\S]*?Clear filters/, '').slice(0, 2500)) }
 
+    // Opens an encounter in the builder from the command palette (encounters have no list of their own).
+    const openEncounter = async name => {
+      await js(() => document.activeElement?.blur())
+      wc.sendInputEvent({ type: 'keyDown', keyCode: 'P', modifiers: ['control'] }); wc.sendInputEvent({ type: 'keyUp', keyCode: 'P', modifiers: ['control'] })
+      await until(() => !!document.querySelector('input[placeholder="Type a command or search..."]'), 'the command palette')
+      await js(n => { const i = document.querySelector('input[placeholder="Type a command or search..."]'); i.focus(); document.execCommand('insertText', false, n) }, name)
+      await until(n => [...document.querySelectorAll('[role="option"]')].some(o => o.textContent.endsWith(n + 'Encounter')), 'the encounter in the command palette', name)
+      await js(n => [...document.querySelectorAll('[role="option"]')].find(o => o.textContent.endsWith(n + 'Encounter')).click(), name)
+    }
+
     await js(() => { window.__confirms = []; window.confirm = m => { window.__confirms.push(m); return true } })
     const campaignId = await js(async () => { const c = await window.api.campaign.create('Combat smoke'); await window.api.campaign.open(c.id); return c.id })
     await sleep(800)
@@ -561,9 +571,7 @@ app.whenReady().then(async () => {
     await screenshot('out/treasure-rc.png')
 
     // ── Encounter editor: rows preview as adjusted kit monsters ──
-    await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim().endsWith('Encounters')).click())
-    await until(() => [...document.querySelectorAll('*')].some(el => el.children.length === 0 && el.textContent.trim() === 'Smoke Vault' && el.classList.contains('entity-name')), 'the encounter list')
-    await js(() => [...document.querySelectorAll('*')].find(el => el.children.length === 0 && el.textContent.trim() === 'Smoke Vault' && el.classList.contains('entity-name')).click())
+    await openEncounter('Smoke Vault')
     await until(() => document.body.innerText.includes('Smoke Captain') && document.body.innerText.includes('Moss Troll'), 'the encounter rows')
     await js(() => [...document.querySelectorAll('*')].find(el => el.children.length === 0 && el.textContent.trim() === 'Smoke Captain').click())
     await until(() => document.body.innerText.includes('Level 6 Elite Soldier'), 'the row preview')
@@ -655,13 +663,11 @@ app.whenReady().then(async () => {
     // Its frame sets its budget: planned for six PCs, the target is six times one PC's, and the party shows beside it.
     const targetOne = await targetOf()
     const fight = await js(() => window.api.entity.get('encounter', 'smoke-fight'))
-    // The builder reads the encounter when it opens: reopen it from the Encounters list after each change.
+    // The builder reads the encounter when it opens: reopen it (from Home, then the command palette) after each change.
     const reopenFight = async () => {
-      await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Encounters')).click())
-      await until(() => [...document.querySelectorAll('.entity-name')].some(n => n.textContent === 'Smoke Vault'), 'the encounter list')
-      // The list shows no levels (the Rewards page lists encounters by level).
-      if (await js(() => !!document.querySelector('.encounter-list-level'))) throw new Error('The encounter list shows a level')
-      await js(() => [...document.querySelectorAll('.entity-name')].find(n => n.textContent === 'Smoke Vault').click())
+      await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Home')).click())
+      await until(() => !document.querySelector('.encounter-frame'), 'the builder closed')
+      await openEncounter('Smoke Vault')
     }
     await js(e => window.api.entity.save('encounter', { ...e, partySize: 6 }), fight)
     await reopenFight()

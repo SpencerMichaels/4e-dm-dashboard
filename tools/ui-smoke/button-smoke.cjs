@@ -41,6 +41,16 @@ app.whenReady().then(async () => {
     wc.on('paint', (_e, _dirty, image) => { frame = image })
     const screenshot = async path => { frame = null; wc.invalidate(); for (let i = 0; i < 50 && !frame; i++) await sleep(100); if (frame && !frame.isEmpty()) writeFileSync(join(process.cwd(), path), frame.toPNG()) }
     const until = async (fn, what, ...args) => { for (let i = 0; i < 80; i++) { if (await js(fn, ...args)) return; await sleep(100) } throw new Error('Timed out waiting for ' + what) }
+
+    // Opens an encounter in the builder from the command palette (encounters have no list of their own).
+    const openEncounter = async name => {
+      await js(() => document.activeElement?.blur())
+      wc.sendInputEvent({ type: 'keyDown', keyCode: 'P', modifiers: ['control'] }); wc.sendInputEvent({ type: 'keyUp', keyCode: 'P', modifiers: ['control'] })
+      await until(() => !!document.querySelector('input[placeholder="Type a command or search..."]'), 'the command palette')
+      await js(n => { const i = document.querySelector('input[placeholder="Type a command or search..."]'); i.focus(); document.execCommand('insertText', false, n) }, name)
+      await until(n => [...document.querySelectorAll('[role="option"]')].some(o => o.textContent.endsWith(n + 'Encounter')), 'the encounter in the command palette', name)
+      await js(n => [...document.querySelectorAll('[role="option"]')].find(o => o.textContent.endsWith(n + 'Encounter')).click(), name)
+    }
     // "text at path" -> the views it was seen on
     const found = new Map()
     const audit = async where => {
@@ -112,11 +122,8 @@ app.whenReady().then(async () => {
     await until(() => !!document.querySelector('.pc-library'), 'the PCs page')
     await audit('PCs')
 
-    await clickButton('Encounters')
-    // The vault's encounter is shown with the vault's name.
-    await until(() => [...document.querySelectorAll('.entity-name')].some(n => n.textContent === 'Smoke Vault'), 'the encounter list')
-    await audit('encounter list')
-    await js(() => [...document.querySelectorAll('.entity-name')].find(n => n.textContent === 'Smoke Vault').click())
+    // The vault's encounter (unnamed: called after the vault), from the command palette.
+    await openEncounter('Smoke Vault')
     await until(() => document.body.innerText.includes('Moss Troll'), 'the encounter editor')
     await audit('encounter editor')
     await clickText('Moss Troll')

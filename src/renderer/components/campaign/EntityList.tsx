@@ -1,152 +1,20 @@
-import { useState } from 'react'
-import { useCampaignStore } from '../../stores/campaign-store'
-import { useUiStore } from '../../stores/ui-store'
+// The `entity-list` view: the PCs page (PCListView), and the compendium page for creatures and items. Encounters have
+// no list of their own (2026-11-19): they are reached through their locations and events, the Rewards page, the
+// + Encounter picker and the command palette.
+
 import { useCampaignActions } from '../../hooks/use-campaign'
 import { useHotkeys } from '../../hooks/use-hotkeys'
 import { RecordCompendium } from '../compendium/RecordCompendium'
 import { RECORD_KINDS } from '../compendium/record-kinds'
-import type { Encounter, EntityType } from '@common/types'
-import { ConfirmDialog } from '../shared/ConfirmDialog'
-import { Icon } from '../shared/Icon'
+import type { EntityType } from '@common/types'
 import { PCListView } from './PCListView'
-import { isSkillChallenge } from '@common/rules/rewards'
-import { encounterName } from './encounter-name'
 
-interface Props {
-  entityType: EntityType
-}
-
-const labels: Record<string, string> = {
-  creature: 'Creatures',
-  encounter: 'Encounters',
-  location: 'Locations',
-  item: 'Items',
-  'player-character': 'Player Characters',
-}
-
-export function EntityList({ entityType }: Props) {
-  const { setView } = useUiStore()
-  const { creatures, encounters, locations, items, playerCharacters } = useCampaignStore()
-  const { createEncounter, createPC } = useCampaignActions()
-  const [pendingDelete, setPendingDelete] = useState<{ id: string; name: string } | null>(null)
-
-  const entitiesMap: Record<string, { id: string; name?: string }[]> = {
-    creature: creatures,
-    encounter: encounters,
-    location: locations,
-    item: items,
-    'player-character': playerCharacters,
-  }
-
-  const entities = entitiesMap[entityType] ?? []
-  const rows = entities
-  // A location's encounter shows its location's name (encounter-name.ts).
-  const nameOf = (e: { name?: string }) => entityType === 'encounter' ? encounterName(e as unknown as Encounter, locations) : e.name
-
+export function EntityList({ entityType }: { entityType: EntityType }) {
+  const { createPC } = useCampaignActions()
   useHotkeys([
-    { key: 'n', handler: () => handleCreate() },
+    { key: 'n', handler: () => { if (entityType === 'player-character') void createPC('New PC', '') } },
   ])
-
-  const handleCreate = async () => {
-    switch (entityType) {
-      case 'encounter': { const e = await createEncounter('New Encounter'); setView({ type: 'encounter', encounterId: e.id }); break }
-      case 'player-character': { await createPC('New PC', ''); break }
-    }
-  }
-
-  const navigateTo = (id: string) => {
-    switch (entityType) {
-      case 'creature': case 'item': setView({ type: 'compendium', kind: entityType, id }); break
-      case 'encounter': setView({ type: 'encounter', encounterId: id }); break
-      case 'location': setView({ type: 'location', locationId: id }); break
-    }
-  }
-
-  // Player characters get their own dedicated inline-edit list view
-  if (entityType === 'player-character') {
-    return <PCListView />
-  }
-
-  // Creatures and items get the shared compendium page
-  if (entityType === 'creature' || entityType === 'item') {
-    return <RecordCompendium kind={RECORD_KINDS[entityType]} />
-  }
-
-  return (
-    <div style={{ maxWidth: 600, margin: '0 auto' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 'var(--space-4)' }}>
-        <h1 style={{ fontSize: 'var(--font-size-2xl)' }}>{labels[entityType] ?? entityType}</h1>
-        <button
-          onClick={handleCreate}
-          className="btn btn-primary"
-        >
-          + New
-        </button>
-      </div>
-
-      {entities.length === 0 ? (
-        <p style={{ color: 'var(--muted)' }}>No {labels[entityType]?.toLowerCase()} yet.</p>
-      ) : (
-        <div role="list" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-          {rows.map((e) => (
-            <div
-              key={e.id}
-              role="listitem"
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                background: 'var(--surface-raised)',
-                border: '1px solid var(--border)',
-                borderRadius: 'var(--radius-sm)',
-              }}
-            >
-              <button
-                onClick={() => navigateTo(e.id)}
-                style={{
-                  flex: 1,
-                  textAlign: 'left',
-                  padding: 'var(--space-3) var(--space-4)',
-                  background: 'transparent',
-                  border: 'none',
-                  cursor: 'pointer',
-                }}
-              >
-                <span className="entity-name">{nameOf(e) || 'Untitled'}</span>
-                {entityType === 'encounter' && isSkillChallenge(e as Encounter) && <span className="encounter-list-kind" style={{ color: 'var(--muted)', marginLeft: 'var(--space-2)', fontSize: 'var(--font-size-sm)' }}>Skill challenge</span>}
-              </button>
-              <button
-                onClick={(ev) => {
-                  ev.stopPropagation()
-                  setPendingDelete({ id: e.id, name: nameOf(e) || 'Untitled' })
-                }}
-                title="Delete"
-                aria-label="Delete"
-                style={{
-                  padding: 'var(--space-2) var(--space-3)',
-                  background: 'transparent',
-                  border: 'none',
-                  cursor: 'pointer',
-                  color: 'var(--muted)',
-                  fontSize: 'var(--font-size-sm)',
-                }}
-              >
-                <Icon name="x" />
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {pendingDelete && (
-        <ConfirmDialog
-          message={`Delete ${labels[entityType]} "${pendingDelete.name}"? This cannot be undone.`}
-          onConfirm={() => {
-            window.api.entity.delete(entityType, pendingDelete.id)
-            setPendingDelete(null)
-          }}
-          onCancel={() => setPendingDelete(null)}
-        />
-      )}
-    </div>
-  )
+  if (entityType === 'player-character') return <PCListView />
+  if (entityType === 'creature' || entityType === 'item') return <RecordCompendium kind={RECORD_KINDS[entityType]} />
+  return null
 }

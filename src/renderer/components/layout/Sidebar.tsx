@@ -19,7 +19,6 @@ const navSections: { title: string; campaign?: true; items: NavItem[] }[] = [
     campaign: true,
     items: [
       { icon: '🏠', label: 'Home', view: { type: 'home' } },
-      { icon: '⚔️', label: 'Encounters', view: { type: 'entity-list', entityType: 'encounter' } },
       // Where the party is (partyLocation), or the campaign's top level.
       { icon: '📍', label: 'Locations', view: { type: 'location' } },
       { icon: '🏆', label: 'Rewards', view: { type: 'rewards' } },
