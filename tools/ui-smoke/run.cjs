@@ -3,7 +3,7 @@
 // runs the suites with that folder as their working directory (screenshots land in <run>/out/), and
 // deletes the build afterwards. The screenshots stay until a later run prunes runs over a day old.
 //
-// Run in the Nix shell: npm run test:ui [-- authoring compendium combat buttons]   (default: all five)
+// Run in the Nix shell: npm run test:ui [-- authoring compendium combat buttons]   (default: all six)
 
 const { spawnSync } = require('child_process')
 const { mkdirSync, readdirSync, rmSync, statSync } = require('fs')
@@ -17,6 +17,7 @@ const SUITES = {
   combat: 'tools/ui-smoke/combat-smoke.cjs',
   buttons: 'tools/ui-smoke/button-smoke.cjs',
   locations: 'tools/ui-smoke/locations-smoke.cjs',
+  npcs: 'tools/ui-smoke/npcs-smoke.cjs',
 }
 const names = process.argv.slice(2)
 const unknown = names.filter(n => !SUITES[n])

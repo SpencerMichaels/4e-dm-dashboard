@@ -1,10 +1,10 @@
 // The kinds of entity a note can link to (`[Name](kind:id)` in Markdown, an entity link in the editor): each says how to
 // search its entries (the @ picker), what an entry is now (its current name, so a rename shows everywhere; an image and
-// an excerpt for its hover card), and how to open it. A new kind (NPCs, say) is one more entry here, and links to it
+// an excerpt for its hover card), and how to open it (a pane may show it in place instead: entity-open.tsx). A new kind is one more entry here, and links to it
 // then work in every note.
 
 import { useEffect, useState, type ReactNode } from 'react'
-import type { AdventureRecord, Encounter } from '@common/types'
+import type { AdventureRecord, Encounter, Npc, NpcAttitude } from '@common/types'
 import { markdownExcerpt } from '@common/utils/markdown-excerpt'
 import { RECORD_STORAGE, type RecordType } from '@common/adventure-records'
 import { useAdventureStore } from '../../stores/adventure-store'
@@ -15,11 +15,16 @@ import { RECORD_KINDS } from '../compendium/record-kinds'
 import type { RecordRow } from '../compendium/RecordCompendium'
 import { useImage } from '../../hooks/use-image'
 import { encounterName } from '../adventure/encounter-name'
+import { AttitudePill } from '../npc/npc-attitude'
 
 /** An entry the @ picker offers. */
-export interface EntityHit { kind: string; id: string; name: string; detail?: string }
+export interface EntityHit {
+  kind: string; id: string; name: string; detail?: string
+  /** Not an entry yet: "New NPC: <name>", offered when @ matches nothing (entity-suggest.tsx). */
+  create?: true
+}
 /** What an entry is now. */
-export interface EntityInfo { name: string; imageId?: string; excerpt?: string }
+export interface EntityInfo { name: string; imageId?: string; excerpt?: string; attitude?: NpcAttitude }
 
 export interface EntityKind {
   /** The scheme in its links (`location` in `location:<id>`). */
@@ -40,7 +45,7 @@ const matches = (name: string, q: string) => name.toLowerCase().includes(q.toLow
 const setView = (...args: Parameters<ReturnType<typeof useUiStore.getState>['setView']>) => useUiStore.getState().setView(...args)
 
 /** A kind kept in the adventure store (locations, encounters, PCs). */
-function adventureKind<T extends { id: string; name: string }>(key: string, label: string, storeKey: 'locations' | 'encounters' | 'playerCharacters',
+function adventureKind<T extends { id: string; name: string }>(key: string, label: string, storeKey: 'locations' | 'encounters' | 'playerCharacters' | 'npcs',
   info: (e: T) => EntityInfo, open: (id: string) => void, Card?: EntityKind['Card'], nameOf: (e: T) => string = e => e.name): EntityKind {
   const all = () => (useAdventureStore.getState() as unknown as Record<string, T[]>)[storeKey] ?? []
   return {
@@ -98,6 +103,20 @@ function LocationCard({ info }: { info: EntityInfo }) {
   </>
 }
 
+/** An NPC's card: its portrait, its attitude toward the party, and the start of its background. */
+function NpcCard({ info }: { info: EntityInfo }) {
+  const url = useImage(info.imageId)
+  return (
+    <div className="entity-card-npc" style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+      {url && <div className="entity-card-portrait" style={{ width: 64, height: 86, flexShrink: 0, background: `center top / cover no-repeat url("${url}")` }} />}
+      <div style={{ minWidth: 0, flex: 1 }}>
+        {info.attitude && <div style={{ padding: 'var(--space-2) var(--space-2) 0' }}><AttitudePill attitude={info.attitude} /></div>}
+        {info.excerpt && <div className="entity-card-excerpt">{info.excerpt}</div>}
+      </div>
+    </div>
+  )
+}
+
 export const ENTITY_KINDS: EntityKind[] = [
   adventureKind<{ id: string; name: string; sceneImageId?: string; description: string }>('location', 'location', 'locations',
     l => ({ name: l.name, imageId: l.sceneImageId, excerpt: markdownExcerpt(l.description) }), id => setView({ type: 'location', locationId: id }), LocationCard),
@@ -106,6 +125,9 @@ export const ENTITY_KINDS: EntityKind[] = [
     undefined, e => encounterName(e, useAdventureStore.getState().locations)),
   // The PCs page has no per-PC address yet: a PC link opens the page.
   adventureKind('pc', 'PC', 'playerCharacters', p => ({ name: p.name }), () => setView({ type: 'entity-list', entityType: 'player-character' })),
+  adventureKind<Npc>('npc', 'NPC', 'npcs',
+    n => ({ name: n.name, imageId: n.imageId ?? n.tokenImageId, excerpt: markdownExcerpt(n.background ?? ''), attitude: n.attitude }),
+    id => setView({ type: 'npcs', id }), NpcCard),
   recordKind('creature', 'creature'),
   recordKind('item', 'item'),
   recordKind('trap', 'trap'),

@@ -9,6 +9,7 @@ import { Node } from '@tiptap/core'
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
 import { entityKind, type EntityKind } from './entity-kinds'
 import { missingName } from '../shared/missing'
+import { useOpenEntity } from './entity-open'
 
 /** `kind:id`, the target of an entity link. */
 const TARGET = /^([a-z][a-z-]*):(.+)$/
@@ -76,8 +77,10 @@ function EntityLinkView({ node, editor }: NodeViewProps) {
   )
 }
 
-function EntityChip({ kind, id, label, editable }: { kind: EntityKind; id: string; label: string; editable: () => boolean }) {
+/** A link to an entity outside a note ("NPCs here"): its name now, its hover card, and a click opening it. */
+export function EntityChip({ kind, id, label, editable }: { kind: EntityKind; id: string; label: string; editable: () => boolean }) {
   const info = kind.useInfo(id)
+  const open = useOpenEntity()
   const ref = useRef<HTMLAnchorElement>(null)
   const timer = useRef<number | undefined>(undefined)
   const [card, setCard] = useState<DOMRect | null>(null)
@@ -93,7 +96,7 @@ function EntityChip({ kind, id, label, editable }: { kind: EntityKind; id: strin
         e.preventDefault()
         if (missing || (editable() && !e.ctrlKey && !e.metaKey)) return
         hide()
-        kind.open(id)
+        open(kind.key, id)
       }}>{name}</a>
     {card && Card && info && createPortal(
       <div className="stat-block-4e entity-card" role="tooltip" style={{ position: 'fixed', top: card.bottom + 4, left: Math.min(card.left, window.innerWidth - 336) }}>

@@ -1,4 +1,4 @@
-// Button affordance smoke test: tours the DM window (home, settings, encounters, combat, rewards, PCs,
+// Button affordance smoke test: tours the DM window (home, settings, encounters, combat, rewards, PCs, NPCs,
 // locations, every compendium page in preview and edit) and fails if any button with text reads as
 // plain text before it is hovered (see button-audit.cjs). Windows are hidden and render offscreen.
 // Run with `npm run test:buttons:ui` after `npm run build`.
@@ -58,9 +58,10 @@ app.whenReady().then(async () => {
       for (const line of await js(auditButtons)) found.set(line, [...(found.get(line) ?? []), where])
       await screenshot(`out/buttons-${where.replace(/\W+/g, '-')}.png`)
     }
+    // A button whose text ends with `text` as a word ("PCs" is not "NPCs").
     const clickButton = async text => {
-      await until(t => [...document.querySelectorAll('button')].some(b => b.textContent.trim().endsWith(t)), 'the ' + text + ' button', text)
-      await js(t => [...document.querySelectorAll('button')].find(b => b.textContent.trim().endsWith(t)).click(), text)
+      await until(t => [...document.querySelectorAll('button')].some(b => { const s = b.textContent.trim(); return s.endsWith(t) && !/[A-Za-z]/.test(s.slice(-t.length - 1, -t.length)) }), 'the ' + text + ' button', text)
+      await js(t => [...document.querySelectorAll('button')].find(b => { const s = b.textContent.trim(); return s.endsWith(t) && !/[A-Za-z]/.test(s.slice(-t.length - 1, -t.length)) }).click(), text)
     }
     const clickText = text => js(t => [...document.querySelectorAll('*')].find(el => el.children.length === 0 && el.textContent.trim() === t).click(), text)
     const escape = () => js(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
@@ -121,6 +122,11 @@ app.whenReady().then(async () => {
     await clickButton('PCs')
     await until(() => !!document.querySelector('.pc-library'), 'the PCs page')
     await audit('PCs')
+
+    await js(n => window.api.entity.save('npc', n), { id: 'smoke-npc', name: 'Smoke Warden', attitude: 'unfriendly', locationId: 'vault', createdAt: now, updatedAt: now })
+    await clickButton('NPCs')
+    await until(() => !!document.querySelector('.npc-library .npc-pane'), 'the NPCs page')
+    await audit('NPCs')
 
     // The vault's encounter (unnamed: called after the vault), from the command palette.
     await openEncounter('Smoke Vault')

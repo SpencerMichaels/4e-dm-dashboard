@@ -12,6 +12,8 @@ export type ViewMode =
   | { type: 'combat' }
   /** Rewards (experience and treasure) by level frame; `level` selects a level. */
   | { type: 'rewards'; level?: number }
+  /** The NPCs page; `id` selects one. */
+  | { type: 'npcs'; id?: string }
   | { type: 'entity-list'; entityType: EntityType }
   /** A kind's compendium page: published and adventure entries, and Workshop drafts. `id` selects an adventure entry, `draftId` a draft. */
   | { type: 'compendium'; kind: RecordType; id?: string; draftId?: string }

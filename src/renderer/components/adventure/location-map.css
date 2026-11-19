@@ -152,3 +152,5 @@
 .location-fact-text { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; }
 .location-facts-lines:empty { display: none; }
 .location-summary .location-summary-prose:has(+ .location-facts-lines:empty) { border-bottom: none; }
+/* This location's own facts under its description in the pane (NPCs here). */
+.location-here .location-here-facts { border-top: 1px solid var(--sb-separator); }

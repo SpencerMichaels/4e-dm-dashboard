@@ -39,6 +39,15 @@
   --hp-low: var(--danger);
   --hp-down: var(--muted);
 
+  /* NPC attitudes toward the party (@common/npcs ATTITUDES): pill fills under
+     --on-fill text, friendliest to most hostile. The semantic colors flip
+     between the themes, so the pills do too. */
+  --att-helpful: var(--success);
+  --att-friendly: var(--accent);
+  --att-indifferent: var(--muted);
+  --att-unfriendly: var(--warning);
+  --att-hostile: var(--danger);
+
   /* Combat: turn state, actions */
   --turn-active: var(--warning);
   --turn-delayed: var(--muted);

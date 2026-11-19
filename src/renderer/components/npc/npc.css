@@ -1,0 +1,41 @@
+/* NPCs: the NPCs page (NpcsView.tsx) and an NPC's pane (NpcPane.tsx). */
+
+/* An attitude's pill, drawn as the encounter difficulty pills are (location-encounters.tsx DifficultyPill). */
+.npc-attitude-pill { display: inline-block; padding: 0 6px; border-radius: 999px; font-size: 10px; font-weight: 700; letter-spacing: 0.02em; line-height: 16px; color: var(--on-fill); font-family: var(--font-ui); white-space: nowrap; }
+
+/* The pane: its name in the header, then the portrait and token beside its attitude and place, then its two notes. */
+.npc-pane { font-size: 12px; line-height: 1.5; }
+.npc-pane-top { display: flex; gap: var(--space-3); padding: var(--space-2) var(--space-3); align-items: flex-start; border-bottom: 1px solid var(--sb-separator); }
+.npc-pane-images { width: 160px; height: 220px; display: flex; flex-shrink: 0; }
+.npc-pane-facts { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; padding-top: 2px; }
+.npc-pane-fact { display: flex; align-items: center; gap: 8px; min-height: 22px; }
+.npc-pane-fact-icon { display: inline-flex; flex-shrink: 0; color: var(--muted); font-size: 13px; }
+.npc-pane-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.npc-pane-place.none, .npc-attitude-btn.unset { color: var(--muted); font-style: italic; }
+/* The attitude picker: its pill (or "Not set"), a ghost value picker (aria-haspopup). With a pill, the pill is its look. */
+.npc-attitude-btn:not(.unset) { border-bottom-color: transparent; text-decoration: none; }
+/* A small icon button in the pane's body, as the header's icon buttons are drawn. */
+.npc-icon-btn { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; box-sizing: border-box; width: 20px; height: 20px; padding: 0; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; }
+.npc-icon-btn:not(:disabled):hover { background: color-mix(in srgb, currentColor 18%, transparent); box-shadow: none; border-radius: var(--radius-sm); }
+.npc-icon-btn[aria-pressed="true"] { background: color-mix(in srgb, currentColor 28%, transparent); border-color: currentColor; color: var(--text); }
+
+/* Its notes: a label, then the note edited in place (location-pane.tsx Description). */
+.npc-note { padding: var(--space-2) var(--space-3) 0; }
+.npc-note + .npc-note { border-top: 1px solid var(--sb-separator); }
+.npc-note:last-child { padding-bottom: var(--space-2); }
+.npc-note-label { font-weight: 700; font-family: var(--font-ui); font-size: 11px; color: var(--text-secondary); }
+.npc-note-text { font-family: var(--font-sheet, Georgia, serif); min-height: 1.5em; }
+
+/* Dead: greyed (a row on the NPCs page, the portrait in the pane). */
+.npc-pane.dead .npc-pane-images { filter: grayscale(1); opacity: 0.7; }
+.npc-row.dead { opacity: 0.5; }
+.npc-row.dead .npc-row-name { text-decoration: line-through; text-decoration-color: color-mix(in srgb, currentColor 50%, transparent); }
+
+.npc-place-picker { padding: var(--space-2) var(--space-3); }
+
+/* Links to NPCs outside a note ("NPCs here"): drawn as entity links. */
+.npc-links { display: inline-flex; flex-wrap: wrap; gap: 0 4px; }
+.npc-links .npc-link-dead .entity-link { color: var(--muted); text-decoration: line-through; }
+
+/* In place of another pane (the Location page's right pane, a column of panes): it keeps its height. */
+.location-side > .npc-pane { flex-shrink: 0; }

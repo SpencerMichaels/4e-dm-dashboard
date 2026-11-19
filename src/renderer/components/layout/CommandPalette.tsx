@@ -21,7 +21,7 @@ export function CommandPalette() {
   const [selectedIndex, setSelectedIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const { setView, setCommandPaletteOpen, toggleTheme, setThemePreference, toggleSidebar } = useUiStore()
-  const { adventureId, creatures, encounters, locations, items, playerCharacters } = useAdventureStore()
+  const { adventureId, creatures, encounters, locations, items, playerCharacters, npcs } = useAdventureStore()
   const library = useLibraryStore()
   const { createCreature, createEncounter, createLocation, createItem } = useAdventureActions()
 
@@ -34,6 +34,7 @@ export function CommandPalette() {
       // Navigation
       { id: 'home', icon: '🏠', label: adventureId ? 'Go to Home' : 'Browse Adventures', action: () => nav({ type: 'home' }) },
       { id: 'combat', icon: '⚔️', label: 'Go to Combat', action: () => nav({ type: 'combat' }) },
+      { id: 'npcs', icon: '👤', label: 'Go to NPCs', action: () => nav({ type: 'npcs' }) },
 
       // Create
       { id: 'new-creature', icon: '👹', label: 'New Creature', hint: 'Create', action: async () => { const c = await createCreature('New Creature'); nav({ type: 'compendium', kind: 'creature', id: c.id }) } },
@@ -55,9 +56,10 @@ export function CommandPalette() {
       ...library.creatures.map(c => ({ id: `library-creature-${c.id}`, icon: '👹', label: c.content.name, hint: 'Shared creature', action: () => nav({ type: 'compendium', kind: 'creature', id: c.id }) })),
       ...library.items.map(i => ({ id: `library-item-${i.id}`, icon: '🎒', label: i.content.name, hint: 'Shared item', action: () => nav({ type: 'compendium', kind: 'item', id: i.id }) })),
       ...playerCharacters.map(p => ({ id: `pc-${p.id}`, icon: '🧑', label: p.name || 'Unnamed Character', hint: 'PC', action: () => nav({ type: 'entity-list', entityType: 'player-character' }) })),
+      ...npcs.map(n => ({ id: `npc-${n.id}`, icon: '👤', label: n.name || 'Unnamed', hint: 'NPC', action: () => nav({ type: 'npcs', id: n.id }) })),
     ]
     return cmds
-  }, [adventureId, creatures, encounters, locations, items, playerCharacters, library.creatures, library.items])
+  }, [adventureId, creatures, encounters, locations, items, playerCharacters, library.creatures, library.items, npcs])
 
   const filtered = useMemo(() => {
     if (!query) return commands.slice(0, 20)

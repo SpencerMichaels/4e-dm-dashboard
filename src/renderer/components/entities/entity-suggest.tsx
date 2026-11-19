@@ -1,11 +1,17 @@
 // The @ picker: typing @ in a note lists entities matching what follows (spaces allowed, for "@Smoke Va"); Up and
-// Down move, Enter or Tab or a click inserts an entity link, Escape closes. Placed under the caret.
+// Down move, Enter or Tab or a click inserts an entity link, Escape closes. Placed under the caret. A name matching
+// nothing offers "New NPC: <name>", which makes the NPC and links it.
 
 import { forwardRef, useEffect, useImperativeHandle, useState } from 'react'
 import { Extension } from '@tiptap/core'
 import { ReactRenderer } from '@tiptap/react'
 import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from '@tiptap/suggestion'
 import { entityKind, searchEntities, type EntityHit } from './entity-kinds'
+import { useAdventureStore } from '../../stores/adventure-store'
+import { createNpc } from '../npc/npc-data'
+
+/** A new NPC from @ is being made (a second Enter meanwhile makes no second one). */
+let creating = false
 
 interface ListHandle { onKeyDown: (props: SuggestionKeyDownProps) => boolean }
 
@@ -28,11 +34,15 @@ const EntityList = forwardRef<ListHandle, SuggestionProps<EntityHit, EntityHit>>
       {items.length === 0
         ? <div className="sb-row" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>No matches</div>
         : <div className="striped-rows">{items.map((hit, i) => (
-          <div key={`${hit.kind}:${hit.id}`} role="option" aria-selected={i === selected} className="entity-suggest-row"
+          <div key={hit.create ? 'new' : `${hit.kind}:${hit.id}`} role="option" aria-selected={i === selected} className="entity-suggest-row"
             onMouseDown={e => { e.preventDefault(); command(hit) }} onMouseEnter={() => setSelected(i)}
             style={{ background: i === selected ? 'var(--active)' : undefined }}>
-            <span className="entity-suggest-name">{hit.name}</span>
-            <span className="entity-suggest-kind">{entityKind(hit.kind)?.label}{hit.detail ? ` · ${hit.detail}` : ''}</span>
+            {hit.create
+              ? <span className="entity-suggest-name entity-suggest-new">New NPC: {hit.name}</span>
+              : <>
+                <span className="entity-suggest-name">{hit.name}</span>
+                <span className="entity-suggest-kind">{entityKind(hit.kind)?.label}{hit.detail ? ` · ${hit.detail}` : ''}</span>
+              </>}
           </div>
         ))}</div>}
     </div>
@@ -46,8 +56,23 @@ export const EntitySuggest = Extension.create({
       editor: this.editor,
       char: '@',
       allowSpaces: true,
-      items: ({ query }) => searchEntities(query),
+      // A name matching nothing is offered as a new NPC (in an open adventure).
+      items: async ({ query }) => {
+        const hits = await searchEntities(query)
+        const name = query.trim()
+        return hits.length || !name || !useAdventureStore.getState().adventureId ? hits : [{ kind: 'npc', id: '', name, create: true }]
+      },
       command: ({ editor, range, props: hit }) => {
+        // A new NPC is made first, and linked once the adventure store has it (so the link never reads "Missing").
+        if (hit.create) {
+          if (creating) return
+          creating = true
+          void createNpc(hit.name).finally(() => { creating = false }).then(npc => editor.chain().focus().insertContentAt(range, [
+            { type: 'entityLink', attrs: { kind: 'npc', id: npc.id, label: npc.name } },
+            { type: 'text', text: ' ' },
+          ]).run())
+          return
+        }
         editor.chain().focus().insertContentAt(range, [
           { type: 'entityLink', attrs: { kind: hit.kind, id: hit.id, label: hit.name } },
           { type: 'text', text: ' ' },

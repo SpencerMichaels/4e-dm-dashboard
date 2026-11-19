@@ -6,6 +6,7 @@ import { LocationEditor } from '../adventure/LocationEditor'
 import { EntityList } from '../adventure/EntityList'
 import { CombatView } from '../combat/CombatView'
 import { RewardsView } from '../rewards/RewardsView'
+import { NpcsView } from '../npc/NpcsView'
 import { RecordCompendium } from '../compendium/RecordCompendium'
 import { RECORD_KINDS } from '../compendium/record-kinds'
 
@@ -30,6 +31,8 @@ export function ContentArea() {
       return <LocationEditor locationId={view.locationId} selectId={view.selectId} key={view.locationId ?? ':top'} />
     case 'rewards':
       return <RewardsView initialLevel={view.level} key={view.level ?? ''} />
+    case 'npcs':
+      return <NpcsView initialId={view.id} />
     case 'combat':
       return <CombatView />
     case 'entity-list':

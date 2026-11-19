@@ -2,10 +2,11 @@
 // description (double click to edit in place), then only the sections it has (its encounter or skill challenge, traps,
 // treasure, events), quiet + buttons for the kinds it has none of and a + in the header of those it has. With a place
 // or an event selected, its summary (key, name, open and Hidden in its header with its encounter's level; its banner, description,
-// then one icon-led line per fact it has: encounter, treasure, PCs, connections, what is inside). A connection selected shows its own pane,
+// then one icon-led line per fact it has: encounter, treasure, PCs, NPCs here, connections, what is inside). A connection selected shows its own pane,
 // and Connect to… its picker (location-connections.tsx). A + opens a picker in the pane (the compendium
 // lists; click previews, double click adds), and a row of this location's encounter, traps or treasure shows its stat
-// block here too; Esc, or a click on the map or the table outside its places, goes back to this location.
+// block here too; Esc, or a click on the map or the table outside its places, goes back to this location. A click on an
+// NPC's link in the pane shows the NPC's pane in its place (Esc back, as for a stat block).
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Encounter, Location, Treasure } from '@common/types'
@@ -38,6 +39,9 @@ import { PcChip } from './location-pin'
 import { connectionsOf } from '@common/location-connections'
 import type { Here } from './location-map'
 import { ConnectPicker, ConnectedTo, ConnectionPane, useConnections } from './location-connections'
+import { EntityOpenContext } from '../entities/entity-open'
+import { NpcPane } from '../npc/NpcPane'
+import { NpcsHere } from '../npc/npc-host'
 import '../creature/statblock.css'
 
 export type PickerKind = 'encounter' | 'trap' | 'challenge' | 'treasure'
@@ -46,6 +50,8 @@ export type PaneMode = { kind: 'here' } | { kind: 'picker'; what: PickerKind } |
   | { kind: 'connection'; id: string; note?: number }
   /** Connect to…: a place to connect `from` to. */
   | { kind: 'connect'; from: string }
+  /** An NPC, its link clicked in the pane (Esc goes back). */
+  | { kind: 'npc'; id: string }
 
 /**
  * A description edited in place: read as formatted text; double click makes it editable where it is (a faint tint, no
@@ -117,6 +123,17 @@ export interface PaneProps {
 }
 
 export function LocationPane(props: PaneProps) {
+  const { mode, onMode } = props
+  // A click on an NPC's link in the pane (a description, a note, NPCs here) shows the NPC's pane in its place.
+  const inPlace = (kind: string, id: string) => { if (kind !== 'npc') return false; onMode({ kind: 'npc', id }); return true }
+  return (
+    <EntityOpenContext.Provider value={inPlace}>
+      {mode.kind === 'npc' ? <NpcPane id={mode.id} onGone={() => onMode({ kind: 'here' })} /> : <PaneContent {...props} />}
+    </EntityOpenContext.Provider>
+  )
+}
+
+function PaneContent(props: PaneProps) {
   const { here, selected, mode, onMode } = props
   const back = () => onMode({ kind: 'here' })
   if (mode.kind === 'connection') return <PaneConnection id={mode.id} note={mode.note} onGone={back} />
@@ -183,6 +200,7 @@ function HereView({ location, onMode, onSaveHere, onSelect, onOpen, onNewEvent }
   const unplaced = useUnplacedEncounters()
   const setView = useUiStore(s => s.setView)
   const xp = useEncounterXp()
+  const hasNpcs = useAdventureStore(s => s.npcs.some(n => n.locationId === location.id))
   const party = useParty()
   const select = (detail: LocationDetail | null) => { if (detail && detail.kind !== 'money') onMode({ kind: 'detail', detail }) }
   const picker = (what: 'encounter' | 'trap' | 'challenge' | 'treasure') => onMode({ kind: 'picker', what })
@@ -201,6 +219,7 @@ function HereView({ location, onMode, onSaveHere, onSelect, onOpen, onNewEvent }
       <div className="sb-header"><span className="sb-name">{location.name || 'Unnamed location'}</span></div>
       <Description className="location-notes" value={location.description} onChange={description => onSaveHere({ description })}
         style={{ padding: 'var(--space-2) var(--space-3)', fontSize: 'var(--font-size-sm)' }} />
+      {hasNpcs && <div className="location-facts-lines location-here-facts"><Fact kind="npcs" icon="user" label="NPCs here"><NpcsHere locationId={location.id} /></Fact></div>}
     </div>
     <EncounterSection location={location} editing selectedKey={null} onSelect={select} />
     {!!location.traps?.length && (
@@ -379,7 +398,7 @@ function EncounterLine({ encounter: e }: { encounter: Encounter }) {
  * A selected place or event at a glance, its own page for anything more. Its header: key and name (edited in place),
  * the open icon, Hidden as an eye toggle (places), and its encounter's level and difficulty at the right. Then its
  * banner and description, and one line per fact it has, each led by an icon: its encounter, treasure not yet found,
- * the PCs there, its connections, the places inside it (and its map). Nothing is said of what it hasn't.
+ * the PCs there, the NPCs whose place it is, its connections, the places inside it (and its map). Nothing is said of what it hasn't.
  */
 function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: PaneProps & { place: Location }) {
   // Edits go on the latest version at once (a broadcast older than the last edit is ignored), so typing never jumps back.
@@ -398,6 +417,7 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: 
   const hasMap = !!(place.mapImageId || place.mapSketch)
   const treasure = worthText(worth.get(place.id))
   const connected = connectionsOf(connections, place.id).length > 0
+  const hasNpcs = useAdventureStore(s => s.npcs.some(n => n.locationId === place.id))
   const name = (id: string) => locations.find(l => l.id === id)?.name ?? '?'
   const hiddenTitle = place.revealed ? 'Shown to players' : `Hidden from players${there.length ? ' (shown while PCs are there)' : ''}`
   return (
@@ -437,6 +457,7 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: 
             </span>
           ))}
         </Fact>}
+        {hasNpcs && <Fact kind="npcs" icon="user" label="NPCs here"><NpcsHere locationId={place.id} /></Fact>}
         {!place.event && connected && <Fact kind="connected" icon="link" label="Connected to"><span className="location-summary-connected"><ConnectedTo id={place.id} /></span></Fact>}
         {!place.event && (inside.length > 0 || hasMap) && <Fact kind="inside" icon="layers" label="Inside">
           <a href="#" className="location-fact-inside-link" title={`Open ${place.name || 'it'}`} onClick={e => { e.preventDefault(); onOpen(place.id) }}>

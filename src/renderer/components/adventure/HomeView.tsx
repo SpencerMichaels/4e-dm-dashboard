@@ -13,6 +13,7 @@ import { CombatToken } from '../combat/CombatToken'
 import { useImage } from '../../hooks/use-image'
 import { InPlaceText } from '../shared/InPlaceText'
 import { Description } from './location-pane'
+import { NpcPaneHost } from '../npc/npc-host'
 import { Menu, type MenuItem } from './location-menus'
 import './location-map.css'
 import { isActivePc, partyLevel, pcLevel } from '@common/rules/party'
@@ -197,7 +198,11 @@ function AdventureHome() {
       <CombatInProgress />
       {/* The description in the space left of the party: as tall as the party panel (it scrolls inside if longer). */}
       <div style={{ ...panel, display: 'flex', gap: 'var(--space-6)' }}>
-        {adventure && <AdventureDescription description={adventure.description ?? ''} />}
+        {/* A click on an NPC's link in it shows the NPC's pane in its place (Esc, or a click elsewhere on the board, goes back),
+            at least 20em tall (as editing the description takes 12em; the banner gives up its height first). */}
+        {adventure && <NpcPaneHost page=".home-board" className="home-npc" style={{ flex: '1 1 0', minWidth: 0, minHeight: '20em', contain: 'size', overflowY: 'auto' }}>
+          <AdventureDescription description={adventure.description ?? ''} />
+        </NpcPaneHost>}
         <Party />
       </div>
       <RecentlyChanged />

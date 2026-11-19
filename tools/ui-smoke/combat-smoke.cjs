@@ -181,7 +181,7 @@ app.whenReady().then(async () => {
     await until(() => [...document.querySelectorAll('.location-menu [role="menuitem"]')].map(b => b.textContent).join() === 'Add banner', 'the heading\'s menu')
     await js(() => window.dispatchEvent(new MouseEvent('mousedown')))
     await until(() => !document.querySelector('.location-menu'), 'the menu closed')
-    await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('PCs')).click())
+    await js(() => [...document.querySelectorAll('nav button')].find(b => /(^|[^A-Za-z])PCs$/.test(b.textContent.trim())).click())
     // The PCs page is the character library: no party level or level warnings (those are the Home board's).
     await until(() => document.querySelectorAll('.pc-library .pc-row').length === 2, 'the PCs page rows')
     if (await js(() => !!document.querySelector('.pc-library .level-warning'))) throw new Error('The PCs page shows level warnings')
@@ -895,7 +895,7 @@ app.whenReady().then(async () => {
     await js(() => [...document.querySelectorAll('.dialog-shell button')].find(b => b.textContent === 'Done').click())
     await until(() => !document.querySelector('.pc-disease') && document.querySelector('.home-pc-disease')?.innerText.includes('stage 2'), 'the dialog closed, the row at stage 2')
     // The PCs page: the sheet's class in the row (no mark dropdown), its class mark in the pane.
-    await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('PCs')).click())
+    await js(() => [...document.querySelectorAll('nav button')].find(b => /(^|[^A-Za-z])PCs$/.test(b.textContent.trim())).click())
     await until(() => !!document.querySelector('.pc-detail'), 'the PCs page')
     if (!(await js(() => [...document.querySelectorAll('.pc-row')].some(r => r.children[4]?.textContent === 'Dwarf' && r.children[5]?.textContent === 'Fighter' && !r.querySelector('select'))))) throw new Error('The PC table does not show the sheet\'s race and class in their columns')
     if (!(await js(() => document.querySelector('.pc-detail').innerText.includes('Combat Challenge')))) throw new Error('The PC pane does not show the sheet\'s class mark')
