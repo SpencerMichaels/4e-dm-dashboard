@@ -128,14 +128,22 @@ app.whenReady().then(async () => {
     await until(() => !!document.querySelector('.npc-library .npc-pane'), 'the NPCs page')
     await audit('NPCs')
 
-    // The Story page (minimal until step 6b): an event with an encounter and treasure, its pane.
+    // The Story page: the Parts table, then the Part's storyline with an event (an encounter and treasure) in its pane.
     const partId = (await js(() => window.api.entity.list('part')))[0].id
     await js((e, p) => window.api.entity.save('event', { id: 'smoke-event', partId: p, number: '1', name: 'Smoke Rises', notes: 'Over [the vault](location:vault).', createdAt: e, updatedAt: e }), now, partId)
     await js(e => window.api.entity.save('encounter', { id: 'smoke-event-fight', name: 'Smoke Ambush', tags: [], creatures: [{ compendiumId: 'monster9002', count: 1 }], eventId: 'smoke-event', createdAt: e, updatedAt: e }), now)
     await js(e => window.api.entity.save('treasure', { id: 'smoke-event-loot', money: { text: 'ash-stained coins', gp: 20 }, eventId: 'smoke-event', createdAt: e, updatedAt: e }), now)
     await clickButton('Story')
-    await until(() => !!document.querySelector('.story-page .story-event-pane') && !!document.querySelector('.story-page .location-encounter'), 'the Story page')
-    await audit('Story')
+    await until(() => !!document.querySelector('.story-parts .story-part-row') && !!document.querySelector('.story-adventure-pane'), 'the Story page')
+    await audit('Story (Parts)')
+    await js(() => document.querySelector('.story-part-row').click())
+    await until(() => !!document.querySelector('.story-part-pane'), 'a Part selected')
+    await audit('Story (a Part selected)')
+    await js(() => document.querySelector('.story-part-row').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
+    await until(() => !!document.querySelector('.story-event-row[data-id="smoke-event"]'), 'a Part\'s storyline')
+    await js(() => document.querySelector('.story-event-row[data-id="smoke-event"]').click())
+    await until(() => !!document.querySelector('.story-page .story-event-pane') && !!document.querySelector('.story-page .location-encounter'), 'the event\'s pane')
+    await audit('Story (an event)')
 
     // The vault's encounter (unnamed: called after the vault), from the command palette.
     await openEncounter('Smoke Vault')

@@ -33,7 +33,7 @@ export function ContentArea() {
     case 'rewards':
       return <RewardsView initialLevel={view.level} key={view.level ?? ''} />
     case 'story':
-      return <StoryView eventId={view.eventId} />
+      return <StoryView partId={view.partId} eventId={view.eventId} selectId={view.selectId} noPart={view.noPart} />
     case 'npcs':
       return <NpcsView initialId={view.id} />
     case 'combat':

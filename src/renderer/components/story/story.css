@@ -1,0 +1,54 @@
+/* The Story page (StoryView.tsx, Storyline.tsx): laid out as the Location page is (a name bar, a box at the left whose
+   table scrolls inside it, the pane at the right), its tables drawn as the Location page's table of places. */
+
+/* The box: a top row that stays put (the way back, a count, the + buttons), the table scrolling under it. */
+.story-box { position: relative; flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+.story-box-top { flex-shrink: 0; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 8px; box-sizing: border-box; }
+.story-box-top .location-map-up { position: static; flex-shrink: 0; }
+.story-box-count { color: var(--muted); font-size: 12px; }
+.story-box-adds { margin-left: auto; display: flex; gap: 8px; }
+.story-box-body { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+
+/* Its tables: one grid, the headings and every row subgrids, so each column is as wide as its widest cell. */
+.story-table { display: grid; column-gap: 12px; align-content: start; font-size: 12px; }
+.story-table > .sb-columns, .story-table > .striped-rows, .story-table .story-row, .story-table .story-arc-row, .story-table .story-divider { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; }
+.story-parts { grid-template-columns: max-content minmax(140px, 1.6fr) max-content max-content minmax(80px, 1fr) max-content; }
+.story-storyline { grid-template-columns: max-content minmax(140px, 1.4fr) minmax(70px, 1fr) minmax(70px, 1fr) max-content max-content; }
+.story-row { padding: 2px var(--space-2); cursor: pointer; min-height: 24px; outline: none; }
+.story-row > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.story-row:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
+.story-row[aria-selected="true"] { background: var(--active); font-weight: 600; }
+.story-row.done { color: var(--muted); }
+.story-row .story-num { color: var(--danger); font-weight: 700; font-family: var(--font-card); }
+.story-now { color: var(--accent); display: inline-flex; vertical-align: -2px; margin-left: 4px; }
+.story-empty { grid-column: 1 / -1; padding: var(--space-3); color: var(--muted); font-style: italic; }
+
+/* An Arc's header row over its Parts, in the stat block's subheader band. */
+.story-arc-row { background: var(--sb-subheader-bg); color: var(--sb-header-text); font-weight: 700; padding: 2px var(--space-2); min-height: 22px; }
+.story-arc-row .story-arc-levels { font-weight: 400; font-style: italic; font-size: 11px; justify-self: end; }
+.story-no-part { color: var(--muted); border-top: 1px solid var(--sb-separator); }
+
+/* Shift+drag moves a Part: the move cursor while Shift is held, the row faded, an accent line where it lands. */
+.story-parts.shift .story-part-row { cursor: move; }
+.story-parts .story-part-row.dragging { opacity: 0.4; }
+.story-parts .drop-before { box-shadow: inset 0 3px 0 var(--accent); }
+.story-parts .drop-after { box-shadow: inset 0 -3px 0 var(--accent); }
+
+/* Level-up marks between a storyline's rows: a milestone the DM placed, and where the planned XP reaches a level. */
+.story-divider { padding: 1px var(--space-2); font-size: 11px; font-weight: 700; color: var(--accent); border-top: 1px solid var(--accent); border-bottom: 1px solid var(--accent); }
+.story-divider > span:last-child { display: inline-flex; align-items: center; gap: 4px; }
+.story-divider.xp { color: var(--muted); font-weight: 400; border-top-style: dashed; border-bottom-style: dashed; border-color: var(--muted); }
+.striped-rows > .story-divider { background: none; }
+
+/* The name bar: the path up, the name, and at the right the level and the party size. */
+.story-bar .sb-header { gap: 6px; }
+.story-bar-right { margin-left: auto; display: inline-flex; align-items: center; gap: 12px; font-weight: 400; font-size: 12px; white-space: nowrap; }
+.story-bar-level { font-weight: 700; }
+
+/* The panes: links to events in "Comes after" and "Leads to", with their labels. */
+.story-event-link { display: inline-flex; align-items: center; gap: 3px; margin-right: 6px; }
+.story-event-link-label { color: var(--muted); font-style: italic; }
+.story-when { padding: var(--space-1) var(--space-3); border-bottom: 1px solid var(--sb-separator); display: flex; gap: 6px; align-items: baseline; }
+.story-when-label { color: var(--muted); font-weight: 600; }
+.story-event-go { color: var(--accent); text-decoration: none; }
+.story-event-go:hover { text-decoration: underline; }

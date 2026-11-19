@@ -14,8 +14,8 @@ export type ViewMode =
   | { type: 'rewards'; level?: number }
   /** The NPCs page; `id` selects one. */
   | { type: 'npcs'; id?: string }
-  /** The Story page; `eventId` shows an event, `partId` a Part. */
-  | { type: 'story'; partId?: string; eventId?: string }
+  /** The Story page: the adventure's Parts (`selectId` selects one), a Part's storyline (`partId`), the events in no Part (`noPart`); `eventId` shows an event in its Part. */
+  | { type: 'story'; partId?: string; eventId?: string; selectId?: string; noPart?: boolean }
   | { type: 'entity-list'; entityType: EntityType }
   /** A kind's compendium page: published and adventure entries, and Workshop drafts. `id` selects an adventure entry, `draftId` a draft. */
   | { type: 'compendium'; kind: RecordType; id?: string; draftId?: string }

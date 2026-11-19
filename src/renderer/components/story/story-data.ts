@@ -1,9 +1,9 @@
-// Saving and making story events. Deleting one is main's (`ENTITY_DELETE` takes its links with it and leaves its
-// encounter and treasure in no event, keeping its Part).
+// Saving and making story events and their links. Deleting an event is main's (`ENTITY_DELETE` takes its links with it
+// and leaves its encounter and treasure in no event, keeping its Part).
 
-import type { StoryEvent } from '@common/types'
+import type { EventLink, StoryEvent } from '@common/types'
 import { generateId } from '@common/utils/id'
-import { nextEventNumber } from '@common/story-events'
+import { canLinkEvents, newEventLink, nextEventNumber } from '@common/story-events'
 import { useAdventureStore } from '../../stores/adventure-store'
 
 const now = () => new Date().toISOString()
@@ -17,3 +17,19 @@ export async function createEvent(partId: string, name = 'New event'): Promise<S
   await window.api.entity.save('event', ev as unknown as Record<string, unknown>)
   return ev
 }
+
+/** Moves an event into another Part, numbered after that Part's last. */
+export function moveEvent(ev: StoryEvent, partId: string) {
+  const events = useAdventureStore.getState().events
+  return saveEvent({ ...ev, partId, number: nextEventNumber(events.filter(e => e.id !== ev.id), partId) })
+}
+
+/** "Leads to": a link from `a` to `b`, unless there is one already (null then). */
+export async function linkEvents(a: string, b: string): Promise<EventLink | null> {
+  if (!canLinkEvents(useAdventureStore.getState().eventLinks, a, b)) return null
+  const link = newEventLink(generateId(), a, b, now())
+  await window.api.entity.save('event-link', link as unknown as Record<string, unknown>)
+  return link
+}
+
+export const saveEventLink = (l: EventLink) => window.api.entity.save('event-link', { ...l, updatedAt: now() } as unknown as Record<string, unknown>)
