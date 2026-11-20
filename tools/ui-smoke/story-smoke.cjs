@@ -653,6 +653,19 @@ app.whenReady().then(async () => {
     const whereSaved = () => js(() => window.api.entity.get('event', 'nave').then(e => JSON.stringify(e.where ?? null)))
     // The nave's notes link the chapel (by its key too), but nothing says it happens there.
     await until(() => document.querySelector('.story-event-pane .story-event-notes .entity-link[data-entity-kind="location"]')?.textContent === 'Old Chapel (A8)', "the nave's note link")
+    // Copying the note keeps its links' words, as they read (they were dropped: an atom node had no plain text).
+    const copied = await js(() => {
+      const pm = document.querySelector('.story-event-pane .story-event-notes .ProseMirror')
+      const range = document.createRange(); range.selectNodeContents(pm)
+      const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range)
+      document.dispatchEvent(new Event('selectionchange'))
+      return new Promise(resolve => setTimeout(() => {
+        const data = new DataTransfer()
+        pm.dispatchEvent(new ClipboardEvent('copy', { clipboardData: data, bubbles: true, cancelable: true }))
+        resolve(data.getData('text/plain'))
+      }, 50))
+    })
+    if (!copied.includes('Old Chapel (A8)')) fail('Copying a note drops its links: ' + JSON.stringify(copied))
     if (await whereLine() !== 'Not set') fail('Where is read from the notes: ' + await whereLine())
     if (await js(() => document.querySelector('.story-event-pane .story-fact-where .location-fact-icon')?.title) !== 'Where it happens') fail('Where has no icon tooltip')
     if (await js(() => document.querySelector('.story-event-row[data-id="nave"] .story-row-places')?.textContent) !== '') fail('The storyline lists a mention as a place')

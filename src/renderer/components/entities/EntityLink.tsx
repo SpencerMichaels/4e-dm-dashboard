@@ -12,9 +12,21 @@ import { missingName } from '../shared/missing'
 import { usePopupPlace, type Anchor } from '../shared/popup-place'
 import { useOpenEntity } from './entity-open'
 import { RefName } from './place-ref'
+import { placeLabel } from '@common/location-map'
+import { useAdventureStore } from '../../stores/adventure-store'
 
 /** `kind:id`, the target of an entity link. */
 const TARGET = /^([a-z][a-z-]*):(.+)$/
+
+/** An entity link as plain text, as it reads. */
+export function linkText({ kind, id, label }: { kind: string; id: string; label: string }): string {
+  if (kind === 'location') {
+    const locations = useAdventureStore.getState().locations
+    const place = locations.find(l => l.id === id)
+    if (place) return placeLabel(place, locations, place.name)
+  }
+  return entityKind(kind)?.nameNow(id) ?? label ?? ''
+}
 
 /** A Markdown link's text, with the characters that would end it escaped. */
 const escapeText = (s: string) => s.replace(/([\\[\]])/g, '\\$1')
@@ -62,6 +74,10 @@ export const EntityLink = Node.create({
     const name = entityKind(kind)?.nameNow(id) ?? label ?? ''
     return `[${escapeText(name)}](${kind}:${encodeURIComponent(id)})`
   },
+
+  // Its plain text, for copying and the editor's text: as it reads, a place "Sitting Room (A8)", anything else its name
+  // now (the saved name for a missing one). Without it a copied note lost every link's words.
+  renderText: ({ node }) => linkText(node.attrs as { kind: string; id: string; label: string }),
 
   addNodeView() {
     return ReactNodeViewRenderer(EntityLinkView)
