@@ -15,6 +15,9 @@
 .location-map.placing .map-pin { pointer-events: none; }
 .location-map.placing .map-area { cursor: crosshair; }
 .location-map.busy, .location-map.busy .map-area { cursor: progress; }
+/* Painting squares: the map takes every click (pins and areas let it through); the cell cursor says so. */
+.location-map.painting { cursor: cell; }
+.location-map.painting .map-pin, .location-map.painting .map-area, .location-map.painting .map-connection, .location-map.painting .map-connection-label { pointer-events: none; }
 .location-map.dragover { outline: 2px dashed var(--accent); outline-offset: -4px; }
 .location-map.shift .map-pin .map-pin-marker { cursor: move; }
 
@@ -35,6 +38,8 @@
 .location-map-tool { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--border);
   border-radius: var(--radius-sm); background: var(--surface); color: var(--text); box-shadow: var(--shadow-sm); cursor: pointer; }
 .location-map-tool:hover { background: var(--hover); }
+.location-map-tool:disabled { opacity: 0.45; cursor: default; }
+.location-map-tool.pressed { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); border-color: var(--accent); color: var(--accent); }
 
 /* A pin: a round marker centred on the place, its face filling it (its banner, its map, its key or its initial) inside
    a ring, its label under it.
@@ -184,3 +189,22 @@
 .map-area.hidden-area { fill: color-mix(in srgb, #808080 14%, transparent); stroke: #6e6e6e; stroke-dasharray: 6 4; stroke-opacity: 0.8; }
 .map-area.hidden-area:hover { fill: color-mix(in srgb, #808080 24%, transparent); }
 .map-area.selected { fill: color-mix(in srgb, var(--accent) 16%, transparent); stroke: var(--accent); stroke-width: 2.5; stroke-opacity: 1; }
+
+/* The map's grid, faint, while painting squares or adjusting it (Grid…): the lattice being adjusted stronger; a part of
+   the map with a grid of its own outlined. */
+.location-grid-lines { fill: none; stroke: var(--pin-paper, #f3ead6); stroke-width: 1; stroke-opacity: 0.55; }
+.location-grid-lines.adjusting { stroke: var(--accent); stroke-opacity: 0.9; }
+.location-grid-region { fill: none; stroke: var(--accent); stroke-width: 1; stroke-dasharray: 4 3; stroke-opacity: 0.6; }
+.location-grid { --pin-paper: #f3ead6; }
+/* A painted place's seeds (its pin's point, its room parts): faint rings while painting. */
+.location-seed { fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-opacity: 0.7; }
+
+/* Grid…: a small panel over the map's bottom left corner. */
+.grid-panel { position: absolute; left: 8px; bottom: 8px; z-index: 4; display: flex; flex-direction: column; gap: 4px; padding: 8px; width: max-content;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow-sm); cursor: default; font-size: var(--font-size-sm); }
+.grid-panel-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.grid-panel-row { display: grid; grid-template-columns: 3em 26px 72px 26px; align-items: center; gap: 4px; }
+.grid-panel-step { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 24px; padding: 0; }
+.grid-panel-value { width: 72px; height: 24px; min-width: 0; padding: 0 4px; text-align: right; font-size: var(--font-size-sm); }
+.grid-panel-fine { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+.grid-panel-actions { display: flex; gap: 6px; margin-top: 2px; }

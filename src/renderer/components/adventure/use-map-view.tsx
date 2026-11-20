@@ -49,9 +49,10 @@ export function useMapView(box: React.RefObject<HTMLDivElement | null>, size: Si
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
   }, [])
-  // A drag on the empty map pans it.
+  // A drag on the empty map pans it, as does a middle-button drag anywhere on it (while painting squares, the only pan).
   const startPan = (e: React.PointerEvent) => {
-    if (e.button !== 0 || e.shiftKey || !shown || (e.target as HTMLElement).closest(noPan)) return
+    if (!shown || (e.button !== 1 && (e.button !== 0 || e.shiftKey || (e.target as HTMLElement).closest(noPan)))) return
+    if (e.button === 1) e.preventDefault()
     const start = { x: e.clientX, y: e.clientY, view: shown }
     panned.current = false
     const move = (ev: PointerEvent) => {
@@ -77,9 +78,10 @@ export function useMapView(box: React.RefObject<HTMLDivElement | null>, size: Si
 }
 
 /** The map's own buttons in its bottom right corner: Rotate (when given), Zoom in, Zoom out, Fit. */
-export function MapTools({ view, onRotate, what = 'map' }: { view: Pick<ReturnType<typeof useMapView>, 'zoomIn' | 'zoomOut' | 'fit'>; onRotate?: () => void; what?: string }) {
+export function MapTools({ view, onRotate, what = 'map', children }: { view: Pick<ReturnType<typeof useMapView>, 'zoomIn' | 'zoomOut' | 'fit'>; onRotate?: () => void; what?: string; /** Tools of the map's own, first (Paint squares). */ children?: React.ReactNode }) {
   return (
     <span className="location-map-tools" onDoubleClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
+      {children}
       {onRotate && <button className="location-map-tool" onClick={onRotate} aria-label="Rotate" title={`Turn the ${what} a quarter turn clockwise`}><Icon name="rotate-cw" /></button>}
       <button className="location-map-tool" onClick={view.zoomIn} aria-label="Zoom in" title="Zoom in (+)"><Icon name="zoom-in" /></button>
       <button className="location-map-tool" onClick={view.zoomOut} aria-label="Zoom out" title="Zoom out (-)"><Icon name="zoom-out" /></button>

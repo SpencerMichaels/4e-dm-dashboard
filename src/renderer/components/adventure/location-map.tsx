@@ -10,12 +10,15 @@
 // (@common/location-map: toScreen, toImage). Connections (location-connections.tsx) are lines between pins, under them,
 // and stubs to places off the map; Shift+right drag from a pin to another connects them (released anywhere else, or
 // Esc, it doesn't), and a Shift+right click with no drag opens the pin's menu as a right click does.
-// Rooms found on a battle map (location-areas.tsx) are drawn under them: a click selects the room's place, a double
-// click opens it, a right click opens its menu; an unkeyed passage shows by its area alone, without a pin.
+// Rooms on a battle map (location-areas.tsx), sets of the map's grid squares, are drawn under them: a click selects the
+// room's place, a double click opens it, a right click opens its menu; an unkeyed passage shows by its area alone,
+// without a pin. Painting (the brush in the corner tools, with a place selected): a click or drag gives squares to the
+// selected place, a right drag or Alt+drag takes them away; the middle button pans; the grid shows meanwhile.
 
-import { useContext, useRef, useState } from 'react'
+import { useContext, useRef, useState, type ReactNode } from 'react'
 import type { Location } from '@common/types'
-import { duplicateKeys, isDuplicateKey, keyLabel, parseKey, toImage, toScreen } from '@common/location-map'
+import { duplicateKeys, imageMatrix, isDuplicateKey, keyLabel, parseKey, toImage, toScreen } from '@common/location-map'
+import { cellAt, cellBox, cellKey, cellsAlong, type Cell, type MapGrid } from '@common/map-grid'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useImage } from '../../hooks/use-image'
 import { useEncounterXp } from '../rewards/encounter-xp'
@@ -29,7 +32,7 @@ import type { Placement } from '@common/label-placement'
 import { MapTools, useMapView, type Pos } from './use-map-view'
 import { EncounterCell, PcChips, draggedPc, pinPcs, useActivePcs, useEncounterFacts, useUnfoundWorth, worthText } from './location-places'
 import { ConnectedTo, ConnectionActionsContext, ConnectionLayer } from './location-connections'
-import { AreaLayer } from './location-areas'
+import { AreaLayer, GridLines, SeedMarks, paintPreview } from './location-areas'
 import { isUnkeyedArea } from '@common/location-areas'
 
 export type { Pos }
@@ -42,6 +45,8 @@ export interface Here {
   mapImageId?: string
   mapSketch?: boolean
   mapRotation?: number
+  /** Its map's grid (a battle map's squares), when found or set. */
+  mapGrid?: MapGrid
   keyPrefix?: string
   /** Its parent's id and name (none at the top level; the adventure's for a top-level place). */
   up?: { id: string | undefined; name: string }
@@ -75,9 +80,17 @@ export interface PlacesProps {
   onMapMenu: (x: number, y: number) => void
   /** Move pin: the place whose pin goes where the map is clicked next. */
   placing: string | null
-  /** Redo room from here: the place whose room is filled from where the map is clicked next. */
+  /** Add a room part here: the place whose room part is filled from where the map is clicked next. */
   seeding: string | null
   onSeed: (pos: Pos) => void
+  /** Painting squares onto the selected place. */
+  painting: boolean
+  onPaint: (cells: Cell[], add: boolean) => void
+  onTogglePaint: () => void
+  /** The grid's lines are shown (painting, or Grid… open): which lattice is being adjusted, if any. */
+  gridShown: { region?: number } | null
+  /** Grid… (over the map's bottom left corner). */
+  gridPanel?: ReactNode
   /** Finding rooms (the map waits). */
   busy: boolean
   /** The place whose name is being typed (a new one). */
@@ -88,7 +101,7 @@ export interface PlacesProps {
   onMoved: (place: Location, pos: Pos | undefined) => void
   onNewAt: (pos: Pos) => void
   onNewPlace: () => void
-  onSetMap: (patch: { mapImageId?: string; mapSketch?: boolean; mapRotation?: number }) => void
+  onSetMap: (patch: { mapImageId?: string; mapSketch?: boolean; mapRotation?: number; mapGrid?: MapGrid }) => void
   /** Turn the map a quarter turn clockwise. */
   onRotate: () => void
   /** A blank sketch for its places (not at the adventure's top level, which takes a map image). */
@@ -175,7 +188,8 @@ function KeyLetter({ here, onChange }: { here: Here; onChange: (letter: string) 
 const trayDrag: { id: string | null } = { id: null }
 
 function PlaceMap(props: PlacesProps) {
-  const { here, places, selectedId, onSelect, onOpen, onMenu, onMapMenu, placing, seeding, onMoved, onNewAt, onSave, shift } = props
+  const { here, places, selectedId, onSelect, onOpen, onMenu, onMapMenu, placing, seeding, onMoved, onNewAt, onSave, shift, painting } = props
+  const grid = here.mapGrid
   const url = useImage(here.mapImageId)
   const loaded = useImageSize(url)
   const size = here.mapImageId ? loaded : SKETCH_SIZE
@@ -262,12 +276,43 @@ function PlaceMap(props: PlacesProps) {
   const pins = shown && size ? places.filter(p => p.mapPos && !(isUnkeyedArea(p) && !pinPcs(locations, pcs, p.id).length)).map(p => ({ place: p, at: toScreen(moving?.id === p.id ? moving.pos : p.mapPos!, size, rotation, shown) })) : []
   const labels = usePinLabels(() => box.current, pins.map(({ place: p, at }) => ({ id: p.id, at, name: p.name, key: p.key, chips: pinPcs(locations, pcs, p.id).length, pinned: props.renamingId === p.id })))
   const actions = useContext(ConnectionActionsContext)
+  // Painting squares: a stroke's squares (shown as they will be) until the button is released, then saved at once.
+  const [stroke, setStroke] = useState<{ cells: Cell[]; add: boolean } | null>(null)
+  const frame = shown && size ? { w: size.w, h: size.h, matrix: imageMatrix(size, rotation, shown) } : null
+  const startPaint = (e: React.PointerEvent) => {
+    if (!painting || !grid || !shown || !size || (e.button !== 0 && e.button !== 2)) return
+    if ((e.target as HTMLElement).closest('.location-map-tools, .location-map-strip, .location-map-corner, .location-map-up, .grid-panel')) return
+    e.preventDefault()
+    e.stopPropagation()
+    const add = e.button === 0 && !e.altKey
+    const at = (x: number, y: number) => { const p = toImage(local(x, y), size, rotation, shown); return { x: p.x * size.w, y: p.y * size.h } }
+    // Only squares on the image.
+    const onImage = (c: Cell) => { const b = cellBox(grid, c); return b.x1 > 0 && b.y1 > 0 && b.x0 < size.w && b.y0 < size.h }
+    const cells = new Map<string, Cell>()
+    const take = (cs: Cell[]) => { for (const c of cs) if (onImage(c)) cells.set(cellKey(c), c); setStroke({ cells: [...cells.values()], add }) }
+    let last = at(e.clientX, e.clientY)
+    take([cellAt(grid, last)])
+    const move = (ev: PointerEvent) => { const p = at(ev.clientX, ev.clientY); take(cellsAlong(grid, last, p)); last = p }
+    const up = (ev: PointerEvent) => {
+      if (ev.button !== e.button) return
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      setStroke(null)
+      if (cells.size) props.onPaint([...cells.values()], add)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+  const preview = stroke ? paintPreview(places, selectedId, stroke.cells, stroke.add) : null
+  const selectedPlace = selectedId ? places.find(p => p.id === selectedId) : undefined
   return (
-    <div ref={box} tabIndex={0} aria-label="Map" className={`location-map${placing || seeding ? ' placing' : ''}${props.busy ? ' busy' : ''}${dragOver ? ' dragover' : ''}${shift ? ' shift' : ''}${linking ? ' linking' : ''}`}
+    <div ref={box} tabIndex={0} aria-label="Map" className={`location-map${placing || seeding ? ' placing' : ''}${painting ? ' painting' : ''}${props.busy ? ' busy' : ''}${dragOver ? ' dragover' : ''}${shift ? ' shift' : ''}${linking ? ' linking' : ''}`}
       style={{ position: 'absolute', inset: 0 }}
       data-scale={shown?.scale} data-x={shown?.x} data-y={shown?.y} data-rotation={rotation}
+      onPointerDownCapture={startPaint}
       onPointerDown={startPan}
       onClick={e => {
+        if (painting) return
         if (panned.current) { panned.current = false; return }
         if ((e.target as HTMLElement).closest('.location-map-strip, .location-map-tools')) return
         if (seeding) { const at = imageAt(e.clientX, e.clientY); if (at) props.onSeed(at); return }
@@ -279,12 +324,12 @@ function PlaceMap(props: PlacesProps) {
         onSelect(null)
       }}
       onDoubleClick={e => {
-        if (placing || seeding || (e.target as HTMLElement).closest('.map-pin, .map-area, button, .location-map-strip, .map-connection, .map-connection-label')) return
+        if (placing || seeding || painting || (e.target as HTMLElement).closest('.map-pin, .map-area, button, .location-map-strip, .map-connection, .map-connection-label, .grid-panel')) return
         const at = imageAt(e.clientX, e.clientY)
         if (at) onNewAt(at)
       }}
       onKeyDown={mapView.onKeyDown}
-      onContextMenu={e => { e.preventDefault(); onMapMenu(e.clientX, e.clientY) }}
+      onContextMenu={e => { e.preventDefault(); if (!painting) onMapMenu(e.clientX, e.clientY) }}
       onDragOver={e => { if (trayDrag.id) { e.preventDefault(); setDragOver(true) } }}
       onDragLeave={() => setDragOver(false)}
       onDrop={e => {
@@ -299,8 +344,10 @@ function PlaceMap(props: PlacesProps) {
         onSelect(p.id)
       }}>
       {shown && size && <MapImage url={here.mapImageId ? url : null} size={size} rotation={rotation} view={shown} />}
-      {shown && size && <AreaLayer places={places} selectedId={selectedId} project={pos => toScreen(pos, size, rotation, shown)} panned={panned} passive={!!placing || !!seeding}
+      {frame && <AreaLayer places={places} grid={grid} frame={frame} selectedId={selectedId} panned={panned} passive={!!placing || !!seeding || painting} preview={preview}
         onSelect={onSelect} onOpen={onOpen} onMenu={onMenu} />}
+      {frame && grid && props.gridShown && <GridLines grid={grid} frame={frame} region={props.gridShown.region} />}
+      {frame && painting && <SeedMarks place={selectedPlace} frame={frame} />}
       {shown && size && <ConnectionLayer parentId={here.id} selectedId={props.selectedConnectionId} panned={panned} img={size} taken={labels.taken}
         posOf={p => p.mapPos ? (moving?.id === p.id ? moving.pos : p.mapPos) : null}
         project={pos => toScreen(pos, size, rotation, shown)} unproject={at => toImage(at, size, rotation, shown)}
@@ -316,8 +363,18 @@ function PlaceMap(props: PlacesProps) {
       {placing && <span className="location-map-placing" style={{ position: 'absolute', left: '50%', bottom: 8, transform: 'translateX(-50%)', zIndex: 3, background: 'var(--surface)', border: '1px solid var(--border)', padding: '2px 8px', fontSize: 12 }}>
         {places.find(p => p.id === placing)?.name}: click where it goes (Esc cancels)</span>}
       {seeding && <span className="location-map-placing" style={{ position: 'absolute', left: '50%', bottom: 8, transform: 'translateX(-50%)', zIndex: 3, background: 'var(--surface)', border: '1px solid var(--border)', padding: '2px 8px', fontSize: 12 }}>
-        {places.find(p => p.id === seeding)?.name}: click inside its room (Esc cancels)</span>}
-      <MapTools view={mapView} onRotate={props.onRotate} />
+        {places.find(p => p.id === seeding)?.name}: click inside the room (Esc cancels)</span>}
+      {painting && selectedPlace && <span className="location-map-placing location-map-painting" title="Click or drag: add squares. Right drag or Alt+drag: remove them. Middle drag: pan."
+        style={{ position: 'absolute', left: '50%', bottom: 8, transform: 'translateX(-50%)', zIndex: 3, background: 'var(--surface)', border: '1px solid var(--border)', padding: '2px 8px', fontSize: 12 }}>
+        Painting {selectedPlace.name || 'Unnamed location'} (Esc ends)</span>}
+      {props.gridPanel}
+      <MapTools view={mapView} onRotate={props.onRotate}>
+        {here.mapImageId && grid && <button className={`location-map-tool location-paint${painting ? ' pressed' : ''}`} aria-pressed={painting} aria-label="Paint squares" disabled={!painting && !selectedPlace}
+          onClick={props.onTogglePaint}
+          title={selectedPlace ? `Paint ${selectedPlace.name || 'its'} squares: click or drag to add, right drag or Alt+drag to remove (Esc ends)` : 'Paint squares: select a place first'}>
+          <Icon name="paintbrush" />
+        </button>}
+      </MapTools>
     </div>
   )
 }

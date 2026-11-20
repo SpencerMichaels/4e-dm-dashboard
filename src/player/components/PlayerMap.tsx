@@ -1,6 +1,7 @@
 import { useRef } from 'react'
 import type { PlayerMap as PlayerMapState } from '@common/types'
-import { fitView, rotatedSize, toScreen, type MapView, type Size } from '@common/location-map'
+import { fitView, imageMatrix, rotatedSize, toScreen, type MapView, type Size } from '@common/location-map'
+import { cellBox, type MapGrid } from '@common/map-grid'
 import { useImage } from '@renderer/hooks/use-image'
 import { MapImage, MapPin, PcChip, SKETCH_SIZE, useBoxSize, useImageSize, usePinLabels } from '@renderer/components/adventure/location-pin'
 
@@ -25,7 +26,7 @@ export function PlayerMap({ map }: { map: PlayerMapState }) {
       <h1 className="player-map-title" style={{ margin: 0, fontFamily: 'var(--font-display)', fontSize: '2.2rem', textAlign: 'center' }}>{map.title}</h1>
       <div ref={box} className="player-map" data-rotation={rotation} style={{ flex: 1, minHeight: 0, width: '100%', position: 'relative', overflow: 'hidden' }}>
         {view && size && <MapImage url={map.imageId ? url : null} size={size} rotation={rotation} view={view} />}
-        {view && size && map.masked && <AreaMask areas={map.areas ?? []} size={size} rotation={rotation} view={view} />}
+        {view && size && map.masked && map.grid && <AreaMask areas={map.areas ?? []} grid={map.grid} size={size} rotation={rotation} view={view} />}
         {pins.map(({ pin: p, at }) => {
           return <MapPin key={p.id} id={p.id} name={p.name} x={at.x} y={at.y} labelAt={labels.placed.get(p.id)} faceImageId={p.faceImageId} faceText={(p.name.trim()[0] ?? '?').toUpperCase()}
             pcs={p.pcs.length ? p.pcs.map(pc => <PcChip key={pc.id} pc={pc} title={pc.name} />) : null} />
@@ -35,8 +36,11 @@ export function PlayerMap({ map }: { map: PlayerMapState }) {
   )
 }
 
-/** Dark over the whole map but its revealed areas, which show the image as it is. */
-function AreaMask({ areas, size, rotation, view }: { areas: NonNullable<PlayerMapState['areas']>; size: Size; rotation: number; view: MapView }) {
+/** How far each revealed square is drawn past its edges, a share of a square: the room's own walls show. */
+const SQUARE_BLEED = 0.1
+
+/** Dark over the whole map but its revealed areas' squares, which show the image as it is. */
+function AreaMask({ areas, grid, size, rotation, view }: { areas: NonNullable<PlayerMapState['areas']>; grid: MapGrid; size: Size; rotation: number; view: MapView }) {
   const r = rotatedSize(size, rotation)
   // A hair larger than the image, so no edge of it shows.
   const box = { x: view.x - 1, y: view.y - 1, width: r.w * view.scale + 2, height: r.h * view.scale + 2 }
@@ -45,7 +49,14 @@ function AreaMask({ areas, size, rotation, view }: { areas: NonNullable<PlayerMa
       <defs>
         <mask id="player-map-revealed" maskUnits="userSpaceOnUse">
           <rect {...box} fill="white" />
-          {areas.map(a => <polygon key={a.id} fill="black" points={a.points.map(p => { const s = toScreen(p, size, rotation, view); return `${s.x},${s.y}` }).join(' ')} />)}
+          <g transform={imageMatrix(size, rotation, view)}>
+            {areas.map(a => <g key={a.id} className="player-map-area" data-id={a.id}>
+              {a.cells.map(c => {
+                const b = cellBox(grid, c), m = (b.x1 - b.x0) * SQUARE_BLEED
+                return <rect key={c.join()} x={b.x0 - m} y={b.y0 - m} width={b.x1 - b.x0 + 2 * m} height={b.y1 - b.y0 + 2 * m} fill="black" />
+              })}
+            </g>)}
+          </g>
         </mask>
       </defs>
       <rect {...box} fill="#000" mask="url(#player-map-revealed)" />

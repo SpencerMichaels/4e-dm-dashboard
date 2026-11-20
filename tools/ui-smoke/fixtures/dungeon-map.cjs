@@ -1,5 +1,6 @@
 // An invented battle map for the rooms suite (rooms-smoke.cjs), drawn in code, never a book's: dark rock, parchment
-// floors under a 50px grid, black walls 8px thick with doorways a square wide (two with door symbols), room numbers
+// floors under a 50px grid, black walls 8px thick with doorways a square wide (three with doors: white bars, as the
+// books draw them), room numbers
 // in bold type, three keyed rooms, an unkeyed hall and three corridors a square wide (one L-shaped). 1200 x 900.
 //
 // `drawDungeon` runs in a renderer (a canvas) and returns the PNG as base64; the suite reads the layout from here.
@@ -22,7 +23,7 @@ const CORRIDORS = [
 const DOORS = [
   { at: [7, 3], side: 'w', symbol: true }, { at: [9, 3], side: 'e' },
   { at: [13, 6], side: 'n', symbol: true }, { at: [16, 12], side: 'e' },
-  { at: [4, 6], side: 'n' }, { at: [4, 9], side: 's' },
+  { at: [4, 6], side: 'n' }, { at: [4, 9], side: 's', symbol: true },
 ]
 
 /** In a renderer: draws the map and returns it as PNG, base64. */
@@ -57,8 +58,8 @@ async function drawDungeon(SQUARE, W, H, ROOMS, CORRIDORS, DOORS) {
     const wy = d.side === 'n' ? sy : d.side === 's' ? sy + SQUARE : sy
     if (across) g.fillRect(wx + 4, wy - 5, SQUARE - 8, 10); else g.fillRect(wx - 5, wy + 4, 10, SQUARE - 8)
     if (d.symbol) {
-      // A door: a narrow leaf with a thin dark outline.
-      g.fillStyle = '#a9864f'; g.strokeStyle = '#2a1e10'; g.lineWidth = 2
+      // A door: a white bar with a thin dark outline.
+      g.fillStyle = '#ffffff'; g.strokeStyle = '#2a1e10'; g.lineWidth = 2
       if (across) { g.fillRect(wx + 8, wy - 3, SQUARE - 16, 6); g.strokeRect(wx + 8, wy - 3, SQUARE - 16, 6) } else { g.fillRect(wx - 3, wy + 8, 6, SQUARE - 16); g.strokeRect(wx - 3, wy + 8, 6, SQUARE - 16) }
       g.fillStyle = floor
     }
