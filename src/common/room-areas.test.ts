@@ -653,3 +653,57 @@ describe('findRooms: squares between squares of one area', () => {
     expect(own.get('16,12')).toBe('S')
   })
 })
+
+// Invented reproduction of the House of Night's dining room (G11), 2026-11-20: a room inside a hallway that wraps round
+// it, entered by door bars, a long table under its pin, a stair in its corner with a label's leader line drawn across
+// its wall from the hallway.
+
+/** A building's floor with a hallway two squares wide round room R (its walls 6px of rock), door bars east and south. */
+function ringHall(opts: { other?: boolean } = {}) {
+  const W = 400, H = 400
+  const c = canvas(W, H)
+  c.fill([40, 40, 320, 320], GREY_FLOOR) // the building's floor: the hallway round R
+  c.fill([114, 94, 132, 212], 40); c.fill([120, 100, 120, 200], GREY_FLOOR) // R: columns 6-11, rows 5-14
+  // Q, a room off the hallway's east side through a door.
+  if (opts.other) { c.fill([280, 94, 66, 66], 40); c.fill([286, 100, 54, 54], GREY_FLOOR); c.fill([280, 120, 6, 20], GREY_FLOOR) }
+  c.grid(20)
+  c.fill([136, 100, 6, 40], 40) // the stair's side wall
+  for (let y = 102; y < 136; y += 6) c.fill([120, y, 16, 2], 120) // its steps
+  c.fill([160, 140, 40, 120], 110); c.fill([164, 144, 32, 112], 140) // the table, dark wood
+  c.fill([240, 190, 6, 20], GREY_FLOOR); doorBar(c, [240, 191, 6, 18]) // the east door
+  c.fill([170, 300, 20, 6], GREY_FLOOR); doorBar(c, [171, 300, 18, 6]) // the south door
+  if (opts.other) doorBar(c, [280, 121, 6, 18])
+  // A label's leader line in the hallway ("Door to Floor"), white outlined in black, across R's north wall to the stair.
+  for (let t = 0; t <= 40; t++) c.fill([98 + t, 68 + t, 5, 5], 20)
+  for (let t = 0; t <= 40; t++) c.fill([99 + t, 69 + t, 3, 3], 250)
+  return { ...c, W, H }
+}
+
+describe('findRooms: a room inside a hallway', () => {
+  const room = new Set(block(6, 5, 11, 14))
+  it('keeps the hallway out of the room, the table under its pin and the stair in it', () => {
+    for (const other of [false, true]) {
+      const { img, W, H } = ringHall({ other })
+      const seeds = [{ id: 'R', ...frac(180, 200, W, H) }, ...(other ? [{ id: 'Q', ...frac(313, 127, W, H) }] : [])]
+      const res = findRooms(img, { seeds, unkeyed: true })
+      const R = keys(res.rooms.get('R'))
+      for (const k of R) expect(room.has(k), `${other} ${k}`).toBe(true)
+      for (const k of block(6, 5, 11, 14)) expect(R.has(k), `${other} ${k}`).toBe(true)
+      expect(res.unkeyed, `${other}`).toHaveLength(1)
+      const hall = keys(res.unkeyed[0].cells)
+      for (const k of hall) expect(room.has(k), `${other} ${k}`).toBe(false)
+      for (const k of [cellKey([3, 3, 0]), cellKey([15, 10, 0]), cellKey([9, 16, 0]), cellKey([3, 15, 0])]) expect(hall.has(k), `${other} ${k}`).toBe(true)
+    }
+  })
+
+  it('keeps it out wherever in the room the pin is', () => {
+    const { img, W, H } = ringHall()
+    const bad: string[] = []
+    // Near its corners and walls, on the stair, on and beside the table, by the doors.
+    for (const [x, y] of [[124, 104], [130, 120], [146, 104], [236, 104], [236, 296], [124, 296], [180, 104], [124, 200], [236, 200], [180, 296], [162, 142], [198, 258], [180, 200], [150, 200], [210, 200], [234, 192], [178, 294]]) {
+      const res = findRooms(img, { seeds: [{ id: 'R', ...frac(x, y, W, H) }], unkeyed: true })
+      for (const k of keys(res.rooms.get('R'))) if (!room.has(k)) bad.push(`pin ${x},${y}: ${k}`)
+    }
+    expect(bad).toEqual([])
+  }, 30_000)
+})
