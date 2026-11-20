@@ -10,6 +10,8 @@ This file is the spec the steps below are built from. Where it and the docs disa
 
 ## Revision 2 (2026-11-20): Parts carry no level; level marks
 
+**Status: done 2026-11-20** (R1-R7 below, commits on `roadmap`; AGENTS.md's Story data, Story page, Rewards and Quests paragraphs describe what was built).
+
 **This section supersedes everything below about Parts and levels** (one Part per level, contiguity, levels from position, `Part.treasure`, Rewards by Part, the milestone and ≈XP storyline marks). Steps 1-9 below were built as written on 2026-11-19; the rebuild steps R1-R7 at the end of this section change them. Decided with the DM in the Claude Doc "Story Model: The Midnight Mirror Test" (https://claude.ai/artifact/HX3htcothzG7hv6fphsBW3) after mapping three real adventures (*The Midnight Mirror*, a 4th-level module with two Parts at one level; *The Haunting of Harrowstone* and *Battle of Bloodmarch Hill*, Pathfinder adventure path books each spanning levels 1-4 in three or four Parts with no Part levels, their level-ups placed mid-Part by "Advancement Track" sidebars), and after an independent review whose recommendations the DM accepted.
 
 **Guiding principle (DM):** the DM should never have to think about how to fit their ideas into the app's structure; the structure is a natural place to put ideas. No arbitrary rules: optional, derived, forgiving designs; warnings, never refusals; defaults, never required fields; nothing that must be set before something else works.
