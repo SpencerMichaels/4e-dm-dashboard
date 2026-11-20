@@ -386,28 +386,36 @@ function Segment({ p, q }: { p: Pt; q: Pt }) {
   </>
 }
 
-/** A one-way connection's arrowhead, pointing along `dir`. */
-export function Arrow({ at, dir }: { at: Pt; dir: Pt }) {
+/** A one-way connection's arrowhead, pointing along `dir` (`k`: its scale, the storyline graph's zoom). */
+export function Arrow({ at, dir, k = 1 }: { at: Pt; dir: Pt; k?: number }) {
   const n = { x: -dir.y, y: dir.x }
   const pts = [
-    { x: at.x + dir.x * 7, y: at.y + dir.y * 7 },
-    { x: at.x - dir.x * 5 + n.x * 6, y: at.y - dir.y * 5 + n.y * 6 },
-    { x: at.x - dir.x * 5 - n.x * 6, y: at.y - dir.y * 5 - n.y * 6 },
+    { x: at.x + dir.x * 7 * k, y: at.y + dir.y * 7 * k },
+    { x: at.x + (-dir.x * 5 + n.x * 6) * k, y: at.y + (-dir.y * 5 + n.y * 6) * k },
+    { x: at.x + (-dir.x * 5 - n.x * 6) * k, y: at.y + (-dir.y * 5 - n.y * 6) * k },
   ]
   return <polygon className="map-connection-arrow" points={pts.map(p => `${p.x},${p.y}`).join(' ')} />
 }
 
+/**
+ * A label's placement scaled by `k` (the storyline graph's zoom; 1 on the map, labels screen-sized): its anchor (the
+ * point `translate(a, b)` puts at left/top) stays put and the label grows or shrinks round it.
+ */
+function scaled(left: number, top: number, a: string, b: string, k: number): React.CSSProperties {
+  const style: React.CSSProperties = { left, top, transform: `translate(${a}, ${b})` }
+  if (k === 1) return style
+  const origin = (t: string) => t === '0' ? '0' : t.replace('-', '')
+  return { ...style, transform: `translate(${a}, ${b}) scale(${k})`, transformOrigin: `${origin(a)} ${origin(b)}` }
+}
 
 /** A line's label beside its middle (`dir`: its direction there): above a line that runs across, right of one that runs up and down. */
-export function beside(mid: Pt, dir: Pt): React.CSSProperties {
+export function beside(mid: Pt, dir: Pt, k = 1): React.CSSProperties {
   const across = Math.abs(dir.x) >= Math.abs(dir.y)
-  return across
-    ? { left: mid.x, top: mid.y - 6, transform: 'translate(-50%, -100%)' }
-    : { left: mid.x + 8, top: mid.y, transform: 'translate(0, -50%)' }
+  return across ? scaled(mid.x, mid.y - 6 * k, '-50%', '-100%', k) : scaled(mid.x + 8 * k, mid.y, '0', '-50%', k)
 }
 
 /** A stub's label just past its end, reaching away from its pin (a stub up and right: the label above and to the right of its end). */
-export function past(end: Pt, dir: Pt): React.CSSProperties {
+export function past(end: Pt, dir: Pt, k = 1): React.CSSProperties {
   const side = (d: number) => d > 0.35 ? '0' : d < -0.35 ? '-100%' : '-50%'
-  return { left: end.x + dir.x * 5, top: end.y + dir.y * 5, transform: `translate(${side(dir.x)}, ${side(dir.y)})` }
+  return scaled(end.x + dir.x * 5 * k, end.y + dir.y * 5 * k, side(dir.x), side(dir.y), k)
 }

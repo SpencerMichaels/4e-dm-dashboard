@@ -710,6 +710,36 @@ app.whenReady().then(async () => {
     await audit('the storyline graph')
     await sleep(200)
     await screenshot('out/story-graph.png')
+    // Zoom scales the whole graph: it opens framing every card at actual size at most; zoomed out, a card is narrower
+    // by the same factor and neighbours stay apart; Fit frames them all again.
+    const graphView = () => js(() => {
+      const g = document.querySelector('.story-graph'), box = g.getBoundingClientRect()
+      const cards = [...g.querySelectorAll('.story-node')].map(n => { const r = n.getBoundingClientRect(); return { id: n.dataset.id, l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width } })
+      return { scale: +g.dataset.scale, box: { l: box.left, r: box.right, t: box.top, b: box.bottom }, cards }
+    })
+    const framed = v => v.scale <= 1 && v.cards.every(c => c.l >= v.box.l && c.r <= v.box.r && c.t >= v.box.t && c.b <= v.box.b)
+    const fitted = await graphView()
+    if (!framed(fitted)) fail('Fit does not frame every card at scale 1 or less: ' + JSON.stringify(fitted))
+    if (Math.abs(fitted.cards[0].w - 150 * fitted.scale) > 1) fail(`A card is ${fitted.cards[0].w}px wide at scale ${fitted.scale}`)
+    const zoomOut = () => js(() => document.querySelector('.story-graph [aria-label="Zoom out"]').click())
+    for (let i = 0; i < 3; i++) { await zoomOut(); await sleep(50) }
+    await sleep(150)
+    const out = await graphView()
+    if (!(out.scale < fitted.scale)) fail('Zoom out did not zoom out')
+    const doorW = v => v.cards.find(c => c.id === 'door').w
+    if (Math.abs(doorW(out) / doorW(fitted) - out.scale / fitted.scale) > 0.02) fail(`A card did not shrink with the zoom: ${doorW(fitted)} -> ${doorW(out)} at ${fitted.scale} -> ${out.scale}`)
+    const overlap = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b
+    for (const a of out.cards) for (const b of out.cards) if (a.id < b.id && overlap(a, b)) fail(`Zoomed out, ${a.id} and ${b.id} overlap`)
+    await screenshot('out/story-graph-zoomed-out.png')
+    for (let i = 0; i < 6; i++) { await js(() => document.querySelector('.story-graph [aria-label="Zoom in"]').click()); await sleep(50) }
+    await sleep(150)
+    const zin = await graphView()
+    if (!(zin.scale > 1 && zin.scale <= 2)) fail('Zoom in did not go past actual size, up to 2: ' + zin.scale)
+    await screenshot('out/story-graph-zoomed-in.png')
+    await js(() => document.querySelector('.story-graph [aria-label="Fit"]').click())
+    await until(() => +document.querySelector('.story-graph').dataset.scale <= 1, 'Fit')
+    await sleep(100)
+    if (!framed(await graphView())) fail('Fit does not frame every card again')
     // Shift+drag moves the door's card to a quarter across, a fifth down; Ctrl+Z puts it back in its grid cell.
     const graphPoint = (x, y) => js((x, y) => { const g = document.querySelector('.story-graph'), r = g.getBoundingClientRect(); return { x: r.left + +g.dataset.x + x * 1200 * +g.dataset.scale, y: r.top + +g.dataset.y + y * 900 * +g.dataset.scale } }, x, y)
     const to = await graphPoint(0.25, 0.8)
@@ -727,6 +757,11 @@ app.whenReady().then(async () => {
     await typeInPlace('The bell tolls')
     await until(id => window.api.entity.list('event').then(es => es.some(e => e.name === 'The bell tolls' && e.partId === id && e.number === '5' && Math.abs(e.pos.x - 0.6) < 0.01 && Math.abs(e.pos.y - 0.85) < 0.01)), 'the new event saved where it was made', p2.id)
     const bell = (await js(() => window.api.entity.list('event'))).find(e => e.name === 'The bell tolls')
+    // Fit takes in the new card too.
+    await js(() => document.querySelector('.story-graph [aria-label="Fit"]').click())
+    await until(id => !!document.querySelector(`.story-graph .story-node[data-id="${id}"]`), 'the bell\'s card', bell.id)
+    await sleep(150)
+    if (!framed(await graphView())) fail('Fit does not frame the new card')
     // Shift+right drag from the bell's card onto the door's: the bell leads to the door.
     await until(id => !!document.querySelector(`.story-node[data-id="${id}"]`), 'the bell\'s card', bell.id)
     await js(id => { const el = document.querySelector(`.story-node[data-id="${id}"]`), b = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, shiftKey: true, button: 2, clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 })) }, bell.id)

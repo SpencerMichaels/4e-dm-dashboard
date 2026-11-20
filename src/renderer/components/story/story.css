@@ -51,7 +51,7 @@
    cards and links in the map's fixed paper and ink (they sit on the sketch, which looks the same in either theme). */
 .story-graph-body { position: relative; flex: 1 1 0; min-height: 0; border-top: 1px solid var(--sb-separator); }
 .story-graph .story-node { --pin-paper: #f3ead6; --pin-ink: #2a2216; --pin-key: #8b1e10; --pin-face: #6b5a3c; }
-.story-node { position: absolute; z-index: 1; width: 150px; box-sizing: border-box; transform: translate(-50%, -50%); padding: 4px 8px 5px;
+.story-node { position: absolute; z-index: 1; width: 150px; box-sizing: border-box; transform: translate(-50%, -50%) scale(var(--k, 1)); padding: 4px 8px 5px;
   background: var(--pin-paper); color: var(--pin-ink); border: 1.5px solid var(--pin-ink); border-radius: var(--radius-sm);
   box-shadow: 0 1px 3px rgb(0 0 0 / 25%); font: 12px/1.3 var(--font-ui); cursor: pointer; outline: none; }
 .story-node:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
@@ -75,3 +75,11 @@
 /* A level mark on a card, in the map's fixed paper and ink (its warning darkened to read on the paper). */
 .story-node .level-mark { color: var(--pin-key); }
 .story-node .level-mark .level-warning { color: #9a5b00 !important; }
+
+/* The graph zooms as a picture (--k, the view's scale, set on .story-graph): cards scale round their centres (above), and
+   so do the lines' strokes, never thinner than a hairline; the hit stroke never narrower than it is at scale 1. */
+.story-graph .map-connection-casing { stroke-width: max(1.5px, calc(5px * var(--k, 1))); }
+.story-graph .map-connection-line, .story-graph .map-connection-draft { stroke-width: max(0.75px, calc(2px * var(--k, 1))); }
+.story-graph .map-connection.selected .map-connection-line { stroke-width: max(1px, calc(3px * var(--k, 1))); }
+.story-graph .map-connection-arrow, .story-graph .map-connection-stub-end { stroke-width: max(0.5px, calc(1.5px * var(--k, 1))); }
+.story-graph .map-connection-hit { stroke-width: max(14px, calc(14px * var(--k, 1))); }

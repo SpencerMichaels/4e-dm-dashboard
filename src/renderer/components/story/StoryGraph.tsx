@@ -1,8 +1,11 @@
 // A Part's storyline as a graph (docs/story-and-npcs-plan.md, step 7), the Story page's box in graph mode: the Location
-// map's canvas in its blank sketch layout (use-map-view.tsx: it opens fitted, the wheel zooms around the pointer, a drag
-// on the empty canvas pans, the corner icons and + - 0 zoom and fit), its events as cards at `StoryEvent.pos`
-// (@common/story-graph: those without one stand in a grid until moved), cards keeping their screen size at any zoom as
-// pins do. A card: its number and name (double click the name to rename it), its When, its encounter's difficulty dot
+// map's canvas in its blank sketch layout (use-map-view.tsx: the wheel zooms around the pointer, a drag on the empty
+// canvas pans, the corner icons and + - 0 zoom and fit), its events as cards at `StoryEvent.pos` (@common/story-graph:
+// those without one stand in a grid until moved). Unlike the map's pins, everything on it is part of the picture: cards
+// are 150 canvas pixels wide, and they, the lines, arrowheads, labels and stubs all scale with the zoom, so zooming out
+// shrinks the whole graph evenly. It opens (and Fit frames) the cards and their stubs, at most at actual size (a small
+// storyline at scale 1, a large one shrunk to fit: `contentBounds`, `fitBounds`); the first press on it holds the
+// view, so a card made or moved never makes it jump. A card: its number and name (double click the name to rename it), its When, its encounter's difficulty dot
 // with "L5 Hard"; done ones faded with a check, those on the frontier outlined in the accent, the selected one ringed.
 // Click selects, right click opens the event's menu, Shift+drag moves a card (saved on release; Ctrl+Z, the page's,
 // puts it back), double click on the empty canvas makes an event there. A card shows its event's level mark beside its
@@ -16,7 +19,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { ConnectionArc, EventLink, StoryEvent } from '@common/types'
 import type { PartInfo } from '@common/story'
-import { STORY_CANVAS, eventPositions, inRect, rectExit, storylineLinks, stubText } from '@common/story-graph'
+import { STORY_CANVAS, contentBounds, eventPositions, fitBounds, inRect, rectExit, storylineLinks, stubText } from '@common/story-graph'
 import { arcControl, arcPoint, arcThrough, curveTangent, distanceToSegment, stubDirections, trimCurveOutside } from '@common/location-connections'
 import { toImage, toScreen } from '@common/location-map'
 import { useAdventureStore } from '../../stores/adventure-store'
@@ -35,8 +38,14 @@ import { LevelMark } from './level-mark'
 type Half = { w: number; h: number }
 /** A card's half size before it has been measured. */
 const CARD: Half = { w: 75, h: 18 }
-/** A stub's length from the card's edge. */
+/** A stub's length from the card's edge, at scale 1. */
 const STUB = 34
+/** Fit: the margin (screen pixels) round the cards, and how far stubs (with their rings) reach past a card. */
+const FIT_MARGIN = 24
+const STUB_REACH = STUB + 8
+/** How far the graph zooms in, and out (or further, to the fitted scale of a storyline larger still). */
+const ZOOM_IN = 2
+const ZOOM_OUT = 0.2
 
 export interface StoryGraphProps {
   info: PartInfo
@@ -67,18 +76,39 @@ export interface StoryGraphProps {
 
 const round = (n: number) => Math.round(n * 10000) / 10000
 const clamp = (n: number) => Math.max(0, Math.min(1, n))
-const grow = (h: Half, by: number): Half => ({ w: h.w + by, h: h.h + by })
 
 export function StoryGraph(props: StoryGraphProps) {
   const { info, rows, selectedId, selectedLinkId, ahead, shift, onSelect } = props
   const size = STORY_CANVAS
   const box = useRef<HTMLDivElement>(null)
-  const mapView = useMapView(box, size, 0, info.part.id, '.story-node, button, .map-connection-label')
-  const { boxSize, shown, panned } = mapView
   const events = useAdventureStore(s => s.events)
   const links = useAdventureStore(s => s.eventLinks)
   const story = useStory()
   const grid = eventPositions(rows)
+  // The cards' sizes at scale 1, measured after each render (offsetWidth ignores the zoom's transform).
+  const [sizes, setSizes] = useState<Record<string, Half>>({})
+  useLayoutEffect(() => {
+    const next: Record<string, Half> = {}
+    box.current?.querySelectorAll<HTMLElement>('.story-node').forEach(n => { next[n.dataset.id!] = { w: n.offsetWidth / 2, h: n.offsetHeight / 2 } })
+    setSizes(s => Object.keys(next).length === Object.keys(s).length && Object.entries(next).every(([k, v]) => s[k]?.w === v.w && s[k]?.h === v.h) ? s : next)
+  })
+  const half = (id: string) => sizes[id] ?? CARD
+  const { lines, stubs } = storylineLinks(links, rows, events)
+  // Fitted: the cards (each with room for its stubs) in the box, at most actual size; none, the whole canvas.
+  const fit = (boxSize: { w: number; h: number }) => {
+    const stubbed = new Set(stubs.map(s => s.near.id))
+    const b = contentBounds(rows.map(ev => {
+      const p = grid.get(ev.id) ?? { x: 0.5, y: 0.5 }
+      return { at: { x: p.x * size.w, y: p.y * size.h }, half: half(ev.id), reach: stubbed.has(ev.id) ? STUB_REACH : 0 }
+    })) ?? { x0: 0, y0: 0, x1: size.w, y1: size.h }
+    return fitBounds(boxSize, b, FIT_MARGIN)
+  }
+  const mapView = useMapView(box, size, 0, info.part.id, '.story-node, button, .map-connection-label',
+    { fit, range: f => [Math.min(ZOOM_OUT, f.scale), ZOOM_IN] })
+  const { boxSize, shown, panned } = mapView
+  /** The zoom: screen pixels per canvas pixel, what cards, lines and labels scale by. */
+  const k = shown?.scale ?? 1
+  const scaledHalf = (id: string, by = 0): Half => ({ w: half(id).w * k + by, h: half(id).h * k + by })
   // A card being Shift+dragged: where it shows until it is dropped (then saved once).
   const [moving, setMoving] = useState<{ id: string; pos: Pos } | null>(null)
   // A line being bent (Shift+drag): its arc as it goes, kept after the release until the saved one comes back.
@@ -88,14 +118,6 @@ export function StoryGraph(props: StoryGraphProps) {
   // A link being drawn (Shift+right drag): from a card to the pointer.
   const [linking, setLinking] = useState<{ from: string; to: Pos; over: string | null } | null>(null)
   const quietMenu = useRef(0)
-  // The cards' sizes, measured after each render (they keep their screen size, so only their words change them).
-  const [sizes, setSizes] = useState<Record<string, Half>>({})
-  useLayoutEffect(() => {
-    const next: Record<string, Half> = {}
-    box.current?.querySelectorAll<HTMLElement>('.story-node').forEach(n => { next[n.dataset.id!] = { w: n.offsetWidth / 2, h: n.offsetHeight / 2 } })
-    setSizes(s => Object.keys(next).length === Object.keys(s).length && Object.entries(next).every(([k, v]) => s[k]?.w === v.w && s[k]?.h === v.h) ? s : next)
-  })
-  const half = (id: string) => sizes[id] ?? CARD
 
   const posOf = (ev: StoryEvent): Pos => moving?.id === ev.id ? moving.pos : grid.get(ev.id) ?? { x: 0.5, y: 0.5 }
   const project = (p: Pos) => toScreen(p, size, 0, shown!)
@@ -193,13 +215,12 @@ export function StoryGraph(props: StoryGraphProps) {
     window.addEventListener('pointerup', up)
   }
 
-  const { lines, stubs } = storylineLinks(links, rows, events)
   const drawn = !shown ? [] : lines.flatMap(({ link: l, a, b }) => {
     const pa = posOf(a), pb = posOf(b)
     const arc = bending?.id === l.id ? bending.arc : l.arc
     const p = project(pa), q = project(pb)
     const ctl = arc ? project(arcControl(pa, pb, arc, size)) : { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }
-    const cut = trimCurveOutside(p, ctl, q, inRect(p, grow(half(a.id), 3)), inRect(q, grow(half(b.id), 3)))
+    const cut = trimCurveOutside(p, ctl, q, inRect(p, scaledHalf(a.id, 3 * k)), inRect(q, scaledHalf(b.id, 3 * k)))
     if (!cut) return []
     return [{ l, pa, pb, p, q, ctl, bent: !!arc, mid: project(arcPoint(pa, pb, arc, size)), cut }]
   })
@@ -213,8 +234,8 @@ export function StoryGraph(props: StoryGraphProps) {
       const avoid = drawn.flatMap(({ l, p, q, ctl }) => l.a === id ? [Math.atan2(ctl.y - p.y, ctl.x - p.x)] : l.b === id ? [Math.atan2(ctl.y - q.y, ctl.x - q.x)] : [])
       const dirs = stubDirections(c, { x: boxSize.w / 2, y: boxSize.h / 2 }, list.length, avoid)
       list.forEach((s, i) => {
-        const from = rectExit(c, grow(half(id), 2), dirs[i])
-        stubEnds.set(s.link.id, { from, dir: dirs[i], to: { x: from.x + dirs[i].x * STUB, y: from.y + dirs[i].y * STUB } })
+        const from = rectExit(c, scaledHalf(id, 2 * k), dirs[i])
+        stubEnds.set(s.link.id, { from, dir: dirs[i], to: { x: from.x + dirs[i].x * STUB * k, y: from.y + dirs[i].y * STUB * k } })
       })
     }
   }
@@ -226,7 +247,8 @@ export function StoryGraph(props: StoryGraphProps) {
 
   return (
     <div ref={box} tabIndex={0} aria-label="Storyline" className={`location-map story-graph${shift ? ' shift' : ''}${linking ? ' linking' : ''}`}
-      style={{ position: 'absolute', inset: 0 }} data-scale={shown?.scale} data-x={shown?.x} data-y={shown?.y}
+      style={{ position: 'absolute', inset: 0, '--k': k } as React.CSSProperties} data-scale={shown?.scale} data-x={shown?.x} data-y={shown?.y}
+      onPointerDownCapture={e => { if (!(e.target as HTMLElement).closest('.location-map-tools')) mapView.hold() }}
       onPointerDown={mapView.startPan}
       onClick={e => {
         if (panned.current) { panned.current = false; return }
@@ -252,7 +274,7 @@ export function StoryGraph(props: StoryGraphProps) {
                 data-x1={p.x} data-y1={p.y} data-x2={q.x} data-y2={q.y} data-mx={mid.x} data-my={mid.y} data-cx={ctl.x} data-cy={ctl.y}>
                 <path className="map-connection-casing" d={d} />
                 <path className="map-connection-line" d={d} />
-                <Arrow at={{ x: cut.q.x - dir.x * 7, y: cut.q.y - dir.y * 7 }} dir={dir} />
+                <Arrow at={{ x: cut.q.x - dir.x * 7 * k, y: cut.q.y - dir.y * 7 * k }} dir={dir} k={k} />
                 <path className="map-connection-hit" d={d} {...lineHandlers(l)} onPointerDown={e => startBend(e, l, pa, pb)}
                   onDoubleClick={e => { e.stopPropagation(); if (!l.label) props.onLabelling(l.id) }} />
               </g>
@@ -261,13 +283,13 @@ export function StoryGraph(props: StoryGraphProps) {
           {stubs.map(({ link: l, out }) => {
             const s = stubEnds.get(l.id)
             if (!s) return null
-            const at = { x: s.from.x + s.dir.x * STUB * 0.55, y: s.from.y + s.dir.y * STUB * 0.55 }
+            const at = { x: s.from.x + s.dir.x * STUB * k * 0.55, y: s.from.y + s.dir.y * STUB * k * 0.55 }
             return (
               <g key={l.id} className={`map-connection map-connection-stub story-stub${selectedLinkId === l.id ? ' selected' : ''}`} data-id={l.id}>
                 <line className="map-connection-casing" x1={s.from.x} y1={s.from.y} x2={s.to.x} y2={s.to.y} />
                 <line className="map-connection-line" x1={s.from.x} y1={s.from.y} x2={s.to.x} y2={s.to.y} />
-                <Arrow at={at} dir={out ? s.dir : { x: -s.dir.x, y: -s.dir.y }} />
-                <circle className="map-connection-stub-end" cx={s.to.x} cy={s.to.y} r={5} />
+                <Arrow at={at} dir={out ? s.dir : { x: -s.dir.x, y: -s.dir.y }} k={k} />
+                <circle className="map-connection-stub-end" cx={s.to.x} cy={s.to.y} r={Math.max(2, 5 * k)} />
                 <line className="map-connection-hit" x1={s.from.x} y1={s.from.y} x2={s.to.x} y2={s.to.y} {...lineHandlers(l)} />
               </g>
             )
@@ -276,12 +298,12 @@ export function StoryGraph(props: StoryGraphProps) {
             const from = rows.find(r => r.id === linking.from)
             if (!from) return null
             const c = project(posOf(from))
-            const start = rectExit(c, half(from.id), unit({ x: linking.to.x - c.x, y: linking.to.y - c.y }))
+            const start = rectExit(c, scaledHalf(from.id), unit({ x: linking.to.x - c.x, y: linking.to.y - c.y }))
             return <line className="map-connection-draft" x1={start.x} y1={start.y} x2={linking.to.x} y2={linking.to.y} />
           })()}
         </svg>
         {drawn.map(({ l, p, q, mid }) => (l.label || props.labellingId === l.id) && (
-          <div key={l.id} className={`map-connection-label story-link-label${selectedLinkId === l.id ? ' selected' : ''}`} data-id={l.id} style={beside(mid, curveTangent(p, q))}
+          <div key={l.id} className={`map-connection-label story-link-label${selectedLinkId === l.id ? ' selected' : ''}`} data-id={l.id} style={beside(mid, curveTangent(p, q), k)}
             {...lineHandlers(l)} onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
             <InPlaceText value={l.label ?? ''} autoEdit={props.labellingId === l.id} label="Label" title="Double click to change the label"
               onCommit={label => void saveEventLink({ ...latestLink(l), label: label || undefined })} onEditEnd={() => props.onLabelling(null)} />
@@ -293,7 +315,7 @@ export function StoryGraph(props: StoryGraphProps) {
           const text = stubText(far, story.byId(far.partId), out)
           return (
             <div key={l.id} className={`map-connection-label map-connection-stub-label story-stub-label${selectedLinkId === l.id ? ' selected' : ''}`} data-id={l.id} data-far={far.id}
-              role="link" tabIndex={0} style={boxSize ? inside(past(s.to, s.dir), s.to, s.dir, text, boxSize) : past(s.to, s.dir)} title={`Go to ${text.replace(/^from /, '')}${l.label ? `: ${l.label}` : ''}`}
+              role="link" tabIndex={0} style={boxSize ? inside(past(s.to, s.dir, k), s.to, s.dir, text, boxSize, k) : past(s.to, s.dir, k)} title={`Go to ${text.replace(/^from /, '')}${l.label ? `: ${l.label}` : ''}`}
               onClick={e => { e.stopPropagation(); props.onGo(far.id) }} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); props.onGo(far.id) } }}
               onContextMenu={lineHandlers(l).onContextMenu} onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
               {text}{l.label && <span className="map-connection-stub-note"> · {l.label}</span>}
@@ -370,12 +392,12 @@ function CardEncounter({ eventId }: { eventId: string }) {
 
 /**
  * A stub's label kept inside the box: placed past its ring as the map's are (`past`), but moved in when it would reach
- * past an edge (a card near the box's side, its stub pointing out). Its size is estimated from its words.
+ * past an edge (a card near the box's side, its stub pointing out). Its size is estimated from its words, scaled by `k`.
  */
-function inside(style: React.CSSProperties, end: Pos, dir: Pos, text: string, box: { w: number; h: number }): React.CSSProperties {
-  const w = text.length * 6 + 12, h = 18, margin = 4
+function inside(style: React.CSSProperties, end: Pos, dir: Pos, text: string, box: { w: number; h: number }, k: number): React.CSSProperties {
+  const w = (text.length * 6 + 12) * k, h = 18 * k, margin = 4
   const side = (d: number) => d > 0.35 ? 0 : d < -0.35 ? 1 : 0.5
-  const left = end.x + dir.x * 5 - w * side(dir.x), top = end.y + dir.y * 5 - h * side(dir.y)
+  const left = end.x + dir.x * 5 * k - w * side(dir.x), top = end.y + dir.y * 5 * k - h * side(dir.y)
   const x = Math.max(margin, Math.min(box.w - w - margin, left)), y = Math.max(margin, Math.min(box.h - h - margin, top))
-  return x === left && y === top ? style : { left: x, top: y, transform: 'none' }
+  return x === left && y === top ? style : { left: x, top: y, transform: `scale(${k})`, transformOrigin: '0 0' }
 }

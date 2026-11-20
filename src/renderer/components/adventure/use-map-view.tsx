@@ -1,6 +1,7 @@
 // The zoom and pan of a map's box (the Location page's map, the Story page's storyline graph): it opens fitted (and is
 // fitted again when `fitKey` changes), the wheel zooms around the pointer, a drag on its empty background pans, + - and
-// 0 zoom and fit while it has focus, and the corner icons (MapTools) do the same. The view is not saved.
+// 0 zoom and fit while it has focus, and the corner icons (MapTools) do the same. The view is not saved. The map fits
+// its whole image; the storyline graph passes its own fit (its cards, at most actual size) and zoom range (`MapViewOptions`).
 
 import { useEffect, useRef, useState } from 'react'
 import { fitView, zoomAt, type MapView, type Size } from '@common/location-map'
@@ -14,13 +15,20 @@ const ZOOM_STEP = 1.25
 const ZOOM_MIN = 0.5
 const ZOOM_MAX = 12
 
+export interface MapViewOptions {
+  /** The fitted view for a box (default: the whole image, `fitView`). */
+  fit?: (box: Size) => MapView
+  /** How far it zooms out and in, given the fitted view (default: half to twelve times its scale). */
+  range?: (fitted: MapView) => [number, number]
+}
+
 /**
  * `box` is the map's element; `size` the image's (or canvas's) size in its pixels, null until known; `noPan` the
  * targets a drag starts something else on (a pin, a button).
  */
-export function useMapView(box: React.RefObject<HTMLDivElement | null>, size: Size | null, rotation: number, fitKey: string, noPan: string) {
+export function useMapView(box: React.RefObject<HTMLDivElement | null>, size: Size | null, rotation: number, fitKey: string, noPan: string, options: MapViewOptions = {}) {
   const boxSize = useBoxSize(box)
-  const fitted = size && boxSize && boxSize.w > 0 && boxSize.h > 0 ? fitView(boxSize, size, rotation) : null
+  const fitted = size && boxSize && boxSize.w > 0 && boxSize.h > 0 ? (options.fit ? options.fit(boxSize) : fitView(boxSize, size, rotation)) : null
   // Fitted until the DM zooms or pans, and again when the map, its turn or (while fitted) the box changes.
   const [view, setView] = useState<MapView | null>(null)
   useEffect(() => setView(null), [fitKey])
@@ -28,7 +36,8 @@ export function useMapView(box: React.RefObject<HTMLDivElement | null>, size: Si
   const panned = useRef(false)
   const zoom = (factor: number, at?: Pos) => {
     if (!shown || !fitted || !boxSize) return
-    setView(zoomAt(shown, factor, at ?? { x: boxSize.w / 2, y: boxSize.h / 2 }, fitted.scale * ZOOM_MIN, fitted.scale * ZOOM_MAX))
+    const [min, max] = options.range ? options.range(fitted) : [fitted.scale * ZOOM_MIN, fitted.scale * ZOOM_MAX]
+    setView(zoomAt(shown, factor, at ?? { x: boxSize.w / 2, y: boxSize.h / 2 }, min, max))
   }
   // The wheel zooms (a listener of its own: React's wheel listener can't stop the page scrolling).
   const zoomRef = useRef(zoom)
@@ -62,7 +71,9 @@ export function useMapView(box: React.RefObject<HTMLDivElement | null>, size: Si
     else if (e.key === '-') { e.preventDefault(); zoom(1 / ZOOM_STEP) }
     else if (e.key === '0') { e.preventDefault(); setView(null) }
   }
-  return { boxSize, fitted, shown, panned, zoom, fit: () => setView(null), startPan, onKeyDown, zoomIn: () => zoom(ZOOM_STEP), zoomOut: () => zoom(1 / ZOOM_STEP) }
+  // Keeps the view where it is: a fit that follows its content (the graph's) would otherwise move under the DM's hand.
+  const hold = () => { if (!view && shown) setView(shown) }
+  return { boxSize, fitted, shown, panned, zoom, hold, fit: () => setView(null), startPan, onKeyDown, zoomIn: () => zoom(ZOOM_STEP), zoomOut: () => zoom(1 / ZOOM_STEP) }
 }
 
 /** The map's own buttons in its bottom right corner: Rotate (when given), Zoom in, Zoom out, Fit. */

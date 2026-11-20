@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { EventLink, Location, Part, PlayerCharacter, StoryEvent } from './types'
-import { eventPositions, gridPos, inRect, rectExit, reversedLink, storylineLinks, stubText } from './story-graph'
+import { contentBounds, eventPositions, fitBounds, gridPos, inRect, rectExit, reversedLink, storylineLinks, stubText } from './story-graph'
 import { frontierPlace, locationsStart } from './story-events'
 import { trimCurve, trimCurveOutside } from './location-connections'
 
@@ -92,5 +92,29 @@ describe('where the Locations page opens', () => {
 
   it('else at the top level', () => {
     expect(locationsStart(locations, [], events.map(e => ({ ...e, done: true })), links, parts)).toBeUndefined()
+  })
+})
+
+describe('fitting the graph to its cards', () => {
+  const half = { w: 75, h: 20 }
+  it('bounds the cards, each with room for its stubs', () => {
+    expect(contentBounds([])).toBeNull()
+    expect(contentBounds([{ at: { x: 200, y: 90 }, half }, { at: { x: 1000, y: 270 }, half, reach: 40 }]))
+      .toEqual({ x0: 125, y0: 70, x1: 1115, y1: 330 })
+  })
+  it('shows a small storyline at actual size, centred', () => {
+    const v = fitBounds({ w: 800, h: 600 }, { x0: 100, y0: 50, x1: 300, y1: 150 }, 24)
+    expect(v.scale).toBe(1)
+    expect(v.x + 200 * v.scale).toBe(400)
+    expect(v.y + 100 * v.scale).toBe(300)
+  })
+  it('shrinks a large one to fit inside the margin', () => {
+    const b = { x0: 0, y0: 0, x1: 2000, y1: 600 }
+    const v = fitBounds({ w: 800, h: 600 }, b, 24)
+    expect(v.scale).toBeCloseTo(752 / 2000)
+    expect(v.x + b.x0 * v.scale).toBeCloseTo(24)
+    expect(v.x + b.x1 * v.scale).toBeCloseTo(776)
+    expect(v.y + b.y0 * v.scale).toBeGreaterThanOrEqual(24)
+    expect(v.y + b.y1 * v.scale).toBeLessThanOrEqual(576)
   })
 })

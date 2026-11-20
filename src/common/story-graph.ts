@@ -76,3 +76,31 @@ export function reversedLink<L extends Pick<EventLink, 'a' | 'b' | 'arc'>>(l: L)
   const arc: ConnectionArc | undefined = l.arc && { along: 1 - l.arc.along, across: -l.arc.across }
   return { ...l, a: l.b, b: l.a, arc }
 }
+
+/** A box in the canvas's pixels. */
+export interface Bounds { x0: number; y0: number; x1: number; y1: number }
+
+/**
+ * What the graph draws, in the canvas's pixels: each card round its centre (`at`, pixels; `half` its half size at scale
+ * 1), grown by `reach` on every side for a card with stubs (they may point any way). Null for no cards.
+ */
+export function contentBounds(cards: readonly { at: Pt; half: { w: number; h: number }; reach?: number }[]): Bounds | null {
+  if (!cards.length) return null
+  const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
+  for (const { at, half, reach = 0 } of cards) {
+    b.x0 = Math.min(b.x0, at.x - half.w - reach); b.x1 = Math.max(b.x1, at.x + half.w + reach)
+    b.y0 = Math.min(b.y0, at.y - half.h - reach); b.y1 = Math.max(b.y1, at.y + half.h + reach)
+  }
+  return b
+}
+
+/**
+ * The view framing `b` in a box (`margin` screen pixels clear on every side), centred, at most at `max` (1: a small
+ * storyline shows at actual size, a large one shrinks to fit). A view as the map's: `x`, `y` where the canvas's top left
+ * shows, `scale` screen pixels per canvas pixel.
+ */
+export function fitBounds(box: { w: number; h: number }, b: Bounds, margin: number, max = 1): { scale: number; x: number; y: number } {
+  const w = Math.max(1, b.x1 - b.x0), h = Math.max(1, b.y1 - b.y0)
+  const scale = Math.max(0.01, Math.min(max, (box.w - 2 * margin) / w, (box.h - 2 * margin) / h))
+  return { scale, x: box.w / 2 - (b.x0 + b.x1) / 2 * scale, y: box.h / 2 - (b.y0 + b.y1) / 2 * scale }
+}
