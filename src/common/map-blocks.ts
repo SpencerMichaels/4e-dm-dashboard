@@ -80,9 +80,10 @@ export interface PaintOutcome {
 /**
  * Painting squares onto a place or a block (`target`: a place's id, or `blockKey` of a block, a new one when no block
  * has that id), as `paintSquares` does: `add` gives it the squares, taking them from whatever room or block had them,
- * else they are taken off it alone. The painted block becomes the DM's (`manual`); a block left with none goes.
+ * else they are taken off it alone; with no `target` (erasing) they are taken off whatever had them. The painted block
+ * (and every block erased from) becomes the DM's (`manual`); a block left with none goes.
  */
-export function paintMap(places: readonly Pick<Location, 'id' | 'area'>[], blocks: readonly MapBlock[] | undefined, target: string, cells: readonly Cell[], add: boolean): PaintOutcome {
+export function paintMap(places: readonly Pick<Location, 'id' | 'area'>[], blocks: readonly MapBlock[] | undefined, target: string | null, cells: readonly Cell[], add: boolean): PaintOutcome {
   const { changed } = paintSquares(mapAreas(places, blocks), target, cells, add)
   const out: PaintOutcome = { places: new Map(), blocks: null }
   let blocksChanged = false
@@ -92,7 +93,7 @@ export function paintMap(places: readonly Pick<Location, 'id' | 'area'>[], block
     const now = changed.get(key)
     if (!now) { next.push(b); continue }
     blocksChanged = true
-    if (now.length) next.push({ ...b, squares: encodeSquares(now), ...(key === target && { manual: true }) })
+    if (now.length) next.push({ ...b, squares: encodeSquares(now), ...((key === target || target === null) && { manual: true }) })
   }
   for (const [key, now] of changed) {
     if (!isBlockKey(key)) out.places.set(key, now)

@@ -184,23 +184,32 @@ export interface PaintResult {
 
 /**
  * Painting squares onto a place: `add` gives it the squares (taken from whatever place on the map had them: a square
- * belongs to one place at most), else they are taken from it alone. `areas` are the map's places' squares.
+ * belongs to one place at most), else they are taken from it alone; with no `target` (erasing) they are taken from
+ * whatever had them. `areas` are the map's places' squares.
  */
-export function paintSquares(areas: ReadonlyMap<string, readonly Cell[]>, target: string, cells: readonly Cell[], add: boolean): PaintResult {
+export function paintSquares(areas: ReadonlyMap<string, readonly Cell[]>, target: string | null, cells: readonly Cell[], add: boolean): PaintResult {
   const painted = new Set(cells.map(cellKey))
   const changed = new Map<string, Cell[]>()
   for (const [id, own] of areas) {
     if (id === target) continue
-    if (!add) continue
+    if (!add && target !== null) continue
     const kept = own.filter(c => !painted.has(cellKey(c)))
     if (kept.length !== own.length) changed.set(id, kept)
   }
+  if (target === null) return { changed }
   const mine = areas.get(target) ?? []
   const next = add
     ? [...mine, ...cells.filter((c, i) => cells.findIndex(d => cellKey(d) === cellKey(c)) === i && !mine.some(m => cellKey(m) === cellKey(c)))]
     : mine.filter(c => !painted.has(cellKey(c)))
   if (next.length !== mine.length || next.some((c, i) => cellKey(c) !== cellKey(mine[i]))) changed.set(target, next)
   return { changed }
+}
+
+/** Whose a square is among a map's areas (a place's id or a block's key), or null: an empty square. */
+export function ownerOf(areas: ReadonlyMap<string, readonly Cell[]>, cell: Cell): string | null {
+  const k = cellKey(cell)
+  for (const [id, own] of areas) if (own.some(c => cellKey(c) === k)) return id
+  return null
 }
 
 /** The squares a straight stroke from one image point to another passes over (so a fast drag leaves no gaps). */

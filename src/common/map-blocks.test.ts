@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { blockKey, matchBlocks, middlePoint, paintMap, placeFromBlock } from './map-blocks'
-import { cellKey, decodeSquares, encodeSquares, type Cell } from './map-grid'
+import { blockKey, mapAreas, matchBlocks, middlePoint, paintMap, placeFromBlock } from './map-blocks'
+import { cellKey, decodeSquares, encodeSquares, ownerOf, type Cell } from './map-grid'
 
 const row = (r: number, c0: number, c1: number): Cell[] => Array.from({ length: c1 - c0 + 1 }, (_, i) => [c0 + i, r, 0])
 const keys = (squares: string[] | undefined) => decodeSquares(squares).map(cellKey).sort()
@@ -65,6 +65,22 @@ describe('paintMap', () => {
     expect(off.places.size).toBe(0)
     // Nothing changes: null.
     expect(paintMap(places, blocks, blockKey('new2'), [[9, 9, 0]], false).blocks).toBeNull()
+  })
+
+  it('erasing (no target) takes squares off whatever had them: rooms and blocks, the blocks the DM\'s, an emptied one gone', () => {
+    const out = paintMap(places, blocks, null, [[3, 0, 0], [3, 1, 0], [0, 2, 0], [7, 7, 0]], false)
+    expect(keys(encodeSquares(out.places.get('r1')!))).toEqual(row(0, 0, 2).map(cellKey).sort())
+    expect(out.blocks!.map(b => b.id)).toEqual(['b1'])
+    expect(out.blocks![0].manual).toBe(true)
+    expect(keys(out.blocks![0].squares)).toEqual(row(1, 0, 2).map(cellKey).sort())
+    expect(paintMap(places, blocks, null, [[9, 9, 0]], false)).toEqual({ places: new Map(), blocks: null })
+  })
+
+  it('ownerOf names a square\'s room or block, or none (empty)', () => {
+    const areas = mapAreas(places, blocks)
+    expect(ownerOf(areas, [1, 0, 0])).toBe('r1')
+    expect(ownerOf(areas, [0, 2, 0])).toBe(blockKey('b2'))
+    expect(ownerOf(areas, [0, 2, 1])).toBeNull()
   })
 })
 
