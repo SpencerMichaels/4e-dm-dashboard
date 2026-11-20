@@ -180,30 +180,8 @@ export async function blockToPlace(block: MapBlock, parentId: string | undefined
   return l
 }
 
-/**
- * A block selected on the map, in the right pane: its size in squares, Hidden (the eye), Make a place, Delete block.
- * It has no name or notes: it is floor no place has.
- */
-export function BlockPane({ block, onHidden, onPlace, onDelete }: { block: MapBlock; onHidden: () => void; onPlace: () => void; onDelete: () => void }) {
-  const n = blockCells(block).length
-  const hiddenTitle = block.revealed ? 'Shown to players' : 'Hidden from players'
-  return (
-    <div className="stat-block-4e location-block-pane" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
-      <div className="sb-header" style={{ gap: 6 }}>
-        <span className="sb-name" title="Floor no place has, on this map alone">Block</span>
-        <span className="sb-header-actions" style={{ marginLeft: 2 }}>
-          <button className="sb-icon-btn location-block-hidden" aria-pressed={!block.revealed} aria-label={hiddenTitle} title={hiddenTitle} onClick={onHidden}>
-            <Icon name={block.revealed ? 'eye' : 'eye-off'} /></button>
-        </span>
-      </div>
-      <div className="location-block-size" style={{ padding: 'var(--space-2) var(--space-3)' }}>{n} {n === 1 ? 'square' : 'squares'}{block.manual ? ', painted' : ''}</div>
-      <div className="location-adds" style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)', padding: '0 var(--space-3) var(--space-3)' }}>
-        <button className="btn btn-sm location-block-place" onClick={onPlace} title="A place of its own, with these squares: name it, give it notes, an encounter…">Make a place</button>
-        <button className="btn btn-sm location-block-delete" onClick={onDelete} title="Remove the block from the map (Del)">Delete block</button>
-      </div>
-    </div>
-  )
-}
+/** A block as the rooms view's hint and its tooltip name it: it has no name or notes, being floor no place has. */
+export const blockText = (n: number) => `Block · ${n} ${n === 1 ? 'square' : 'squares'}`
 
 /** The map drawn in image pixels: its natural size and the SVG transform onto the box (`imageMatrix`). */
 export interface ImageFrame { w: number; h: number; matrix: string }
@@ -271,7 +249,7 @@ export function AreaLayer({ places, blocks, grid, frame, selectedId, selectedBlo
           <path key={s.key} d={s.d} fillRule="evenodd" vectorEffect="non-scaling-stroke" {...handlers(s)}
             className={`map-area${s.place ? '' : ' map-block'}${s.revealed ? '' : ' hidden-area'}${s.selected ? ' selected' : ''}${colors?.has(s.key) ? ` area-c${colors.get(s.key)}` : ''}`}
             data-color={colors?.get(s.key)}>
-            <title>{`${s.place ? s.place.name || 'Unnamed location' : 'Block'}${s.revealed ? '' : ' (hidden from players)'}`}</title>
+            <title>{`${s.place ? s.place.name || 'Unnamed location' : s.block ? `${blockText(blockCells(s.block).length)}${s.block.manual ? ', painted' : ''}` : 'Block'}${s.revealed ? '' : ' (hidden from players)'}`}</title>
           </path>
         ))}
       </g>

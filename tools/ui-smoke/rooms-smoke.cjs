@@ -1,13 +1,15 @@
-// Rooms on a battle map, end to end, on an invented dungeon (fixtures/dungeon-map.cjs): Find rooms finds the map's
+// Rooms on a battle map, end to end, on an invented dungeon (fixtures/dungeon-map.cjs): the rooms view (the brush,
+// shown on a map image without a grid; Find rooms and Grid… only there, not in the ⋯); Find rooms finds the map's
 // grid and gives each pinned room the squares of its floor, and makes a hidden block on the map (no place) for the
 // hall and each corridor, shown neither in the Locations table nor on Home; clicking an area selects its place, and a
-// block the block; revealing a room shows exactly its squares on the Player window (its pixels light, the rest of the
-// map dark), and revealing a block its squares; painting squares (every area filled in a colour, touching ones never
-// alike; the hint naming the square's owner, or Empty): a drag from inside a room extends it, taking a block's squares,
-// and marks it the DM's, a right drag erases (the squares empty), Ctrl+Z puts back, a click selects, a drag from an
-// empty square makes a new block, Esc ends; Find rooms again leaves the painted room, the painted block and a revealed
-// block; Make a place of the hall's block; deleting a block (Del, Ctrl+Z); Clear room; Grid… moves the grid's
-// overlay and the saved grid. Windows are hidden and render offscreen. Run with `npm run test:ui -- rooms` (or
+// block the block (the pane stays the location's; its size in its tooltip); revealing a room shows exactly its squares
+// on the Player window (its pixels light, the rest of the map dark), and revealing a block its squares; painting
+// (every area filled in a colour, touching ones never alike; the hint naming the square's owner, or Empty, else what
+// is selected): a drag from inside a room extends it, taking a block's squares, and marks it the DM's, a right drag
+// erases (the squares empty), Ctrl+Z puts back, a click selects, a middle drag pans and paints nothing, a drag from an
+// empty square makes a new block with nothing selected and adds to the selected block otherwise, Esc ends; Find rooms
+// again leaves the painted room, the painted block and a revealed block; Make a place of the hall's block (its menu);
+// deleting a block (Del, Ctrl+Z); Clear room; Grid… moves the grid's overlay and the saved grid. Windows are hidden and render offscreen. Run with `npm run test:ui -- rooms` (or
 // `npm run build` and electron on this file).
 process.env.FOUR_E_HIDDEN_WINDOWS = '1'
 const { app, BrowserWindow } = require('electron')
@@ -96,12 +98,27 @@ app.whenReady().then(async () => {
     const cellOf = p => `0:${Math.floor((p.x * W - grid.x) / grid.size)},${Math.floor((p.y * H - grid.y) / grid.size)}`
     const has = (l, p) => decode(l.area?.squares).includes(cellOf(p))
 
-    // ── Find rooms (the page's ⋯): the grid, squares for each pinned room, a block for the hall and each corridor ──
+    // ── Find rooms (the rooms view's, opened by the brush; not in the ⋯): the grid, squares for each pinned room, a
+    // block for the hall and each corridor ──
     await js(() => document.querySelector('.location-more').click())
-    await until(() => !!document.querySelector('.location-find-rooms'), 'Find rooms in the menu')
-    if (await js(() => document.querySelector('.location-find-rooms').textContent) !== 'Find rooms') fail('The menu item is not "Find rooms"')
+    await until(() => !!document.querySelector('.location-menu'), 'the page\'s menu')
+    if (await js(() => /Find rooms|Grid/.test(document.querySelector('.location-menu').textContent))) fail('Find rooms or Grid… is still in the ⋯ menu')
+    await js(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    await until(() => !document.querySelector('.location-menu'), 'the menu closed')
+    if (await js(() => document.querySelector('.location-paint')?.getAttribute('aria-label')) !== 'Rooms') fail('No Rooms brush on a map with an image and no grid')
+    if (await js(() => !!document.querySelector('.location-find-rooms'))) fail('Find rooms shows outside the rooms view')
+    const brushAt = () => js(() => { const r = document.querySelector('.location-paint').getBoundingClientRect(); return `${r.left},${r.top}` })
+    const brushBefore = await brushAt()
+    await js(() => document.querySelector('.location-paint').click())
+    await until(() => !!document.querySelector('.location-find-rooms') && !!document.querySelector('.location-grid-item') && /^No grid/.test(document.querySelector('.location-map-painting')?.textContent ?? ''), 'the rooms view, its tools and its hint without a grid')
+    if (await js(() => document.querySelector('.location-find-rooms').getAttribute('aria-label')) !== 'Find rooms') fail('The tool is not "Find rooms"')
+    if (await brushAt() !== brushBefore) fail('The brush moved when the rooms view opened')
+    await sleep(200)
+    await shot(win, 'out/rooms-view-no-grid.png')
     await js(() => document.querySelector('.location-find-rooms').click())
     await until(() => document.querySelectorAll('.location-map .map-area').length >= 7, 'the areas drawn')
+    await js(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    await until(() => !document.querySelector('.location-map').classList.contains('painting') && !document.querySelector('.location-find-rooms'), 'the rooms view closed')
     grid = (await get('crypt')).mapGrid
     if (!grid || Math.abs(grid.size - SQUARE) > 0.5 || Math.min(grid.x % SQUARE, SQUARE - grid.x % SQUARE) > 1.5 || Math.min(grid.y % SQUARE, SQUARE - grid.y % SQUARE) > 1.5) fail('The crypt\'s grid is wrong: ' + JSON.stringify(grid))
     const all = await list()
@@ -147,12 +164,15 @@ app.whenReady().then(async () => {
     await nav('Locations')
     await until(() => document.querySelectorAll('.location-map .map-area').length >= 7, 'the crypt\'s map again')
 
-    // ── Click an area: its place is selected; click a block: the block is (its pane: size, Hidden, Make a place) ──
+    // ── Click an area: its place is selected; click a block: the block is, the pane staying the crypt's own (a block
+    // has no pane: its size is in its tooltip) ──
     if (!/map-block/.test(await mouseAt(square(13, 9), 'click'))) fail('The corridor\'s block is not under the pointer')
-    await until((id, n) => document.querySelector('.location-map .map-area.selected')?.dataset.block === id && document.querySelector('.location-block-pane .location-block-size')?.textContent.startsWith(`${n} squares`), 'the corridor block selected', corridors[1].id, decode(corridors[1].squares).length)
-    if (await js(() => !document.querySelector('.location-block-pane .location-block-place') || !document.querySelector('.location-block-pane .location-block-hidden') || !!document.querySelector('.location-summary'))) fail('The block\'s pane is wrong')
+    await until(id => document.querySelector('.location-map .map-area.selected')?.dataset.block === id, 'the corridor block selected', corridors[1].id)
+    if (await js(() => !!document.querySelector('.location-block-pane') || !!document.querySelector('.location-summary') || !document.querySelector('.location-side .location-here'))) fail('Selecting a block changed the pane')
+    const blockTitle = await js(id => document.querySelector(`.location-map .map-area[data-block="${id}"] title`)?.textContent, corridors[1].id)
+    if (blockTitle !== `Block · ${decode(corridors[1].squares).length} squares (hidden from players)`) fail('The block\'s tooltip is wrong: ' + blockTitle)
     await mouseAt(corner('r1'), 'click')
-    await until(() => document.querySelector('.location-map .map-area.selected')?.dataset.id === 'r1' && document.querySelector('.location-map .map-pin.selected')?.dataset.id === 'r1' && !document.querySelector('.location-block-pane'), 'the guard room selected by its area')
+    await until(() => document.querySelector('.location-map .map-area.selected')?.dataset.id === 'r1' && document.querySelector('.location-map .map-pin.selected')?.dataset.id === 'r1', 'the guard room selected by its area')
 
     // ── Reveal the guard room (Hidden in its area's menu) and show the map: players see exactly its squares ──
     await mouseAt(corner('r1'), 'contextmenu')
@@ -200,7 +220,7 @@ app.whenReady().then(async () => {
     if (!/Hidden/.test(blockItems) || !/Make a place/.test(blockItems) || !/Delete/.test(blockItems) || /Open|Move PCs|Connect/.test(blockItems)) fail('The block\'s menu is wrong: ' + blockItems)
     await menuItem('Hidden')
     await waitFor(async () => blockAt(square(13, 9), await blocksNow())?.revealed === true, 'the corridor block revealed')
-    await until(id => !document.querySelector(`.location-map .map-area[data-block="${id}"]`).classList.contains('hidden-area') && !document.querySelector('.location-block-pane .location-block-hidden[aria-pressed="true"]'), 'the block drawn as revealed', corridors[1].id)
+    await until(id => !document.querySelector(`.location-map .map-area[data-block="${id}"]`).classList.contains('hidden-area'), 'the block drawn as revealed', corridors[1].id)
     await waitFor(async () => (await pjs(() => [...document.querySelectorAll('.player-map-mask .player-map-area')].map(g => g.dataset.id).sort().join())) === ['block:' + corridors[1].id, 'r1'].sort().join(), 'the block on the Player window')
     if (await pjs(() => [...document.querySelectorAll('.player-map .map-pin')].map(p => p.dataset.id).join()) !== 'r1') fail('A revealed block got a pin on the Player window')
     await sleep(500)
@@ -268,13 +288,36 @@ app.whenReady().then(async () => {
     await sleep(200)
     if (JSON.stringify((await get('r1')).area) !== r1Before) fail('A click while painting changed the guard room')
 
-    // ── A left drag from an empty square (the rock) makes a new block, the DM's, selected; a right click erases one ──
+    // ── A middle-button drag pans while painting, painting nothing ──
+    {
+      const areasBefore = JSON.stringify([(await list()).map(l => l.area), await blocksNow()])
+      const v = await js(() => { const m = document.querySelector('.location-map'); return { x: +m.dataset.x, y: +m.dataset.y } })
+      await stroke(square(1, 16), square(3, 16), 1, { buttons: 4 })
+      await until((v, d) => Math.abs(+document.querySelector('.location-map').dataset.x - v.x - d) < 0.5, 'a middle drag panning the map', v, (await screenAt(square(3, 16))).x - (await screenAt(square(1, 16))).x)
+      await sleep(300)
+      if (JSON.stringify([(await list()).map(l => l.area), await blocksNow()]) !== areasBefore) fail('A middle drag painted')
+      await js(() => document.querySelector('.location-map-tools [aria-label="Fit"]').click())
+      await sleep(200)
+    }
+
+    // ── With nothing selected (a click on an empty square deselects), a left drag from an empty square (the rock)
+    // makes a new block, the DM's, selected; a right click erases one ──
+    await stroke(square(0, 17), square(0, 17), 0)
+    await until(() => !document.querySelector('.location-map .map-area.selected'), 'nothing selected')
     await stroke(square(0, 17), square(2, 17), 0)
     let painted
     await waitFor(async () => { painted = (await blocksNow()).find(b => b.manual); return !!painted && decode(painted.squares).length === 3 }, 'a new block of three squares, the DM\'s')
     await until(id => document.querySelector('.location-map .map-area.selected')?.dataset.block === id && document.querySelector(`.location-map .map-area[data-block="${id}"][data-color]`), 'the new block selected and coloured', painted.id)
+    await js(() => document.querySelector('.location-map').dispatchEvent(new PointerEvent('pointerout', { bubbles: true, pointerId: 1, relatedTarget: document.body })))
+    await until(() => /^Painting Block · 3 squares/.test(document.querySelector('.location-map-painting')?.textContent ?? ''), 'the hint naming the selected block')
     await stroke(square(2, 17), square(2, 17), 2)
     await waitFor(async () => decode((await blocksNow()).find(b => b.id === painted.id)?.squares).length === 2, 'a right click erasing a square of the new block')
+    // With the block selected, a drag from an empty square away from it paints into it, not into a new block.
+    const blockCount = (await blocksNow()).length
+    await stroke(square(0, 15), square(1, 15), 0)
+    await waitFor(async () => decode((await blocksNow()).find(b => b.id === painted.id)?.squares).length === 4, 'a drag from an empty square adding to the selected block')
+    if ((await blocksNow()).length !== blockCount) fail('A drag from an empty square made a new block with a block selected')
+    await until(id => document.querySelector('.location-map .map-area.selected')?.dataset.block === id, 'the block still selected', painted.id)
     await sleep(300)
     await shot(win, 'out/rooms-new-block.png')
     // Esc leaves the view: no colours, no grid; the Player window still shows the guard room and the corridor block alone.
@@ -290,11 +333,13 @@ app.whenReady().then(async () => {
     await menuItem('Clear room')
     await until(() => window.api.entity.get('location', 'r3').then(l => l.area?.manual === true && l.area.squares.length === 0), 'the shrine\'s area cleared')
     await until(() => !document.querySelector('.location-map .map-area[data-id="r3"]'), 'the shrine\'s area gone from the map')
-    await js(() => document.querySelector('.location-more').click())
-    await until(() => document.querySelector('.location-find-rooms')?.textContent === 'Find rooms again', 'Find rooms again in the menu')
+    await js(() => document.querySelector('.location-paint').click())
+    await until(() => document.querySelector('.location-find-rooms')?.getAttribute('aria-label') === 'Find rooms again', 'Find rooms again in the rooms view')
     const before = Object.fromEntries((await list()).filter(l => l.parentId === 'crypt').map(l => [l.id, JSON.stringify(l.area)]))
     await js(() => document.querySelector('.location-find-rooms').click())
     await sleep(2500)
+    await js(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    await until(() => !document.querySelector('.location-map').classList.contains('painting'), 'the rooms view closed')
     const again = await list()
     for (const id of ['r1', 'r2', 'r3']) if (before[id] !== JSON.stringify(again.find(l => l.id === id).area)) fail(`Find rooms again changed ${id}'s squares`)
     if (again.length !== 4) fail('Find rooms again made places')
@@ -305,10 +350,10 @@ app.whenReady().then(async () => {
     if (blocks.filter(b => b.revealed).length !== 1) fail('Find rooms again revealed another block')
     if (blockAt(centre('hall'))?.id !== hall.id) fail('Find rooms again gave the hall another block')
 
-    // ── Make a place of the hall's block: an unkeyed place with its squares, named on its pin ──
-    await mouseAt(centre('hall'), 'click')
-    await until(id => document.querySelector('.location-map .map-area.selected')?.dataset.block === id, 'the hall block selected', hall.id)
-    await js(() => document.querySelector('.location-block-pane .location-block-place').click())
+    // ── Make a place of the hall's block (its menu): an unkeyed place with its squares, named on its pin ──
+    await mouseAt(centre('hall'), 'contextmenu')
+    await until(id => document.querySelector('.location-map .map-area.selected')?.dataset.block === id && !!document.querySelector('.location-menu'), 'the hall block selected, its menu open', hall.id)
+    if (!await menuItem('Make a place')) fail('No Make a place in the block\'s menu')
     let made
     await waitFor(async () => { made = (await list()).find(l => l.parentId === 'crypt' && !['r1', 'r2', 'r3'].includes(l.id)); return !!made }, 'a place made of the block')
     if (made.key || made.revealed || !made.mapPos || decode(made.area?.squares).length !== decode(hall.squares).length || !has(made, made.mapPos)) fail('The place made of the hall is wrong: ' + JSON.stringify(made))
@@ -330,13 +375,13 @@ app.whenReady().then(async () => {
     await until(id => document.querySelector('.location-map .map-area.selected')?.dataset.block === id, 'the corridor to the hall selected', lastId)
     await js(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true })))
     await waitFor(async () => !(await blocksNow()).some(b => b.id === lastId), 'the block deleted')
-    await until(() => !document.querySelector('.location-block-pane'), 'its pane gone')
+    await until(() => !document.querySelector('.location-map .map-area.selected'), 'nothing selected')
     await js(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })))
     await waitFor(async () => (await blocksNow()).some(b => b.id === lastId), 'Ctrl+Z putting the block back')
 
-    // ── Grid…: the panel, the grid's overlay moving with Left +, Cancel putting it back ──
-    await js(() => document.querySelector('.location-more').click())
-    await until(() => !!document.querySelector('.location-grid-item'), 'Grid… in the menu')
+    // ── Grid… (the rooms view's): the panel, the grid's overlay moving with Left +, Cancel putting it back ──
+    await js(() => document.querySelector('.location-paint').click())
+    await until(() => !!document.querySelector('.location-grid-item'), 'Grid… in the rooms view')
     await js(() => document.querySelector('.location-grid-item').click())
     await until(() => !!document.querySelector('.grid-panel') && !!document.querySelector('.location-map .location-grid-lines'), 'the grid panel and the grid')
     const gridBefore = (await get('crypt')).mapGrid
@@ -348,7 +393,9 @@ app.whenReady().then(async () => {
     await shot(win, 'out/rooms-grid.png')
     await js(() => [...document.querySelectorAll('.grid-panel button')].find(b => b.textContent === 'Cancel').click())
     await until(x => window.api.entity.get('location', 'crypt').then(l => l.mapGrid.x === x), 'Cancel putting the grid back', gridBefore.x)
-    await until(() => !document.querySelector('.grid-panel') && !document.querySelector('.location-map .location-grid'), 'the panel and grid gone')
+    await until(() => !document.querySelector('.grid-panel') && document.querySelector('.location-map').classList.contains('painting'), 'the panel gone, the rooms view still open')
+    await js(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    await until(() => !document.querySelector('.location-map').classList.contains('painting') && !document.querySelector('.location-map .location-grid'), 'the rooms view and grid gone')
 
     await js(() => document.querySelector('.location-map').click())
     await sleep(300)

@@ -12,12 +12,13 @@
 // Esc, it doesn't), and a Shift+right click with no drag opens the pin's menu as a right click does.
 // Rooms on a battle map (location-areas.tsx), sets of the map's grid squares, are drawn under them: a click selects the
 // room's place, a double click opens it, a right click opens its menu. The map's blocks (floor no place has, no pin)
-// are drawn the same way: a click selects the block, a right click opens its menu. Painting (the brush in the corner
-// tools, or Paint squares in a menu) is the view for fixing squares: every room and block filled in its colour
-// (@common/area-colors: no two touching ones alike) over the grid; a drag starting in a room or block extends it (each
-// square crossed is its), one starting on an empty square makes a new block, a right drag (or Alt+drag, or a right
-// click) erases (each square crossed is left empty); a click selects; the middle button (or Space+drag) pans; the hint names the square
-// under the pointer's owner.
+// are drawn the same way: a click selects the block, a right click opens its menu. The rooms view (the brush in the
+// corner tools, on a map with an image, or Paint squares in a menu) is where everything about rooms is: Find rooms and
+// Grid… above the brush, and painting, every room and block filled in its colour (@common/area-colors: no two
+// touching ones alike) over the grid; a drag starting in a room or block extends it (each square crossed is its), one
+// starting on an empty square adds to the room or block selected (a new block with none), a right drag (or Alt+drag,
+// or a right click) erases (each square crossed is left empty); a click selects; the middle button (or Space+drag)
+// pans; the hint names the square under the pointer's owner, else what is selected.
 
 import { useContext, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Location, MapBlock } from '@common/types'
@@ -38,7 +39,7 @@ import type { Placement } from '@common/label-placement'
 import { MapTools, useMapView, type Pos } from './use-map-view'
 import { EncounterCell, PcChips, draggedPc, pinPcs, useActivePcs, useEncounterFacts, useUnfoundWorth, worthText } from './location-places'
 import { ConnectedTo, ConnectionActionsContext, ConnectionLayer } from './location-connections'
-import { AreaLayer, GridLines, SeedMarks, paintPreview } from './location-areas'
+import { AreaLayer, GridLines, SeedMarks, blockText, paintPreview } from './location-areas'
 
 export type { Pos }
 
@@ -98,11 +99,16 @@ export interface PlacesProps {
   selectedBlock: string | null
   onSelectBlock: (id: string) => void
   onBlockMenu: (id: string, x: number, y: number) => void
-  /** Painting squares: the rooms and blocks in colours, a drag extending the one it starts in (or a new block), a right drag erasing. */
+  /** The rooms view (painting squares): the rooms and blocks in colours, a drag extending the one it starts in (or the one selected, or a new block), a right drag erasing. */
   painting: boolean
   /** A stroke: onto a place's id or a block's key (@common/map-blocks `blockKey`, a new block when none has its id); no target: erased. */
   onPaint: (target: string | null, cells: Cell[], add: boolean) => void
   onTogglePaint: () => void
+  /** The rooms view's tools: Find rooms (again, once any area is there) and Grid…. */
+  onFindRooms: () => void
+  onGrid: () => void
+  /** Any place or block on this map has squares (Find rooms again). */
+  anyArea: boolean
   /** The grid's lines are shown (painting, or Grid… open): which lattice is being adjusted, if any. */
   gridShown: { region?: number } | null
   /** Grid… (over the map's bottom left corner). */
@@ -292,14 +298,17 @@ function PlaceMap(props: PlacesProps) {
   const labels = usePinLabels(() => box.current, pins.map(({ place: p, at }) => ({ id: p.id, at, name: p.name, key: p.key, chips: pinPcs(locations, pcs, p.id).length, pinned: props.renamingId === p.id })))
   const actions = useContext(ConnectionActionsContext)
   // Painting squares: a stroke's squares (shown as they will be) until the button is released, then saved at once. A
-  // left drag extends the area it starts in (or makes a new block), a right drag (or Alt+drag) erases; without moving,
-  // a left click selects what is there and a right click erases its square.
+  // left drag extends the area it starts in (from an empty square: the room or block selected, else a new block), a
+  // right drag (or Alt+drag) erases; without moving, a left click selects what is there and a right click erases its square.
   const [stroke, setStroke] = useState<{ cells: Cell[]; target: string | null; add: boolean } | null>(null)
   const frame = shown && size ? { w: size.w, h: size.h, matrix: imageMatrix(size, rotation, shown) } : null
   const areasNow = useMemo(() => mapAreas(places, props.blocks), [places, props.blocks])
   const imagePx = (x: number, y: number) => { const p = toImage(local(x, y), size!, rotation, shown!); return { x: p.x * size!.w, y: p.y * size!.h } }
   // Only squares on the image.
   const onImage = (c: Cell) => { const b = cellBox(grid!, c); return b.x1 > 0 && b.y1 > 0 && b.x0 < size!.w && b.y0 < size!.h }
+  // What a stroke from an empty square paints into: the place or block selected on this map.
+  const selectedTarget = selectedId && places.some(p => p.id === selectedId) ? selectedId
+    : props.selectedBlock && props.blocks.some(b => b.id === props.selectedBlock) ? blockKey(props.selectedBlock) : null
   const startPaint = (e: React.PointerEvent) => {
     if (!painting || !grid || !shown || !size || (e.button !== 0 && e.button !== 2)) return
     if ((e.target as HTMLElement).closest('.location-map-tools, .location-map-strip, .location-map-corner, .location-map-up, .grid-panel')) return
@@ -309,7 +318,7 @@ function PlaceMap(props: PlacesProps) {
     let last = imagePx(e.clientX, e.clientY)
     const first = cellAt(grid, last)
     const owner = ownerOf(areasNow, first)
-    const target = add ? owner ?? blockKey(newBlockId(props.blocks.map(b => b.id))) : null
+    const target = add ? owner ?? selectedTarget ?? blockKey(newBlockId(props.blocks.map(b => b.id))) : null
     const start = { x: e.clientX, y: e.clientY }
     let moved = false
     const cells = new Map<string, Cell>()
@@ -358,13 +367,17 @@ function PlaceMap(props: PlacesProps) {
     const next = onImage(c) ? c : null
     if ((next && cellKey(next)) !== (hover && cellKey(hover))) setHover(next)
   }
-  const hoverText = (() => {
-    if (!hover || !painting) return null
-    const owner = ownerOf(areasNow, hover)
-    if (!owner) return 'Empty'
-    if (isBlockKey(owner)) { const n = areasNow.get(owner)?.length ?? 0; return `Block · ${n} ${n === 1 ? 'square' : 'squares'}` }
+  const ownerText = (owner: string) => {
+    if (isBlockKey(owner)) return blockText(areasNow.get(owner)?.length ?? 0)
     const p = places.find(x => x.id === owner)
     return p ? `${keyLabel(p.key, here.keyPrefix)} ${p.name || 'Unnamed location'}`.trim() : null
+  }
+  // The rooms view's hint: whose the square under the pointer is, else what a stroke from an empty square paints into.
+  const hintText = (() => {
+    if (!painting) return null
+    if (!grid) return 'No grid: Find rooms or Grid…'
+    if (hover) { const owner = ownerOf(areasNow, hover); return owner ? ownerText(owner) : 'Empty' }
+    return selectedTarget ? `Painting ${ownerText(selectedTarget)}` : 'Rooms'
   })()
   const selectedPlace = selectedId ? places.find(p => p.id === selectedId) : undefined
   return (
@@ -431,12 +444,20 @@ function PlaceMap(props: PlacesProps) {
         {places.find(p => p.id === seeding)?.name}: click inside the room (Esc cancels)</span>}
       {painting && <span className="location-map-placing location-map-painting" title={PAINT_HELP[0].toUpperCase() + PAINT_HELP.slice(1)}
         style={{ position: 'absolute', left: '50%', bottom: 8, transform: 'translateX(-50%)', zIndex: 3, background: 'var(--surface)', border: '1px solid var(--border)', padding: '2px 8px', fontSize: 12 }}>
-        {hoverText ?? 'Painting squares'} (Esc ends)</span>}
+        {hintText} (Esc ends)</span>}
       {props.gridPanel}
       <MapTools view={mapView} onRotate={props.onRotate}>
-        {here.mapImageId && grid && <button className={`location-map-tool location-paint${painting ? ' pressed' : ''}`} aria-pressed={painting} aria-label="Paint squares"
-          onClick={props.onTogglePaint}
-          title={painting ? 'Stop painting squares (Esc)' : `Paint squares: ${PAINT_HELP}`}>
+        {/* The rooms view's own tools, above its brush (which stays put). */}
+        {here.mapImageId && painting && <>
+          <button className="location-map-tool location-find-rooms" onClick={props.onFindRooms} disabled={props.busy} aria-label={props.anyArea ? 'Find rooms again' : 'Find rooms'}
+            title={props.anyArea ? 'Find rooms again: from their pins (not those you painted or cleared)' : 'Find rooms: give each pin the squares of its room; the floor left becomes blocks'}>
+            <Icon name="wand-sparkles" /></button>
+          <button className={`location-map-tool location-grid-item${props.gridShown?.region !== undefined ? ' pressed' : ''}`} onClick={props.onGrid} aria-label="Grid"
+            title="Grid…: nudge the map's squares when they're off">
+            <Icon name="grid-3x3" /></button>
+        </>}
+        {here.mapImageId && <button className={`location-map-tool location-paint${painting ? ' pressed' : ''}`} aria-pressed={painting} aria-label="Rooms"
+          onClick={props.onTogglePaint} title={painting ? 'Rooms (Esc ends)' : 'Rooms'}>
           <Icon name="paintbrush" />
         </button>}
       </MapTools>
@@ -445,8 +466,7 @@ function PlaceMap(props: PlacesProps) {
 }
 
 /** What painting does, in its tooltips. */
-export const PAINT_HELP = 'drag from a room or block to extend it, from an empty square for a new block; right drag to erase; click to select; middle drag or Space+drag pans; Ctrl+Z undoes (Esc ends)'
-
+export const PAINT_HELP = 'drag from a room or block to extend it, from an empty square into the one selected (a new block with none); right drag to erase; click to select; middle drag or Space+drag pans; Ctrl+Z undoes (Esc ends)'
 const clamp = (n: number) => Math.max(0, Math.min(1, n))
 const round = (n: number) => Math.round(n * 10000) / 10000
 
