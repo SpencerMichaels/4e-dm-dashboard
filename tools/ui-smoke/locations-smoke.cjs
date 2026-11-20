@@ -645,7 +645,7 @@ app.whenReady().then(async () => {
     await mouse(pin('inn'), 'contextmenu')
     await until(() => !!document.querySelector('.location-menu'), 'the pin\'s menu')
     const items = await js(() => [...document.querySelectorAll('.location-menu > button, .location-menu > .location-menu-sub > button')].map(b => b.textContent).join('|'))
-    if (items !== 'Open Tidewatch InnEnter|Move PCs|Hidden|Connect to…|Part|Move pinShift+drag|Remove from map|DeleteDel') fail('The pin\'s menu is wrong: ' + items)
+    if (items !== 'Open Tidewatch InnEnter|Move PCs|Hidden|Connect to…|Part|Level from here…|Move pinShift+drag|Remove from map|DeleteDel') fail('The pin\'s menu is wrong: ' + items)
     await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Move PCs').click())
     await until(() => document.querySelectorAll('.location-menu .location-menu-sub .record-menu button').length === 3, 'the Move PCs submenu')
     if (await js(() => [...document.querySelectorAll('.location-menu-sub .record-menu button')].map(b => b.textContent).join('|')) !== 'All PCs|Brannocin Nave|Ilsain Nave') fail('The Move PCs submenu is wrong')
