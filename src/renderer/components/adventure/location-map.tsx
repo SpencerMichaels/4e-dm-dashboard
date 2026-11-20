@@ -10,6 +10,8 @@
 // (@common/location-map: toScreen, toImage). Connections (location-connections.tsx) are lines between pins, under them,
 // and stubs to places off the map; Shift+right drag from a pin to another connects them (released anywhere else, or
 // Esc, it doesn't), and a Shift+right click with no drag opens the pin's menu as a right click does.
+// Rooms found on a battle map (location-areas.tsx) are drawn under them: a click selects the room's place, a double
+// click opens it, a right click opens its menu; an unkeyed passage shows by its area alone, without a pin.
 
 import { useContext, useRef, useState } from 'react'
 import type { Location } from '@common/types'
@@ -27,6 +29,8 @@ import type { Placement } from '@common/label-placement'
 import { MapTools, useMapView, type Pos } from './use-map-view'
 import { EncounterCell, PcChips, draggedPc, pinPcs, useActivePcs, useEncounterFacts, useUnfoundWorth, worthText } from './location-places'
 import { ConnectedTo, ConnectionActionsContext, ConnectionLayer } from './location-connections'
+import { AreaLayer } from './location-areas'
+import { isUnkeyedArea } from '@common/location-areas'
 
 export type { Pos }
 
@@ -71,6 +75,11 @@ export interface PlacesProps {
   onMapMenu: (x: number, y: number) => void
   /** Move pin: the place whose pin goes where the map is clicked next. */
   placing: string | null
+  /** Redo room from here: the place whose room is filled from where the map is clicked next. */
+  seeding: string | null
+  onSeed: (pos: Pos) => void
+  /** Finding rooms (the map waits). */
+  busy: boolean
   /** The place whose name is being typed (a new one). */
   renamingId: string | null
   onRenameEnd: () => void
@@ -166,7 +175,7 @@ function KeyLetter({ here, onChange }: { here: Here; onChange: (letter: string) 
 const trayDrag: { id: string | null } = { id: null }
 
 function PlaceMap(props: PlacesProps) {
-  const { here, places, selectedId, onSelect, onOpen, onMenu, onMapMenu, placing, onMoved, onNewAt, onSave, shift } = props
+  const { here, places, selectedId, onSelect, onOpen, onMenu, onMapMenu, placing, seeding, onMoved, onNewAt, onSave, shift } = props
   const url = useImage(here.mapImageId)
   const loaded = useImageSize(url)
   const size = here.mapImageId ? loaded : SKETCH_SIZE
@@ -249,17 +258,19 @@ function PlaceMap(props: PlacesProps) {
     window.addEventListener('pointerup', up)
   }
   // The pins on the screen, and where their labels go (clear of each other and of every marker; usePinLabels).
-  const pins = shown && size ? places.filter(p => p.mapPos).map(p => ({ place: p, at: toScreen(moving?.id === p.id ? moving.pos : p.mapPos!, size, rotation, shown) })) : []
+  // An unkeyed area (a passage Find rooms made) shows by its area alone, unless PCs are there.
+  const pins = shown && size ? places.filter(p => p.mapPos && !(isUnkeyedArea(p) && !pinPcs(locations, pcs, p.id).length)).map(p => ({ place: p, at: toScreen(moving?.id === p.id ? moving.pos : p.mapPos!, size, rotation, shown) })) : []
   const labels = usePinLabels(() => box.current, pins.map(({ place: p, at }) => ({ id: p.id, at, name: p.name, key: p.key, chips: pinPcs(locations, pcs, p.id).length, pinned: props.renamingId === p.id })))
   const actions = useContext(ConnectionActionsContext)
   return (
-    <div ref={box} tabIndex={0} aria-label="Map" className={`location-map${placing ? ' placing' : ''}${dragOver ? ' dragover' : ''}${shift ? ' shift' : ''}${linking ? ' linking' : ''}`}
+    <div ref={box} tabIndex={0} aria-label="Map" className={`location-map${placing || seeding ? ' placing' : ''}${props.busy ? ' busy' : ''}${dragOver ? ' dragover' : ''}${shift ? ' shift' : ''}${linking ? ' linking' : ''}`}
       style={{ position: 'absolute', inset: 0 }}
       data-scale={shown?.scale} data-x={shown?.x} data-y={shown?.y} data-rotation={rotation}
       onPointerDown={startPan}
       onClick={e => {
         if (panned.current) { panned.current = false; return }
         if ((e.target as HTMLElement).closest('.location-map-strip, .location-map-tools')) return
+        if (seeding) { const at = imageAt(e.clientX, e.clientY); if (at) props.onSeed(at); return }
         if (placing) {
           const p = places.find(x => x.id === placing), at = imageAt(e.clientX, e.clientY)
           if (p && at) { onMoved(p, p.mapPos); onSave(p, { mapPos: at }); props.onSelect(placing) }
@@ -268,7 +279,7 @@ function PlaceMap(props: PlacesProps) {
         onSelect(null)
       }}
       onDoubleClick={e => {
-        if (placing || (e.target as HTMLElement).closest('.map-pin, button, .location-map-strip, .map-connection, .map-connection-label')) return
+        if (placing || seeding || (e.target as HTMLElement).closest('.map-pin, .map-area, button, .location-map-strip, .map-connection, .map-connection-label')) return
         const at = imageAt(e.clientX, e.clientY)
         if (at) onNewAt(at)
       }}
@@ -288,6 +299,8 @@ function PlaceMap(props: PlacesProps) {
         onSelect(p.id)
       }}>
       {shown && size && <MapImage url={here.mapImageId ? url : null} size={size} rotation={rotation} view={shown} />}
+      {shown && size && <AreaLayer places={places} selectedId={selectedId} project={pos => toScreen(pos, size, rotation, shown)} panned={panned} passive={!!placing || !!seeding}
+        onSelect={onSelect} onOpen={onOpen} onMenu={onMenu} />}
       {shown && size && boxSize && <ConnectionLayer parentId={here.id} box={boxSize} selectedId={props.selectedConnectionId} panned={panned} img={size} taken={labels.taken}
         posOf={p => p.mapPos ? (moving?.id === p.id ? moving.pos : p.mapPos) : null}
         project={pos => toScreen(pos, size, rotation, shown)} unproject={at => toImage(at, size, rotation, shown)}
@@ -302,6 +315,8 @@ function PlaceMap(props: PlacesProps) {
       })}
       {placing && <span className="location-map-placing" style={{ position: 'absolute', left: '50%', bottom: 8, transform: 'translateX(-50%)', zIndex: 3, background: 'var(--surface)', border: '1px solid var(--border)', padding: '2px 8px', fontSize: 12 }}>
         {places.find(p => p.id === placing)?.name}: click where it goes (Esc cancels)</span>}
+      {seeding && <span className="location-map-placing" style={{ position: 'absolute', left: '50%', bottom: 8, transform: 'translateX(-50%)', zIndex: 3, background: 'var(--surface)', border: '1px solid var(--border)', padding: '2px 8px', fontSize: 12 }}>
+        {places.find(p => p.id === seeding)?.name}: click inside its room (Esc cancels)</span>}
       <MapTools view={mapView} onRotate={props.onRotate} />
     </div>
   )

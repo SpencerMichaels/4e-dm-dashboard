@@ -9,6 +9,7 @@
 // of this location shown in the pane.
 // Connections between places (location-connections.tsx) are drawn on the map, made by Shift+right drag or Connect to…,
 // and shown in the pane when selected.
+// Rooms on a battle map (location-areas.tsx): Find rooms in the ⋯, Redo room from here… and Clear room in a place's menu.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Location } from '@common/types'
@@ -31,6 +32,8 @@ import { Menu, type MenuItem } from './location-menus'
 import { ConnectionActionsContext, connectPlaces, connectionMenu, type ConnectionActions } from './location-connections'
 import { partMenuItem } from './location-part'
 import { markMenuItems } from '../story/level-mark'
+import { clearRoom, findRoomsOnMap, redoRoom } from './location-areas'
+import { areaPoints } from '@common/location-areas'
 import { useStory } from '../../hooks/use-story'
 import '../creature/statblock.css'
 import './location-map.css'
@@ -99,6 +102,11 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   const [mode, setMode] = useState<PaneMode>({ kind: 'here' })
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [placing, setPlacing] = useState<string | null>(null)
+  // Redo room from here: the place whose room is filled from the next click on the map.
+  const [seeding, setSeeding] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  // What went wrong (Find rooms found nothing, a room not found), in a dialog.
+  const [notice, setNotice] = useState<string | null>(null)
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [renumbering, setRenumbering] = useState(false)
   const [deleting, setDeleting] = useState<Location | null>(null)
@@ -146,6 +154,25 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   const pickImage = async (field: 'sceneImageId') => { const id = await window.api.image.importDialog(); if (id) onSaveHere({ [field]: id }) }
   const rotate = () => onSetMap({ mapRotation: nextRotation(here.mapRotation) || undefined })
   const pickMap = async () => { const id = await window.api.image.importDialog(); if (id) onSetMap({ mapImageId: id, mapSketch: undefined }) }
+  // Rooms on the map image (location-areas.tsx): found from the pins, redone from a click, cleared.
+  const anyArea = places.some(p => areaPoints(p))
+  const run = async (work: () => Promise<void>) => {
+    setBusy(true)
+    try { await new Promise(r => setTimeout(r, 30)); await work() }
+    catch (e) { setNotice(`Could not read the map: ${(e as Error).message}`) }
+    finally { setBusy(false) }
+  }
+  const currentPlaces = () => placesIn(useAdventureStore.getState().locations, here.id)
+  const findRoomsHere = () => {
+    const mapId = here.mapImageId
+    if (mapId) void run(async () => { if (!await findRoomsOnMap(here.id, mapId, currentPlaces())) setNotice('No rooms found on this map.') })
+  }
+  const seedRoom = (pos: Pos) => {
+    const l = seeding ? latest(seeding) : undefined
+    const mapId = here.mapImageId
+    setSeeding(null)
+    if (l && mapId) void run(async () => { if (!await redoRoom(mapId, l, pos, currentPlaces())) setNotice('No room found there.') })
+  }
 
   // Where a new place's name is typed: its row in the table, its pin on the map, else its summary.
   const renamingAt = (() => {
@@ -178,12 +205,13 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {})
   onKey.current = e => {
     if (e.key === 'Shift') setShift(true)
-    if (menu || renumbering || deleting) return
+    if (menu || renumbering || deleting || notice) return
     const t = e.target as HTMLElement
     const typing = t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable
     if (e.key === 'Escape') {
       if (typing && !t.closest('.location-picker')) return
-      if (placing) setPlacing(null)
+      if (seeding) setSeeding(null)
+      else if (placing) setPlacing(null)
       else if (mode.kind !== 'here') setMode({ kind: 'here' })
       else if (selectedId) setSelectedId(null)
       else return
@@ -242,8 +270,17 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
       ...markMenuItems('place', id, l.levelMark, 'pane', () => select(id)),
       ...(l.mapPos && map && !table ? [{ label: 'Move pin', icon: 'move', hint: 'Shift+drag', onSelect: () => { select(id); setPlacing(id) } } as MenuItem] : []),
       ...(l.mapPos ? [{ label: 'Remove from map', icon: 'map-pin-off', onSelect: () => { undo.current.push({ id, pos: l.mapPos }); void saveLocation(l, { mapPos: undefined }) } } as MenuItem] : []),
+      ...roomItems(l),
       { label: 'Delete', icon: 'trash', hint: 'Del', danger: true, separated: true, onSelect: () => setDeleting(l) },
     ]
+  }
+  // A place's room on the map image: Redo room from here (a click on the map), Clear room.
+  const roomItems = (l: Location): MenuItem[] => {
+    const items: MenuItem[] = [
+      ...(here.mapImageId && !table && anyArea ? [{ label: 'Redo room from here…', icon: 'paint-bucket', title: 'Fill its room from where you click next on the map', onSelect: () => { select(l.id); setPlacing(null); setSeeding(l.id) } }] : []),
+      ...(areaPoints(l) ? [{ label: 'Clear room', icon: 'eraser', title: 'Remove its area (Find rooms again leaves it so)', onSelect: () => void clearRoom(l) }] : []),
+    ]
+    return items.map((item, i) => i === 0 ? { ...item, separated: true } : item)
   }
   const pageMenu = (mapOnly?: boolean): MenuItem[] => [
     ...(!mapOnly && here.location ? [
@@ -257,6 +294,8 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
       ...(map ? [{ label: 'Remove map', icon: 'image-off', onSelect: () => onSetMap({ mapImageId: undefined, mapSketch: undefined, mapRotation: undefined }) }] : []),
       ...(map ? [{ label: 'Rotate', icon: 'rotate-cw', title: 'Turn the map a quarter turn clockwise', onSelect: rotate }] : []),
       ...(map ? [{ label: 'Renumber', icon: 'hash', title: 'Number the places on the map in reading order', onSelect: () => setRenumbering(true) }] : []),
+      ...(here.mapImageId ? [{ label: anyArea ? 'Find rooms again' : 'Find rooms', icon: 'paint-bucket', className: 'location-find-rooms',
+        title: anyArea ? 'Outline the rooms again from their pins (not those you redid or cleared)' : 'Outline the room of each pin on this battle map, and a place for each passage', onSelect: findRoomsHere }] : []),
     ],
   ]
 
@@ -278,7 +317,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
               <div className="location-main" style={{ flex: '1 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
                 <PlacesBox here={here} places={places} view={view} selectedId={selectedId} onSelect={select} onOpen={open}
                   onMenu={(id, x, y) => { select(id); setMenu({ kind: 'place', id, x, y }) }} onMapMenu={(x, y) => setMenu({ kind: 'page', x, y, mapOnly: true })}
-                  placing={placing} renamingId={renamingAt === 'row' || renamingAt === 'pin' ? renamingId : null} onRenameEnd={() => setRenamingId(null)}
+                  placing={placing} seeding={seeding} onSeed={seedRoom} busy={busy} renamingId={renamingAt === 'row' || renamingAt === 'pin' ? renamingId : null} onRenameEnd={() => setRenamingId(null)}
                   onSave={(l, patch) => void saveLocation(latest(l.id) ?? l, patch)} onMoved={moved} onNewAt={newAt} onNewPlace={newPlace}
                   onSetMap={onSetMap} onRotate={rotate} canSketch={!!here.location} shift={shift} onBack={here.up ? back : undefined}
                   selectedConnectionId={mode.kind === 'connection' ? mode.id : null} onConnect={(a, b) => void connect(a, b)}
@@ -291,6 +330,9 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
       </div>
       {menu && <Menu x={menu.x} y={menu.y} onClose={() => setMenu(null)} label={menu.kind === 'place' ? 'Place' : menu.kind === 'connection' ? 'Connection' : 'Location'}
         items={menu.kind === 'place' ? placeMenu(menu.id) : menu.kind === 'connection' ? (menuConnection ? connectionMenu(menuConnection, connectionActions) : []) : pageMenu(menu.mapOnly)} />}
+      {notice && <Modal title="Rooms" onClose={() => setNotice(null)} maxWidth={420} footer={<button className="btn btn-primary" autoFocus onClick={() => setNotice(null)}>OK</button>}>
+        <p style={{ margin: 0 }}>{notice}</p>
+      </Modal>}
       {renumbering && <RenumberDialog places={places} prefix={here.keyPrefix} onClose={() => setRenumbering(false)} />}
       {deleting && (
         <ConfirmDialog

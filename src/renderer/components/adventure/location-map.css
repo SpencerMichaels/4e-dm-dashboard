@@ -13,6 +13,8 @@
 .location-map-image { display: block; pointer-events: none; }
 .location-map.placing { cursor: crosshair; }
 .location-map.placing .map-pin { pointer-events: none; }
+.location-map.placing .map-area { cursor: crosshair; }
+.location-map.busy, .location-map.busy .map-area { cursor: progress; }
 .location-map.dragover { outline: 2px dashed var(--accent); outline-offset: -4px; }
 .location-map.shift .map-pin .map-pin-marker { cursor: move; }
 
@@ -37,7 +39,7 @@
 /* A pin: a round marker centred on the place, its face filling it (its banner, its map, its key or its initial) inside
    a ring, its label under it.
    Its paper and ink are fixed, not themed: pins sit on a map image, which looks the same in either theme. */
-.map-pin, .location-connections, .map-connection-label { --pin-paper: #f3ead6; --pin-ink: #2a2216; --pin-key: #8b1e10; --pin-face: #6b5a3c; }
+.map-pin, .location-connections, .location-areas, .map-connection-label { --pin-paper: #f3ead6; --pin-ink: #2a2216; --pin-key: #8b1e10; --pin-face: #6b5a3c; }
 .map-pin { position: absolute; transform: translate(-50%, -18px); display: flex; cursor: pointer; z-index: 1; }
 .map-pin:focus-visible { outline: none; }
 .map-pin:focus-visible .map-pin-label { outline: 2px solid var(--focus); }
@@ -169,3 +171,12 @@
 .location-summary .location-summary-prose:has(+ .location-facts-lines:empty) { border-bottom: none; }
 /* This location's own facts under its description in the pane (NPCs here). */
 .location-here .location-here-facts { border-top: 1px solid var(--sb-separator); }
+
+/* A place's area (its room on a battle map, Find rooms): a faint tint and outline under the pins, in the pins' ink;
+   hidden from players, dashed and grey as a hidden pin is; selected, the accent. */
+.map-area { fill: color-mix(in srgb, var(--pin-paper) 22%, transparent); stroke: var(--pin-ink); stroke-width: 1.5; stroke-opacity: 0.75;
+  stroke-linejoin: round; pointer-events: visiblePainted; cursor: pointer; }
+.map-area:hover { fill: color-mix(in srgb, var(--pin-paper) 36%, transparent); }
+.map-area.hidden-area { fill: color-mix(in srgb, #808080 14%, transparent); stroke: #6e6e6e; stroke-dasharray: 6 4; stroke-opacity: 0.8; }
+.map-area.hidden-area:hover { fill: color-mix(in srgb, #808080 24%, transparent); }
+.map-area.selected { fill: color-mix(in srgb, var(--accent) 16%, transparent); stroke: var(--accent); stroke-width: 2.5; stroke-opacity: 1; }
