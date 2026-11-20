@@ -8,6 +8,8 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import type { Connection, ConnectionArc, Location } from '@common/types'
 import { ancestorsOf, byName } from '@common/location-tree'
 import { MARKER_RADIUS } from './location-pin'
+import { lineCandidates, placeLabels, stubCandidates, type Obstacle } from '@common/label-placement'
+import { useLabelSizes } from '../shared/label-layout'
 import { arcControl, arcOf, arcPoint, arcThrough, distanceToSegment, trimCurve, connectionBetween, connectionsOf, curveTangent, directionFrom, liveConnections, mapConnections, newConnection, otherEnd, reversed, stubDirections } from '@common/location-connections'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { generateId } from '@common/utils/id'
@@ -233,8 +235,10 @@ export const SNAP = 6
  * screen-sized). A line may bend into an arc (`Connection.arc`, @common/location-connections): Shift+drag on it moves
  * the arc's point to the pointer (the curve passes through it), and released nearly straight it is straight again.
  */
-export function ConnectionLayer({ parentId, posOf, project, unproject, img, box, selectedId, draft, panned, onSelect, onMenu, onFollow }: {
+export function ConnectionLayer({ parentId, posOf, project, unproject, img, box, selectedId, draft, panned, onSelect, onMenu, onFollow, taken = [] }: {
   parentId: string | undefined
+  /** What its labels keep clear of: the pins' markers and their labels, placed first (usePinLabels). */
+  taken?: Obstacle[]
   /** A pin's place on the image (0-1; where a moving pin shows), or null for none. */
   posOf: (place: Location) => Pt | null
   /** An image point (0-1) in the map's box, and back. */
@@ -319,6 +323,15 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, box,
     onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); e.stopPropagation(); onMenu(c.id, e.clientX, e.clientY) },
   })
   const where = (id: string) => { const path = ancestorsOf(locations, id); return path.length ? ` (in ${path[path.length - 1].name})` : '' }
+  // Labels, clear of the pins' and of each other (@common/label-placement): a line's beside its middle (else its other side,
+  // else along it), a stub's past its end (else turned); with no room, left out (the line's tooltip has it).
+  const sizes = useLabelSizes(() => svg.current?.parentElement, '.map-connection-label[data-label]')
+  const placed = placeLabels([
+    ...drawn.filter(({ c }) => c.label || labelling === c.id).flatMap(({ c, p, q, mid }) => sizes[c.id] ? [{ id: c.id, full: sizes[c.id], candidates: lineCandidates(mid, curveTangent(p, q), 7), pinned: labelling === c.id }] : []),
+    ...stubs.flatMap(({ connection: c }) => { const s = stubEnds.get(c.id); return s && sizes[c.id] ? [{ id: c.id, full: sizes[c.id], candidates: stubCandidates(s.to, s.dir, 5) }] : [] }),
+  ], taken)
+  const labelStyle = (id: string, fallback: React.CSSProperties) => { const p = placed.get(id); return p ? placedStyle(p.rect) : fallback }
+  const labelForm = (id: string) => placed.get(id)?.form === 'none' ? ' none' : ''
   return <>
     <svg ref={svg} className="location-connections" aria-hidden style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }}>
       {drawn.map(({ c, pa, pb, p, q, ctl, mid, shown }) => {
@@ -331,11 +344,11 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, box,
             <path className="map-connection-line" d={d} />
             {c.oneWay && <Arrow at={mid} dir={curveTangent(p, q)} />}
             <path className="map-connection-hit" d={d} {...handlers(c)} onPointerDown={e => startBend(e, c, pa, pb)}
-              onDoubleClick={e => { e.stopPropagation(); if (!c.label) setLabelling(c.id) }} />
+              onDoubleClick={e => { e.stopPropagation(); if (!c.label) setLabelling(c.id) }}>{c.label && <title>{c.label}</title>}</path>
           </g>
         )
       })}
-      {stubs.map(({ connection: c, near }) => {
+      {stubs.map(({ connection: c, near, far }) => {
         const s = stubEnds.get(c.id)
         if (!s) return null
         const out = directionFrom(c, near.id)
@@ -344,7 +357,7 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, box,
             <Segment p={s.from} q={s.to} />
             {out !== 'both' && <Arrow at={{ x: s.from.x + s.dir.x * STUB * 0.62, y: s.from.y + s.dir.y * STUB * 0.62 }} dir={out === 'out' ? s.dir : { x: -s.dir.x, y: -s.dir.y }} />}
             <circle className="map-connection-stub-end" cx={s.to.x} cy={s.to.y} r={3.5} />
-            <line className="map-connection-hit" x1={s.from.x} y1={s.from.y} x2={s.to.x} y2={s.to.y} {...handlers(c)} />
+            <line className="map-connection-hit" x1={s.from.x} y1={s.from.y} x2={s.to.x} y2={s.to.y} {...handlers(c)}><title>{`${far.name || 'Unnamed location'}${c.label ? ` · ${c.label}` : ''}`}</title></line>
           </g>
         )
       })}
@@ -357,7 +370,7 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, box,
       })()}
     </svg>
     {drawn.map(({ c, p, q, mid }) => (c.label || labelling === c.id) && (
-      <div key={c.id} className={`map-connection-label${selectedId === c.id ? ' selected' : ''}`} data-id={c.id} style={beside(mid, curveTangent(p, q))}
+      <div key={c.id} className={`map-connection-label${selectedId === c.id ? ' selected' : ''}${labelForm(c.id)}`} data-id={c.id} data-label={c.id} style={labelStyle(c.id, beside(mid, curveTangent(p, q)))}
         onClick={handlers(c).onClick} onContextMenu={handlers(c).onContextMenu} onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
         <InPlaceText value={c.label ?? ''} autoEdit={labelling === c.id} label="Label" title="Double click to change the label"
           onCommit={label => void saveConnection(c, { label: label || undefined })} onEditEnd={() => setLabelling(null)} />
@@ -367,8 +380,8 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, box,
       const s = stubEnds.get(c.id)
       if (!s) return null
       return (
-        <div key={c.id} className={`map-connection-label map-connection-stub-label${selectedId === c.id ? ' selected' : ''}`} data-id={c.id} data-far={far.id} role="link" tabIndex={0}
-          style={past(s.to, s.dir)} title={`Go to ${far.name}${where(far.id)}${c.label ? `: ${c.label}` : ''}`}
+        <div key={c.id} className={`map-connection-label map-connection-stub-label${selectedId === c.id ? ' selected' : ''}${labelForm(c.id)}`} data-id={c.id} data-label={c.id} data-far={far.id} role="link" tabIndex={0}
+          style={labelStyle(c.id, past(s.to, s.dir))} title={`Go to ${far.name}${where(far.id)}${c.label ? `: ${c.label}` : ''}`}
           onClick={e => { e.stopPropagation(); onFollow(far.id) }} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); onFollow(far.id) } }}
           onContextMenu={handlers(c).onContextMenu} onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
           {far.name || 'Unnamed location'}{c.label && <span className="map-connection-stub-note"> · {c.label}</span>}
@@ -418,4 +431,9 @@ export function beside(mid: Pt, dir: Pt, k = 1): React.CSSProperties {
 export function past(end: Pt, dir: Pt, k = 1): React.CSSProperties {
   const side = (d: number) => d > 0.35 ? '0' : d < -0.35 ? '-100%' : '-50%'
   return scaled(end.x + dir.x * 5 * k, end.y + dir.y * 5 * k, side(dir.x), side(dir.y), k)
+}
+
+/** A label at its placed box (@common/label-placement), scaled by `k` round its top left (the storyline graph's zoom). */
+export function placedStyle(rect: { x: number; y: number }, k = 1): React.CSSProperties {
+  return k === 1 ? { left: rect.x, top: rect.y, transform: 'none' } : { left: rect.x, top: rect.y, transform: `scale(${k})`, transformOrigin: '0 0' }
 }

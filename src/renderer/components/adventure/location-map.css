@@ -35,15 +35,24 @@
    a ring, its label under it.
    Its paper and ink are fixed, not themed: pins sit on a map image, which looks the same in either theme. */
 .map-pin, .location-connections, .map-connection-label { --pin-paper: #f3ead6; --pin-ink: #2a2216; --pin-key: #8b1e10; --pin-face: #6b5a3c; }
-.map-pin { position: absolute; transform: translate(-50%, -18px); display: flex; flex-direction: column; align-items: center; cursor: pointer; z-index: 1; }
+.map-pin { position: absolute; transform: translate(-50%, -18px); display: flex; cursor: pointer; z-index: 1; }
 .map-pin:focus-visible { outline: none; }
 .map-pin:focus-visible .map-pin-label { outline: 2px solid var(--focus); }
 .map-pin-marker { width: 36px; height: 36px; box-sizing: border-box; position: relative; border-radius: 50%; background: var(--pin-paper); border: 2px solid var(--pin-ink);
   box-shadow: 0 1px 3px rgb(0 0 0 / 45%); }
 .map-pin-face { position: absolute; left: 1px; top: 1px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; overflow: hidden;
   background: var(--pin-face) center / cover no-repeat; color: var(--pin-paper); font: 700 11px var(--font-card); }
-.map-pin-label { margin-top: 1px; font: 700 11px var(--font-card); color: var(--pin-ink); background: var(--pin-paper);
+/* Its label: placed clear of every other label and marker (usePinLabels, @common/label-placement), under the marker
+   until then. Crowded, it shows its key alone (`.short`) or nothing (`.none`); the tooltip, and a hover or focus,
+   show it whole. */
+.map-pin-label { position: absolute; left: 50%; top: calc(100% + 1px); transform: translateX(-50%); font: 700 11px var(--font-card); color: var(--pin-ink); background: var(--pin-paper);
   padding: 0 4px; border-radius: 2px; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
+.map-pin-key { display: inline-flex; align-items: center; gap: 3px; }
+.map-pin-label.short .map-pin-name { position: absolute; visibility: hidden; }
+.map-pin-label.none { visibility: hidden; pointer-events: none; }
+.map-pin:is(:hover, :focus-visible) { z-index: 2; }
+.map-pin:is(:hover, :focus-visible) .map-pin-label.none { visibility: visible; }
+.map-pin:is(:hover, :focus-visible) .map-pin-label.short .map-pin-name { position: static; visibility: visible; }
 .map-pin-key { color: var(--pin-key); }
 .map-pin.selected .map-pin-marker { border-color: var(--accent); box-shadow: 0 0 0 1.5px var(--accent), 0 1px 3px rgb(0 0 0 / 45%); }
 .map-pin.selected .map-pin-label { outline: 2px solid var(--accent); }
@@ -137,6 +146,7 @@
 .map-connection-label { position: absolute; z-index: 1; font: italic 600 11px var(--font-card); color: var(--pin-ink); background: color-mix(in srgb, var(--pin-paper) 88%, transparent);
   padding: 0 4px; border-radius: 2px; white-space: nowrap; cursor: pointer; }
 .map-connection-label.selected { outline: 2px solid var(--accent); }
+.map-connection-label.none { visibility: hidden; pointer-events: none; }
 .map-connection-stub-label { font-style: normal; }
 .map-connection-stub-label:hover { text-decoration: underline; }
 .map-connection-stub-note { font-weight: 400; font-style: italic; }

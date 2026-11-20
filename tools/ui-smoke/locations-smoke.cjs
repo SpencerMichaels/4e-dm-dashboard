@@ -836,6 +836,49 @@ app.whenReady().then(async () => {
     await sleep(300)
     await screenshot('out/locations-event-story.png')
 
+
+    // ── Crowded pins: labels never overlap each other or another pin's marker; with no room, a key alone (its whole
+    // label in the tooltip and on hover), and zooming in gives them room again ──
+    const dockNames = ['Harbourmaster\'s Office', 'Net Mender\'s Loft', 'Salt Warehouse', 'Fishmonger\'s Row', 'Old Ropewalk', 'Smuggler\'s Cellar',
+      'Customs House', 'Chandlery', 'Boatwright\'s Shed', 'Tar Pits', 'Lantern Pier', 'Gull Rock Steps']
+    await js(ls => Promise.all(ls.map(l => window.api.entity.save('location', l))), [
+      loc('docks', 'Drowned Docks', { mapPos: { x: 0.2, y: 0.3 }, revealed: true, keyPrefix: 'G', mapSketch: true }),
+      ...dockNames.map((name, i) => loc(`dock${i}`, name, { parentId: 'docks', key: String(18 + i), revealed: true, mapPos: { x: 0.36 + (i % 4) * 0.09, y: 0.38 + Math.floor(i / 4) * 0.1 } })),
+    ])
+    await nav('Locations')
+    await onPage('Harrowmere')
+    await js(() => document.querySelector('.location-map-up').click())
+    await onPage('Drowned Bell')
+    await until(p => !!document.querySelector(p), 'the docks\' pin', pin('docks'))
+    await mouse(pin('docks'), 'dblclick')
+    await onPage('Drowned Docks')
+    await until(() => document.querySelectorAll('.location-map .map-pin').length === 12 && document.querySelectorAll('.location-map .map-pin-label[data-form="short"]').length > 0, 'the crowded docks, some labels short')
+    await sleep(300)
+    // Every label shown (full or short) against every other one and every other pin's marker.
+    const labelClashes = () => js(() => {
+      const shown = [...document.querySelectorAll('.location-map .map-pin')].map(p => ({ id: p.dataset.id, form: p.querySelector('.map-pin-label').dataset.form, label: p.querySelector('.map-pin-label').getBoundingClientRect(), marker: p.querySelector('.map-pin-marker').getBoundingClientRect() }))
+      const hit = (a, b) => a.left + 0.5 < b.right && b.left + 0.5 < a.right && a.top + 0.5 < b.bottom && b.top + 0.5 < a.bottom
+      const out = []
+      for (const a of shown) if (a.form !== 'none') for (const b of shown) if (a !== b) {
+        if (b.form !== 'none' && a.id < b.id && hit(a.label, b.label)) out.push(`${a.id} label over ${b.id} label`)
+        if (hit(a.label, b.marker)) out.push(`${a.id} label over ${b.id} marker`)
+      }
+      return { out, forms: shown.map(s => s.form) }
+    })
+    const crowded = await labelClashes()
+    if (crowded.out.length) fail('Labels overlap on the crowded map: ' + crowded.out.join(', '))
+    if (!crowded.forms.includes('full')) fail('No label has room for its full form on the crowded map: ' + crowded.forms.join())
+    const short = await js(() => { const p = document.querySelector('.location-map .map-pin-label[data-form="short"]').closest('.map-pin'), l = p.querySelector('.map-pin-label'); return { text: l.innerText.trim(), key: l.querySelector('.map-pin-key').textContent, title: p.title, name: getComputedStyle(l.querySelector('.map-pin-name')).visibility } })
+    if (short.text !== short.key || !/^G\d+ /.test(short.title) || short.name !== 'hidden') fail('A short label is not its key alone with its whole label in the tooltip: ' + JSON.stringify(short))
+    await screenshot('out/locations-crowded-labels.png')
+    await shot(win, 'out/locations-crowded-closeup.png', await js(() => { const rs = [...document.querySelectorAll('.location-map .map-pin')].map(p => p.getBoundingClientRect()); const x0 = Math.min(...rs.map(r => r.left)) - 90, y0 = Math.min(...rs.map(r => r.top)) - 30; return { x: Math.round(x0), y: Math.round(y0), width: Math.round(Math.max(...rs.map(r => r.right)) - x0 + 90), height: Math.round(Math.max(...rs.map(r => r.bottom)) - y0 + 40) } }))
+    // Zoomed in, the pins spread out: more labels take their full form, still none overlapping.
+    for (let i = 0; i < 3; i++) await js(() => document.querySelector('.location-map-tool[aria-label="Zoom in"]').click())
+    await sleep(400)
+    const zoomed = await labelClashes()
+    if (zoomed.out.length) fail('Labels overlap zoomed in: ' + zoomed.out.join(', '))
+    if (zoomed.forms.filter(f => f === 'full').length <= crowded.forms.filter(f => f === 'full').length) fail('Zooming in gave no label more room: ' + crowded.forms.join() + ' -> ' + zoomed.forms.join())
+    await screenshot('out/locations-crowded-zoomed.png')
     clearTimeout(timeout)
     console.log('Locations smoke passed')
     finish(0)

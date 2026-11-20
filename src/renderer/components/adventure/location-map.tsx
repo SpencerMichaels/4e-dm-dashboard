@@ -22,7 +22,8 @@ import { InPlaceText } from '../shared/InPlaceText'
 import { DragGrip, useDragReorder } from '../shared/drag-reorder'
 import { Icon } from '../shared/Icon'
 import { WarningIcon } from './level-warnings'
-import { MapImage, MapPin, SKETCH_SIZE, useImageSize } from './location-pin'
+import { MapImage, MapPin, SKETCH_SIZE, useImageSize, usePinLabels } from './location-pin'
+import type { Placement } from '@common/label-placement'
 import { MapTools, useMapView, type Pos } from './use-map-view'
 import { EncounterCell, PcChips, draggedPc, pinPcs, useActivePcs, useEncounterFacts, useUnfoundWorth, worthText } from './location-places'
 import { ConnectedTo, ConnectionActionsContext, ConnectionLayer } from './location-connections'
@@ -250,6 +251,9 @@ function PlaceMap(props: PlacesProps) {
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
   }
+  // The pins on the screen, and where their labels go (clear of each other and of every marker; usePinLabels).
+  const pins = shown && size ? places.filter(p => p.mapPos).map(p => ({ place: p, at: toScreen(moving?.id === p.id ? moving.pos : p.mapPos!, size, rotation, shown) })) : []
+  const labels = usePinLabels(() => box.current, pins.map(({ place: p, at }) => ({ id: p.id, at, name: p.name, key: p.key, chips: pinPcs(locations, pcs, p.id).length, pinned: props.renamingId === p.id })))
   const actions = useContext(ConnectionActionsContext)
   return (
     <div ref={box} tabIndex={0} aria-label="Map" className={`location-map${placing ? ' placing' : ''}${dragOver ? ' dragover' : ''}${shift ? ' shift' : ''}${linking ? ' linking' : ''}`}
@@ -287,13 +291,12 @@ function PlaceMap(props: PlacesProps) {
         onSelect(p.id)
       }}>
       {shown && size && <MapImage url={here.mapImageId ? url : null} size={size} rotation={rotation} view={shown} />}
-      {shown && size && boxSize && <ConnectionLayer parentId={here.id} box={boxSize} selectedId={props.selectedConnectionId} panned={panned} img={size}
+      {shown && size && boxSize && <ConnectionLayer parentId={here.id} box={boxSize} selectedId={props.selectedConnectionId} panned={panned} img={size} taken={labels.taken}
         posOf={p => p.mapPos ? (moving?.id === p.id ? moving.pos : p.mapPos) : null}
         project={pos => toScreen(pos, size, rotation, shown)} unproject={at => toImage(at, size, rotation, shown)}
         draft={linking && { from: linking.from, to: linking.to }} onSelect={id => actions.select(id)} onMenu={actions.menu} onFollow={actions.follow} />}
-      {shown && size && places.filter(p => p.mapPos).map(p => {
-        const at = toScreen(moving?.id === p.id ? moving.pos : p.mapPos!, size, rotation, shown)
-        return <Pin key={p.id} place={p} at={at} prefix={here.keyPrefix} dup={isDuplicateKey(dups, p.key)} selected={selectedId === p.id}
+      {pins.map(({ place: p, at }) => {
+        return <Pin key={p.id} place={p} at={at} labelAt={labels.placed.get(p.id)} prefix={here.keyPrefix} dup={isDuplicateKey(dups, p.key)} selected={selectedId === p.id}
           pcs={pinPcs(locations, pcs, p.id)} renaming={props.renamingId === p.id} onRenameEnd={props.onRenameEnd} onSave={onSave} linkTarget={linking?.over === p.id}
           onPointerDown={e => { if (!startLink(e, p)) startMove(e, p) }}
           onClick={e => { e.stopPropagation(); if (!placing) onSelect(p.id) }}
@@ -317,8 +320,10 @@ function KeyText({ place, prefix, dup, letterOnly }: { place: Location; prefix: 
   return <>{dup && <WarningIcon icon="triangle-exclamation-point" text={`Two places on this map are ${label}: give one of them another key`} />}{letterOnly ? prefix : label}</>
 }
 
-function Pin({ place, at, prefix, dup, selected, pcs, renaming, onRenameEnd, onSave, linkTarget, ...handlers }: {
+function Pin({ place, at, prefix, dup, selected, pcs, renaming, onRenameEnd, onSave, linkTarget, labelAt, ...handlers }: {
   place: Location
+  /** Where its label goes (usePinLabels). */
+  labelAt: Placement | undefined
   /** Its marker's centre (the place's point) in the map's box, in pixels. */
   at: Pos
   prefix: string | undefined
@@ -340,7 +345,7 @@ function Pin({ place, at, prefix, dup, selected, pcs, renaming, onRenameEnd, onS
     <MapPin id={place.id} name={place.name || 'Unnamed location'} x={at.x} y={at.y} faceImageId={place.sceneImageId ?? place.mapImageId}
       faceText={label || (place.name.trim()[0] ?? '?').toUpperCase()} hidden={!place.revealed} selected={selected} droptarget={dropping || linkTarget}
       tabIndex={0} role="button" aria-label={`${label ? label + ' ' : ''}${place.name}`} title={!place.revealed ? 'Hidden from players' : undefined}
-      keyText={label ? <span className="map-pin-key"><KeyText place={place} prefix={prefix} dup={dup} /></span> : undefined}
+      keyText={label ? <KeyText place={place} prefix={prefix} dup={dup} /> : undefined} fullText={`${label ? label + ' ' : ''}${place.name || 'Unnamed location'}`} labelAt={labelAt}
       label={renaming ? <InPlaceText value={place.name} autoEdit label="Name" onCommit={name => { if (name) onSave(place, { name }) }} onEditEnd={onRenameEnd} /> : undefined}
       badge={enc?.difficulty ? { color: enc.difficulty.color, title: `Encounter: level ${enc.level}, ${enc.difficulty.label}` } : enc ? { color: 'var(--muted)', title: enc.alone ? 'Skill challenge' : 'Encounter' } : undefined}
       pcs={pcs.length ? <PcChips pcs={pcs} draggable /> : null}

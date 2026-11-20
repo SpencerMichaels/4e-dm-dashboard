@@ -4,6 +4,8 @@
 
 import { forwardRef, useEffect, useLayoutEffect, useState } from 'react'
 import { rotatedSize, type MapView } from '@common/location-map'
+import { compareKeys, markerCandidates, placeLabels, type LabelRequest, type Obstacle, type Placement } from '@common/label-placement'
+import { useLabelSizes } from '../shared/label-layout'
 import { useImage } from '../../hooks/use-image'
 import { Icon } from '../shared/Icon'
 import './location-map.css'
@@ -46,8 +48,12 @@ export interface MapPinProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 
   faceText: string
   /** Its key, before its name (DM only). */
   keyText?: React.ReactNode
+  /** Its key and name as text, the tooltip when its label is short or left out. */
+  fullText?: string
   /** The label in place of the name (its name being typed). */
   label?: React.ReactNode
+  /** Where its label goes (usePinLabels): its form and its box in the map's box; before it is placed, under the marker. */
+  labelAt?: Placement
   /** Its encounter's difficulty color, a dot on the drop (DM only). */
   badge?: { color: string; title: string }
   /** Hidden from players (DM only): faded, grey, dashed, an eye-off mark. */
@@ -58,11 +64,16 @@ export interface MapPinProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 
 }
 
 export const MapPin = forwardRef<HTMLDivElement, MapPinProps>(function MapPin(
-  { id, name, x, y, faceImageId, faceText, keyText, label, badge, hidden, selected, droptarget, pcs, className, style, ...rest }, ref) {
+  { id, name, x, y, faceImageId, faceText, keyText, fullText, label, labelAt, badge, hidden, selected, droptarget, pcs, className, style, title, ...rest }, ref) {
   const url = useImage(faceImageId)
   const faceImage = useImageSize(url)
+  const form = labelAt?.form ?? 'full'
+  // Short or left out, the tooltip carries the whole label (and it shows in full on hover or focus).
+  const tip = form === 'full' ? title : [fullText ?? name, title].filter(Boolean).join(' · ')
+  // The label's box is in the map's; the pin's own box is its marker, its top left at (x - R, y - R).
+  const at = labelAt && { left: labelAt.rect.x - (x - MARKER_RADIUS), top: labelAt.rect.y - (y - MARKER_RADIUS), transform: 'none' }
   return (
-    <div ref={ref} {...rest} data-id={id} className={`map-pin${selected ? ' selected' : ''}${hidden ? ' hidden-pin' : ''}${droptarget ? ' droptarget' : ''}${className ? ' ' + className : ''}`}
+    <div ref={ref} {...rest} data-id={id} title={tip} className={`map-pin${selected ? ' selected' : ''}${hidden ? ' hidden-pin' : ''}${droptarget ? ' droptarget' : ''}${className ? ' ' + className : ''}`}
       style={{ left: x, top: y, ...style }}>
       <span className="map-pin-marker">
         {/* The centre of its image, zoomed in: the whole image shrunk into the circle is hard to make out. */}
@@ -71,10 +82,50 @@ export const MapPin = forwardRef<HTMLDivElement, MapPinProps>(function MapPin(
         {hidden && <span className="map-pin-hidden" title="Hidden from players"><Icon name="eye-off" /></span>}
       </span>
       {pcs && <span className="map-pin-chips">{pcs}</span>}
-      <span className="map-pin-label">{keyText}{label ?? <span className="map-pin-name">{name}</span>}</span>
+      <span className={`map-pin-label ${form}`} data-label={id} data-form={form} style={at}>
+        {keyText && <span className="map-pin-key" data-part="key">{keyText}</span>}
+        <span className="map-pin-name" data-part="name">{label ?? name}</span>
+      </span>
     </div>
   )
 })
+
+/** A pin to place a label for: its id, its marker's centre on the screen, how many PC chips it shows, its key (the order). */
+export interface PinLabel { id: string; at: { x: number; y: number }; chips: number; key?: string; name: string; pinned?: boolean }
+
+/** A label's padding (each side) and the gap between key and name (location-map.css `.map-pin-label`). */
+const LABEL_PAD = 4, LABEL_GAP = 3
+
+/** What a pin keeps labels off: its marker (with its badge and hidden mark), and its PCs' chips beside it. */
+export function pinObstacles(p: PinLabel): Obstacle[] {
+  const r = MARKER_RADIUS
+  const out: Obstacle[] = [{ x: p.at.x - r - 1, y: p.at.y - r - 1, w: 2 * r + 2, h: 2 * r + 2, owner: p.id }]
+  // The chips: 21px, overlapping by 5, from 11px right of the centre, 2px below the marker's top (`.map-pin-chips`).
+  if (p.chips) out.push({ x: p.at.x + 11, y: p.at.y - r + 2, w: 21 + 16 * (p.chips - 1), h: 21 })
+  return out
+}
+
+/**
+ * Where each pin's label goes on a map (@common/label-placement): under its marker if that's free, else above, right,
+ * left or off centre; crowded, the key alone; with no room even for that, none (the tooltip and a hover show it). Pins
+ * claim places in key order (then name), so labels don't jump between renders. Recomputed on every render, from the
+ * pins' screen positions: zoom, pan, a resize or a turn places them afresh at screen size. `root` holds the labels.
+ */
+export function usePinLabels(root: () => HTMLElement | null | undefined, pins: readonly PinLabel[]): { placed: Map<string, Placement>; taken: Obstacle[] } {
+  const sizes = useLabelSizes(root, '.map-pin-label[data-label]')
+  const order = [...pins].sort((a, b) => compareKeys(a.key, b.key) || a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+  const obstacles = pins.flatMap(pinObstacles)
+  const requests: LabelRequest[] = order.flatMap(p => {
+    const s = sizes[p.id]
+    if (!s) return []
+    const key = s.parts.key ?? 0, name = s.parts.name ?? 0
+    const full = { w: 2 * LABEL_PAD + key + (key && name ? LABEL_GAP : 0) + name, h: s.h }
+    return [{ id: p.id, full, short: key ? { w: 2 * LABEL_PAD + key, h: s.h } : null, candidates: markerCandidates(p.at, MARKER_RADIUS), pinned: p.pinned }]
+  })
+  const placed = placeLabels(requests, obstacles)
+  const taken: Obstacle[] = [...obstacles.map(({ owner: _, ...o }) => o), ...[...placed.values()].filter(p => p.form !== 'none').map(p => p.rect)]
+  return { placed, taken }
+}
 
 /** A sketch's size: a blank 4:3 canvas. */
 export const SKETCH_SIZE = { w: 1200, h: 900 }

@@ -28,7 +28,9 @@ import { Icon } from '../shared/Icon'
 import { InPlaceText } from '../shared/InPlaceText'
 import { MapImage } from '../adventure/location-pin'
 import { useEncounterFacts } from '../adventure/location-places'
-import { Arrow, SNAP, beside, past } from '../adventure/location-connections'
+import { Arrow, SNAP, beside, past, placedStyle } from '../adventure/location-connections'
+import { lineCandidates, placeLabels, rectAt, stubCandidates } from '@common/label-placement'
+import { useLabelSizes } from '../shared/label-layout'
 import { MapTools, useMapView, type Pos } from '../adventure/use-map-view'
 import { useEncounterXp } from '../rewards/encounter-xp'
 import { useParty } from '../treasure/treasure-data'
@@ -244,6 +246,26 @@ export function StoryGraph(props: StoryGraphProps) {
     onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); e.stopPropagation(); props.onLinkMenu(l.id, e.clientX, e.clientY) },
   })
   const unit = (v: Pos) => { const d = Math.hypot(v.x, v.y) || 1; return { x: v.x / d, y: v.y / d } }
+  // Link and stub labels, clear of the cards and of each other (@common/label-placement), at the zoom's scale: a link's
+  // beside its middle (else its other side, else along it), a stub's past its end (else turned), kept inside the box;
+  // with no room, left out (the line's tooltip has it).
+  const labelSizes = useLabelSizes(() => box.current, '.map-connection-label[data-label]')
+  const cards = shown ? rows.map(ev => { const c = project(posOf(ev)), h = scaledHalf(ev.id); return { x: c.x - h.w, y: c.y - h.h, w: 2 * h.w, h: 2 * h.h, owner: ev.id } }) : []
+  const scaledSize = (id: string) => { const s = labelSizes[id]; return s && { w: s.w * k, h: s.h * k } }
+  const inBox = boxSize ? { x: 4, y: 4, w: boxSize.w - 8, h: boxSize.h - 8 } : undefined
+  const placedLabels = placeLabels([
+    ...drawn.filter(({ l }) => l.label || props.labellingId === l.id).flatMap(({ l, p, q, mid }) => { const s = scaledSize(l.id); return s ? [{ id: l.id, full: s, candidates: lineCandidates(mid, curveTangent(p, q), 7 * k), pinned: props.labellingId === l.id }] : [] }),
+    ...stubs.flatMap(({ link: l }) => {
+      const e = stubEnds.get(l.id), s = scaledSize(l.id)
+      if (!e || !s) return []
+      const candidates = stubCandidates(e.to, e.dir, 5 * k)
+      // Last, its first place pulled inside the box (a stub near its edge).
+      if (inBox) { const r = rectAt(candidates[0], s); candidates.push({ x: Math.max(inBox.x, Math.min(inBox.x + inBox.w - s.w, r.x)), y: Math.max(inBox.y, Math.min(inBox.y + inBox.h - s.h, r.y)), ax: 0, ay: 0 }) }
+      return [{ id: l.id, full: s, candidates, bounds: inBox }]
+    }),
+  ], cards)
+  const labelAt = (id: string, fallback: React.CSSProperties) => { const p = placedLabels.get(id); return p ? placedStyle(p.rect, k) : fallback }
+  const labelForm = (id: string) => placedLabels.get(id)?.form === 'none' ? ' none' : ''
 
   return (
     <div ref={box} tabIndex={0} aria-label="Storyline" className={`location-map story-graph${shift ? ' shift' : ''}${linking ? ' linking' : ''}`}
@@ -276,7 +298,7 @@ export function StoryGraph(props: StoryGraphProps) {
                 <path className="map-connection-line" d={d} />
                 <Arrow at={{ x: cut.q.x - dir.x * 7 * k, y: cut.q.y - dir.y * 7 * k }} dir={dir} k={k} />
                 <path className="map-connection-hit" d={d} {...lineHandlers(l)} onPointerDown={e => startBend(e, l, pa, pb)}
-                  onDoubleClick={e => { e.stopPropagation(); if (!l.label) props.onLabelling(l.id) }} />
+                  onDoubleClick={e => { e.stopPropagation(); if (!l.label) props.onLabelling(l.id) }}>{l.label && <title>{l.label}</title>}</path>
               </g>
             )
           })}
@@ -303,7 +325,7 @@ export function StoryGraph(props: StoryGraphProps) {
           })()}
         </svg>
         {drawn.map(({ l, p, q, mid }) => (l.label || props.labellingId === l.id) && (
-          <div key={l.id} className={`map-connection-label story-link-label${selectedLinkId === l.id ? ' selected' : ''}`} data-id={l.id} style={beside(mid, curveTangent(p, q), k)}
+          <div key={l.id} className={`map-connection-label story-link-label${selectedLinkId === l.id ? ' selected' : ''}${labelForm(l.id)}`} data-id={l.id} data-label={l.id} style={labelAt(l.id, beside(mid, curveTangent(p, q), k))}
             {...lineHandlers(l)} onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
             <InPlaceText value={l.label ?? ''} autoEdit={props.labellingId === l.id} label="Label" title="Double click to change the label"
               onCommit={label => void saveEventLink({ ...latestLink(l), label: label || undefined })} onEditEnd={() => props.onLabelling(null)} />
@@ -314,8 +336,8 @@ export function StoryGraph(props: StoryGraphProps) {
           if (!s) return null
           const text = stubText(far, story.byId(far.partId), out)
           return (
-            <div key={l.id} className={`map-connection-label map-connection-stub-label story-stub-label${selectedLinkId === l.id ? ' selected' : ''}`} data-id={l.id} data-far={far.id}
-              role="link" tabIndex={0} style={boxSize ? inside(past(s.to, s.dir, k), s.to, s.dir, text, boxSize, k) : past(s.to, s.dir, k)} title={`Go to ${text.replace(/^from /, '')}${l.label ? `: ${l.label}` : ''}`}
+            <div key={l.id} className={`map-connection-label map-connection-stub-label story-stub-label${selectedLinkId === l.id ? ' selected' : ''}${labelForm(l.id)}`} data-id={l.id} data-label={l.id} data-far={far.id}
+              role="link" tabIndex={0} style={labelAt(l.id, boxSize ? inside(past(s.to, s.dir, k), s.to, s.dir, text, boxSize, k) : past(s.to, s.dir, k))} title={`Go to ${text.replace(/^from /, '')}${l.label ? `: ${l.label}` : ''}`}
               onClick={e => { e.stopPropagation(); props.onGo(far.id) }} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); props.onGo(far.id) } }}
               onContextMenu={lineHandlers(l).onContextMenu} onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
               {text}{l.label && <span className="map-connection-stub-note"> · {l.label}</span>}
