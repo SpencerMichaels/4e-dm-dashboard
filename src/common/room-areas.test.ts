@@ -405,3 +405,151 @@ describe('findRooms on printed maps', () => {
     expect(at(room('grey'), frac(640, 280, W, H))).toBe(false)
   })
 })
+
+// Invented reproductions of what the DM saw on real maps (2026-11-20, second review): squares cut by a diagonal or a
+// curved wall, rock a little darker than the floor past a thin broken wall, a room's corridor up to a door, the rest of
+// a room past a narrowing, closets smaller than a square.
+
+/** Each 20px square's share of floor (pixels lighter than the rock: the floor or its grid lines), by cell key. */
+function floorShares(img: RgbaImage, step = 20) {
+  const out = new Map<string, number>()
+  for (let r = 0; r < Math.floor(img.height / step); r++) for (let c = 0; c < Math.floor(img.width / step); c++) {
+    let n = 0
+    for (let y = r * step; y < (r + 1) * step; y++) for (let x = c * step; x < (c + 1) * step; x++) if (img.data[4 * (y * img.width + x)] > 150) n++
+    out.set(cellKey([c, r, 0]), n / (step * step))
+  }
+  return out
+}
+
+/** Every square at least `most` floor is the place's; none under `least` is. */
+function expectShares(res: RoomResult, img: RgbaImage, cells: Cell[] | null | undefined, most: number, least: number) {
+  const have = keys(cells)
+  let partial = 0
+  for (const [k, share] of floorShares(img)) {
+    if (share >= most) expect(have.has(k), `${k} (${share.toFixed(2)} floor)`).toBe(true)
+    if (share < least) expect(have.has(k), `${k} (${share.toFixed(2)} floor)`).toBe(false)
+    if (share >= most && share < 0.6) partial++
+  }
+  expect(res.grid).not.toBeNull()
+  return partial
+}
+
+describe('findRooms: walls off the grid', () => {
+  it('a diagonal hallway has the squares its walls cut in half', () => {
+    // A hallway four squares wide running at 45 degrees from a room in the north-west to one in the south-east; its
+    // walls (rock) cut every square along them, a third of them floor.
+    const W = 440, H = 440
+    const c = canvas(W, H)
+    c.fill([20, 20, 100, 100], FLOOR)
+    c.fill([320, 320, 100, 100], FLOOR)
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (Math.abs(x - y) <= 36 && x + y > 200 && x + y < 680) c.fill([x, y, 1, 1], FLOOR)
+    // Doors where it meets the rooms: a wall across it, a door bar in it.
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (Math.abs(x + y - 240) <= 3 && Math.abs(x - y) <= 40 && Math.abs(x - y) > 12) c.fill([x, y, 1, 1], 40)
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (Math.abs(x + y - 640) <= 3 && Math.abs(x - y) <= 40 && Math.abs(x - y) > 12) c.fill([x, y, 1, 1], 40)
+    c.grid(20)
+    const res = findRooms(c.img, { seeds: [{ id: 'NW', ...frac(70, 70, W, H) }, { id: 'SE', ...frac(370, 370, W, H) }, { id: 'hall', ...frac(220, 220, W, H) }], unkeyed: true })
+    // Only the stretch between the doors is the hallway's.
+    const hall = res.rooms.get('hall')
+    const shares = floorShares(c.img)
+    let partial = 0
+    for (const [k, share] of shares) {
+      const [col, row] = k.slice(2).split(',').map(Number), sum = (col + row + 1) * 20
+      if (sum < 270 || sum > 610) continue
+      if (share >= 0.3) expect(keys(hall).has(k), `${k} (${share.toFixed(2)} floor)`).toBe(true)
+      if (share < 0.15) expect(keys(hall).has(k), `${k} (${share.toFixed(2)} floor)`).toBe(false)
+      if (share >= 0.3 && share < 0.6) partial++
+    }
+    expect(partial).toBeGreaterThan(6)
+  })
+
+  it('a round room has the squares its curved wall cuts', () => {
+    const W = 400, H = 360
+    const c = canvas(W, H)
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if ((x - 160) ** 2 + (y - 160) ** 2 <= 92 ** 2) c.fill([x, y, 1, 1], FLOOR)
+    c.grid(20)
+    const res = findRooms(c.img, { seeds: [{ id: 'R', ...frac(160, 160, W, H) }], unkeyed: true })
+    expect(expectShares(res, c.img, res.rooms.get('R'), 0.3, 0.15)).toBeGreaterThan(4)
+  })
+
+  it('a room with a corner cut at 45 degrees has the half squares along it', () => {
+    const W = 400, H = 340
+    const c = canvas(W, H)
+    c.fill([40, 40, 240, 200], FLOOR)
+    // The north-west corner cut off along a diagonal of the grid, its wall 4px past it: the squares along it a third floor, as a thick wall leaves them.
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (x + y < 184) c.fill([x, y, 1, 1], 40)
+    c.grid(20)
+    const res = findRooms(c.img, { seeds: [{ id: 'R', ...frac(180, 150, W, H) }], unkeyed: true })
+    expect(expectShares(res, c.img, res.rooms.get('R'), 0.3, 0.15)).toBeGreaterThan(2)
+  })
+})
+
+describe('findRooms: rock, corridors and closets', () => {
+  it('never takes rock a little darker than the floor past a thin wall broken in places', () => {
+    // A room of floor on textured rock barely darker (half their difference in lightness is about the floor's
+    // tolerance), its walls a dark line 2px wide with gaps, which the work scale blurs (the House of Night's basement);
+    // the grid, 45px, printed faintly over the rock near the room too.
+    const S = 45, W = 18 * S, H = 14 * S
+    const c = canvas(W, H, 40)
+    const room: Rect = [4 * S, 3 * S, 8 * S, 6 * S]
+    const inRoom = (x: number, y: number) => x >= room[0] && x < room[0] + room[2] && y >= room[1] && y < room[1] + room[3]
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const line = x % S === 0 || y % S === 0
+      if (inRoom(x, y)) c.fill([x, y, 1, 1], line ? 160 : FLOOR)
+      else c.fill([x, y, 1, 1], line && x >= 2 * S && x < 14 * S && y >= S && y < 11 * S ? 175 : 140 + (((Math.imul(x, 73856093) ^ Math.imul(y, 19349663)) >>> 0) % 25))
+    }
+    const [rx, ry, rw, rh] = room
+    for (const [x, y, w, h] of [[rx - 2, ry - 2, rw + 4, 2], [rx - 2, ry + rh, rw + 4, 2], [rx - 2, ry - 2, 2, rh + 4], [rx + rw, ry - 2, 2, rh + 4]] as Rect[]) c.fill([x, y, w, h], 25)
+    for (const [x, y, w, h] of [[rx + 2 * S, ry - 2, 10, 2], [rx + rw, ry + 3 * S, 2, 10], [rx + 5 * S, ry + rh, 10, 2]] as Rect[]) c.fill([x, y, w, h], 150)
+    const res = findRooms(c.img, { seeds: [{ id: 'R', ...frac(rx + rw / 2, ry + rh / 2, W, H) }], unkeyed: true })
+    expect(res.grid && Math.abs(res.grid.size - S)).toBeLessThan(1)
+    // The room's 8 x 6 squares, nothing outside it.
+    const at = inside(res, W, H)
+    expect(res.rooms.get('R')).toHaveLength(48)
+    for (let y = ry + S / 2; y < ry + rh; y += S) for (let x = rx + S / 2; x < rx + rw; x += S) expect(at(res.rooms.get('R'), frac(x, y, W, H))).toBe(true)
+  })
+
+  it('a corridor out of a room, open to it, is the room\'s up to its door', () => {
+    // Room R (2x2 squares) with a stub corridor narrower than a square east to a door into a hallway between two other
+    // rooms (the manor's A16).
+    const W = 440, H = 260
+    const c = canvas(W, H)
+    c.fill([40, 40, 60, 60], GREY_FLOOR) // R
+    c.fill([100, 63, 54, 14], GREY_FLOOR) // its corridor
+    c.fill([160, 20, 40, 220], GREY_FLOOR) // the hallway, north-south
+    c.fill([154, 63, 6, 14], GREY_FLOOR); doorBar(c, [155, 63, 4, 14])
+    c.fill([240, 20, 140, 80], GREY_FLOOR); c.fill([200, 50, 40, 20], GREY_FLOOR) // room N, open to the hallway
+    c.fill([240, 160, 140, 80], GREY_FLOOR); c.fill([200, 190, 40, 20], GREY_FLOOR) // room S
+    c.grid(20)
+    const res = findRooms(c.img, { seeds: [{ id: 'R', ...frac(70, 70, W, H) }, { id: 'N', ...frac(310, 60, W, H) }, { id: 'S', ...frac(310, 200, W, H) }], unkeyed: true })
+    const at = inside(res, W, H)
+    for (const x of [110, 130]) expect(at(res.rooms.get('R'), frac(x, 70, W, H))).toBe(true)
+    expect(at(res.rooms.get('R'), frac(180, 70, W, H))).toBe(false)
+  })
+
+  it('the rest of a room past a narrowing, open to it and nothing else, is the room\'s', () => {
+    // Room L (4x4 squares) opening a square and a half wide onto a larger dead end (6x6) through a thick wall: the
+    // closing parts them; the dead end is no passage (the Chandlery's floor past its furnace).
+    const W = 380, H = 200
+    const c = canvas(W, H)
+    c.fill([20, 40, 80, 80], FLOOR)
+    c.fill([120, 20, 120, 120], FLOOR)
+    c.fill([100, 60, 20, 30], FLOOR)
+    c.grid(20)
+    const res = findRooms(c.img, { seeds: [{ id: 'L', ...frac(60, 80, W, H) }], unkeyed: true })
+    const at = inside(res, W, H)
+    for (const p of [[130, 30], [230, 130], [180, 80]]) expect(at(res.rooms.get('L'), frac(p[0], p[1], W, H))).toBe(true)
+    expect(res.unkeyed).toHaveLength(0)
+  })
+
+  it('closets smaller than a square, through a door bar, are their room\'s', () => {
+    // A room with three closets 14px across off its north wall, each through a door bar (the House of Night's G15).
+    const W = 320, H = 220
+    const c = canvas(W, H)
+    c.fill([40, 80, 240, 100], GREY_FLOOR)
+    for (const x of [63, 143, 223]) { c.fill([x, 61, 14, 14], GREY_FLOOR); c.fill([x, 75, 14, 5], GREY_FLOOR); doorBar(c, [x, 75, 14, 5]) }
+    c.grid(20)
+    const res = findRooms(c.img, { seeds: [{ id: 'R', ...frac(160, 130, W, H) }], unkeyed: true })
+    const at = inside(res, W, H)
+    for (const x of [70, 150, 230]) expect(at(res.rooms.get('R'), frac(x, 68, W, H))).toBe(true)
+  })
+})

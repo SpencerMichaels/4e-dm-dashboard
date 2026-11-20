@@ -24,9 +24,12 @@
 //    no seed (unkeyed rooms, wide halls), grown back; then what is left (corridors a square wide, which the closing
 //    shut), each at least `minSquares` squares big; kept when they are passages (`keepPassages`), then the pieces
 //    of one hallway joined where they meet across open floor (`joinPassages`). Small pockets opening onto one place
-//    alone join it (`joinPockets`: cells off a corridor, closets).
-// 6. Each square of the grid goes to the region holding most of it (at least 40%: a square mostly wall is nobody's),
-//    so the pixel regions become sets of squares, one place at most to a square.
+//    alone join it (`joinPockets`: cells off a corridor, closets), and so do a room's alcove or corridor open to it
+//    alone up to a door, and a larger dead end open to it wider than a doorway. Slivers no one has that touch one
+//    region alone are its (`fillCorners`: an acute corner's tip).
+// 6. Each square of the grid goes to the place holding most of it, if a third of it or more is floor (a square cut by
+//    a diagonal or curved wall has half its floor or less; a square mostly wall is nobody's), so the pixel regions
+//    become sets of squares, one place at most to a square.
 
 import { cellBox, cellOwnedByLattice, latticeOf, regionAt, type Cell, type GridLattice, type GridRegion, type MapGrid } from './map-grid'
 
@@ -85,6 +88,17 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
   const ruled = grid ? griddedAt(lum0, W0, H0, grid, W, H) : null
   const offGrid = ruled ? edt(ruled, W, H) : null
   const workLines = thinLines(px.l, W, H)
+  // The ground's colours: the commonest well off the grid (paper, rock, void), each a tenth of it or more.
+  const grounds: Color[] = []
+  if (offGrid) {
+    const idx: number[] = []
+    const step = Math.max(1, Math.round(Math.sqrt(N / 40000)))
+    for (let y = 0; y < H; y += step) for (let x = 0; x < W; x += step) if (offGrid[y * W + x] > (1.5 * g) ** 2) idx.push(y * W + x)
+    if (idx.length >= 4 * g * g / (step * step)) {
+      const modes = commonColors(px, idx, idx.map(() => 1))
+      for (const m of modes) if (m.weight >= 0.1 * idx.length) grounds.push(m.color)
+    }
+  }
 
   const owner = new Int32Array(N).fill(-1)
   const FIXED = -2
@@ -199,7 +213,24 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
     if (group.ruled) {
       const off = OFF_GRID * OFF_GRID * g * g
       const ground = components(N, W, H, i => !wall[i] && offGrid![i] > off)
-      for (let i = 0; i < N; i++) { const k = ground.label[i]; if (k >= 0 && (ground.border[k] || ground.size[k] > maxPixels / 4)) wall[i] = 1 }
+      const isGround = new Uint8Array(N)
+      for (let i = 0; i < N; i++) { const k = ground.label[i]; if (k >= 0 && (ground.border[k] || ground.size[k] > maxPixels / 4)) wall[i] = isGround[i] = 1 }
+      // Off the grid, what is nearer a ground colour than the floor's and joins the ground is ground too, up to the
+      // building: rock a little darker than the floor, past a thin wall the work scale blurs (House of Night's
+      // basement, 2026-11-20).
+      const unlike = grounds.filter(c => evenDistance(c, group.color) >= FLOOR_TOLERANCE / 2)
+      if (unlike.length) {
+        const like = (i: number) => { const c = colorAt(px, i), e = evenDistance(c, group.color); return unlike.some(o => evenDistance(c, o) < e) }
+        const near = components(N, W, H, i => !wall[i] && !ruled![i] && like(i))
+        const joins = new Uint8Array(near.count)
+        for (let i = 0; i < N; i++) {
+          const k = near.label[i]
+          if (k < 0 || joins[k]) continue
+          const x = i % W
+          if (near.border[k] || (x > 0 && isGround[i - 1]) || (x < W - 1 && isGround[i + 1]) || (i >= W && isGround[i - W]) || (i + W < N && isGround[i + W])) joins[k] = 1
+        }
+        for (let i = 0; i < N; i++) if (near.label[i] >= 0 && joins[near.label[i]]) wall[i] = 1
+      }
     }
     // What an earlier group or the DM has is not this group's to fill.
     for (let i = 0; i < N; i++) if (owner[i] !== -1) wall[i] = 1
@@ -324,7 +355,7 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
       const regionOfRest = new Int32Array(rest.count).fill(-1)
       const firstRest = regions
       for (let lab = 0; lab < rest.count; lab++) {
-        if (rest.border[lab] || rest.size[lab] > maxPixels || rest.size[lab] < minPixels * 0.25) continue
+        if (rest.border[lab] || rest.size[lab] > maxPixels || rest.size[lab] < minPixels * 0.15) continue
         regionOfRest[lab] = newRegion(Math.ceil(narrow) + 1)
         unkeyedRegions.push(regionOfRest[lab])
       }
@@ -350,6 +381,32 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
   if (unkeyedRegions.length) keepPassages()
   if (unkeyedRegions.length > 1) joinPassages()
   if (opts.unkeyed) joinPockets()
+  fillCorners()
+
+  /**
+   * Slivers of floor no one has that touch one region alone are its: the tip of an acute corner (a diagonal wall
+   * meeting a straight one) that growing back from a room's core never reaches, floor by a pillar.
+   */
+  function fillCorners() {
+    // By floor: a sliver is floor by the walls of the region it would join.
+    walls.forEach(({ wall }, gi) => {
+      const c = components(N, W, H, i => owner[i] === -1 && !wall[i] && (!offGrid || offGrid[i] <= (0.5 * g) ** 2))
+      const touches = new Int32Array(c.count).fill(-1)
+      for (let i = 0; i < N; i++) {
+        const k = c.label[i]
+        if (k < 0 || touches[k] === -2) continue
+        const x = i % W
+        for (const m of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) {
+          if (m < 0 || m >= N) continue
+          const o = owner[m]
+          if (o === -1) continue
+          if (o === FIXED || groupOf[o] !== gi || (touches[k] >= 0 && touches[k] !== o)) { touches[k] = -2; break }
+          touches[k] = o
+        }
+      }
+      for (let i = 0; i < N; i++) { const k = c.label[i]; if (k >= 0 && touches[k] >= 0 && !c.border[k] && c.size[k] <= CORNER * g * g) owner[i] = touches[k] }
+    })
+  }
 
   /**
    * Small pockets of floor (up to `POCKET` squares) that open onto one place alone, through a doorway or a door, are
@@ -359,19 +416,21 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
    */
   function joinPockets() {
     const doorways = doorBars(px, W, H, g, true, onLine)
-    const maxPocket = POCKET * g * g, minPocket = 0.3 * g * g
+    const maxPocket = POCKET * g * g, minPocket = 0.12 * g * g
     // What a region is a part of: its place (a place's seeds' regions are one), or itself (a passage).
     const placeOf = new Map<number, string>()
     for (const sd of seeds) if (regionOf[sd.k] >= 0) placeOf.set(regionOf[sd.k], `place:${sd.id}`)
     const partOf = (r: number) => placeOf.get(r) ?? `region:${r}`
-    type Pocket = { pixels: number[]; group: number; region: number; joined: boolean }
+    type Pocket = { pixels: number[]; group: number; region: number; joined: boolean; big?: boolean }
     const pockets: Pocket[] = []
     const count = new Float64Array(regions)
     for (let i = 0; i < N; i++) if (owner[i] >= 0) count[owner[i]]++
-    for (const r of unkeyedRegions) if (count[r] <= maxPocket) {
+    // A larger unkeyed area too, when it is a dead end open to one place, wider than a doorway, with nothing drawn
+    // between: the rest of that room, cut off where it narrowed (the Chandlery's floor past its furnace, 2026-11-20).
+    for (const r of unkeyedRegions) {
       const pixels: number[] = []
       for (let i = 0; i < N; i++) if (owner[i] === r) pixels.push(i)
-      pockets.push({ pixels, group: groupOf[r], region: r, joined: false })
+      pockets.push({ pixels, group: groupOf[r], region: r, joined: false, big: count[r] > maxPocket })
     }
     // The floor no one has, by floor (each pixel the floor whose colour it is nearest): small pieces are pockets; any
     // other piece is more floor a pocket may open onto.
@@ -415,12 +474,18 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
       for (const P of pockets) {
         if (P.joined) continue
         const { wall } = walls[P.group]
-        stamp++
         const own = P.region < 0 ? floorPiece[P.pixels[0]] : -1
+        // What it opens onto: places and passages, and other floor no one has (then it is no dead end); first without
+        // passing a door (a pocket open to one place alone is that place's however many doors it has: a room's alcove, or
+        // the corridor out of it up to a door, the manor's A16 and the House of Night's G3), then through doors.
+        // How much of its edge touches another region (a big one's opening onto its place, in pixels).
+        let touching = 0
+        const explore = (throughDoors: boolean) => {
+        stamp++
         let frontier = P.pixels.slice()
         for (const i of frontier) seen[i] = stamp
-        // What it opens onto: places and passages, and other floor no one has (then it is no dead end).
         const met = new Set<string>()
+        touching = 0
         for (let step = 0; step < reach && frontier.length; step++) {
           const next: number[] = []
           for (const j of frontier) {
@@ -429,16 +494,22 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
               if (m < 0 || m >= N || seen[m] === stamp) continue
               seen[m] = stamp
               const o = owner[m]
-              if (o >= 0 && o !== P.region) { met.add(partOf(o)); continue }
+              if (o >= 0 && o !== P.region) { met.add(partOf(o)); if (step === 0) touching++; continue }
               // The DM's squares: a place too (which one is not known here, so never the one it joins).
               if (o === FIXED) { met.add('fixed'); continue }
-              if (o !== -1 || (wall[m] && !doorways[m])) continue
+              if (o !== -1 || (wall[m] && !doorways[m]) || (!throughDoors && doorways[m])) continue
               if (!wall[m] && floorPiece[m] >= 0 && floorPiece[m] !== own && pieceGroup[floorPiece[m]] === P.group) { met.add(`floor:${floorPiece[m]}`); continue }
               next.push(m)
             }
           }
           frontier = next
         }
+        return met
+        }
+        const open = explore(false)
+        const openOne = open.size === 1 && [...open][0].startsWith('place:')
+        if (P.big && (!openOne || touching < 1.25 * g)) continue
+        const met = openOne && !P.big ? open : explore(true)
         if (met.size !== 1) continue
         const [only] = met
         if (only.startsWith('floor:') || only === 'fixed') continue
@@ -482,7 +553,7 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
     for (const r of unkeyedRegions) isUnkeyed[r] = 1
     let frontier: number[] = []
     for (let i = 0; i < N; i++) if (owner[i] >= 0 && isUnkeyed[owner[i]]) frontier.push(i)
-    for (let step = 0; step < Math.ceil(g) && frontier.length; step++) {
+    for (let step = 0; step < Math.ceil(2 * g) && frontier.length; step++) {
       const next: number[] = []
       for (const j of frontier) {
         const r = owner[j], wall = walls[groupOf[r]].wall
@@ -563,7 +634,7 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
       if (passColor.every(o => colorDistance(c, o) >= d)) nearestOwn[r]++
     }
     const ownFloor = (r: number) => nearestOwn[r] * 2 >= count[r]
-    const candidate = new Set(unkeyedRegions.filter(r => count[r] && (!ruled || onGrid[r] * 4 >= count[r]) && gridded(r) && ownFloor(r) && widest[r] >= (0.35 * g) ** 2))
+    const candidate = new Set(unkeyedRegions.filter(r => count[r] && (!ruled || onGrid[r] * 4 >= count[r]) && gridded(r) && ownFloor(r) && widest[r] >= (0.25 * g) ** 2))
     const kept = new Uint8Array(regions)
     for (let r = 0; r < regions; r++) if (!unkeyedRegions.includes(r)) kept[r] = 1
     // By floor: a passage has the floor of the rooms it leads to (another floor's colour may match the ground).
@@ -597,8 +668,21 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
     unkeyedRegions.push(...keptUnkeyed)
   }
 
-  // Squares: each to the region holding most of it, if that is at least 40% of it.
+  // Squares: each to the place holding most of it, if a third of it or more is floor (a square cut by a diagonal or
+  // curved wall has half its floor or less, and the floor of an open hall may be split between a room and a passage).
   const cellsOf: Cell[][] = Array.from({ length: regions }, () => [])
+  // A place's regions (its seeds') count together: its first region stands for them.
+  const placeRegion = Array.from({ length: regions }, (_, r) => r)
+  {
+    const first = new Map<string, number>()
+    for (const sd of seeds) {
+      const r = regionOf[sd.k]
+      if (r < 0) continue
+      const f = first.get(sd.id)
+      if (f === undefined) first.set(sd.id, r)
+      else placeRegion[r] = f
+    }
+  }
   const lattices: { k: number; l: GridLattice; box: [number, number, number, number] }[] = [
     { k: 0, l: mapGrid, box: [0, 0, W0, H0] },
     ...(mapGrid.regions ?? []).map((r, i) => ({ k: i + 1, l: r as GridLattice, box: r.box })),
@@ -612,10 +696,11 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
       const cell: Cell = [c, r, k]
       if (!cellOwnedByLattice(mapGrid, cell)) continue
       counts.clear()
-      pixelsOf(cell, i => { const o = owner[i]; if (o >= 0) counts.set(o, (counts.get(o) ?? 0) + 1) })
+      let floor = 0
+      pixelsOf(cell, i => { const o = owner[i]; if (o >= 0) { floor++; counts.set(placeRegion[o], (counts.get(placeRegion[o]) ?? 0) + 1) } })
       let best = -1, most = 0
       for (const [o, n] of counts) if (n > most) { most = n; best = o }
-      if (best >= 0 && most >= SQUARE_SHARE * full) cellsOf[best].push(cell)
+      if (best >= 0 && floor >= SQUARE_SHARE * full) cellsOf[best].push(cell)
     }
   }
   const cellArea = (cells: Cell[]) => cells.reduce((sum, c) => { const l = latticeOf(mapGrid, c[2]); return sum + l.size * l.size }, 0)
@@ -649,6 +734,12 @@ interface Opponent { l: Float32Array; a: Float32Array; b: Float32Array }
  */
 export function colorDistance(p: Color, q: Color): number {
   const dl = (p.l - q.l) * (p.l > q.l ? 0.25 : 0.5), da = p.a - q.a, db = p.b - q.b
+  return Math.sqrt(dl * dl + da * da + db * db)
+}
+
+/** Which of two colours a pixel is nearer, with lightness at half either way (`colorDistance` is the floor's view). */
+function evenDistance(p: Color, q: Color): number {
+  const dl = (p.l - q.l) * 0.5, da = p.a - q.a, db = p.b - q.b
   return Math.sqrt(dl * dl + da * da + db * db)
 }
 
@@ -691,8 +782,6 @@ function floorColors(px: Opponent, W: number, H: number, cx: number, cy: number,
   const step = Math.max(1, Math.floor(radius / 40))
   for (let y = Math.max(0, cy - radius); y <= Math.min(H - 1, cy + radius); y += step)
     for (let x = Math.max(0, cx - radius); x <= Math.min(W - 1, cx + radius); x += step) idx.push(y * W + x)
-  const BIN = 12
-  const key = (i: number) => (Math.round(px.l[i] / (2 * BIN)) * 1024 + Math.round(px.a[i] / BIN) + 512) * 1024 + Math.round(px.b[i] / BIN) + 512
   // Nearer pixels weigh more (the pin is in its room; a small room's walls, or the ground around it, fill the rest
   // of the window), pixels on the grid more again, and the room label's white and black weigh nothing.
   const sigma2 = 2 * (radius / 2) ** 2
@@ -702,6 +791,13 @@ function floorColors(px: Opponent, W: number, H: number, cx: number, cy: number,
     const x = i % W, y = (i - x) / W
     return Math.exp(-((x - cx) ** 2 + (y - cy) ** 2) / sigma2) * (ruled?.[i] ? 4 : 1)
   })
+  return commonColors(px, idx, weight)
+}
+
+/** The commonest colours of the pixels `idx` (weighted; a weight of 0 leaves one out), most common first, up to three. */
+function commonColors(px: Opponent, idx: number[], weight: number[]): { color: Color; weight: number }[] {
+  const BIN = 12
+  const key = (i: number) => (Math.round(px.l[i] / (2 * BIN)) * 1024 + Math.round(px.a[i] / BIN) + 512) * 1024 + Math.round(px.b[i] / BIN) + 512
   const out: { color: Color; weight: number }[] = []
   for (let mode = 0; mode < 3; mode++) {
     const bins = new Map<number, number>()
@@ -844,8 +940,11 @@ function doorBars(px: Opponent, W: number, H: number, g: number, thick = false, 
   return out
 }
 
+/** The largest sliver of floor that goes to the one region it touches, in squares. */
+const CORNER = 0.5
+
 /** The least share of a square a region must hold to have it. */
-const SQUARE_SHARE = 0.4
+const SQUARE_SHARE = 0.3
 
 /** A room found with a wider closing is kept when it is under this share of the one the narrowest closing found. */
 const SPLIT = 0.4
