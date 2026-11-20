@@ -184,7 +184,11 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   const pickMap = async () => { const id = await window.api.image.importDialog(); if (id) onSetMap({ mapImageId: id, mapSketch: undefined, mapGrid: undefined, mapBlocks: undefined }) }
   // Rooms on the map image (location-areas.tsx): found from the pins, painted, a part added from a click, cleared.
   const anyArea = places.some(hasSquares) || blockList.length > 0
-  const saveGrid = (mapGrid: MapGrid) => onSetMap({ mapGrid })
+  // A paint's undo restores the squares and blocks as they were before it, so anything else that rewrites them (Find
+  // rooms, a room part, Clear room, the grid, Make a place, Hidden) forgets the paints before it: an undo then would
+  // put back a stale state over the new one (the DM's G11 swapped with its hallway, 2026-11-20).
+  const forgetPaints = () => { undo.current = undo.current.filter(u => !('paint' in u)) }
+  const saveGrid = (mapGrid: MapGrid) => { forgetPaints(); onSetMap({ mapGrid }) }
   const run = async (work: () => Promise<void>) => {
     setBusy(true)
     try { await new Promise(r => setTimeout(r, 30)); await work() }
@@ -194,6 +198,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   const currentPlaces = () => placesIn(useAdventureStore.getState().locations, here.id)
   const findRoomsHere = () => {
     const mapId = here.mapImageId
+    forgetPaints()
     if (mapId) void run(async () => {
       const found = await findRoomsOnMap(mapId, currentPlaces(), here.mapGrid, blocks, saveGrid)
       if (found === null) setNotice('No grid found on this map: set one with Grid….')
@@ -204,6 +209,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
     const l = seeding ? latest(seeding) : undefined
     const mapId = here.mapImageId
     setSeeding(null)
+    forgetPaints()
     if (l && mapId) void run(async () => { if (!await addRoomPart(mapId, l, pos, currentPlaces(), here.mapGrid, blocks, saveGrid)) setNotice('No room found there.') })
   }
   // The map's grid, found if it has none yet (a guess to adjust when none shows: then Grid… opens).
@@ -237,7 +243,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
     else if (target) select(target)
   }
   // A block: Hidden, Make a place (its squares become a new place's, named at once), Delete (Ctrl+Z puts it back).
-  const blockHidden = (id: string) => blocks.save(blocks.list.map(b => b.id === id ? { ...b, revealed: b.revealed ? undefined : true } : b))
+  const blockHidden = (id: string) => { forgetPaints(); blocks.save(blocks.list.map(b => b.id === id ? { ...b, revealed: b.revealed ? undefined : true } : b)) }
   const deleteBlock = (id: string) => {
     const before = blocks.list
     if (!before.some(b => b.id === id)) return
@@ -250,6 +256,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
     if (!b || !here.mapImageId || !here.mapGrid) return
     const mapId = here.mapImageId, grid = here.mapGrid
     setPainting(false)
+    forgetPaints()
     void run(async () => {
       const l = await blockToPlace(b, here.id, mapId, grid, blocks)
       setSelectedBlock(null)
@@ -386,7 +393,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
       // Only on a battle map: one with a grid (Find rooms or Grid… gave it one).
       ...(here.mapImageId && here.mapGrid && !table ? [{ label: 'Paint squares', icon: 'paintbrush', title: 'The rooms and blocks in colours: drag from one to extend it, right drag to erase (Esc ends)', onSelect: () => void startPainting({ place: l.id }) }] : []),
       ...(here.mapImageId && here.mapGrid && !table && l.mapPos ? [{ label: 'Add a room part here…', icon: 'paint-bucket', title: 'Another room of its key: fill it from where you click next on the map', onSelect: () => { select(l.id); setPlacing(null); setPainting(false); setSeeding(l.id) } }] : []),
-      ...(hasSquares(l) ? [{ label: 'Clear room', icon: 'eraser', title: 'Remove its squares (Find rooms again leaves it so)', onSelect: () => void clearRoom(l) }] : []),
+      ...(hasSquares(l) ? [{ label: 'Clear room', icon: 'eraser', title: 'Remove its squares (Find rooms again leaves it so)', onSelect: () => { forgetPaints(); void clearRoom(l) } }] : []),
     ]
     return items.map((item, i) => i === 0 ? { ...item, separated: true } : item)
   }
