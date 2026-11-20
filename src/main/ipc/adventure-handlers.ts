@@ -1,6 +1,6 @@
 import { ipcMain, dialog, BrowserWindow } from 'electron'
 import { CMD, SYNC } from '@common/ipc-channels'
-import type { AdventureRecord, Connection, Encounter, EntityType, EventLink, Location, Npc, PlayerCharacter, StoryEvent, Treasure } from '@common/types'
+import type { AdventureRecord, Connection, Encounter, EntityType, EventLink, Location, Npc, PlayerCharacter, Quest, StoryEvent, Treasure } from '@common/types'
 import { linksOfEvent, unlinkFromEvent } from '@common/story-events'
 import { npcsMovedOnDelete, ownCreaturesOf } from '@common/npcs'
 import { parentOf, reparentOnDelete } from '@common/location-tree'
@@ -95,14 +95,14 @@ export function registerAdventureHandlers(): void {
       for (const c of connections) await store.deleteEntity('connection', c.id)
       if (connections.length) broadcastEntityUpdate('connection')
     }
-    // A story event: its links go with it; its encounter and treasure stay, in no event, keeping its Part.
+    // A story event: its links go with it; its encounter, treasure and quests stay, in no event, keeping its Part.
     if (entityType === 'event') {
       const ev = await store.getEntity('event', entityId) as StoryEvent | null
       const links = linksOfEvent(await store.listEntities('event-link') as EventLink[], entityId)
       for (const l of links) await store.deleteEntity('event-link', l.id)
       if (links.length) broadcastEntityUpdate('event-link')
-      for (const type of ['encounter', 'treasure'] as const) {
-        const held = (await store.listEntities(type) as (Encounter | Treasure)[]).filter(x => x.eventId === entityId)
+      for (const type of ['encounter', 'treasure', 'quest'] as const) {
+        const held = (await store.listEntities(type) as (Encounter | Treasure | Quest)[]).filter(x => x.eventId === entityId)
         for (const x of held) await store.saveEntity(type, unlinkFromEvent(x, ev?.partId))
         if (held.length) broadcastEntityUpdate(type)
       }

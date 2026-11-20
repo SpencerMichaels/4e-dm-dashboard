@@ -28,6 +28,7 @@ import { SectionHeader } from '../adventure/location-rows'
 import { WarningIcon } from '../adventure/level-warnings'
 import { useActivePcs } from '../adventure/location-places'
 import { useEncounterXp } from './encounter-xp'
+import { QuestEvent } from './Quests'
 import '../creature/statblock.css'
 import { askGrant, askGrantEncounter } from '../treasure/grant'
 import { encounterName, useEncounterHolders } from '../adventure/encounter-name'
@@ -287,6 +288,7 @@ function QuestRow({ quest, level, partySize }: { quest: Quest; level: number; pa
           update({ done: done || undefined })
         }} />
       <span style={fill}>{q.name || 'Unnamed quest'}</span>
+      <QuestEvent eventId={q.eventId} />
       <FollowsParty level={frames.questLevel(q)} />
       <span style={{ ...muted, whiteSpace: 'nowrap' }}>{QUEST_KIND_LABELS[q.kind]} · {num(questXp(q.kind, level, partySize) / partySize)} XP each</span>
     </div>

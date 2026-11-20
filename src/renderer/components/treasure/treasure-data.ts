@@ -82,9 +82,11 @@ export function useLiveRecord<T extends { id: string; updatedAt: string }>(recor
 
 export const useLiveTreasure = (t: Treasure) => useLiveRecord(t, 'treasure')
 
-export function createQuest(patch: Partial<Quest> & { partId: string }): Promise<unknown> {
+/** A new quest (Minor; in a Part, `partId`, or on an event, `eventId`: a story award, at the event's level). */
+export async function createQuest(patch: Partial<Quest>): Promise<Quest> {
   const q: Quest = { id: generateId(), name: 'New quest', kind: 'minor', createdAt: now(), updatedAt: now(), ...patch }
-  return window.api.entity.save('quest', q as unknown as Record<string, unknown>)
+  await window.api.entity.save('quest', q as unknown as Record<string, unknown>)
+  return q
 }
 
 

@@ -5,7 +5,8 @@
 // pane on the Story page, the first level and designed party size changed in place; the encounter builder's frame from its Part ("Part 2 · L4 · Part mark · for 4 PCs") with today's PCs beside it; (R4) a Part's plans per level ("shared with Part 2"), a slot of another
 // level's plan flagged in the plan and on Rewards, planned XP per level, and a When event's fight following the party (its chip, rated at the party's level);
 // (R5) level marks set from a menu, edited by double click and removed on a Part, an event and a place, a conflicting
-// mark's warning, no ≈XP marks, two Parts under way pinned and named on Home, and one Arc's Parts table without headers
+// mark's warning, no ≈XP marks, two Parts under way pinned and named on Home, and one Arc's Parts table without headers;
+// (R6) a quest on an event (+ Quest in its pane, at the event's level on Rewards, Done granting its reward)
 // the main commands that change Parts, never refusing (insert anywhere, move, delete leaving the content in
 // no Part, the last Part and Arc too); an adventure from before Parts migrated when it opens (through the first Story
 // migration and then Revision 2's, Parts per level becoming level marks); and (step 6) an adventure with a
@@ -808,7 +809,7 @@ app.whenReady().then(async () => {
     // ── Revision 2's R5-R6: one Arc and two Parts (the Parts table, no Arc headers), both Parts pinned while both are
     // under way; level marks set from a menu (one above the level in effect, typed in place), edited by double click and
     // removed (Delete, or Remove level mark) on a Part, an event and a place, the derived levels and chips following; a
-    // conflicting mark's warning ──
+    // conflicting mark's warning; a quest on an event (+ Quest in its pane, at its level on Rewards, Done granting) ──
     await js(async () => { const c = await window.api.adventure.create('Midnight Glass'); await window.api.adventure.open(c.id) })
     await sleep(600)
     const [g1Part] = await parts()
@@ -937,6 +938,41 @@ app.whenReady().then(async () => {
     await until(() => window.api.entity.get('location', 'cellar').then(l => !('levelMark' in l)) && document.querySelector('.location-summary .location-fact-part .level-chip')?.textContent === 'L4 · from Glasswick Manor', 'the cellar at the manor\'s level')
     if (await js(() => !!document.querySelector('.location-pin .level-mark, .location-map .level-mark'))) fail('A mark shows on a map pin')
 
+    // A quest on an event: + Quest in the ball's pane (Minor, its name typed at once), at the ball's level 2 (Part 1
+    // enters at 1); in Part 1's pane with its event; on Rewards at level 2; Done grants its reward.
+    await nav('Story')
+    await until(() => !!document.querySelector('.story-node[data-id="ball"]'), "Part 1's graph again")
+    await js(() => document.querySelector('.story-node[data-id="ball"]').click())
+    await until(() => !!document.querySelector('.story-event-quests .story-add-quest'), "the ball's Quests")
+    await js(() => document.querySelector('.story-event-quests .story-add-quest').click())
+    await until(() => document.activeElement?.getAttribute('aria-label') === 'Quest name' && !!document.activeElement.closest('.story-event-quests'), 'the new quest being named')
+    await js(() => { document.execCommand('insertText', false, 'Unmask the Countess'); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
+    await until(() => window.api.entity.list('quest').then(qs => qs.length === 1 && qs[0].name === 'Unmask the Countess' && qs[0].eventId === 'ball' && qs[0].kind === 'minor' && !('partId' in qs[0])), 'the quest on the ball')
+    const countess = (await js(() => window.api.entity.list('quest')))[0]
+    await js((n, q) => window.api.entity.save('treasure', { id: 'mask', questId: q, money: { text: 'a jeweled mask', gp: 90 }, createdAt: n, updatedAt: n }), now, countess.id)
+    // Level 2's Minor quest: 125 XP shared (DMG p. 122), 25 each for five.
+    await until(() => document.querySelector('.story-event-quests .quest-row select')?.selectedOptions[0]?.textContent === 'Minor (25 XP each)', 'the quest priced at level 2')
+    await audit('an event pane with a quest')
+    await sleep(200)
+    await screenshot('out/story-event-quest.png')
+    await js(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    await until(() => document.querySelector('.story-part-quests .quest-row .quest-event-link')?.textContent.trim() === '2 · The masked ball', "the quest in Part 1's pane with its event")
+    await nav('Rewards')
+    await until(() => !!document.querySelector('.rewards-level-row[data-level="2"]'), 'Rewards with level 2')
+    await js(() => document.querySelector('.rewards-level-row[data-level="2"]').click())
+    await until(q => !!document.querySelector(`.rewards-level .level-quest-row[data-id="${q}"] .quest-event-link`), 'the quest on Rewards at level 2', countess.id)
+    await js(() => document.querySelector('.rewards-level .level-quest-row .quest-event-link').click())
+    await until(() => document.querySelector('.story-event-pane .story-event-name')?.textContent === 'The masked ball', "the quest's event link")
+    await js(() => document.querySelector('.story-event-quests .quest-row input[type="checkbox"]').click())
+    await until(() => [...document.querySelectorAll('.grant-treasure-row')].some(r => r.textContent.includes('jeweled mask')), "the quest's reward offered")
+    await js(() => [...document.querySelectorAll('.dialog-shell button')].find(b => b.textContent.trim() === 'Grant treasure').click())
+    await until(q => Promise.all([window.api.entity.get('treasure', 'mask'), window.api.entity.get('quest', q)]).then(([t, x]) => t.found === true && x.done === true), 'the quest done, its reward granted', countess.id)
+    await nav('Rewards')
+    await until(() => !!document.querySelector('.rewards-level-row[data-level="2"]'), 'Rewards again')
+    await js(() => document.querySelector('.rewards-level-row[data-level="2"]').click())
+    await until(q => document.querySelector(`.rewards-level .level-quest-row[data-id="${q}"] input[type="checkbox"]`)?.checked === true, 'the quest done on Rewards', countess.id)
+    await sleep(200)
+    await screenshot('out/story-rewards-event-quest.png')
     if (!bellId) fail('No adventure')
     if ((await js(() => window.__confirms)).length) fail('A native confirm opened: ' + JSON.stringify(await js(() => window.__confirms)))
     if (!adventureId) fail('No adventure')

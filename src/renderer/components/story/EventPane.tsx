@@ -2,7 +2,7 @@
 // place by double click), ⋯ (its menu: story-menus.tsx; a right click on the header too), Done, its Part at the right.
 // Then its banner; its When line (edited in place; When… in its menu adds it); its notes (edited in place); one icon-led
 // line per fact it has (the places and NPCs its notes link, the events it comes after and leads to with their labels,
-// its traps); its level mark beside its number (level-mark.tsx); its encounter as the Location page shows a place's (edit in the builder, Start combat);
+// its traps); its level mark beside its number (level-mark.tsx); its encounter as the Location page shows a place's (edit in the builder, Start combat); its quests (story awards, with + in their header);
 // its treasure. A link to another event selects it (in its own Part); a right click on one offers Label… and Remove.
 
 import { useState } from 'react'
@@ -26,6 +26,8 @@ import { Menu } from '../adventure/location-menus'
 import { saveEventLink } from './story-data'
 import { LevelChip } from './level-chip'
 import { LevelMark } from './level-mark'
+import { QuestSection } from '../rewards/Quests'
+import { SectionHeader } from '../adventure/location-rows'
 
 export function Fact({ kind, icon, label, children }: { kind: string; icon: string; label: string; children: React.ReactNode }) {
   return (
@@ -115,6 +117,14 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
       </div>
     </div>
     <EncounterSection location={ev} event editing={false} />
+    <div className="stat-block-4e story-event-quests" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
+      <QuestSection eventId={ev.id} header={add => (
+        <SectionHeader title="Quests">
+          <button className="sb-icon-btn location-section-add story-add-quest" style={{ marginLeft: 'auto' }} aria-label="New quest"
+            title="A story award: a quest on this event, at its level (DMG p. 122)" onClick={add}><Icon name="plus" /></button>
+        </SectionHeader>
+      )} />
+    </div>
     <div className="stat-block-4e story-event-treasure" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5, padding: 'var(--space-2) var(--space-3)' }}>
       <TreasureSection place={{ eventId: ev.id }} label={<b className="sb-label">Treasure</b>} />
     </div>

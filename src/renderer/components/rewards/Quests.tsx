@@ -1,12 +1,17 @@
 // Quests: an XP (and treasure) reward for reaching a goal, at their derived level (@common/story-levels). Their XP comes from their kind
 // and level (`questXp`: Minor shares one monster's XP, Moderate gives each PC half a monster's, Major a whole
-// one's). Listed in their Part's pane on the Story page (not on locations: a quest is rarely tied to one place); each row's
-// reward treasure opens under it (the same treasure records, placed on the quest).
+// one's). Listed in their Part's pane on the Story page (not on locations: a quest is rarely tied to one place), and a
+// story award, a quest on an event (`Quest.eventId`, at the event's level), in its event's pane too; the Part's list
+// has its events' quests, each with its event as a link. Each row's reward treasure opens under it (the same treasure
+// records, placed on the quest).
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Quest, QuestKind } from '@common/types'
 import { QUEST_KIND_LABELS, questXp } from '@common/rules/rewards'
+import { questPart } from '@common/story'
+import { eventLabel } from '@common/story-events'
 import { useAdventureStore } from '../../stores/adventure-store'
+import { useUiStore } from '../../stores/ui-store'
 import { Icon } from '../shared/Icon'
 import { TreasureSection } from '../treasure/TreasureSection'
 import { createQuest, useLiveRecord } from '../treasure/treasure-data'
@@ -18,16 +23,18 @@ const KINDS = Object.keys(QUEST_KIND_LABELS) as QuestKind[]
 const xpEach = (kind: QuestKind, level: number, size: number) => Math.round(questXp(kind, level, size) / size).toLocaleString('en-US')
 
 /**
- * The quests of a Part at its level (the Story page's Part pane); adding one puts it in that Part. `header`:
- * under a section header of its own, with + Quest in it (the Part pane).
+ * The quests of a Part (its own and its events') or of an event (the Story page's panes); adding one puts it there
+ * (on an event: attached to it, at its level). `header`: under a section header of its own, with + Quest in it.
  */
-export function QuestSection({ partId, level, header }: { partId: string; level: number; header?: (add: () => void) => React.ReactNode }) {
+export function QuestSection({ partId, eventId, header }: { partId?: string; eventId?: string; header?: (add: () => void) => React.ReactNode }) {
   const quests = useAdventureStore(s => s.quests)
+  const events = useAdventureStore(s => s.events)
   const { partySize, questFrame } = useFrames()
+  const [made, setMade] = useState<string | null>(null)
   const shown = quests
-    .filter(q => q.partId === partId)
+    .filter(q => eventId ? q.eventId === eventId : questPart(q, events) === partId)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-  const add = () => void createQuest({ partId })
+  const add = () => void createQuest(eventId ? { eventId } : { partId }).then(q => setMade(q.id))
   return (
     <div className="quest-section" style={header ? undefined : { borderTop: '1px solid var(--sb-separator)' }}>
       {header?.(add)}
@@ -35,16 +42,32 @@ export function QuestSection({ partId, level, header }: { partId: string; level:
         <b className="sb-label">Quests</b>
         <button className="btn btn-sm" onClick={add} title="A quest: XP and treasure for reaching its goal (DMG p. 122)">+ Quest</button>
       </div>}
-      {shown.map(q => <QuestRow key={q.id} quest={q} level={questFrame(q)} partySize={partySize} />)}
-      {shown.length === 0 && <div style={{ ...small, color: 'var(--muted)', padding: '2px var(--space-2)' }}>No quests in this Part.</div>}
+      {shown.map(q => <QuestRow key={q.id} quest={q} level={questFrame(q)} partySize={partySize} showEvent={!eventId} naming={made === q.id} />)}
+      {shown.length === 0 && <div style={{ ...small, color: 'var(--muted)', padding: '2px var(--space-2)' }}>No quests</div>}
     </div>
   )
 }
 
-function QuestRow({ quest, level, partySize }: { quest: Quest; level: number; partySize: number }) {
+/** A quest's event, as a link opening it on the Story page ("2 · The flooded nave"). */
+export function QuestEvent({ eventId }: { eventId: string | undefined }) {
+  const ev = useAdventureStore(s => eventId ? s.events.find(e => e.id === eventId) : undefined)
+  const setView = useUiStore(s => s.setView)
+  if (!ev) return null
+  return (
+    <a href="#" className="quest-event-link" title={`On ${eventLabel(ev)}: it takes the event's level`} style={{ display: 'inline-flex', alignItems: 'center', gap: 3, whiteSpace: 'nowrap', overflow: 'hidden', minWidth: 0, flexShrink: 1 }}
+      onClick={e => { e.preventDefault(); setView({ type: 'story', eventId: ev.id }) }}>
+      <Icon name="zap" style={{ flexShrink: 0 }} /><span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{eventLabel(ev)}</span>
+    </a>
+  )
+}
+
+function QuestRow({ quest, level, partySize, showEvent, naming }: { quest: Quest; level: number; partySize: number; showEvent?: boolean; naming?: boolean }) {
   const [q, update] = useLiveRecord(quest, 'quest')
   const treasures = useAdventureStore(s => s.treasures)
   const [open, setOpen] = useState(false)
+  const name = useRef<HTMLInputElement>(null)
+  // A new quest's name is typed at once.
+  useEffect(() => { if (naming) { name.current?.focus(); name.current?.select() } }, [naming])
   const rewards = treasures.filter(t => t.questId === q.id).length
   const kindTitle: Record<QuestKind, string> = {
     minor: 'One monster of its level, shared by the party (DMG p. 122, RC p. 294)',
@@ -53,14 +76,16 @@ function QuestRow({ quest, level, partySize }: { quest: Quest; level: number; pa
   }
   return (
     <div className="quest-row-wrap">
-      <div className="quest-row sb-row" style={{ display: 'flex', gap: 6, alignItems: 'center', ...small }}>
+      <div className="quest-row sb-row" data-id={q.id} style={{ display: 'flex', gap: 6, alignItems: 'center', ...small }}>
         <input type="checkbox" checked={!!q.done} title="The party has completed this quest (offers its reward treasure)" aria-label="Done"
           onChange={async e => {
             const done = e.target.checked
             if (done && await askGrant({ questId: q.id }, `Grant the reward: ${q.name || 'the quest'}`) === 'cancel') return
             update({ done: done || undefined })
           }} />
-        <input className="ghost" value={q.name} onChange={e => update({ name: e.target.value })} placeholder="Quest" aria-label="Quest name" style={{ ...small, flex: 1, minWidth: 0, fontWeight: 600 }} />
+        <input ref={name} className="ghost quest-name" value={q.name} onChange={e => update({ name: e.target.value })} placeholder="Quest" aria-label="Quest name" style={{ ...small, flex: 1, minWidth: 0, fontWeight: 600 }}
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); e.currentTarget.blur() } }} />
+        {showEvent && <QuestEvent eventId={q.eventId} />}
         <select className="ghost" value={q.kind} onChange={e => update({ kind: e.target.value as QuestKind })} aria-label="Quest kind" title={kindTitle[q.kind]} style={small}>
           {KINDS.map(k => <option key={k} value={k} title={kindTitle[k]}>{QUEST_KIND_LABELS[k]} ({xpEach(k, level, partySize)} XP each)</option>)}
         </select>

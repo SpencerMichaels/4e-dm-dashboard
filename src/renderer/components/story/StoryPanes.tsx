@@ -144,7 +144,7 @@ export function PartPane({ info, onOpen, onPopout, oneShot }: { info: PartInfo; 
       </div>
     </div>
     <div className="stat-block-4e story-part-quests" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
-      <QuestSection partId={part.id} level={info.level} header={add => (
+      <QuestSection partId={part.id} header={add => (
         <SectionHeader title="Quests">
           <button className="sb-icon-btn location-section-add story-add-quest" style={{ marginLeft: 'auto' }} aria-label="New quest"
             title="A quest: XP and treasure for reaching its goal (DMG p. 122)" onClick={add}><Icon name="plus" /></button>
