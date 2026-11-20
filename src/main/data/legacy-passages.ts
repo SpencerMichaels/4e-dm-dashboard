@@ -4,7 +4,9 @@
 // touched becomes a block on the map holding it (its squares, Hidden, and `manual` when its area was painted) and its
 // record goes. One the DM renamed or used stays a place: a name other than "Passage", a key, a description, an image,
 // anything inside it, a Part or level mark, traps, or its id anywhere else in the adventure (an encounter, treasure, a
-// connection, a PC or NPC there, a note's link, an event's place).
+// connection, a PC or NPC there, a note's link, an event's place). A passage of the first Find rooms, whose outline
+// `legacy-room-outlines.ts` dropped, has no area left at all: an untouched one is deleted, being nothing but a pin on
+// floor Find rooms again makes a block of (one cleared by the DM, `manual` with no squares, is left alone).
 
 import { join, relative } from 'path'
 import { readFile, readdir } from 'fs/promises'
@@ -15,7 +17,7 @@ import { atomicWriteJson, deleteFile, listJsonFiles, readJson } from './file-io'
 
 /** A passage as Find rooms made it, its own fields untouched (references to it are checked apart). */
 export function untouchedPassage(l: Location): boolean {
-  return /^Passage( \d+)?$/.test(l.name ?? '') && !l.key && !l.description?.trim() && !l.tags?.length && hasSquares(l)
+  return /^Passage( \d+)?$/.test(l.name ?? '') && !l.key && !l.description?.trim() && !l.tags?.length && (hasSquares(l) || !l.area)
     && !l.imageId && !l.sceneImageId && !l.mapImageId && !l.mapSketch && !l.mapBlocks?.length && !l.keyPrefix
     && !l.partId && l.levelMark == null && !l.traps?.length && !l.mapSeeds?.length
 }
@@ -36,6 +38,8 @@ async function jsonFilesUnder(dir: string): Promise<string[]> {
 export interface PassageMigration {
   /** Passages made blocks (their records deleted). */
   blocks: number
+  /** Passages with no area left (their outlines dropped), deleted. */
+  dropped: number
   /** Untouched passages kept as places because something uses them (one renamed is no passage). */
   kept: number
   /** The blocks for the adventure's own map (top-level passages): the caller adds them to `Adventure.mapBlocks`. */
@@ -48,7 +52,7 @@ export interface PassageMigration {
  * searched for links too).
  */
 export async function migratePassages(adventureDir: string, locationDir: string, meta: Adventure): Promise<PassageMigration> {
-  const out: PassageMigration = { blocks: 0, kept: 0, top: [] }
+  const out: PassageMigration = { blocks: 0, dropped: 0, kept: 0, top: [] }
   const locations = new Map<string, Location>()
   for (const file of await listJsonFiles(locationDir)) {
     const l = await readJson<Location>(join(locationDir, file))
@@ -68,6 +72,7 @@ export async function migratePassages(adventureDir: string, locationDir: string,
   const gone: string[] = []
   for (const p of candidates) {
     if (text.includes(`"${p.id}"`) || text.includes(`location:${p.id}`)) { out.kept++; continue }
+    if (!p.area) { gone.push(p.id); out.dropped++; continue }
     const mapOf = p.parentId && locations.has(p.parentId) ? p.parentId : undefined
     const list = byMap.get(mapOf) ?? []
     const taken = [...list, ...(mapOf ? locations.get(mapOf)!.mapBlocks ?? [] : meta.mapBlocks ?? [])].map(b => b.id)

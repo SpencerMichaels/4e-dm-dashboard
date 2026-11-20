@@ -41,14 +41,19 @@ describe('passages migration', () => {
     write(locs, 'child', { name: 'Niche', description: '', tags: [], parentId: 'parent' })
     write(locs, 'noted', passage())
     write(locs, 'linked', passage())
-    // Without squares it is no block (left alone).
+    // Cleared by the DM (manual, no squares): no block, left alone.
     write(locs, 'empty', passage({ area: { squares: [], manual: true } }))
+    // Its outline dropped (no area at all): deleted, unless used.
+    write(locs, 'bare', passage({ area: undefined }))
+    write(locs, 'bareUsed', passage({ area: undefined }))
+    write(pcs, 'oren', { name: 'Oren', locationId: 'bareUsed' })
 
     const res = await migratePassages(adv, locs, meta)
     expect(res.blocks).toBe(4)
-    expect(res.kept).toBe(6)
-    for (const id of ['p1', 'p2', 'top', 'orphan']) expect(existsSync(join(locs, `${id}.json`))).toBe(false)
-    for (const id of ['renamed', 'keyed', 'described', 'fought', 'pc', 'npc', 'parent', 'noted', 'linked', 'empty']) expect(existsSync(join(locs, `${id}.json`))).toBe(true)
+    expect(res.dropped).toBe(1)
+    expect(res.kept).toBe(7)
+    for (const id of ['p1', 'p2', 'top', 'orphan', 'bare']) expect(existsSync(join(locs, `${id}.json`))).toBe(false)
+    for (const id of ['renamed', 'keyed', 'described', 'fought', 'pc', 'npc', 'parent', 'noted', 'linked', 'empty', 'bareUsed']) expect(existsSync(join(locs, `${id}.json`))).toBe(true)
     const crypt = read(locs, 'crypt')
     expect(crypt.mapBlocks).toHaveLength(3)
     expect(crypt.mapBlocks[0]).toEqual({ id: 'old', squares: ['9: 9'] })
@@ -61,6 +66,6 @@ describe('passages migration', () => {
     // The top-level passage and the one whose parent is gone go on the adventure's map (the caller's).
     expect(res.top.map(b => b.squares)).toEqual([['3: 1..4'], ['3: 1..4']])
     // Nothing left to do.
-    expect(await migratePassages(adv, locs, meta)).toEqual({ blocks: 0, kept: 6, top: [] })
+    expect(await migratePassages(adv, locs, meta)).toEqual({ blocks: 0, dropped: 0, kept: 7, top: [] })
   })
 })

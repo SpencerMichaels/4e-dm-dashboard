@@ -124,12 +124,13 @@ export async function openAdventure(adventureId: string): Promise<Adventure | nu
     }
     // Rooms on battle maps became sets of grid squares; their outlines are dropped (2026-11-20).
     await migrateRoomOutlines(getEntityDir(adventureId, 'location'))
-    // The passages Find rooms made became blocks on their maps, but those the DM renamed or used (2026-11-20).
-    if ((meta.mapVersion ?? 0) < 1) {
+    // The passages Find rooms made became blocks on their maps, but those the DM renamed or used (2026-11-20); version 2
+    // also deletes the untouched ones whose outlines were dropped, which version 1 left as places.
+    if ((meta.mapVersion ?? 0) < 2) {
       const passages = await migratePassages(getAdventureDir(adventureId), getEntityDir(adventureId, 'location'), meta)
       if (passages.top.length) meta.mapBlocks = [...(meta.mapBlocks ?? []), ...passages.top]
-      if (passages.blocks || passages.kept) console.log(`Passages: ${passages.blocks} made map blocks, ${passages.kept} untouched but in use, kept as places`)
-      meta.mapVersion = 1
+      if (passages.blocks || passages.dropped || passages.kept) console.log(`Passages: ${passages.blocks} made map blocks, ${passages.dropped} without squares deleted, ${passages.kept} untouched but in use, kept as places`)
+      meta.mapVersion = 2
     }
     delete meta.partyLevel
   })

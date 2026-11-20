@@ -18,7 +18,7 @@ export interface Adventure {
   mapGrid?: MapGrid
   /** Its map's blocks, like a location's `mapBlocks`. */
   mapBlocks?: MapBlock[]
-  /** 1 since the passages Find rooms made became map blocks (legacy-passages.ts, 2026-11-20). */
+  /** 1 since the passages Find rooms made became map blocks, 2 once those left without squares went too (legacy-passages.ts, 2026-11-20). */
   mapVersion?: number
   /** Its first level, where the story starts unless a level mark says otherwise (@common/story-levels). */
   startLevel?: number
