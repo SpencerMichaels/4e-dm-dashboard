@@ -150,6 +150,146 @@ describe('findRooms', () => {
   })
 })
 
+// Invented printed maps in colour, after the failures on real ones: a building on light paper as bright as its floor,
+// thin walls drawn in a colour (light, with dark outlines), light grid lines, textured floors, furniture, labels,
+// parts printed off each other's grid, a compass drawn with straight lines.
+
+type RGB = [number, number, number]
+
+function colorCanvas(w: number, h: number, seed = 1) {
+  const data = new Uint8ClampedArray(w * h * 4)
+  let state = seed
+  const rand = () => { state = (state * 1103515245 + 12345) & 0x7fffffff; return state / 0x7fffffff }
+  const set = (x: number, y: number, [r, g, b]: RGB) => {
+    if (x < 0 || y < 0 || x >= w || y >= h) return
+    const i = 4 * (y * w + x)
+    data[i] = r; data[i + 1] = g; data[i + 2] = b; data[i + 3] = 255
+  }
+  const fill = ([x, y, rw, rh]: Rect, c: RGB) => { for (let j = y; j < y + rh; j++) for (let i = x; i < x + rw; i++) set(i, j, c) }
+  /** Paper: a light, mottled yellow-brown, with faint random strokes (no grid). */
+  const paper = () => {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const n = (rand() - 0.5) * 24 + 10 * Math.sin(x / 37) * Math.cos(y / 29)
+      set(x, y, [222 + n, 200 + n, 150 + n])
+    }
+    for (let k = 0; k < (w * h) / 400; k++) {
+      const x0 = Math.floor(rand() * w), y0 = Math.floor(rand() * h), len = 4 + Math.floor(rand() * 12), horiz = rand() < 0.5
+      for (let t = 0; t < len; t++) set(horiz ? x0 + t : x0, horiz ? y0 : y0 + t, [170, 150, 110])
+    }
+  }
+  /** Floor: a base colour with per-pixel noise, and planks' light streaks when `streaks`. */
+  const floor = (r: Rect, base: RGB, streaks = false) => {
+    const [x, y, rw, rh] = r
+    for (let j = y; j < y + rh; j++) for (let i = x; i < x + rw; i++) {
+      const n = (rand() - 0.5) * 16 + (streaks && Math.floor(j / 6) % 3 === 0 ? 30 + 20 * Math.sin(i / 9) : 0)
+      set(i, j, [base[0] + n, base[1] + n, base[2] + n])
+    }
+  }
+  /** Grid lines over `r` only, `phase` pixels off the image's origin: a 1px line in `c`. */
+  const grid = (r: Rect, step: number, c: RGB, phase = 0) => {
+    const [x, y, rw, rh] = r
+    for (let j = y; j < y + rh; j++) for (let i = x; i < x + rw; i++) if ((i - phase) % step === 0 || (j - phase) % step === 0) set(i, j, c)
+  }
+  /** A wall drawn as a thin light band with dark outlines (2px tan, 1px dark either side). */
+  const thinWall = ([x, y, rw, rh]: Rect) => {
+    const vertical = rh > rw
+    fill([x, y, rw, rh], [70, 45, 30])
+    fill(vertical ? [x + 1, y, rw - 2, rh] : [x, y + 1, rw, rh - 2], [215, 180, 140])
+  }
+  /** A room label: white letters with a thick black outline, about a square across. */
+  const label = (cx: number, cy: number, s: number) => {
+    fill([cx - s / 2, cy - s / 3, s, (2 * s) / 3].map(Math.round) as Rect, [20, 20, 20])
+    fill([cx - s / 2 + 3, cy - s / 3 + 3, s / 2 - 5, (2 * s) / 3 - 6].map(Math.round) as Rect, [250, 250, 250])
+    fill([cx + 2, cy - s / 3 + 3, s / 2 - 5, (2 * s) / 3 - 6].map(Math.round) as Rect, [250, 250, 250])
+  }
+  return { img: { data, width: w, height: h } as RgbaImage, fill, paper, floor, grid, thinWall, label, rand, set }
+}
+
+const GREY: RGB = [168, 168, 170]
+const DARK_WALL: RGB = [62, 48, 40]
+
+/**
+ * A building on paper in a dark frame: dark outer walls 8px thick, two rooms of grey floor on a 30px grid of light lines, split by a
+ * thin coloured wall with a door a square wide, a long table in the east room, labels in both; a compass of straight
+ * lines on the paper; a second building printed 11px off the first's grid, with one room on wooden planks.
+ */
+function printedMap() {
+  const W = 900, H = 600, S = 30
+  const c = colorCanvas(W, H, 7)
+  c.paper()
+  // The page's dark frame, which encloses the paper (a fill of it never reaches the image's edge).
+  c.fill([0, 0, W, 14], [90, 30, 35]); c.fill([0, H - 14, W, 14], [90, 30, 35]); c.fill([0, 0, 14, H], [90, 30, 35]); c.fill([W - 14, 0, 14, H], [90, 30, 35])
+  // Building 1: outer wall [60,60]..[480,330], inside [68,68]..[472,322].
+  c.fill([60, 60, 420, 270], DARK_WALL)
+  const inside: Rect = [68, 68, 404, 254]
+  c.floor(inside, GREY)
+  c.grid(inside, S, [205, 205, 208])
+  // The split at x=270: a thin tan wall with dark outlines, a door (gap) a square wide from y=180 to 210.
+  c.thinWall([268, 68, 5, 112]); c.thinWall([268, 210, 5, 112])
+  // A long table in the east room (wood, solid), the pin on it.
+  c.fill([350, 120, 34, 150], [110, 72, 40])
+  c.label(170, 195, 34)
+  // Building 2, east, off the grid by 11px: outer wall [560,100]..[860,460]; a west room of planks and an east room of
+  // grey floor, split by a dark wall with a door.
+  c.fill([560, 100, 300, 360], DARK_WALL)
+  c.floor([568, 108, 140, 344], [176, 150, 128], true)
+  c.floor([716, 108, 136, 344], GREY)
+  c.grid([568, 108, 284, 344], S, [120, 105, 95], 11)
+  c.fill([708, 108, 8, 344], DARK_WALL)
+  c.fill([708, 260, 8, 30], GREY)
+  c.label(640, 280, 34)
+  c.label(785, 280, 34)
+  // A compass on the paper: two long straight lines and a ring.
+  c.fill([150, 380, 2, 180], [120, 95, 60]); c.fill([60, 469, 180, 2], [120, 95, 60])
+  for (let t = 0; t < 360; t++) c.set(Math.round(151 + 50 * Math.cos(t * Math.PI / 180)), Math.round(470 + 50 * Math.sin(t * Math.PI / 180)), [120, 95, 60])
+  return { ...c, W, H, S }
+}
+
+describe('findRooms on printed maps', () => {
+  const m = printedMap()
+  const { img, W, H } = m
+  const seeds = [
+    { id: 'west', ...frac(170, 195, W, H) }, // on its label
+    { id: 'east', ...frac(367, 195, W, H) }, // on the table
+    { id: 'planks', ...frac(640, 280, W, H) },
+    { id: 'grey', ...frac(785, 280, W, H) },
+  ]
+  const res = findRooms(img, { seeds, unkeyed: true })
+  const room = (id: string) => res.rooms.get(id)
+
+  it('measures a grid drawn in light lines', () => {
+    expect(res.grid).not.toBeNull()
+    expect(Math.abs(res.grid! - 30)).toBeLessThan(1.5)
+  })
+
+  it('never takes the paper around a building, light as its floor, as a room or a passage', () => {
+    for (const id of ['west', 'east', 'planks', 'grey']) expect(room(id)).toBeTruthy()
+    // The paper beside each building, and the compass.
+    for (const p of [[30, 30], [520, 200], [875, 300], [151, 470], [100, 470], [700, 540]]) {
+      for (const id of ['west', 'east', 'planks', 'grey']) expect(inside(room(id), frac(p[0], p[1], W, H))).toBe(false)
+      expect(res.unkeyed.some(u => inside(u.points, frac(p[0], p[1], W, H)))).toBe(false)
+    }
+    expect(res.unkeyed).toHaveLength(0)
+  })
+
+  it('splits rooms at a thin wall drawn in a colour, its doorway closed', () => {
+    for (const p of [[80, 80], [255, 310], [120, 300]]) expect(inside(room('west'), frac(p[0], p[1], W, H))).toBe(true)
+    for (const p of [[300, 80], [460, 310], [420, 195]]) expect(inside(room('west'), frac(p[0], p[1], W, H))).toBe(false)
+  })
+
+  it('takes in the furniture a pin sits on and the label it stands on', () => {
+    for (const p of [[300, 80], [460, 310], [367, 130], [367, 260]]) expect(inside(room('east'), frac(p[0], p[1], W, H))).toBe(true)
+    expect(inside(room('west'), frac(170, 195, W, H))).toBe(true)
+  })
+
+  it('fills a textured floor whole, on a part printed off the other\'s grid', () => {
+    for (const p of [[575, 115], [700, 445], [640, 200]]) expect(inside(room('planks'), frac(p[0], p[1], W, H))).toBe(true)
+    for (const p of [[730, 115], [845, 445]]) expect(inside(room('grey'), frac(p[0], p[1], W, H))).toBe(true)
+    expect(inside(room('planks'), frac(800, 280, W, H))).toBe(false)
+    expect(inside(room('grey'), frac(640, 280, W, H))).toBe(false)
+  })
+})
+
 describe('outlines', () => {
   it('traces a shape\'s outer boundary along pixel edges, ignoring holes', () => {
     // An L of 3x3 with a hole in the middle of its square part.
