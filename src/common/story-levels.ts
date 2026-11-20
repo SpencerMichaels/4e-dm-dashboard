@@ -318,8 +318,8 @@ export const newMarkLevel = (inEffect: number): number => clampLevel(inEffect + 
  */
 export function markWarningText(w: LevelWarning, names: SourceNames = {}): string {
   if (w.reason === 'below-holder' && w.from.kind === 'place') {
-    return `Level ${w.mark} is below level ${w.inEffect} of ${names.place?.(w.from.locationId) || 'the place holding it'}, which holds it`
+    return `Level ${w.mark} is below level ${w.inEffect} of ${names.place?.(w.from.locationId) || 'the place holding it'}, which holds it: raise it, or remove the mark`
   }
   const from = w.from.kind === 'start' ? 'the adventure\'s start' : levelSourceText(w.from, names)
-  return `Level ${w.mark} is below level ${w.inEffect}, already in effect here (${from})`
+  return `Level ${w.mark} is below level ${w.inEffect}, already in effect here (${from}): raise it, or remove the mark`
 }

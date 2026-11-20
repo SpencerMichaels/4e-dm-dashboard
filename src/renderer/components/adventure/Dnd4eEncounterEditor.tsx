@@ -36,6 +36,7 @@ import { capitalize } from '@common/utils/format'
 import { isActivePc, partyLevel as derivePartyLevel } from '@common/rules/party'
 import '../creature/statblock.css'
 import { InPlaceText } from '../shared/InPlaceText'
+import { WarningIcon } from './level-warnings'
 import { ownName, useEncounterHolders } from './encounter-name'
 import type { Npc } from '@common/types'
 import { encounterRowName, npcCreatureRef } from '@common/npcs'
@@ -630,7 +631,8 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
                   <RowCells>
                     <RowName name={info.name} original={ec.overrideName || info.name} renamed={!!ec.overrideName}
                       onRename={name => renameCreature(key, name)}
-                      warning={outOfRange && <span title={`${levelDelta > 0 ? '+' : ''}${levelDelta} levels from party — DMG recommends ±4`} style={{ color: 'var(--danger)', display: 'inline-flex', flexShrink: 0 }}><Icon name="triangle-exclamation-point" /></span>} />
+                      warning={outOfRange && <WarningIcon icon="triangle-exclamation-point"
+                        text={`${Math.abs(levelDelta)} levels ${levelDelta > 0 ? 'above' : 'below'} the party: the DMG recommends monsters within 4 levels of it. Step its level toward the party's, or pick another monster`} />} />
                     <LevelStepper level={level} adjusted={adjust !== 0} canDown={adjust > -5} canUp={adjust < 5}
                       title={adjust ? `Base level ${level - adjust}, adjusted ${adjust > 0 ? '+' : ''}${adjust}` : undefined}
                       onStep={d => setLevelAdjust(key, Math.max(-5, Math.min(5, adjust + d)))} />

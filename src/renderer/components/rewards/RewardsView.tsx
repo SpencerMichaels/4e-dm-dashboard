@@ -125,7 +125,7 @@ export function RewardsView({ initialLevel }: { initialLevel?: number }) {
                   style={{ ...SUBGRID, alignItems: 'center', cursor: 'pointer', padding: '3px var(--space-2)', background: on ? 'var(--active)' : undefined }}>
                   <span className="rewards-cell-level" title={`Level ${level}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>{level}
                     {s.slotMismatches.length > 0 && <WarningIcon icon="triangle-exclamation-point"
-                      text={`${plural(s.slotMismatches.length, 'treasure', 'treasures')} at level ${level} ${s.slotMismatches.length === 1 ? 'fills' : 'fill'} a slot of another level's plan (a level mark moved ${s.slotMismatches.length === 1 ? 'it' : 'them'})`} />}
+                      text={`${plural(s.slotMismatches.length, 'treasure', 'treasures')} at level ${level} ${s.slotMismatches.length === 1 ? 'fills' : 'fill'} a slot of another level's plan (a level mark moved ${s.slotMismatches.length === 1 ? 'it' : 'them'}): empty the slot, or move the treasure back`} />}
                   </span>
                   <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {s.parts.length ? s.parts.map((p, i) => <span key={p.part.id}>{i > 0 && ', '}<a href="#" className="rewards-part-link" title={`Open ${partLabel(p)} on the Story page (${levelsText(p.minLevel, p.maxLevel)})`}
@@ -136,7 +136,7 @@ export function RewardsView({ initialLevel }: { initialLevel?: number }) {
                   <Counts className="rewards-cell-items" counts={o.items} level={level} budgetNote={s.budgetNote}
                     unit={n => n === 1 ? 'magic item' : 'magic items'} />
                   <Counts className="rewards-cell-gold" counts={o.gp} level={level} budgetNote={s.budgetNote} gp
-                    note={s.potions > POTION_GUIDE ? <WarningIcon icon="triangle-exclamation-point" text={`${s.potions} potions at level ${level}: the DMG suggests about three to five a level (p. 126)`} /> : undefined} />
+                    note={s.potions > POTION_GUIDE ? <WarningIcon icon="triangle-exclamation-point" text={`${s.potions} potions at level ${level}: the DMG suggests about three to five a level (p. 126); fewer potions, or other treasure in their place`} /> : undefined} />
                   <span className="rewards-cell-encounters" title={`${o.encounters.done} of the ${o.encounters.planned} ${o.encounters.planned === 1 ? 'encounter' : 'encounters'} planned at level ${level} done${s.followsParty.encounters ? `; ${s.followsParty.encounters} ${s.followsParty.encounters === 1 ? 'follows' : 'follow'} the party (fought at its level, counted here)` : ''}`}>
                     {o.encounters.done} / {o.encounters.planned}
                   </span>

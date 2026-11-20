@@ -120,6 +120,7 @@ app.whenReady().then(async () => {
     await sleep(300)
     await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim().endsWith('Home')).click())
     await until(() => document.querySelectorAll('.home-party .level-warning svg').length === 1, "the session board with the squire's level warning")
+    if (!/levels? (below|above) the party: see Making Things Level \(DMG2 p\. 34\)$/.test(await js(() => document.querySelector('.home-party .level-warning').title))) throw new Error('The level warning does not say what to do: ' + await js(() => document.querySelector('.home-party .level-warning').title))
     if (!await js(() => document.querySelector('.home-party .sb-name').textContent === 'Party (Level 4)')) throw new Error('The party heading does not show the party level')
     if (!await js(() => document.querySelector('.home-party .sb-header').textContent.endsWith('2 Players'))) throw new Error('The party heading does not show the player count')
     await screenshot('out/home.png')
@@ -705,7 +706,7 @@ app.whenReady().then(async () => {
     await sleep(300)
     await screenshot('out/encounter-template.png')
     // A creature's level warning comes after its name, and renaming a warned creature gives a usable field.
-    const warningAfter = await js(() => { const n = [...document.querySelectorAll('.encounter-creatures .row-name')].find(n => n.textContent.includes('Moss Troll')); const w = n?.querySelector('span[title*="levels from party"]'); return n && w && w.getBoundingClientRect().left >= n.firstElementChild.getBoundingClientRect().right - 1 })
+    const warningAfter = await js(() => { const n = [...document.querySelectorAll('.encounter-creatures .row-name')].find(n => n.textContent.includes('Moss Troll')); const w = n?.querySelector('.level-warning[title*="the party: the DMG recommends monsters within 4 levels"]'); return n && w && w.getBoundingClientRect().left >= n.firstElementChild.getBoundingClientRect().right - 1 })
     if (!warningAfter) throw new Error('The level warning is not after the name')
     // The count is a stepper like the level (no number field): the knifers go 2 -> 3 -> 2.
     if (await js(() => !!document.querySelector('.encounter-creatures input[type="number"]'))) throw new Error('The encounter list still has a number field')

@@ -28,6 +28,7 @@ export function PartyLevelWarning({ pcs }: { pcs: PlayerCharacter[] }) {
   const lines = [
     differ ? `Levels differ: ${leveled.map(pc => `${name(pc)} ${pcLevel(pc)}`).join(', ')}` : '',
     unleveled.length ? `No level: ${unleveled.map(name).join(', ')}` : '',
+    'Set levels on the PCs page',
   ].filter(Boolean)
   return <WarningIcon icon={differ ? 'triangle-exclamation-point' : 'circle-question-mark'} text={lines.join('\n')} />
 }
@@ -36,8 +37,8 @@ export function PartyLevelWarning({ pcs }: { pcs: PlayerCharacter[] }) {
 export function PcLevelWarning({ pc, partyLevel }: { pc: PlayerCharacter; partyLevel: number | undefined }) {
   if (!isActivePc(pc)) return null
   const level = pcLevel(pc)
-  if (level == null) return <WarningIcon icon="circle-question-mark" text="No level" />
+  if (level == null) return <WarningIcon icon="circle-question-mark" text="No level: import its character sheet, or set its level on the PCs page" />
   if (partyLevel == null || level === partyLevel) return null
   const gap = Math.abs(level - partyLevel)
-  return <WarningIcon icon="triangle-exclamation-point" text={`${gap} level${gap > 1 ? 's' : ''} ${level < partyLevel ? 'below' : 'above'} the party`} />
+  return <WarningIcon icon="triangle-exclamation-point" text={`${gap} level${gap > 1 ? 's' : ''} ${level < partyLevel ? 'below' : 'above'} the party: see Making Things Level (DMG2 p. 34)`} />
 }

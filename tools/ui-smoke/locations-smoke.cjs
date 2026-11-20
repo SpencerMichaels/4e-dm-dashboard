@@ -222,8 +222,11 @@ app.whenReady().then(async () => {
     await typeInPlace('T3')
     await until(() => window.api.entity.get('location', 'inn').then(l => l.key === '3'), 'the key saved without its letter')
     await until(() => document.querySelectorAll('.location-table .location-key .level-warning').length === 2, 'the duplicate key warnings')
+    // Every warning says what is wrong and what to do, in its tooltip.
+    const warningTitles = await js(() => [...document.querySelectorAll('.level-warning')].map(w => w.title))
+    if (!warningTitles.length || !warningTitles.every(t => t === 'Two places on this map are T3: give one of them another key')) fail('A warning without its tooltip: ' + JSON.stringify(warningTitles))
     // The map's key letter, before + Place: double click to change it, one letter upper-cased; the keys follow. A letter
-    // another map has is flagged, not refused; anything but one letter puts it back.
+    // another map has is fine (books reuse letters across maps): no warning; anything but one letter puts it back.
     if (await js(() => document.querySelector('.location-key-letter')?.textContent) !== 'T') fail('The key letter is not shown')
     await mouse('.location-key-letter .location-key', 'dblclick')
     await until(() => document.activeElement?.getAttribute('aria-label') === 'Key letter', 'the key letter being edited')
@@ -234,14 +237,16 @@ app.whenReady().then(async () => {
     await shot(win, 'out/locations-key-letter.png', await js(() => { const r = document.querySelector('.location-places-box').getBoundingClientRect(); return { x: Math.round(r.right - 260), y: Math.round(r.top), width: 260, height: 90 } }))
     await mouse('.location-key-letter .location-key', 'dblclick')
     await typeInPlace('C')
-    await until(() => !!document.querySelector('.location-key-letter .level-warning'), 'the shared letter flagged')
+    await until(() => window.api.entity.get('location', 'town').then(l => l.keyPrefix === 'C'), "a letter the chapel's map has too, kept")
+    await sleep(200)
+    if (await js(() => !!document.querySelector('.location-key-letter .level-warning, .location-map-corner .level-warning'))) fail('A key letter another map has is still flagged')
     await mouse('.location-key-letter .location-key', 'dblclick')
     await typeInPlace('TT')
     await sleep(300)
     if ((await get('town')).keyPrefix !== 'C') fail('More than one letter changed the key letter')
     await mouse('.location-key-letter .location-key', 'dblclick')
     await typeInPlace('T')
-    await until(() => window.api.entity.get('location', 'town').then(l => l.keyPrefix === 'T' && !document.querySelector('.location-key-letter .level-warning')), 'the key letter back')
+    await until(() => window.api.entity.get('location', 'town').then(l => l.keyPrefix === 'T'), 'the key letter back')
     // In the table too a click outside its rows deselects.
     await js(() => document.querySelector('.location-row[data-id="market"]').click())
     await until(() => !!document.querySelector('.location-summary'), 'the market selected in the table')

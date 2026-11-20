@@ -148,16 +148,13 @@ export function PlacesBox(props: PlacesProps) {
 
 /**
  * The map's key letter ("T" of T1, T2, …), before + Place: double click to change it (one letter, A-Z, upper-cased;
- * anything else puts it back). Places store their numbers alone, so their keys follow. Letters are picked distinct
- * across the adventure (nextKeyPrefix) so a key names one place; one another map has too is flagged, as a key used twice is.
+ * anything else puts it back). Places store their numbers alone, so their keys follow. A new map takes a letter no
+ * other map has (nextKeyPrefix), but any letter may be shared: books reuse them (a town's A-F, a manor's A1-A17).
  */
 function KeyLetter({ here, onChange }: { here: Here; onChange: (letter: string) => void }) {
-  const locations = useAdventureStore(s => s.locations)
   const letter = here.keyPrefix ?? ''
-  const other = letter ? locations.find(l => l.id !== here.id && l.keyPrefix?.toUpperCase() === letter.toUpperCase()) : undefined
   return (
     <span className="location-key-letter">
-      {other && <WarningIcon icon="triangle-exclamation-point" text={`${other.name || 'Another place'}'s map has ${letter} too`} />}
       <InPlaceText className="location-key" value={letter} label="Key letter" title={`Key letter${letter ? ` (${letter}1, ${letter}2, …)` : ''}: double click to change`}
         shown={letter || <span style={{ color: 'var(--muted)' }}>–</span>}
         onCommit={text => { const c = text.toUpperCase(); if (/^[A-Z]$/.test(c)) onChange(c) }} />
