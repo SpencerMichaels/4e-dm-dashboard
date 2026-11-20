@@ -1,5 +1,3 @@
-import type { PartTreasure } from './treasure'
-
 export interface Adventure {
   id: string
   name: string
@@ -14,13 +12,15 @@ export interface Adventure {
   mapImageId?: string
   /** Its map turned clockwise in quarter turns, like a location's `mapRotation`. */
   mapRotation?: number
-  /** The first Part's level: each Part's level is this plus its place in the order (@common/story). */
+  /** Its first level, where the story starts unless a level mark says otherwise (@common/story-levels). */
   startLevel?: number
   /** The party size it's designed for (information only: the session's party is the active PCs). */
   partySize?: number
+  /** The story's data version: 2 since Parts carry no level (legacy-story-v2.ts converts older adventures). */
+  storyVersion?: number
 }
 
-/** A folder over consecutive Parts: a name and notes. One file each in `arcs/`. */
+/** A book or module-sized folder of Parts: a name, notes, and optionally the level-up that ends it. One file each in `arcs/`. */
 export interface Arc {
   id: string
   name: string
@@ -34,22 +34,19 @@ export interface Arc {
 }
 
 /**
- * One level of the story. Its level is the adventure's `startLevel` plus its index in the order, its number ("Part 2")
- * that index plus one, so the Parts cover one unbroken run of levels by construction (@common/story). One file each in
- * `parts/`.
+ * A grouping of story content, with no level of its own: its levels come from level marks (@common/story-levels). Parts
+ * keep reading order (Arc order, then their order within it) but may run side by side in play. One file each in `parts/`.
  */
 export interface Part {
   id: string
-  /** The Arc holding it; an Arc's Parts are consecutive. */
-  arcId: string
+  /** The Arc holding it; none after its Arc was deleted. */
+  arcId?: string
   name: string
   notes?: string
-  /** Its place in the order (sorted; the values need not be contiguous). */
+  /** Its place among its Arc's Parts (sorted; the values need not be contiguous). */
   order: number
   /** "Level N from here": its entry level (@common/story-levels). */
   levelMark?: number
-  /** How its level's treasure is budgeted (was a level plan, `levels/<n>.json`). */
-  treasure?: PartTreasure
   createdAt: string
   updatedAt: string
 }
@@ -212,8 +209,9 @@ export type EntityType =
   | 'template'
   | 'theme'
   | 'challenge'
-  // Treasure, quests, and the story's Arcs and Parts
+  // Treasure, quests, per-level plans, and the story's Arcs and Parts
   | 'treasure'
+  | 'level'
   | 'quest'
   | 'arc'
   | 'part'

@@ -65,6 +65,7 @@ export const ENTITY_DIRS: Record<EntityType, string> = {
   npc: 'npcs',
   event: 'events',
   'event-link': 'event-links',
+  level: 'levels',
 }
 
 /** Where an adventure refers to each record type: encounter rows (and their templates and themes), NPCs' linked creatures, traps, PC diseases, treasure items, encounter skill challenges. */

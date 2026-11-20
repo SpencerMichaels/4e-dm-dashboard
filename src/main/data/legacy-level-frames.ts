@@ -23,7 +23,7 @@
 import { existsSync } from 'fs'
 import { readdir, rename, writeFile } from 'fs/promises'
 import { join } from 'path'
-import type { Arc, Encounter, Location, Part, PartTreasure, PlayerCharacter, Quest, Treasure } from '@common/types'
+import type { Arc, Encounter, Location, Part, PlayerCharacter, Quest, Treasure, TreasurePlan } from '@common/types'
 import { ENTITY_DIRS } from '@common/adventure-records'
 import { isActivePc, partyLevel } from '@common/rules/party'
 import { DEFAULT_PARTY_SIZE } from '@common/story'
@@ -32,7 +32,9 @@ import { atomicWriteJson, listJsonFiles, readJson } from './file-io'
 type OldEncounter = Encounter & { level?: number; partySize?: number }
 type OldQuest = Omit<Quest, 'partId'> & { partId?: string; level?: number }
 type OldTreasure = Treasure & { level?: number }
-interface OldPlan { id: string; level: number; treasure?: PartTreasure }
+interface OldPlan { id: string; level: number; treasure?: TreasurePlan }
+/** A Part as this migration wrote it (2026-11-19): with its level's treasure plan, which legacy-story-v2.ts moves back out. */
+type PartV1 = Part & { arcId: string; treasure?: TreasurePlan }
 
 /** The ids the migration gives the Arc and the Part at a level, fixed so a rerun writes the same files. */
 export const MIGRATED_ARC_ID = 'arc-1'
@@ -121,7 +123,7 @@ export async function migrateLevelFrames(adventureDir: string, at = new Date().t
   await atomicWriteJson(join(dir('arc'), `${arc.id}.json`), arc)
   for (let level = startLevel; level <= lastLevel; level++) {
     const plan = plans.find(p => isLevel(p.level) && clamp(p.level) === level)
-    const part: Part = { id: migratedPartId(level), arcId: arc.id, name: `Level ${level}`, order: level - startLevel, createdAt: at, updatedAt: at, ...(plan?.treasure && { treasure: plan.treasure }) }
+    const part: PartV1 = { id: migratedPartId(level), arcId: arc.id, name: `Level ${level}`, order: level - startLevel, createdAt: at, updatedAt: at, ...(plan?.treasure && { treasure: plan.treasure }) }
     await atomicWriteJson(join(dir('part'), `${part.id}.json`), part)
   }
 

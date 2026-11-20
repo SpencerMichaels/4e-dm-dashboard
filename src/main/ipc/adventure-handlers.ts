@@ -218,6 +218,7 @@ const entityTypeToStoreKey: Record<EntityType, string> = {
   npc: 'npcs',
   event: 'events',
   'event-link': 'eventLinks',
+  level: 'levelPlans',
   ...Object.fromEntries(Object.entries(RECORD_STORAGE).map(([type, s]) => [type, s.storeKey])) as Record<RecordType, string>,
 }
 
@@ -258,13 +259,14 @@ export async function broadcastAdventureState(): Promise<void> {
   if (!adventureId) return
 
   // Broadcast a summary of current state to DM renderer
-  const [adventure, creatures, encounters, locations, pcs, treasures, arcs, parts, quests, connections, npcs, events, eventLinks, annotations, ...records] = await Promise.all([
+  const [adventure, creatures, encounters, locations, pcs, treasures, levelPlans, arcs, parts, quests, connections, npcs, events, eventLinks, annotations, ...records] = await Promise.all([
     store.getActiveAdventure(),
     store.listEntities('creature'),
     store.listEntities('encounter'),
     store.listEntities('location'),
     store.listEntities('player-character'),
     store.listEntities('treasure'),
+    store.listEntities('level'),
     store.listEntities('arc'),
     store.listEntities('part'),
     store.listEntities('quest'),
@@ -284,6 +286,7 @@ export async function broadcastAdventureState(): Promise<void> {
     locations,
     playerCharacters: pcs,
     treasures,
+    levelPlans,
     arcs,
     parts,
     quests,

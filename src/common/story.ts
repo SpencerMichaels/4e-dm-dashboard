@@ -212,13 +212,11 @@ export function deleteArc(arcs: readonly Arc[], parts: readonly Part[], id: stri
 /** A new Arc's order: after the last. */
 export const nextArcOrder = (arcs: readonly Ordered[]) => arcs.reduce((n, a) => Math.max(n, a.order + 1), 0)
 
-/** The first Arc and Part of a new adventure ("Arc 1" and a Part at `level`, named after it), so there is always a Part to plan in. */
-export function firstStory(level: number, ids: { arc: string; part: string }, at: string): { arc: Arc; part: Part; startLevel: number } {
-  const startLevel = clampLevel(level)
+/** The first Arc and Part of a new adventure ("Arc 1" and an unnamed Part, no marks): a place to start writing. */
+export function firstStory(ids: { arc: string; part: string }, at: string): { arc: Arc; part: Part } {
   return {
     arc: { id: ids.arc, name: 'Arc 1', order: 0, createdAt: at, updatedAt: at },
-    part: { id: ids.part, arcId: ids.arc, name: `Level ${startLevel}`, order: 0, createdAt: at, updatedAt: at },
-    startLevel,
+    part: { id: ids.part, arcId: ids.arc, name: '', order: 0, createdAt: at, updatedAt: at },
   }
 }
 

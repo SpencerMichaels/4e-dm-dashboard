@@ -26,6 +26,7 @@ import { migrateCampaignRefs } from './legacy-campaign-refs'
 import { migrateEncounterTreasure } from './legacy-encounter-treasure'
 import { migrateLevelFrames } from './legacy-level-frames'
 import { migrateLocationEvents, repointEventLinks } from './legacy-location-events'
+import { migrateStoryV2, STORY_VERSION } from './legacy-story-v2'
 import { DEFAULT_PARTY_SIZE, firstStory } from '@common/story'
 import { RECORD_STORAGE, checkRecord, isLibrary, isRecordType } from '@common/adventure-records'
 import { monsterIndexRow } from '@common/compendium-index'
@@ -57,9 +58,9 @@ export async function createAdventure(name: string): Promise<Adventure> {
   const id = generateId()
   const now = new Date().toISOString()
   // systemId is kept in adventure.json for compatibility; the app is 4e-only.
-  // One Arc and one Part at level 1 (a new adventure has no PCs yet), so there is always a Part to plan in.
-  const story = firstStory(1, { arc: generateId(), part: generateId() }, now)
-  const adventure: Adventure = { id, name, systemId: 'dnd-4e', createdAt: now, lastOpenedAt: now, startLevel: story.startLevel, partySize: DEFAULT_PARTY_SIZE }
+  // One Arc and one Part, no marks, starting at level 1 (a new adventure has no PCs yet).
+  const story = firstStory({ arc: generateId(), part: generateId() }, now)
+  const adventure: Adventure = { id, name, systemId: 'dnd-4e', createdAt: now, lastOpenedAt: now, startLevel: 1, partySize: DEFAULT_PARTY_SIZE, storyVersion: STORY_VERSION }
 
   const dir = getAdventureDir(id)
   await ensureDir(dir)
@@ -89,7 +90,7 @@ export async function openAdventure(adventureId: string): Promise<Adventure | nu
   // A location's list of encounters became at most one encounter, derived from Encounter.locationId (2026-11-17).
   // Encounters lost their level variants, and their treasure moved to their places (2026-11-18).
   // Campaigns became adventures, and encounters' "campaign:<id>" template and theme refs "adventure:<id>" (2026-11-19).
-  // Level frames became the story's Parts (2026-11-19).
+  // Level frames became the story's Parts (2026-11-19), then Parts gave their levels to level marks (2026-11-20).
   await withWriteLock(getAdventureMetaPath(adventureId), async () => {
     await migrateLegacyItems(getEntityDir(adventureId, 'item'))
     await migrateLegacyCreatures(getEntityDir(adventureId, 'creature'))
@@ -108,6 +109,11 @@ export async function openAdventure(adventureId: string): Promise<Adventure | nu
     // Events moved from the location tree into the story (2026-11-19).
     const { ids } = await migrateLocationEvents(getAdventureDir(adventureId))
     if (ids.length) Object.assign(meta, repointEventLinks(meta, ids))
+    // Parts lost their levels to level marks (2026-11-20, docs/story-and-npcs-plan.md "Revision 2").
+    if (meta.storyVersion !== STORY_VERSION) {
+      await migrateStoryV2(getAdventureDir(adventureId), meta.startLevel)
+      meta.storyVersion = STORY_VERSION
+    }
     delete meta.partyLevel
   })
 

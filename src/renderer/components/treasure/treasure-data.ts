@@ -1,8 +1,8 @@
-// Treasure records and Parts' treasure plans in the open adventure: saving them, and what the treasure views need
-// around them (the party, where a treasure is placed, its level frame through its Part).
+// Treasure records and each level's treasure plan (`levels/<n>.json`) in the open adventure: saving them, and what the
+// treasure views need around them (the party, where a treasure is placed, its derived level).
 
 import { useMemo, useReducer, useRef } from 'react'
-import type { EntityType, Part, Quest, Treasure, TreasureMode } from '@common/types'
+import type { EntityType, LevelPlan, Part, Quest, Treasure, TreasureMode, TreasurePlan } from '@common/types'
 import { generateId } from '@common/utils/id'
 import { BASE_PARTY_SIZE, planSlots, tallyTreasure, treasureBudget, type ItemFacts } from '@common/rules/treasure'
 import { isActivePc, partyLevel } from '@common/rules/party'
@@ -20,8 +20,15 @@ export function createTreasure(patch: Partial<Treasure>): Promise<unknown> {
   return saveTreasure(t)
 }
 
-/** How a Part's treasure is budgeted: as stored, or DMG parcels. */
-export const planMode = (part: Pick<Part, 'treasure'> | undefined): TreasureMode => part?.treasure?.mode ?? 'dmg'
+/** How a level's treasure is budgeted: as its plan says, or DMG parcels. */
+export const planMode = (plan: Pick<LevelPlan, 'treasure'> | undefined): TreasureMode => plan?.treasure?.mode ?? 'dmg'
+
+/** A level's plan (none until its treasure mode is changed or rolled). */
+export const useLevelPlan = (level: number): LevelPlan | undefined => useAdventureStore(s => s.levelPlans.find(p => p.level === level))
+
+/** Saves a level's treasure plan (`levels/<level>.json`). */
+export const saveLevelPlan = (level: number, treasure: TreasurePlan) =>
+  window.api.entity.save('level', { id: String(level), level, treasure, updatedAt: now() } satisfies LevelPlan as unknown as Record<string, unknown>)
 
 export const savePart = (part: Part) => window.api.entity.save('part', { ...part, updatedAt: now() } as unknown as Record<string, unknown>)
 
@@ -82,18 +89,18 @@ export function createQuest(patch: Partial<Quest> & { partId: string }): Promise
 }
 
 /**
- * A level's treasure as the Rewards page meters it: its Part's mode, its treasures, its slots and budget (for the
+ * A level's treasure as the Rewards page meters it: its plan's mode, its treasures, its slots and budget (for the
  * designed party size), and their tally by stage. `placed` says whether a treasure's place exists; `frameOf` is its
  * level frame.
  */
-export function levelTreasure(level: number, part: Pick<Part, 'treasure'> | undefined, treasures: Treasure[], partySize: number,
+export function levelTreasure(level: number, plan: Pick<LevelPlan, 'treasure'> | undefined, treasures: Treasure[], partySize: number,
   facts: (t: Treasure) => ItemFacts | null | undefined, placed: (t: Treasure) => boolean, frameOf: (t: Treasure) => number | undefined) {
-  const mode = planMode(part)
+  const mode = planMode(plan)
   const here = treasures.filter(t => frameOf(t) === level)
   return {
     mode, treasures: here,
-    slots: planSlots(mode, level, partySize, part?.treasure?.rolled),
-    budget: treasureBudget(mode, level, partySize, part?.treasure?.rolled),
+    slots: planSlots(mode, level, partySize, plan?.treasure?.rolled),
+    budget: treasureBudget(mode, level, partySize, plan?.treasure?.rolled),
     tally: tallyTreasure(here, facts, placed, frameOf),
   }
 }

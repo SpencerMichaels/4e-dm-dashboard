@@ -1,5 +1,5 @@
-// Treasure and quests. An adventure spans several levels, one Part each (@common/story): a treasure's
-// level frame is its Part's, through its quest, its place, or (in neither) its own `partId`.
+// Treasure, quests and level plans. A treasure's level is derived (@common/story-levels): its quest's, its event's,
+// its place's, or (in none) its own Part's entry level.
 
 /** An item by reference: an adventure item record, a Library one, or a published item. */
 export interface ItemRef {
@@ -51,15 +51,26 @@ export interface TreasureSlot {
   text?: string
 }
 
-/** How a Part's treasure is budgeted (`Part.treasure`; a level plan's, `levels/<n>.json`, until 2026-11-19). */
-export interface PartTreasure {
+/** How a level's treasure is budgeted: its mode and, rolled, its RC treasures. */
+export interface TreasurePlan {
   mode: TreasureMode
   /** The RC treasures rolled for its level, as slots (DMG slots are derived from the level and party size). */
   rolled?: TreasureSlot[]
 }
 
 /**
- * A quest: an XP (and treasure) reward for reaching its goal, at its Part's level.
+ * What belongs to one level as a whole (for now its treasure plan), shared by the Parts at that level. Stored per level
+ * in `levels/<level>.json`, id = the level. (Parts held it as `Part.treasure` from 2026-11-19 to 11-20.)
+ */
+export interface LevelPlan {
+  id: string
+  level: number
+  treasure?: TreasurePlan
+  updatedAt: string
+}
+
+/**
+ * A quest: an XP (and treasure) reward for reaching its goal, at its event's level, else its Part's.
  * Minor and Major are the books' kinds; Moderate is the RC's weightier minor quest (RC pp. 294-295).
  */
 export type QuestKind = 'minor' | 'moderate' | 'major'

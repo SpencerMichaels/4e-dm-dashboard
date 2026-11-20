@@ -1,4 +1,5 @@
-// A Part's treasure plan: how its level's treasure is budgeted (DMG parcels, RC rolls, or free), its slots with the
+// A level's treasure plan, shown in a Part's pane for the Part's entry level (shared by the Parts at that level,
+// `levels/<n>.json`): how its treasure is budgeted (DMG parcels, RC rolls, or free), its slots with the
 // treasure filling each, Suggest for the empty ones, and the treasure at its level outside the slots. Shown in the
 // Story page's Part pane (the Rewards page only counts it).
 
@@ -9,7 +10,7 @@ import { useAdventureStore } from '../../stores/adventure-store'
 import { useFrames } from '../../hooks/use-story'
 import { ItemSearch, randomItem, useItemChoices, useItemFacts } from '../treasure/item-refs'
 import { TreasureRow } from '../treasure/TreasureRow'
-import { createTreasure, gp, levelTreasure, planMode, savePart, saveTreasure, usePlaces } from '../treasure/treasure-data'
+import { createTreasure, gp, levelTreasure, planMode, saveLevelPlan, saveTreasure, useLevelPlan, usePlaces } from '../treasure/treasure-data'
 
 const small = { fontSize: 'var(--font-size-xs)' }
 
@@ -22,8 +23,9 @@ export function PartTreasure({ info, plain }: { info: PartInfo; plain?: boolean 
   const { placeOf, frameOf } = usePlaces()
   const part = info.part
   const level = info.level
-  const s = levelTreasure(level, part, treasures, partySize, t => t.item ? facts(t.item) : undefined, t => !!placeOf(t), frameOf)
-  const mode = planMode(part)
+  const plan = useLevelPlan(level)
+  const s = levelTreasure(level, plan, treasures, partySize, t => t.item ? facts(t.item) : undefined, t => !!placeOf(t), frameOf)
+  const mode = planMode(plan)
   const slotKeys = new Set(s.slots.map(x => x.key))
   const filling = (slot: TreasureSlot) => s.treasures.find(t => t.slot === slot.key)
   const emptySlots = s.slots.filter(x => !filling(x))
@@ -31,11 +33,11 @@ export function PartTreasure({ info, plain }: { info: PartInfo; plain?: boolean 
   const kindOf = (t: Treasure) => treasureShare(t, t.item ? facts(t.item) : undefined, level).item ? 'item' : 'money'
   const add = (patch: Partial<Treasure>) => createTreasure({ partId: part.id, ...patch })
 
-  const setMode = (m: TreasureMode) => void savePart({ ...part, treasure: { ...part.treasure, mode: m } })
+  const setMode = (m: TreasureMode) => void saveLevelPlan(level, { ...plan?.treasure, mode: m })
   const roll = async () => {
     const slotted = s.treasures.filter(t => t.slot?.startsWith('rc:'))
     if (slotted.length && !window.confirm('Roll this level\'s treasures again? The treasure in the old slots stays, outside the slots.')) return
-    await savePart({ ...part, treasure: { mode: 'rc', rolled: rollRcLevel(level, partySize) } })
+    await saveLevelPlan(level, { mode: 'rc', rolled: rollRcLevel(level, partySize) })
     for (const t of slotted) await saveTreasure({ ...t, slot: undefined })
   }
   const suggest = async () => {
@@ -53,11 +55,11 @@ export function PartTreasure({ info, plain }: { info: PartInfo; plain?: boolean 
       <div className="treasure-plan" style={plain ? undefined : { borderTop: '1px solid var(--sb-separator)' }}>
         <div className="sb-row" style={{ gap: 8, alignItems: 'center', ...small }}>
           {!plain && <b className="sb-label">Treasure</b>}
-          <select className="ghost" value={mode} onChange={e => setMode(e.target.value as TreasureMode)} aria-label="Budget" title="How this Part's treasure is budgeted">
+          <select className="ghost" value={mode} onChange={e => setMode(e.target.value as TreasureMode)} aria-label="Budget" title={`How level ${level}'s treasure is budgeted (shared by the Parts at that level)`}>
             {(Object.keys(MODE_LABELS) as TreasureMode[]).map(m => <option key={m} value={m}>{MODE_LABELS[m]}</option>)}
           </select>
           <span style={{ flex: 1, color: 'var(--muted)' }}>{modeNote(mode, partySize, s.slots.length)}{s.slots.length > 0 ? ` · ${s.slots.length - emptySlots.length} filled` : ''}</span>
-          {mode === 'rc' && <button className="btn btn-sm" onClick={() => void roll()} title="Roll ten treasures on the RC's Treasure by Party Level table">{part.treasure?.rolled ? 'Roll again' : 'Roll'}</button>}
+          {mode === 'rc' && <button className="btn btn-sm" onClick={() => void roll()} title="Roll ten treasures on the RC's Treasure by Party Level table">{plan?.treasure?.rolled ? 'Roll again' : 'Roll'}</button>}
           {emptySlots.length > 0 && <button className="btn btn-sm" onClick={() => void suggest()} title="Fill the empty slots: money as given, items at random from those of the slot's level">Suggest</button>}
         </div>
       </div>
