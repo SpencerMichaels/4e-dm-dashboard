@@ -88,7 +88,7 @@ app.whenReady().then(async () => {
     const arcs = await js(() => window.api.entity.list('arc'))
     const [first] = await parts()
     const adventure = await js(() => window.api.adventure.list().then(l => l[0]))
-    if (arcs.length !== 1 || arcs[0].name !== 'Arc 1' || (await parts()).length !== 1 || first.name !== '' || 'levelMark' in first || first.arcId !== arcs[0].id || adventure.startLevel !== 1 || adventure.partySize !== 5 || adventure.storyVersion !== 2)
+    if (arcs.length !== 1 || arcs[0].name !== 'Arc 1' || (await parts()).length !== 1 || first.name !== '' || 'levelMark' in first || first.arcId !== arcs[0].id || adventure.startLevel !== 1 || adventure.partySize !== 5 || adventure.storyVersion !== 3)
       fail('A new adventure does not start with Arc 1 and one Part at level 1: ' + JSON.stringify({ arcs, first, adventure }))
 
     // ── A place's Part: the chapel's fight and no Part is flagged; the chevron sets it; the town's menu sets the town's ──
@@ -374,7 +374,7 @@ app.whenReady().then(async () => {
     // The first migration made a Part per level; Revision 2's marked the second and moved its plan back to levels/4.json.
     if (list.map(p => p.name).join() !== 'Level 3,Level 4' || 'levelMark' in list[0] || list[1].levelMark !== 4 || list.some(p => 'treasure' in p)) fail('The old levels did not become marked Parts: ' + JSON.stringify(list))
     if (JSON.parse(readFileSync(join(dir, 'levels', '4.json'), 'utf8')).treasure?.mode !== 'free' || !existsSync(join(dir, 'parts', '_legacy-v2-part-level-4.json'))) fail('The level plan did not move back to levels/4.json')
-    if ((await js(() => window.api.adventure.list().then(l => l.find(a => a.name === 'Old Levels')))).storyVersion !== 2) fail('The story version was not written')
+    if ((await js(() => window.api.adventure.list().then(l => l.find(a => a.name === 'Old Levels')))).storyVersion !== 3) fail('The story version was not written')
     if ((await js(() => window.api.entity.get('location', 'keep'))).partId !== list[0].id) fail('The keep did not take its encounter\'s Part')
     if ((await js(() => window.api.entity.get('quest', 'bell'))).partId !== list[1].id) fail('The quest did not take the Part at its level')
     if (!existsSync(join(dir, 'encounters', '_legacy-gate.json')) || !existsSync(join(dir, 'levels', '_legacy-4.json'))) fail('The originals were not kept')
@@ -765,28 +765,102 @@ app.whenReady().then(async () => {
     await until(() => +document.querySelector('.story-graph').dataset.scale <= 1, 'Fit')
     await sleep(100)
     if (!framed(await graphView())) fail('Fit does not frame every card again')
-    // Shift+drag moves the door's card to a quarter across, a fifth down; Ctrl+Z puts it back in its grid cell.
-    const graphPoint = (x, y) => js((x, y) => { const g = document.querySelector('.story-graph'), r = g.getBoundingClientRect(); return { x: r.left + +g.dataset.x + x * 1200 * +g.dataset.scale, y: r.top + +g.dataset.y + y * 900 * +g.dataset.scale } }, x, y)
-    const to = await graphPoint(0.25, 0.8)
+    // Shift+drag moves the door's card to (300, 720) in canvas units; Ctrl+Z puts it back in its grid cell.
+    const graphPoint = (x, y) => js((x, y) => { const g = document.querySelector('.story-graph'), r = g.getBoundingClientRect(); return { x: r.left + +g.dataset.x + x * +g.dataset.scale, y: r.top + +g.dataset.y + y * +g.dataset.scale } }, x, y)
+    const to = await graphPoint(300, 720)
     await js(() => { const el = document.querySelector('.story-node[data-id="door"]'), b = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, shiftKey: true, button: 0, clientX: b.left + 20, clientY: b.top + 10 })) })
     await js(p => window.dispatchEvent(new PointerEvent('pointermove', { clientX: p.x, clientY: p.y })), to)
     await sleep(100)
     await js(() => window.dispatchEvent(new PointerEvent('pointerup', { button: 0 })))
-    await until(() => window.api.entity.get('event', 'door').then(e => e.pos && Math.abs(e.pos.x - 0.25) < 0.01 && Math.abs(e.pos.y - 0.8) < 0.01), 'the card moved and saved')
+    await until(() => window.api.entity.get('event', 'door').then(e => e.pos && Math.abs(e.pos.x - 300) < 1 && Math.abs(e.pos.y - 720) < 1), 'the card moved and saved')
     await js(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })))
     await until(() => window.api.entity.get('event', 'door').then(e => !e.pos), 'Ctrl+Z putting it back')
-    // Double click on the empty canvas: a new event there, its name typed on its card.
-    const at = await graphPoint(0.6, 0.85)
+    // Double click on the empty canvas: a new event there, its name typed on its card (a mouse event's point is whole
+    // pixels, so a few canvas units either way).
+    const at = await graphPoint(720, 765)
     await js(p => document.querySelector('.story-graph').dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, clientX: p.x, clientY: p.y })), at)
     await until(() => document.activeElement?.classList.contains('story-node-title'), 'the new card being named')
     await typeInPlace('The bell tolls')
-    await until(id => window.api.entity.list('event').then(es => es.some(e => e.name === 'The bell tolls' && e.partId === id && e.number === '5' && Math.abs(e.pos.x - 0.6) < 0.01 && Math.abs(e.pos.y - 0.85) < 0.01)), 'the new event saved where it was made', p2.id)
+    await until(id => window.api.entity.list('event').then(es => es.some(e => e.name === 'The bell tolls' && e.partId === id && e.number === '5' && Math.abs(e.pos.x - 720) < 3 && Math.abs(e.pos.y - 765) < 3)), 'the new event saved where it was made', p2.id)
     const bell = (await js(() => window.api.entity.list('event'))).find(e => e.name === 'The bell tolls')
     // Fit takes in the new card too.
     await js(() => document.querySelector('.story-graph [aria-label="Fit"]').click())
     await until(id => !!document.querySelector(`.story-graph .story-node[data-id="${id}"]`), 'the bell\'s card', bell.id)
     await sleep(150)
     if (!framed(await graphView())) fail('Fit does not frame the new card')
+    // The canvas has no edges (2026-11-20): Shift+drag takes the door's card past the old 1200x900 sheet's corner, where
+    // it stays after a reload; Fit frames every card and label; panned far beyond the old sheet the sketch grid still
+    // fills the box, with no sheet edge; a double click out there makes an event there.
+    const farDoor = { x: 1700, y: 1300 }
+    const farAt = await graphPoint(farDoor.x, farDoor.y)
+    await js(() => { const el = document.querySelector('.story-node[data-id="door"]'), b = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, shiftKey: true, button: 0, clientX: b.left + 20, clientY: b.top + 10 })) })
+    await js(p => window.dispatchEvent(new PointerEvent('pointermove', { clientX: p.x, clientY: p.y })), farAt)
+    await sleep(100)
+    await js(() => window.dispatchEvent(new PointerEvent('pointerup', { button: 0 })))
+    await until(p => window.api.entity.get('event', 'door').then(e => e.pos && Math.abs(e.pos.x - p.x) < 1 && Math.abs(e.pos.y - p.y) < 1), 'the card moved past the old sheet', farDoor)
+    const loaded = new Promise(r => wc.once('did-finish-load', r))
+    wc.reload()
+    await loaded
+    await sleep(1000)
+    await js(() => { window.__confirms = []; window.confirm = m => { window.__confirms.push(m); return true } })
+    await nav('Story')
+    await until(() => document.querySelector('.story-bar .story-title')?.textContent === 'Part 1: The Old Chapel' && !!document.querySelector('.story-graph .story-node[data-id="door"]'), 'the graph after a reload')
+    await sleep(300)
+    const doorAt = await js(p => {
+      const g = document.querySelector('.story-graph'), r = g.getBoundingClientRect(), c = document.querySelector('.story-node[data-id="door"]').getBoundingClientRect()
+      return { dx: c.left + c.width / 2 - (r.left + +g.dataset.x + p.x * +g.dataset.scale), dy: c.top + c.height / 2 - (r.top + +g.dataset.y + p.y * +g.dataset.scale) }
+    }, farDoor)
+    if ((await js(() => window.api.entity.get('event', 'door'))).pos?.x !== farDoor.x || Math.abs(doorAt.dx) > 2 || Math.abs(doorAt.dy) > 2) fail('The door\'s card did not stay past the old sheet after a reload: ' + JSON.stringify(doorAt))
+    // Fit (the view it opened in) frames every card and every label shown.
+    const framedAll = () => js(() => {
+      const g = document.querySelector('.story-graph'), box = g.getBoundingClientRect()
+      const out = [...g.querySelectorAll('.story-node, .map-connection-label:not(.none)')].filter(n => { const r = n.getBoundingClientRect(); return r.left < box.left - 0.5 || r.right > box.right + 0.5 || r.top < box.top - 0.5 || r.bottom > box.bottom + 0.5 })
+      return +g.dataset.scale <= 1 && g.querySelectorAll('.map-connection-label:not(.none)').length >= 2 ? out.map(n => n.dataset.id).join() || 'ok' : 'no labels or scale > 1'
+    })
+    if (await framedAll() !== 'ok') fail('The graph does not open framing every card and label: ' + await framedAll())
+    await js(() => document.querySelector('.story-graph [aria-label="Fit"]').click())
+    await sleep(150)
+    if (await framedAll() !== 'ok') fail('Fit does not frame every card and label: ' + await framedAll())
+    await screenshot('out/story-graph-unbounded-fit.png')
+    // Pan by a drag on the empty canvas until (-2400, 3200), far past the old sheet's left and bottom, is in the middle.
+    const farEmpty = { x: -2400, y: 3200 }
+    await js(p => {
+      const g = document.querySelector('.story-graph'), r = g.getBoundingClientRect(), s = +g.dataset.scale
+      const cx = r.left + r.width / 2, cy = r.top + r.height / 2
+      const sx = r.left + +g.dataset.x + p.x * s, sy = r.top + +g.dataset.y + p.y * s
+      g.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: cx, clientY: cy }))
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: cx + 10, clientY: cy }))
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: cx + (cx - sx), clientY: cy + (cy - sy) }))
+      window.dispatchEvent(new PointerEvent('pointerup', { button: 0 }))
+    }, farEmpty)
+    await sleep(200)
+    const ground = await js(p => {
+      const g = document.querySelector('.story-graph'), r = g.getBoundingClientRect(), s = +g.dataset.scale
+      const layers = [...g.querySelectorAll('.location-map-layer')], l = layers[0]?.getBoundingClientRect(), cs = l && getComputedStyle(layers[0])
+      const centre = { x: (r.width / 2 - +g.dataset.x) / s, y: (r.height / 2 - +g.dataset.y) / s }
+      return {
+        layers: layers.length, covers: !!l && Math.abs(l.left - r.left) < 1 && Math.abs(l.top - r.top) < 1 && Math.abs(l.width - r.width) < 1 && Math.abs(l.height - r.height) < 1,
+        grid: !!cs && cs.backgroundImage.includes('linear-gradient') && cs.backgroundPosition.split(',')[0].trim().split(' ').map(parseFloat).every((v, i) => Math.abs(v - +(i ? g.dataset.y : g.dataset.x)) < 0.5),
+        centred: Math.abs(centre.x - p.x) < 5 && Math.abs(centre.y - p.y) < 5, cards: g.querySelectorAll('.story-node').length,
+      }
+    }, farEmpty)
+    if (ground.layers !== 1 || !ground.covers || !ground.grid || !ground.centred) fail('Panned far past the old sheet, the grid does not fill the box: ' + JSON.stringify(ground))
+    await screenshot('out/story-graph-panned.png')
+    // A double click there: a new event at that point, its name typed on its card.
+    await js(() => { const g = document.querySelector('.story-graph'), r = g.getBoundingClientRect(); g.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })) })
+    await until(() => document.activeElement?.classList.contains('story-node-title'), 'the far card being named')
+    await typeInPlace('Far afield')
+    await until(p => window.api.entity.list('event').then(es => es.some(e => e.name === 'Far afield' && Math.abs(e.pos.x - p.x) < 5 && Math.abs(e.pos.y - p.y) < 5)), 'the far event saved where it was made', farEmpty)
+    const farEvent = (await js(() => window.api.entity.list('event'))).find(e => e.name === 'Far afield')
+    await until(id => !!document.querySelector(`.story-graph .story-node[data-id="${id}"]`), 'its card', farEvent.id)
+    await sleep(150)
+    await screenshot('out/story-graph-far-event.png')
+    // Back as it was: the far event gone, the door in its grid cell, the view fitted.
+    await js(id => window.api.entity.delete('event', id), farEvent.id)
+    await js(() => window.api.entity.get('event', 'door').then(e => { delete e.pos; return window.api.entity.save('event', e) }))
+    await until(id => !document.querySelector(`.story-node[data-id="${id}"]`), 'the far event gone', farEvent.id)
+    await js(() => document.querySelector('.story-graph [aria-label="Fit"]').click())
+    await sleep(150)
     // Shift+right drag from the bell's card onto the door's: the bell leads to the door.
     await until(id => !!document.querySelector(`.story-node[data-id="${id}"]`), 'the bell\'s card', bell.id)
     await js(id => { const el = document.querySelector(`.story-node[data-id="${id}"]`), b = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, shiftKey: true, button: 2, clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 })) }, bell.id)

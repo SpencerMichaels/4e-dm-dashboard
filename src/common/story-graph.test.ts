@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { EventLink, Location, Part, PlayerCharacter, StoryEvent } from './types'
-import { contentBounds, eventPositions, fitBounds, gridPos, inRect, rectExit, reversedLink, storylineLinks, stubText } from './story-graph'
+import { STUB, contentBounds, eventPositions, fitBounds, graphBounds, gridPos, inRect, rectExit, reversedLink, storylineLinks, stubText } from './story-graph'
 import { frontierPlace, locationsStart } from './story-events'
 import { trimCurve, trimCurveOutside } from './location-connections'
 
@@ -12,17 +12,16 @@ const place = (id: string, more: Partial<Location> = {}): Location => ({ id, nam
 const pc = (id: string, locationId?: string): PlayerCharacter => ({ id, name: id, playerName: '', active: true, locationId, createdAt: '', updatedAt: '' } as PlayerCharacter)
 
 describe('laying out events without a position', () => {
-  it('puts them in a grid, three across, by their place in the storyline', () => {
-    expect(gridPos(0)).toEqual({ x: 1 / 6, y: 0.1 })
-    expect(gridPos(2)).toEqual({ x: 5 / 6, y: 0.1 })
-    expect(gridPos(3).x).toBe(1 / 6)
-    expect(gridPos(3).y).toBeCloseTo(0.3)
+  it('puts them in a grid near the origin, three across, in canvas units, by their place in the storyline', () => {
+    expect(gridPos(0)).toEqual({ x: 200, y: 90 })
+    expect(gridPos(2)).toEqual({ x: 1000, y: 90 })
+    expect(gridPos(3)).toEqual({ x: 200, y: 270 })
   })
 
   it('keeps an event\'s own position, and never moves the others when one is given a position', () => {
     const before = eventPositions([ev('a', 'p', '1'), ev('b', 'p', '2'), ev('c', 'p', '3')])
-    const after = eventPositions([ev('a', 'p', '1', { pos: { x: 0.9, y: 0.9 } }), ev('b', 'p', '2'), ev('c', 'p', '3')])
-    expect(after.get('a')).toEqual({ x: 0.9, y: 0.9 })
+    const after = eventPositions([ev('a', 'p', '1', { pos: { x: -350, y: 2400 } }), ev('b', 'p', '2'), ev('c', 'p', '3')])
+    expect(after.get('a')).toEqual({ x: -350, y: 2400 })
     expect(after.get('b')).toEqual(before.get('b'))
     expect(after.get('c')).toEqual(before.get('c'))
   })
@@ -116,5 +115,36 @@ describe('fitting the graph to its cards', () => {
     expect(v.x + b.x1 * v.scale).toBeCloseTo(776)
     expect(v.y + b.y0 * v.scale).toBeGreaterThanOrEqual(24)
     expect(v.y + b.y1 * v.scale).toBeLessThanOrEqual(576)
+  })
+})
+
+describe('fitting everything the graph draws', () => {
+  const half = { w: 75, h: 20 }
+  const card = (id: string, x: number, y: number) => ({ id, at: { x, y }, half })
+  it('bounds cards anywhere, negative positions too, and grows by extra boxes', () => {
+    expect(contentBounds([{ at: { x: -500, y: -200 }, half }], [{ x: 0, y: 0, w: 10, h: 10 }])).toEqual({ x0: -575, y0: -220, x1: 10, y1: 10 })
+  })
+  it('takes in a line\'s label on either side of its middle', () => {
+    // A vertical line at the cards' left edge: its label goes right or left of its middle, past the cards' extent.
+    const b = graphBounds({ cards: [card('a', 0, 0), card('b', 0, 600)], lines: [{ a: 'a', b: 'b', label: { w: 200, h: 18 } }], stubs: [] })!
+    expect(b.x0).toBeLessThanOrEqual(-207)
+    expect(b.x1).toBeGreaterThanOrEqual(207)
+    expect(b.y0).toBe(-20)
+    expect(b.y1).toBe(620)
+  })
+  it('takes in an arc\'s bulge', () => {
+    const b = graphBounds({ cards: [card('a', 0, 0), card('b', 400, 0)], lines: [{ a: 'a', b: 'b', arc: { along: 0.5, across: 0.5 } }], stubs: [] })!
+    // Half the length to the left of a→b (up the screen): 200 above the line.
+    expect(b.y0).toBeCloseTo(-200)
+  })
+  it('takes in a stub, its ring and its label, pointing away from the cards\' centre', () => {
+    const b = graphBounds({ cards: [card('a', 0, 0), card('b', 400, 0)], lines: [], stubs: [{ near: 'b', label: { w: 160, h: 18 } }] })!
+    // b is right of the centre: its stub leaves its right edge (475), runs STUB on to its ring, and the label follows.
+    expect(b.x1).toBeCloseTo(475 + STUB + 5 + 160)
+    expect(b.x0).toBe(-75)
+  })
+  it('is null with no cards, and a Part with no events opens at actual size round the origin', () => {
+    expect(graphBounds({ cards: [], lines: [], stubs: [] })).toBeNull()
+    expect(fitBounds({ w: 800, h: 600 }, { x0: 0, y0: 0, x1: 0, y1: 0 }, 24)).toEqual({ scale: 1, x: 400, y: 300 })
   })
 })

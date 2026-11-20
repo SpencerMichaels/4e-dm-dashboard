@@ -140,7 +140,7 @@ export interface StoryEvent {
   done?: boolean
   /** Its banner: the Player window's background for its encounter's fight unless the encounter has its own. */
   bannerImageId?: string
-  /** Its position on its Part's canvas, 0-1 of its width and height (as a pin's `mapPos`). */
+  /** Its card's centre on its Part's storyline graph, in canvas units (unbounded, negative too; before migration v3, 0-1 of a 1200x900 sheet). */
   pos?: { x: number; y: number }
   /** Traps and hazards in it (as a location's); they join its encounter's combat hidden. */
   traps?: TrapRef[]

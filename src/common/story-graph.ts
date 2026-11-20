@@ -1,25 +1,36 @@
-// A Part's storyline as a graph (docs/story-and-npcs-plan.md, step 7): its events are cards on a blank canvas the size
-// of the Location map's sketch, at `StoryEvent.pos` (0-1 of the canvas, as a pin's `mapPos`), and its "leads to" links
-// are lines between them, or stubs to events in other Parts. Events without a position stand in a grid in storyline
-// order until one is moved (its position is saved then). Shared by the renderer's graph and its tests.
+// A Part's storyline as a graph (docs/story-and-npcs-plan.md, step 7): its events are cards on an unbounded canvas, at
+// `StoryEvent.pos` (canvas units, any real numbers, negative too: since 2026-11-20; migration v3 converted the old 0-1
+// fractions of a 1200x900 sheet), and its "leads to" links are lines between them, or stubs to events in other Parts.
+// Events without a position stand in a grid in storyline order until one is moved (its position is saved then). Shared
+// by the renderer's graph and its tests.
 
 import type { ConnectionArc, EventLink, StoryEvent } from './types'
 import { partLabel, type PartInfo } from './story'
+import { arcPoint, curveTangent, stubDirections } from './location-connections'
+import { lineCandidates, rectAt, stubCandidates, type Rect } from './label-placement'
 
-/** The canvas, in its own pixels (the Location map's blank sketch: arcs are worked out in them). */
-export const STORY_CANVAS = { w: 1200, h: 900 }
+/**
+ * The canvas's unit square, as the map helpers' image size (`toScreen`, `toImage`, `arcPoint`, ...): positions are in
+ * canvas units already, so they pass through unscaled.
+ */
+export const CANVAS_UNIT = { w: 1, h: 1 }
 
 type Pt = { x: number; y: number }
+type Half = { w: number; h: number }
 
-/** The grid events without a position stand in: three across (room for a card and a link between), a row every fifth of the canvas's height. */
+/**
+ * The grid events without a position stand in: three across, 400 apart (room for a card and a link between), a row
+ * every 180, from (200, 90). These are the old 1200x900 sheet's grid cells, so a Part with some events moved before
+ * migration v3 and some not looks as it did.
+ */
 const GRID_COLUMNS = 3
-const GRID_TOP = 0.1
-const GRID_ROW = 0.2
+const GRID_X0 = 200, GRID_DX = 400
+const GRID_Y0 = 90, GRID_DY = 180
 
-/** The `index`th cell of the grid (0-1 of the canvas): left to right, then down. */
+/** The `index`th cell of the grid (canvas units): left to right, then down. */
 export function gridPos(index: number): Pt {
   const col = index % GRID_COLUMNS, row = Math.floor(index / GRID_COLUMNS)
-  return { x: (col + 0.5) / GRID_COLUMNS, y: GRID_TOP + row * GRID_ROW }
+  return { x: GRID_X0 + col * GRID_DX, y: GRID_Y0 + row * GRID_DY }
 }
 
 /**
@@ -77,27 +88,86 @@ export function reversedLink<L extends Pick<EventLink, 'a' | 'b' | 'arc'>>(l: L)
   return { ...l, a: l.b, b: l.a, arc }
 }
 
-/** A box in the canvas's pixels. */
+/** A stub's length from its card's edge, its end ring's radius, and the gap before its label (canvas units). */
+export const STUB = 34
+export const STUB_RING = 5
+export const STUB_LABEL_GAP = 5
+/** The gap between a link's middle and its label. */
+export const LINE_LABEL_GAP = 7
+
+/** A box in canvas units. */
 export interface Bounds { x0: number; y0: number; x1: number; y1: number }
 
 /**
- * What the graph draws, in the canvas's pixels: each card round its centre (`at`, pixels; `half` its half size at scale
- * 1), grown by `reach` on every side for a card with stubs (they may point any way). Null for no cards.
+ * What the graph draws, in canvas units: each card round its centre (`at`; `half` its half size at scale 1), grown by
+ * `reach` on every side, and any further boxes (`extra`: labels, rings, an arc's bulge). Null for no cards.
  */
-export function contentBounds(cards: readonly { at: Pt; half: { w: number; h: number }; reach?: number }[]): Bounds | null {
+export function contentBounds(cards: readonly { at: Pt; half: Half; reach?: number }[], extra: readonly Rect[] = []): Bounds | null {
   if (!cards.length) return null
   const b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
   for (const { at, half, reach = 0 } of cards) {
     b.x0 = Math.min(b.x0, at.x - half.w - reach); b.x1 = Math.max(b.x1, at.x + half.w + reach)
     b.y0 = Math.min(b.y0, at.y - half.h - reach); b.y1 = Math.max(b.y1, at.y + half.h + reach)
   }
+  for (const r of extra) {
+    b.x0 = Math.min(b.x0, r.x); b.x1 = Math.max(b.x1, r.x + r.w)
+    b.y0 = Math.min(b.y0, r.y); b.y1 = Math.max(b.y1, r.y + r.h)
+  }
   return b
+}
+
+/** A graph's shape for fitting, in canvas units at scale 1. */
+export interface GraphShape {
+  cards: readonly { id: string; at: Pt; half: Half }[]
+  /** Lines between two cards; `label` its label's size, when it has one. */
+  lines: readonly { a: string; b: string; arc?: ConnectionArc; label?: { w: number; h: number } | null }[]
+  /** Stubs from a card; `label` the size of the words past its ring. */
+  stubs: readonly { near: string; label: { w: number; h: number } }[]
+}
+
+/**
+ * Everything the graph draws, as the fitted view draws it (canvas units): the cards; each line's arc and its label (on
+ * either side of its middle, the places label placement tries first); each stub with its ring and its label, pointed
+ * away from the cards' centre as the fitted view points them (away from the box's centre). Null for no cards.
+ */
+export function graphBounds(g: GraphShape): Bounds | null {
+  if (!g.cards.length) return null
+  const byId = new Map(g.cards.map(c => [c.id, c]))
+  const extra: Rect[] = []
+  const box = contentBounds(g.cards)!
+  const centre = { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 }
+  const angles = new Map<string, number[]>()
+  const leaves = (id: string, from: Pt, to: Pt) => angles.set(id, [...(angles.get(id) ?? []), Math.atan2(to.y - from.y, to.x - from.x)])
+  for (const l of g.lines) {
+    const a = byId.get(l.a), b = byId.get(l.b)
+    if (!a || !b) continue
+    const mid = arcPoint(a.at, b.at, l.arc, CANVAS_UNIT)
+    extra.push({ x: mid.x, y: mid.y, w: 0, h: 0 })
+    if (l.label) for (const c of lineCandidates(mid, curveTangent(a.at, b.at), LINE_LABEL_GAP).slice(0, 2)) extra.push(rectAt(c, l.label))
+    // The line leaves each card towards the curve's control point; stubs keep clear of it.
+    const ctl = { x: 2 * mid.x - (a.at.x + b.at.x) / 2, y: 2 * mid.y - (a.at.y + b.at.y) / 2 }
+    leaves(a.id, a.at, ctl)
+    leaves(b.id, b.at, ctl)
+  }
+  const byCard = new Map<string, GraphShape['stubs'][number][]>()
+  for (const s of g.stubs) if (byId.has(s.near)) byCard.set(s.near, [...(byCard.get(s.near) ?? []), s])
+  for (const [id, list] of byCard) {
+    const card = byId.get(id)!
+    const dirs = stubDirections(card.at, centre, list.length, angles.get(id) ?? [])
+    list.forEach((s, i) => {
+      const from = rectExit(card.at, card.half, dirs[i])
+      const to = { x: from.x + dirs[i].x * STUB, y: from.y + dirs[i].y * STUB }
+      extra.push({ x: to.x - STUB_RING, y: to.y - STUB_RING, w: 2 * STUB_RING, h: 2 * STUB_RING })
+      extra.push(rectAt(stubCandidates(to, dirs[i], STUB_LABEL_GAP)[0], s.label))
+    })
+  }
+  return contentBounds(g.cards, extra)
 }
 
 /**
  * The view framing `b` in a box (`margin` screen pixels clear on every side), centred, at most at `max` (1: a small
- * storyline shows at actual size, a large one shrinks to fit). A view as the map's: `x`, `y` where the canvas's top left
- * shows, `scale` screen pixels per canvas pixel.
+ * storyline shows at actual size, a large one shrinks to fit). A view as the map's: `x`, `y` where the canvas's origin
+ * shows, `scale` screen pixels per canvas unit. A point (the origin, for a Part with no events) shows at `max`, centred.
  */
 export function fitBounds(box: { w: number; h: number }, b: Bounds, margin: number, max = 1): { scale: number; x: number; y: number } {
   const w = Math.max(1, b.x1 - b.x0), h = Math.max(1, b.y1 - b.y0)

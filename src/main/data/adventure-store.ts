@@ -26,7 +26,8 @@ import { migrateCampaignRefs } from './legacy-campaign-refs'
 import { migrateEncounterTreasure } from './legacy-encounter-treasure'
 import { migrateLevelFrames } from './legacy-level-frames'
 import { migrateLocationEvents, repointEventLinks } from './legacy-location-events'
-import { migrateStoryV2, STORY_VERSION } from './legacy-story-v2'
+import { migrateStoryV2, STORY_V2 } from './legacy-story-v2'
+import { migrateStoryV3, STORY_VERSION } from './legacy-story-v3'
 import { DEFAULT_PARTY_SIZE, firstStory } from '@common/story'
 import { RECORD_STORAGE, checkRecord, isLibrary, isRecordType } from '@common/adventure-records'
 import { monsterIndexRow } from '@common/compendium-index'
@@ -110,8 +111,13 @@ export async function openAdventure(adventureId: string): Promise<Adventure | nu
     const { ids } = await migrateLocationEvents(getAdventureDir(adventureId))
     if (ids.length) Object.assign(meta, repointEventLinks(meta, ids))
     // Parts lost their levels to level marks (2026-11-20, docs/story-and-npcs-plan.md "Revision 2").
-    if (meta.storyVersion !== STORY_VERSION) {
+    if ((meta.storyVersion ?? 0) < STORY_V2) {
       await migrateStoryV2(getAdventureDir(adventureId), meta.startLevel)
+      meta.storyVersion = STORY_V2
+    }
+    // The storyline graph's canvas became unbounded: event positions in canvas units, not 0-1 of a sheet (2026-11-20).
+    if ((meta.storyVersion ?? 0) < STORY_VERSION) {
+      await migrateStoryV3(getAdventureDir(adventureId))
       meta.storyVersion = STORY_VERSION
     }
     delete meta.partyLevel

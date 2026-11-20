@@ -26,7 +26,8 @@ import { ENTITY_DIRS } from '@common/adventure-records'
 import { readingOrder, storyLevels, type StoryLevelsInput } from '@common/story-levels'
 import { atomicWriteJson, listJsonFiles, readJson } from './file-io'
 
-export const STORY_VERSION = 2
+/** The `storyVersion` this migration brings an adventure to. */
+export const STORY_V2 = 2
 
 /** A Part as it was stored before this migration. */
 export type PartV1 = Part & { treasure?: TreasurePlan }
