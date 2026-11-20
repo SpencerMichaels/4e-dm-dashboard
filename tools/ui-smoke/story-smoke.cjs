@@ -388,7 +388,7 @@ app.whenReady().then(async () => {
 
 
     // ── Location events become story events when an adventure opens (step 6): the event shows on the Story page with
-    // its Part, its encounter and treasure; "Events here" on the place its notes link; its fight's Player window
+    // its Part, its encounter and treasure; "Events here" on the place that held it (its Where); its fight's Player window
     // background is the event's banner; End Combat grants the event's treasure ──
     const evId = await js(async () => { const c = await window.api.adventure.create('Old Events'); return c.id })
     const evDir = join(root, 'user', 'adventures', evId)
@@ -405,6 +405,7 @@ app.whenReady().then(async () => {
     const migrated = await js(() => window.api.entity.get('event', 'wreckers'))
     if (!migrated || migrated.partId !== evPart.id || migrated.number !== '1' || migrated.bannerImageId !== 'wreck.png' || migrated.notes !== '[Saltreach Harbor](location:harbor)\n\nAt dusk, from the fog.' || migrated.traps?.length !== 1)
       fail('The event location did not become a story event: ' + JSON.stringify(migrated))
+    if (JSON.stringify(migrated.where) !== '["harbor"]') fail('The migrated event does not happen where its place was: ' + JSON.stringify(migrated.where))
     if (await js(() => window.api.entity.get('location', 'wreckers'))) fail('The event location is still a location')
     if ((await js(() => window.api.entity.get('encounter', 'gutter'))).eventId !== 'wreckers' || (await js(() => window.api.entity.get('treasure', 'sea-chest'))).eventId !== 'wreckers') fail('The encounter and treasure did not follow the event')
     if ((await js(() => window.api.entity.get('player-character', 'ash'))).locationId !== 'harbor') fail('The PC at the event did not move to the harbor')
@@ -482,11 +483,12 @@ app.whenReady().then(async () => {
     for (const n of [npc('maud', 'Maud Callow'), npc('ilse', 'Ilse Varrow'), npc('wenna', 'Old Wenna')]) await js(x => window.api.entity.save('npc', x), n)
     const event = (id, partId, number, name, more = {}) => ({ id, ...(partId && { partId }), number, name, notes: '', createdAt: now, updatedAt: now, ...more })
     for (const e of [
-      event('door', p2.id, '1', 'At the chapel door', { done: true, notes: '[Maud Callow](npc:maud) meets the party at the [Old Chapel](location:chapel).' }),
+      event('door', p2.id, '1', 'At the chapel door', { done: true, where: ['chapel'], notes: '[Maud Callow](npc:maud) meets the party at the [Old Chapel](location:chapel).' }),
       event('nave', p2.id, '2', 'The flooded nave', { notes: 'Seawater in the [Old Chapel](location:chapel).' }),
       // An old file's `milestone` (dropped 2026-11-19: a Part's end is its level-up) loads, ignored; its next save drops it.
       event('ossuary', p2.id, '3', 'The ossuary', { milestone: true }),
-      event('wreckers', undefined, '1', 'Wreckers on the road', { notes: '[Old Wenna](npc:wenna) saw them.' }),
+      // It mentions the chapel, but happens elsewhere (no Where): never one of the chapel's events.
+      event('wreckers', undefined, '1', 'Wreckers on the road', { notes: '[Old Wenna](npc:wenna) saw them pass the [Old Chapel](location:chapel).' }),
     ]) await js(x => window.api.entity.save('event', x), e)
     await js(l => window.api.entity.save('event-link', l), { id: 'door-nave', a: 'door', b: 'nave', createdAt: now, updatedAt: now })
     // Twenty trolls (400 XP each) for five PCs: 1,600 XP each, a level's worth.
@@ -646,9 +648,104 @@ app.whenReady().then(async () => {
     await js(id => document.querySelector(`.story-connect-picker .story-connect-row[data-id="${id}"]`).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })), stair.id)
     await until(id => window.api.entity.list('event-link').then(ls => ls.some(l => l.a === 'nave' && l.b === id)), 'the link saved', stair.id)
     await until(() => document.querySelector('.story-event-pane .story-fact-leads')?.textContent === '4 · Down the crypt stair' && document.querySelector('.story-event-pane .story-fact-after')?.textContent === '1 · At the chapel door', "the nave's Leads to and Comes after")
-    // Its places line and its note's link name the chapel by its key too.
-    await until(() => document.querySelector('.story-event-pane .story-fact-places')?.textContent === 'Old Chapel (A8)' && document.querySelector('.story-event-pane .story-event-notes .entity-link[data-entity-kind="location"]')?.textContent === 'Old Chapel (A8)', "the nave's places line and note link")
+    // ── Where it happens: set by the DM, never read from the notes' links (they are mentions) ──
+    const whereLine = () => js(() => document.querySelector('.story-event-pane .story-fact-where .location-fact-text')?.textContent)
+    const whereSaved = () => js(() => window.api.entity.get('event', 'nave').then(e => JSON.stringify(e.where ?? null)))
+    // The nave's notes link the chapel (by its key too), but nothing says it happens there.
+    await until(() => document.querySelector('.story-event-pane .story-event-notes .entity-link[data-entity-kind="location"]')?.textContent === 'Old Chapel (A8)', "the nave's note link")
+    if (await whereLine() !== 'Not set') fail('Where is read from the notes: ' + await whereLine())
+    if (await js(() => document.querySelector('.story-event-pane .story-fact-where .location-fact-icon')?.title) !== 'Where it happens') fail('Where has no icon tooltip')
+    if (await js(() => document.querySelector('.story-event-row[data-id="nave"] .story-row-places')?.textContent) !== '') fail('The storyline lists a mention as a place')
+    // Set Where from its links (its ⋯ menu): the chapel; its row's Places too.
+    await js(() => document.querySelector('.story-event-pane .story-event-more').click())
+    await until(() => !!document.querySelector('.location-menu .story-menu-where-links'), 'Set Where from its links')
+    await js(() => document.querySelector('.location-menu .story-menu-where-links').click())
+    await until(() => window.api.entity.get('event', 'nave').then(e => JSON.stringify(e.where) === '["chapel"]'), 'Where from the links')
+    await until(() => document.querySelector('.story-event-pane .story-fact-where .location-fact-text')?.textContent === 'Old Chapel (A8)' && document.querySelector('.story-event-row[data-id="nave"] .story-row-places')?.textContent === 'Old Chapel (A8)', 'the Where line and the row')
+    await js(() => document.querySelector('.story-event-pane .story-event-more').click())
+    await until(() => !!document.querySelector('.location-menu'), 'the menu again')
+    if (await js(() => !!document.querySelector('.location-menu .story-menu-where-links'))) fail('Set Where from its links is offered with nothing to add')
+    await js(() => document.querySelector('.location-menu').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    await until(() => !document.querySelector('.location-menu'), 'the menu closed')
+    // × removes it.
+    await js(() => document.querySelector('.story-event-pane .story-where-remove').click())
+    await until(() => window.api.entity.get('event', 'nave').then(e => !('where' in e)), 'Where emptied')
+    await until(() => document.querySelector('.story-event-pane .story-fact-where .location-fact-text')?.textContent === 'Not set', 'Not set again')
+    // + opens the place picker in the pane (its sections hidden meanwhile); double click adds the abbey and closes it.
+    await js(() => document.querySelector('.story-event-pane .story-where-add').click())
+    await until(() => document.querySelectorAll('.story-where-picker .story-where-row').length >= 2 && !document.querySelector('.story-side .location-encounter'), 'the Where picker')
+    await audit('the Where picker')
+    await sleep(200)
+    await screenshot('out/story-where-picker.png')
+    await mouse('.story-where-picker .story-where-row[data-id="abbey"]', 'dblclick')
+    await until(() => window.api.entity.get('event', 'nave').then(e => JSON.stringify(e.where) === '["abbey"]'), 'the abbey added')
+    await until(() => !document.querySelector('.story-where-picker') && document.querySelector('.story-event-pane .story-fact-where .location-fact-text')?.textContent === 'Saltmarsh Abbey', 'the picker closed, the abbey in Where')
+    // Found by its key: "A8", Enter.
+    await js(() => document.querySelector('.story-event-pane .story-where-add').click())
+    await until(() => document.activeElement?.getAttribute('aria-label') === 'Search places' && !!document.activeElement.closest('.story-where-picker'), 'the picker\'s search')
+    await js(() => document.execCommand('insertText', false, 'A8'))
+    await until(() => document.querySelectorAll('.story-where-picker .story-where-row').length === 1, 'the chapel found by its key')
+    await js(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
+    await until(() => window.api.entity.get('event', 'nave').then(e => JSON.stringify(e.where) === '["abbey","chapel"]'), 'the chapel added after the abbey')
+    // Esc closes the picker and nothing else (the nave stays selected).
+    await js(() => document.querySelector('.story-event-pane .story-where-add').click())
+    await until(() => !!document.querySelector('.story-where-picker'), 'the picker again')
+    await js(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    await until(() => !document.querySelector('.story-where-picker') && document.querySelector('.story-event-pane .story-event-name')?.textContent === 'The flooded nave', 'Esc closing the picker only')
+    await until(() => document.querySelector('.story-event-pane .story-fact-where .location-fact-text')?.textContent === 'Saltmarsh AbbeyOld Chapel (A8)', 'both places in Where')
+    await sleep(200)
+    await screenshot('out/story-where.png')
     await screenshot('out/story-place-refs.png')
+    // Delete with a place focused removes it (not the event).
+    await js(() => { const a = document.querySelector('.story-where-place[data-id="abbey"] .entity-link'); a.focus(); a.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true })) })
+    await until(() => window.api.entity.get('event', 'nave').then(e => JSON.stringify(e.where) === '["chapel"]'), 'the abbey removed by Delete')
+    await sleep(200)
+    if (await js(() => !!document.querySelector('[role="dialog"]'))) fail('Delete on a Where place asked to delete the event')
+    if (await whereSaved() !== '["chapel"]') fail('Where is wrong: ' + await whereSaved())
+
+    // ── The @ list stays inside the window: the caret near the narrow pane's right edge ──
+    await mouse('.story-event-pane .story-event-notes', 'dblclick')
+    const notesProse = '.story-event-pane .story-event-notes .ProseMirror'
+    await until(s => document.querySelector(s)?.getAttribute('contenteditable') === 'true', 'the nave\'s notes editable', notesProse)
+    await js(s => { const el = document.querySelector(s); el.focus(); const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r) }, notesProse)
+    await wc.insertText(' ')
+    // Words until the caret is within 60px of the pane's right edge.
+    for (let i = 0; i < 80; i++) {
+      const room = await js(s => { const r = getSelection().getRangeAt(0).getBoundingClientRect(); return document.querySelector(s).getBoundingClientRect().right - r.right }, notesProse)
+      if (room < 60) break
+      await wc.insertText('x')
+    }
+    await wc.insertText(' @Ab')
+    await until(() => !!document.querySelector('.entity-suggest [role="option"]'), 'the @ list at the pane\'s edge')
+    await sleep(150)
+    const suggest = await js(() => { const r = document.querySelector('.entity-suggest').getBoundingClientRect(), c = getSelection().getRangeAt(0).getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, w: innerWidth, h: innerHeight, caret: c.right, visible: getComputedStyle(document.querySelector('.entity-suggest')).opacity } })
+    if (suggest.left < 0 || suggest.right > suggest.w || suggest.top < 0 || suggest.bottom > suggest.h || suggest.visible !== '1' || suggest.caret + 300 <= suggest.w) fail('The @ list runs past the window (or the caret was not at the edge): ' + JSON.stringify(suggest))
+    await screenshot('out/story-at-list-edge.png')
+    await js(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    await until(() => !document.querySelector('.entity-suggest'), 'the @ list closed')
+    // The notes as they were (the test's letters go).
+    await js(() => window.api.entity.get('event', 'nave').then(e => window.api.entity.save('event', { ...e, notes: 'Seawater in the [Old Chapel](location:chapel).' })))
+    await js(() => document.querySelector('.story-event-row[data-id="door"]').click())
+    await until(() => document.querySelector('.story-event-pane .story-event-name')?.textContent === 'At the chapel door', 'the door selected')
+    await js(() => document.querySelector('.story-event-row[data-id="nave"]').click())
+    await until(() => document.querySelector('.story-event-pane .story-event-name')?.textContent === 'The flooded nave' && !document.querySelector('.story-event-pane [contenteditable="true"]'), 'the nave again')
+    // Events here: the chapel lists the events happening there (the door, the nave), not the wreckers who only mention
+    // it; the abbey holding it lists them "in Old Chapel (A8)".
+    await js(() => document.querySelector('.story-event-pane .story-fact-where .entity-link').click())
+    await until(() => document.querySelector('.location-banner .location-name')?.textContent === 'Old Chapel', "the chapel's page")
+    await until(() => document.querySelector('.location-here-facts .location-fact-events .location-fact-text')?.textContent === 'At the chapel door,The flooded nave', "the chapel's Events here")
+    await js(() => document.querySelector('.location-map-up').click())
+    await until(() => document.querySelector('.location-banner .location-name')?.textContent === 'Saltmarsh Abbey' && document.querySelector('.location-summary .location-summary-name')?.textContent === 'Old Chapel', 'the abbey, the chapel selected')
+    await until(() => document.querySelector('.location-summary .location-fact-events .location-fact-text')?.textContent === 'At the chapel door,The flooded nave', "the chapel's summary")
+    await js(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    await until(() => document.querySelector('.location-here-facts .location-fact-events .event-links-group[data-at="chapel"]')?.textContent === 'At the chapel door,The flooded navein Old Chapel (A8)', "the abbey's Events here, in the chapel")
+    if (await js(() => document.querySelector('.location-here-facts .location-fact-events .event-links-in')?.textContent) !== 'in Old Chapel (A8)') fail('The events inside are not grouped "in Old Chapel (A8)"')
+    await sleep(200)
+    await screenshot('out/story-events-inside.png')
+    await nav('Story')
+    await until(() => !!document.querySelector('.story-event-row[data-id="nave"]'), 'Part 2 again')
+    await js(() => document.querySelector('.story-event-row[data-id="nave"]').click())
+    await until(() => document.querySelector('.story-event-pane .story-event-name')?.textContent === 'The flooded nave', 'the nave selected again')
     await js(() => document.querySelector('.story-event-pane .story-fact-leads .story-event-go').click())
     await until(() => document.querySelector('.story-event-pane .story-event-name')?.textContent === 'Down the crypt stair' && document.querySelector('.story-event-pane .story-fact-after')?.textContent === '2 · The flooded nave', "the stair's Comes after")
     // An NPC's link in the pane shows the NPC in place; Esc goes back to the event.
@@ -923,7 +1020,7 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.story-node[data-id="nave"]')?.classList.contains('selected'), 'the nave selected on the page')
     await puntil(popWin, () => document.querySelector('.story-event-pane .story-event-name')?.textContent === 'The flooded nave', 'the window on the nave')
     // A place's link opens it on the main window's Locations page; the window keeps its event.
-    await pjs(popWin, () => document.querySelector('.story-event-pane .story-fact-places .entity-link').click())
+    await pjs(popWin, () => document.querySelector('.story-event-pane .story-fact-where .entity-link').click())
     await until(() => document.querySelector('.location-banner .location-name')?.textContent === 'Old Chapel', 'the Old Chapel on the main window')
     await sleep(300)
     if (await pjs(popWin, () => document.querySelector('.story-event-pane .story-event-name')?.textContent) !== 'The flooded nave') fail('The popped pane changed when a place opened')

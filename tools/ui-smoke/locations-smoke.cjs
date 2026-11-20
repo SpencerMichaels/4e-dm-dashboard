@@ -91,8 +91,10 @@ app.whenReady().then(async () => {
       pc('brannoc', 'Brannoc', '#8a3a2e', { locationId: 'nave' }), pc('ilsa', 'Ilsa', '#2e6a8a', { locationId: 'nave' }),
     ])
     await js(e => window.api.entity.save('encounter', e), { id: 'chapel-fight', name: 'Chapel', tags: [], createdAt: now, updatedAt: now, locationId: 'chapel', creatures: [{ compendiumId: 'monster9002', count: 2 }] })
-    // A story event whose notes link the town: "Events here" on the town's pane and its summary.
-    await js(e => window.api.entity.save('event', e), { id: 'wreckers', partId, number: '1', name: 'Wreckers on the road', notes: 'On the coast road out of [Harrowmere](location:town).', createdAt: now, updatedAt: now })
+    // A story event happening in the town (its Where): "Events here" on the town's pane and its summary. Another only
+    // mentions the town in its notes: never one of its events.
+    await js(e => window.api.entity.save('event', e), { id: 'wreckers', partId, number: '1', name: 'Wreckers on the road', where: ['town'], notes: 'On the coast road out of [Harrowmere](location:town).', createdAt: now, updatedAt: now })
+    await js(e => window.api.entity.save('event', e), { id: 'gossip', partId, number: '2', name: 'Gossip from the coast', notes: 'Sailors talk of [Harrowmere](location:town).', createdAt: now, updatedAt: now })
     await js(t => window.api.entity.save('treasure', t), { id: 'market-coins', money: { text: 'a purse', gp: 120 }, locationId: 'market', createdAt: now, updatedAt: now })
     await sleep(500)
 
@@ -163,14 +165,14 @@ app.whenReady().then(async () => {
     await js(() => document.querySelector('.location-map .map-pin[data-id="town"]').click())
     await until(() => document.querySelector('.location-summary .location-summary-name')?.textContent === 'Harrowmere', 'the town in the right pane')
     // Its facts, a line each led by an icon: the PCs inside it as chips (in the Nave), its places (it has a map); no
-    // encounter, treasure or connections, so no lines for them; the story event linking it (Events here). Hidden is the eye in its header.
+    // encounter, treasure or connections, so no lines for them; the story event there (Events here). Hidden is the eye in its header.
     const townFacts = await js(() => ({
       kinds: [...document.querySelectorAll('.location-summary .location-fact')].map(l => l.className.replace('location-fact location-fact-', '')).join(),
       pcs: document.querySelector('.location-fact-pcs')?.textContent, chips: [...document.querySelectorAll('.location-fact-pcs .party-chip.inside')].map(c => c.dataset.pc).join(),
       inside: document.querySelector('.location-fact-inside')?.textContent, map: !!document.querySelector('.location-fact-inside .location-fact-map'),
       hidden: document.querySelector('.location-summary .location-summary-hidden')?.getAttribute('aria-label'),
     }))
-    if (townFacts.kinds !== 'part,pcs,events,inside' || townFacts.pcs !== 'BI(in Nave (C1))' || townFacts.chips !== 'brannoc,ilsa' || townFacts.inside !== '4 places' || !townFacts.map || townFacts.hidden !== 'Shown to players')
+    if (townFacts.kinds !== 'part,pcs,events,inside' || townFacts.pcs !== 'BIin Nave (C1)' || townFacts.chips !== 'brannoc,ilsa' || townFacts.inside !== '4 places' || !townFacts.map || townFacts.hidden !== 'Shown to players')
       fail('The town\'s summary is wrong: ' + JSON.stringify(townFacts))
     // The eye hides it (shown while the PCs are there), and shows it again.
     await js(() => document.querySelector('.location-summary .location-summary-hidden').click())
@@ -193,7 +195,7 @@ app.whenReady().then(async () => {
     if (marks !== 'T1Market Square; T2Tidewatch Inn hidden eye-off; T3Old Chapel badge') fail('The town\'s pins are wrong: ' + marks)
     if (await js(() => getComputedStyle(document.querySelector('.map-pin.hidden-pin .map-pin-face')).filter) !== 'grayscale(1)') fail('A hidden pin\'s face is not grey')
     if (await js(() => document.querySelector('.location-map-strip .location-tray').textContent.includes('T4 Gallows Hill')) !== true) fail('The unplaced place is not in the strip with its key')
-    // The pane shows the town itself: its description, Events here (the story events linking it), then + for what it has none of.
+    // The pane shows the town itself: its description, Events here (the story events there, not those mentioning it), then + for what it has none of.
     if (await js(() => document.querySelector('.location-here .location-notes')?.textContent) !== 'A fishing town on a drowned coast.') fail('The pane does not show the town\'s description')
     if (await js(() => document.querySelector('.location-here-facts .location-fact-events')?.textContent) !== 'Wreckers on the road') fail('The pane does not list the event linking the town: ' + await js(() => document.querySelector('.location-here-facts .location-fact-events')?.textContent))
     if (await js(() => document.querySelector('.location-here-facts .location-fact-events .location-fact-icon')?.title) !== 'Events here') fail('Events here has no icon tooltip')
@@ -574,7 +576,7 @@ app.whenReady().then(async () => {
     await until(() => window.api.entity.list('connection').then(cs => cs.some(c => c.a === 'market' && c.b === 'abbey')) && !document.querySelector('.location-picker-connect'), 'the market connected to the abbey, the picker closed')
     // The abbey is off this map: a stub from the market, labelled with its name. The pane says what the market is connected to.
     await until(() => document.querySelector('.map-connection-stub-label[data-far="abbey"]')?.textContent === 'Sunken Abbey', 'the stub to the abbey')
-    await until(() => document.querySelector('.location-summary .location-summary-connected')?.textContent === 'Sunken Abbey, ←Tidewatch Inn (T3) (Harbour Road)', 'the market\'s Connected to')
+    await until(() => document.querySelector('.location-summary .location-summary-connected')?.textContent === 'Sunken Abbey, ←Tidewatch Inn (T3) via Harbour Road', 'the market\'s Connected to')
     if (await js(() => !document.querySelector('.location-summary-connected [data-id="inn"] .location-connection-secret'))) fail('A secret connection is not marked in Connected to')
     // A second connect to the inn does nothing: no duplicates.
     await mouse(pin('inn'), 'contextmenu')
@@ -707,7 +709,7 @@ app.whenReady().then(async () => {
       chips: [...document.querySelectorAll('.location-summary .location-fact-pcs .party-chip')].map(c => c.dataset.pc).join(),
       partTitle: document.querySelector('.location-summary .location-part-text')?.title,
     }))
-    if (chapelFacts.lines !== 'Part: Part 1 · L4 · start | Encounter: Chapel · 2× Gutter Knifer | Treasure not yet found: 75 gp | PCs: I | Connected to: Market Square (T2) (Lane) | Inside: 2 places' || !/^Level \d+\w+$/.test(chapelFacts.level ?? '') || chapelFacts.chips !== 'ilsa' || chapelFacts.partTitle !== 'Part 1, as Harrowmere')
+    if (chapelFacts.lines !== 'Part: Part 1 · L4 · start | Encounter: Chapel · 2× Gutter Knifer | Treasure not yet found: 75 gp | PCs: I | Connected to: Market Square (T2) via Lane | Inside: 2 places' || !/^Level \d+\w+$/.test(chapelFacts.level ?? '') || chapelFacts.chips !== 'ilsa' || chapelFacts.partTitle !== 'Part 1, as Harrowmere')
       fail('The chapel\'s summary is wrong: ' + JSON.stringify(chapelFacts))
     await sleep(200)
     await screenshot('out/locations-summary-full.png')
