@@ -178,3 +178,10 @@
 .data-table tbody tr:hover {
   box-shadow: inset 4px 0 var(--tone);
 }
+
+/* A level mark ("Level 4 from here", story/level-mark.tsx): a small chip beside an event's number, on a place's level
+   line, on a Part; the chevrons and the level, in the accent, focusable (Delete removes it). */
+.level-mark { display: inline-flex; align-items: center; gap: 1px; padding: 0 2px; border-radius: var(--radius-sm); color: var(--accent);
+  font-weight: 700; white-space: nowrap; flex-shrink: 0; outline: none; cursor: default; vertical-align: baseline; }
+.level-mark svg { width: 0.95em; height: 0.95em; }
+.level-mark:focus-visible, .level-mark:focus { box-shadow: 0 0 0 2px var(--focus); }

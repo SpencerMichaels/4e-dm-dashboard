@@ -308,3 +308,18 @@ export function levelSourceText(source: LevelSource, names: SourceNames = {}): s
     case 'place': return `from ${names.place?.(source.locationId) || 'a place'}`
   }
 }
+
+/** A new mark's level: one above the level in effect there. */
+export const newMarkLevel = (inEffect: number): number => clampLevel(inEffect + 1)
+
+/**
+ * A mark's warning as a sentence: "Level 3 is below level 4, already in effect here (from Old Chapel)", or for a place
+ * below a place holding it, "Level 2 is below level 4 of Harrowmere, which holds it". A warning only: the mark stays.
+ */
+export function markWarningText(w: LevelWarning, names: SourceNames = {}): string {
+  if (w.reason === 'below-holder' && w.from.kind === 'place') {
+    return `Level ${w.mark} is below level ${w.inEffect} of ${names.place?.(w.from.locationId) || 'the place holding it'}, which holds it`
+  }
+  const from = w.from.kind === 'start' ? 'the adventure\'s start' : levelSourceText(w.from, names)
+  return `Level ${w.mark} is below level ${w.inEffect}, already in effect here (${from})`
+}

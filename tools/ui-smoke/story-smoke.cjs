@@ -3,7 +3,9 @@
 // Part ▸ in a place's menu, a place inside one taking its Part "from" it, Inherit); the Rewards page's rows as Parts
 // (level, Part link) and the pane's encounters, quest and treasure, + Part, a quest and loose treasure going into the Part from its
 // pane on the Story page, the first level and designed party size changed in place; the encounter builder's frame from its Part ("Part 2 · L4 · Part mark · for 4 PCs") with today's PCs beside it; (R4) a Part's plans per level ("shared with Part 2"), a slot of another
-// level's plan flagged in the plan and on Rewards, planned XP per level, and a When event's fight following the party (its chip, rated at the party's level)
+// level's plan flagged in the plan and on Rewards, planned XP per level, and a When event's fight following the party (its chip, rated at the party's level);
+// (R5) level marks set from a menu, edited by double click and removed on a Part, an event and a place, a conflicting
+// mark's warning, no ≈XP marks, two Parts under way pinned and named on Home, and one Arc's Parts table without headers
 // the main commands that change Parts, never refusing (insert anywhere, move, delete leaving the content in
 // no Part, the last Part and Arc too); an adventure from before Parts migrated when it opens (through the first Story
 // migration and then Revision 2's, Parts per level becoming level marks); and (step 6) an adventure with a
@@ -246,10 +248,10 @@ app.whenReady().then(async () => {
     await mouse('.story-start-level', 'dblclick')
     await until(() => document.activeElement?.getAttribute('aria-label') === 'First level', 'the first level being edited')
     await typeInPlace('3')
-    await until(() => document.querySelector('.story-part-row')?.firstElementChild.textContent === '3', 'the Parts from level 3')
-    if (await js(id => document.querySelector(`.story-part-row[data-id="${id}"]`).firstElementChild.textContent, second.id) !== '2') fail('A mark moved with the first level')
+    await until(() => document.querySelector('.story-part-row')?.querySelector('.story-part-level-cell').textContent === '3', 'the Parts from level 3')
+    if (await js(id => document.querySelector(`.story-part-row[data-id="${id}"]`).querySelector('.story-part-level-cell').textContent, second.id) !== '2') fail('A mark moved with the first level')
     await setMark(second.id, 4)
-    await until(id => document.querySelector(`.story-part-row[data-id="${id}"]`)?.firstElementChild.textContent === '4', 'Part 2 marked level 4', second.id)
+    await until(id => document.querySelector(`.story-part-row[data-id="${id}"]`)?.querySelector('.story-part-level-cell').textContent === '4', 'Part 2 marked level 4', second.id)
     await mouse('.story-party-size', 'dblclick')
     await until(() => document.activeElement?.getAttribute('aria-label') === 'Party size', 'the party size being edited')
     await typeInPlace('4')
@@ -494,7 +496,7 @@ app.whenReady().then(async () => {
     await until(() => !!document.querySelector('.story-parts'), 'up to the Parts table')
     await js(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
     await until(() => document.querySelectorAll('.story-part-row').length === 4 && document.querySelectorAll('.story-arc-row').length === 2, 'the Parts table by Arc')
-    const table = () => js(() => [...document.querySelectorAll('.story-parts .story-arc-row, .story-parts .story-part-row')].map(r => r.classList.contains('story-arc-row') ? `[${r.querySelector('.story-arc-name').textContent}]` : `${r.firstElementChild.textContent} ${r.querySelector('.story-part-name').textContent}`).join(' | '))
+    const table = () => js(() => [...document.querySelectorAll('.story-parts .story-arc-row, .story-parts .story-part-row')].map(r => r.classList.contains('story-arc-row') ? `[${r.querySelector('.story-arc-name').textContent}]` : `${r.querySelector('.story-part-level-cell').textContent} ${r.querySelector('.story-part-name').textContent}`).join(' | '))
     if (await table() !== '[Arc 1] | 1 Part 1: Strangers in Harrowmere | 2 Part 2: The Old Chapel | 3 Part 3: Under the Abbey | [Blackfen] | 4 Part 4: The Marsh Road') fail('The Parts table is wrong: ' + await table())
     // Where the story is: the nave (its only event before it is done) is in Part 2.
     await until(id => !!document.querySelector(`.story-part-row[data-id="${id}"] .story-part-now`) && document.querySelectorAll('.story-part-now').length === 1, 'the pin on Part 2', p2.id)
@@ -522,7 +524,7 @@ app.whenReady().then(async () => {
     await mouse('.story-start-level', 'dblclick')
     await until(() => document.activeElement?.getAttribute('aria-label') === 'First level', 'the first level being edited')
     await typeInPlace('2')
-    await until(() => document.querySelector('.story-part-row')?.firstElementChild.textContent === '2', 'Part 1 from level 2')
+    await until(() => document.querySelector('.story-part-row')?.querySelector('.story-part-level-cell').textContent === '2', 'Part 1 from level 2')
     const rightClick = sel => js(s => { const r = document.querySelector(s), b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 5 })) }, sel)
     await rightClick(`.story-part-row[data-id="${p1.id}"]`)
     await until(() => !!document.querySelector('.location-menu .story-menu-before'), 'New Part before in the first Part\'s menu')
@@ -549,7 +551,7 @@ app.whenReady().then(async () => {
     await sleep(200)
     await screenshot('out/story-delete-part.png')
     await js(() => document.querySelector('.story-delete-part').click())
-    await until(() => document.querySelectorAll('.story-part-row').length === 4 && document.querySelector('.story-part-row').firstElementChild.textContent === '2', 'the Part deleted, the rest where they were')
+    await until(() => document.querySelectorAll('.story-part-row').length === 4 && document.querySelector('.story-part-row').querySelector('.story-part-level-cell').textContent === '2', 'the Part deleted, the rest where they were')
 
     // Shift+drag Part 1 onto Blackfen's header: it joins that Arc, first in it, at the level in effect there (3).
     const shiftDrag = async (from, to, after) => {
@@ -575,7 +577,7 @@ app.whenReady().then(async () => {
 
     // + Part: after the last, in the last Arc (level 4, from Part 4's mark), selected; + Arc: its name typed at once.
     await js(() => document.querySelector('.story-add-part').click())
-    await until(() => document.querySelectorAll('.story-part-row').length === 5 && document.querySelector('.story-part-row[aria-selected="true"]')?.firstElementChild.textContent === '4', 'the new Part at level 4, selected')
+    await until(() => document.querySelectorAll('.story-part-row').length === 5 && document.querySelector('.story-part-row[aria-selected="true"]')?.querySelector('.story-part-level-cell').textContent === '4', 'the new Part at level 4, selected')
     await js(() => document.querySelector('.story-add-arc').click())
     await until(() => document.activeElement?.getAttribute('aria-label') === 'Arc name', 'the new Arc being named')
     await typeInPlace('The Sunken Abbey')
@@ -585,7 +587,8 @@ app.whenReady().then(async () => {
     await mouse(`.story-part-row[data-id="${p2.id}"]`, 'dblclick')
     await until(() => document.querySelectorAll('.story-event-row').length === 3, "the Old Chapel's storyline")
     if (await js(() => document.querySelector('.story-bar .story-title')?.textContent) !== 'Part 1: The Old Chapel' || await js(() => document.querySelector('.story-bar .story-path-arc')?.textContent) !== 'Arc 1') fail('The name bar is wrong: ' + await js(() => document.querySelector('.story-bar').textContent))
-    await until(() => !document.querySelector('.story-milestone') && document.querySelector('.story-xp-mark')?.textContent === '≈ Level 3 by XP', 'the XP divider')
+    // No ≈XP marks (Revision 2: Rewards' planned XP per level replaces them), though the nave's fight is a level's worth.
+    await until(() => document.querySelectorAll('.story-event-row').length === 3 && !document.querySelector('.story-milestone, .story-xp-mark, .story-divider'), 'no XP divider')
     // The nave is on the frontier (pin); the door is done.
     if (!(await js(() => !!document.querySelector('.story-event-row[data-id="nave"] .story-event-now') && !document.querySelector('.story-event-row[data-id="door"] .story-event-now') && document.querySelector('.story-event-row[data-id="door"]').classList.contains('done')))) fail('The frontier pins are wrong')
     await until(() => /Level \d+/.test(document.querySelector('.story-event-row[data-id="nave"] .location-tree-encounter')?.textContent ?? ''), "the nave's encounter cell")
@@ -605,7 +608,7 @@ app.whenReady().then(async () => {
     await rightClick(`.story-event-row[data-id="${stair.id}"]`)
     await until(() => !!document.querySelector('.location-menu'), "the event's menu")
     const items = await js(() => [...document.querySelectorAll('.location-menu > button, .location-menu > .location-menu-sub > button')].map(b => b.textContent).join(','))
-    if (!items.startsWith('Connect to…,Done,When…,Add banner,Move to Part') || !items.endsWith('DeleteDel')) fail('The event menu is wrong: ' + items)
+    if (!items.startsWith('Connect to…,Done,When…,Level from here…,Add banner,Move to Part') || !items.endsWith('DeleteDel')) fail('The event menu is wrong: ' + items)
     await menuItem('When…')
     await until(() => document.activeElement?.classList.contains('story-event-when'), 'the When being typed')
     await typeInPlace('If they linger')
@@ -679,7 +682,8 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.location-banner .location-name')?.textContent === 'Old Chapel', 'Locations at the frontier event\'s place')
     // Home: the current Part in the Party panel's "where" line, a link to it.
     await nav('Home')
-    await until(() => document.querySelector('.home-party-where .home-story-part')?.textContent === 'Part 1: The Old Chapel', "Home's current Part")
+    // Two Parts are under way (the nave in Part 1, the ossuary, with nothing before it, in Part 2): Home names both, each a link.
+    await until(() => [...document.querySelectorAll('.home-party-where .home-story-part')].map(a => a.textContent).join() === 'Part 1,Part 2', "Home's two current Parts")
     await sleep(200)
     await screenshot('out/story-home-part.png')
     await js(() => document.querySelector('.home-story-part').click())
@@ -697,7 +701,7 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.story-link-label[data-id="door-nave"]')?.textContent === 'They push inside' && !!document.querySelector('.story-link[data-id="door-nave"] .map-connection-line'), 'the labelled link')
     if (!(await js(() => document.querySelector('.story-node[data-id="door"]').classList.contains('done') && document.querySelector('.story-node[data-id="nave"]').classList.contains('frontier') && !document.querySelector('.story-node[data-id="door"]').classList.contains('frontier'))))
       fail('The done and frontier cards are not marked')
-    await until(() => document.querySelector('.story-node[data-id="nave"] .story-graph-xp')?.textContent === '≈ Level 3 by XP', "the nave's XP pill")
+    if (await js(() => !!document.querySelector('.story-graph .story-graph-xp, .story-graph .story-lvmark'))) fail('The graph still shows ≈XP pills')
     if (await js(() => document.querySelector('.story-node[data-id="nave"] .story-node-encounter')?.textContent ?? '') === '') fail("The nave's card does not show its encounter")
     // A link to another Part's event: a stub with its Part, number and name.
     await js(l => window.api.entity.save('event-link', l), { id: 'nave-ossuary', a: 'nave', b: 'ossuary', createdAt: now, updatedAt: now })
@@ -800,6 +804,139 @@ app.whenReady().then(async () => {
     for (let i = 0; i < 50 && !partWin.isDestroyed(); i++) await sleep(100)
     if (!partWin.isDestroyed()) fail('Bring it back did not close the window')
     await until(() => !!document.querySelector('.story-side .story-part-pane'), "the Part's pane back")
+
+    // ── Revision 2's R5-R6: one Arc and two Parts (the Parts table, no Arc headers), both Parts pinned while both are
+    // under way; level marks set from a menu (one above the level in effect, typed in place), edited by double click and
+    // removed (Delete, or Remove level mark) on a Part, an event and a place, the derived levels and chips following; a
+    // conflicting mark's warning ──
+    await js(async () => { const c = await window.api.adventure.create('Midnight Glass'); await window.api.adventure.open(c.id) })
+    await sleep(600)
+    const [g1Part] = await parts()
+    const g2Part = await js(a => window.api.story.addPart(a), g1Part.arcId)
+    for (const e of [event('arrive', g1Part.id, '1', 'Arrival'), event('ball', g1Part.id, '2', 'The masked ball'), event('hall', g2Part.id, '1', 'The mirror hall')])
+      await js(x => window.api.entity.save('event', x), e)
+    await js(ls => Promise.all(ls.map(l => window.api.entity.save('location', l))), [loc('manor', 'Glasswick Manor', { partId: g1Part.id }), loc('cellar', 'Wine Cellar', { parentId: 'manor', key: '1' })])
+    await nav('Story')
+    await until(() => document.querySelector('.story-bar .story-title')?.textContent === 'Part 1', 'Story on Part 1')
+    if (await js(() => !!document.querySelector('.story-path-arc'))) fail('One Arc shows in the path')
+    await js(() => document.querySelector('.story-up').click())
+    await until(() => document.querySelectorAll('.story-part-row').length === 2, 'the Parts table of two Parts')
+    if (await js(() => document.querySelectorAll('.story-arc-row').length)) fail('One Arc has a header row')
+    // Every Part holding a frontier event is pinned.
+    if (await js(() => document.querySelectorAll('.story-part-now').length) !== 2) fail('Both Parts under way are not pinned')
+    await nav('Home')
+    await until(() => [...document.querySelectorAll('.home-party-where .home-story-part')].map(a => a.textContent).join() === 'Part 1,Part 2', "Home naming both Parts")
+    await nav('Story')
+    await until(() => document.querySelector('.story-bar .story-title')?.textContent === 'Part 1', 'Story on the first of them')
+    await js(() => document.querySelector('.story-up').click())
+    await until(() => document.querySelectorAll('.story-part-row').length === 2, 'the Parts table again')
+    await sleep(200)
+    await screenshot('out/story-one-arc.png')
+    const levelCell = id => js(id => document.querySelector(`.story-part-row[data-id="${id}"] .story-part-level-cell`)?.textContent, id)
+    const markOf = sel => js(s => document.querySelector(s)?.dataset.mark, sel)
+    // A Part's mark from its row's menu: typed in place from one above the level in effect (2), kept as 3.
+    await rightClick(`.story-part-row[data-id="${g2Part.id}"]`)
+    await until(() => !!document.querySelector('.location-menu .menu-level-mark'), "the Part's menu with Level from here…")
+    if (await js(() => !!document.querySelector('.location-menu .menu-level-mark-remove'))) fail('Remove level mark offered with no mark')
+    await js(() => document.querySelector('.location-menu .menu-level-mark').click())
+    await until(() => document.activeElement?.getAttribute('aria-label') === 'Level from here' && document.activeElement.textContent === '2', 'the new mark being typed, from 2')
+    await typeInPlace('3')
+    await until(id => window.api.entity.get('part', id).then(p => p.levelMark === 3), "the Part's mark saved", g2Part.id)
+    await until(id => document.querySelector(`.story-part-row[data-id="${id}"] .story-part-level-cell`)?.textContent === '3', 'Part 2 at level 3', g2Part.id)
+    if (await markOf(`.story-part-row[data-id="${g2Part.id}"] .level-mark`) !== '3') fail("Part 2's row has no mark chip")
+    if (await markOf(`.story-part-row[data-id="${g1Part.id}"] .level-mark`)) fail('Part 1 shows a mark it has not')
+    // Double click edits it (Esc puts it back); Delete with the chip focused removes it, and the Part stays.
+    await mouse(`.story-part-row[data-id="${g2Part.id}"] .level-mark-level`, 'dblclick')
+    await until(() => document.activeElement?.getAttribute('aria-label') === 'Level from here', 'the mark being edited')
+    await js(() => { document.execCommand('insertText', false, '9'); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })) })
+    await sleep(300)
+    if ((await js(id => window.api.entity.get('part', id), g2Part.id)).levelMark !== 3) fail('Esc did not put the mark back')
+    await js(id => { const c = document.querySelector(`.story-part-row[data-id="${id}"] .level-mark`); c.focus(); c.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true, cancelable: true })) }, g2Part.id)
+    await until(id => window.api.entity.get('part', id).then(p => p && !('levelMark' in p)), 'the mark removed by Delete', g2Part.id)
+    await until(id => document.querySelector(`.story-part-row[data-id="${id}"] .story-part-level-cell`)?.textContent === '1' && !document.querySelector('.level-mark'), 'Part 2 back at level 1', g2Part.id)
+    if (await js(() => !!document.querySelector('.story-delete-part-body')) || (await parts()).length !== 2) fail('Delete on the chip asked to delete the Part')
+    // Set again from the Part's pane (⋯), shown there and in its chip.
+    await js(id => document.querySelector(`.story-part-row[data-id="${id}"]`).click(), g2Part.id)
+    await until(() => !!document.querySelector('.story-part-pane .story-part-more'), "Part 2's pane with ⋯")
+    await js(() => document.querySelector('.story-part-pane .story-part-more').click())
+    await until(() => !!document.querySelector('.location-menu .menu-level-mark'), "the pane's menu")
+    await js(() => document.querySelector('.location-menu .menu-level-mark').click())
+    await until(() => document.activeElement?.closest('.story-part-pane') && document.activeElement.getAttribute('aria-label') === 'Level from here', 'the mark typed in the pane')
+    await typeInPlace('3')
+    await until(() => document.querySelector('.story-part-pane .level-mark')?.dataset.mark === '3' && document.querySelector('.story-part-pane .story-part-level')?.textContent === 'L3 · Part mark', "the pane's mark and chip")
+    await audit('the Parts table with a mark')
+    await sleep(200)
+    await screenshot('out/story-mark-part.png')
+
+    // An event's mark from its card's menu (the graph): the ball from level 2; what follows it in Part 1 too, Part 2 keeps its own.
+    await mouse(`.story-part-row[data-id="${g1Part.id}"]`, 'dblclick')
+    await until(() => !!document.querySelector('.story-graph .story-node[data-id="ball"]'), "Part 1's graph")
+    await rightClick('.story-node[data-id="ball"]')
+    await until(() => !!document.querySelector('.location-menu .menu-level-mark'), "the ball's menu")
+    await js(() => document.querySelector('.location-menu .menu-level-mark').click())
+    await until(() => document.activeElement?.closest('.story-node[data-id="ball"]') && document.activeElement.textContent === '2', "the ball's mark typed on its card")
+    await typeInPlace('2')
+    await until(() => window.api.entity.get('event', 'ball').then(e => e.levelMark === 2), "the ball's mark saved")
+    await until(() => document.querySelector('.story-node[data-id="ball"] .level-mark')?.dataset.mark === '2' && !document.querySelector('.story-node[data-id="arrive"] .level-mark'), "the ball's card chip")
+    await js(() => document.querySelector('.story-node[data-id="ball"]').click())
+    await until(() => document.querySelector('.story-event-pane .story-event-part')?.textContent === 'Part 1 · L2 · from The masked ball' && document.querySelector('.story-event-pane .level-mark')?.dataset.mark === '2', "the ball's pane: its level from its mark")
+    if (await js(() => document.querySelector('.story-bar .story-bar-level')?.textContent) !== 'L1-2 · start') fail("Part 1's span is wrong: " + await js(() => document.querySelector('.story-bar .story-bar-level')?.textContent))
+    await sleep(200)
+    await screenshot('out/story-mark-event.png')
+    // The table shows it beside the number.
+    await js(() => document.querySelector('.story-view-toggle').click())
+    await until(() => document.querySelector('.story-event-row[data-id="ball"] .story-row-num-cell .level-mark')?.dataset.mark === '2', "the ball's row chip")
+    await js(() => document.querySelector('.story-view-toggle').click())
+    // A conflicting mark (Part 2's hall at 2, below Part 2's 3): the warning icon, kept; then edited to 4 in the pane, no warning.
+    await js(id => window.api.entity.get('event', 'hall').then(e => window.api.entity.save('event', { ...e, levelMark: 2 })))
+    await js(() => document.querySelector('.story-up').click())
+    await until(() => !!document.querySelector('.story-parts'), 'the Parts table for Part 2')
+    await mouse(`.story-part-row[data-id="${g2Part.id}"]`, 'dblclick')
+    await until(() => !!document.querySelector('.story-node[data-id="hall"]'), "Part 2's graph")
+    await js(() => document.querySelector('.story-node[data-id="hall"]').click())
+    await until(() => document.querySelector('.story-event-pane .level-mark .level-warning')?.title === 'Level 2 is below level 3, already in effect here (from Part 2)', "the hall's warning")
+    if (await js(() => !document.querySelector('.story-node[data-id="hall"] .level-mark .level-warning'))) fail('The conflicting card shows no warning')
+    await sleep(200)
+    await screenshot('out/story-mark-conflict.png')
+    await mouse('.story-event-pane .level-mark .level-mark-level', 'dblclick')
+    await until(() => document.activeElement?.closest('.story-event-pane') && document.activeElement.getAttribute('aria-label') === 'Level from here', "the hall's mark being edited")
+    await typeInPlace('4')
+    await until(() => window.api.entity.get('event', 'hall').then(e => e.levelMark === 4) && document.querySelector('.story-event-pane .level-mark')?.dataset.mark === '4' && !document.querySelector('.story-event-pane .level-warning'), 'the hall at 4, no warning')
+    // Remove level mark from the pane's ⋯.
+    await js(() => document.querySelector('.story-event-pane .story-event-more').click())
+    await until(() => !!document.querySelector('.location-menu .menu-level-mark-remove'), 'Remove level mark in the menu')
+    await js(() => document.querySelector('.location-menu .menu-level-mark-remove').click())
+    await until(() => window.api.entity.get('event', 'hall').then(e => !('levelMark' in e)) && !document.querySelector('.story-event-pane .level-mark'), "the hall's mark removed")
+    await until(() => document.querySelector('.story-event-pane .story-event-part')?.textContent === 'Part 2 · L3 · Part mark', 'the hall at its Part\'s level again')
+
+    // A place's mark from its row's menu (the top level's table): the manor from level 4, its cellar with it; the cellar
+    // marked 2, below the manor holding it (the warning), then Remove level mark.
+    await nav('Locations')
+    await until(() => !!document.querySelector('.location-table .location-row[data-id="manor"]'), 'the top level with the manor')
+    await rightClick('.location-table .location-row[data-id="manor"]')
+    await until(() => !!document.querySelector('.location-menu .menu-level-mark'), "the manor's menu")
+    await js(() => document.querySelector('.location-menu .menu-level-mark').click())
+    await until(() => document.activeElement?.closest('.location-summary .location-fact-part') && document.activeElement.textContent === '2', "the manor's mark typed on its level line, from 2")
+    await typeInPlace('4')
+    await until(() => window.api.entity.get('location', 'manor').then(l => l.levelMark === 4), "the manor's mark saved")
+    await until(() => document.querySelector('.location-summary .location-fact-part .level-mark')?.dataset.mark === '4' && document.querySelector('.location-summary .location-fact-part .level-chip')?.textContent === 'L4 · from Glasswick Manor', "the manor's level line")
+    await mouse('.location-table .location-row[data-id="manor"]', 'dblclick')
+    await until(() => !!document.querySelector('.location-table .location-row[data-id="cellar"]'), "the manor's page")
+    await until(() => document.querySelector('.location-here-facts .location-fact-part .level-mark')?.dataset.mark === '4', "the manor's own pane with its mark")
+    await rightClick('.location-table .location-row[data-id="cellar"]')
+    await until(() => !!document.querySelector('.location-menu .menu-level-mark'), "the cellar's menu")
+    await js(() => document.querySelector('.location-menu .menu-level-mark').click())
+    await until(() => document.activeElement?.closest('.location-summary') && document.activeElement.textContent === '5', "the cellar's mark, from 5")
+    await typeInPlace('2')
+    await until(() => document.querySelector('.location-summary .location-fact-part .level-warning')?.title === 'Level 2 is below level 4 of Glasswick Manor, which holds it', "the cellar's warning")
+    await sleep(200)
+    await screenshot('out/story-mark-place.png')
+    await rightClick('.location-table .location-row[data-id="cellar"]')
+    await until(() => !!document.querySelector('.location-menu .menu-level-mark-remove'), "the cellar's Remove level mark")
+    await js(() => document.querySelector('.location-menu .menu-level-mark-remove').click())
+    await until(() => window.api.entity.get('location', 'cellar').then(l => !('levelMark' in l)) && document.querySelector('.location-summary .location-fact-part .level-chip')?.textContent === 'L4 · from Glasswick Manor', 'the cellar at the manor\'s level')
+    if (await js(() => !!document.querySelector('.location-pin .level-mark, .location-map .level-mark'))) fail('A mark shows on a map pin')
+
     if (!bellId) fail('No adventure')
     if ((await js(() => window.__confirms)).length) fail('A native confirm opened: ' + JSON.stringify(await js(() => window.__confirms)))
     if (!adventureId) fail('No adventure')

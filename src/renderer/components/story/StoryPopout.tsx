@@ -105,7 +105,7 @@ export function StoryPopout() {
         when: id => setWhenId(id),
         remove: ev => setDeleting(ev),
         moved: id => setView({ type: 'story', eventId: id }),
-      })} />}
+      }, 'pane')} />}
       {deleting && <ConfirmDialog message={`Delete "${deleting.name || 'Unnamed event'}"? Its links go too; its encounter and treasure stay, in no event.`}
         onCancel={() => setDeleting(null)}
         onConfirm={() => {

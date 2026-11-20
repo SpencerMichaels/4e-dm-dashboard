@@ -2,7 +2,7 @@
 // place by double click), ⋯ (its menu: story-menus.tsx; a right click on the header too), Done, its Part at the right.
 // Then its banner; its When line (edited in place; When… in its menu adds it); its notes (edited in place); one icon-led
 // line per fact it has (the places and NPCs its notes link, the events it comes after and leads to with their labels,
-// its traps); its encounter as the Location page shows a place's (edit in the builder, Start combat);
+// its traps); its level mark beside its number (level-mark.tsx); its encounter as the Location page shows a place's (edit in the builder, Start combat);
 // its treasure. A link to another event selects it (in its own Part); a right click on one offers Label… and Remove.
 
 import { useState } from 'react'
@@ -25,6 +25,7 @@ import { EncounterSection } from '../adventure/location-encounters'
 import { Menu } from '../adventure/location-menus'
 import { saveEventLink } from './story-data'
 import { LevelChip } from './level-chip'
+import { LevelMark } from './level-mark'
 
 export function Fact({ kind, icon, label, children }: { kind: string; icon: string; label: string; children: React.ReactNode }) {
   return (
@@ -76,11 +77,12 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
       <div className="sb-header" style={{ gap: 6 }} onContextMenu={contextMenu}>
         <InPlaceText className="sb-name story-event-number" value={ev.number} shown={ev.number || '·'} label="Number" title="Double click to change its number"
           style={{ flex: 'none', minWidth: 0 }} onCommit={number => save({ number })} />
+        <LevelMark on="event" id={ev.id} mark={ev.levelMark} inEffect={story.levels.levelOf('event', ev.id).level} where="pane" className="story-event-mark" />
         <InPlaceText className="sb-name story-event-name" value={ev.name} label="Name" title="Double click to rename" placeholder="Unnamed event"
           style={{ flex: '0 1 auto', minWidth: 0 }} onCommit={name => { if (name) save({ name }) }} />
         <span className="sb-header-actions" style={{ marginLeft: 2 }}>
           {onPopout && <PopoutButton onClick={onPopout} />}
-          <button className="sb-icon-btn story-event-more" aria-label="More" aria-haspopup="menu" title="Connect, When, banner, move, delete"
+          <button className="sb-icon-btn story-event-more" aria-label="More" aria-haspopup="menu" title="Connect, When, level mark, banner, move, delete"
             onMouseDown={e => e.stopPropagation()} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.left, r.bottom + 4) }}><Icon name="ellipsis" /></button>
           <button className="sb-icon-btn story-event-done" aria-pressed={!!ev.done} aria-label={ev.done ? 'Done' : 'Not done'}
             title={ev.done ? 'Done (click to undo)' : 'Not done yet (click when it has happened)'} onClick={() => save({ done: ev.done ? undefined : true })}>

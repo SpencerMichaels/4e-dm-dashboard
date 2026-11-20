@@ -3,8 +3,8 @@
 // (StoryGraph.tsx) or a table (one choice for every Part, remembered in this window: the icon after the back arrow; the
 // events in no Part are always a table), and the pane at the right: the selected event's (EventPane.tsx), its Connect
 // to… picker, an NPC shown in place, or with nothing selected the Part's (StoryPanes.tsx). The table: #, Event, When,
-// Places its notes link, Encounter, Done; a pin on an event of the frontier; a faint dashed divider where the XP planned
-// so far, in story order across the adventure, reaches a level, "≈ Level N by XP". The box's top row: the way back up
+// Places its notes link, Encounter, Done; a pin on an event of the frontier; an event's level mark beside its number
+// (level-mark.tsx). The box's top row: the way back up
 // to the Parts table (also Esc with nothing selected), the graph/table toggle, the event count, "+ Event" (new events
 // only in a Part, numbered next; its name typed at once). Click selects an event (or, on the graph, a link), right click
 // opens its menu, Delete asks to delete the selected event (a link goes at once), Ctrl+Z puts the last card moved back,
@@ -17,9 +17,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { EventLink, StoryEvent } from '@common/types'
 import { isOneShot, orderedArcs, partOwnName, partTitle, type PartInfo } from '@common/story'
 import { LevelChip } from './level-chip'
-import { canLinkEvents, eventsOfPart, frontier, linkedIds, storyOrder } from '@common/story-events'
+import { LevelMark, type MarkWhere } from './level-mark'
+import { canLinkEvents, eventsOfPart, frontier, linkedIds } from '@common/story-events'
 import { reversedLink } from '@common/story-graph'
-import { xpLevelUps } from '@common/rules/rewards'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { useFrames } from '../../hooks/use-story'
@@ -44,7 +44,7 @@ import { StoryBar, StoryPage, overlayOpen, typingIn, useNpcInPlace } from './sto
 import { StoryGraph } from './StoryGraph'
 
 type Pane = { kind: 'event' } | { kind: 'connect'; from: string }
-type MenuState = { kind: 'event' | 'link'; id: string; x: number; y: number } | { kind: 'one-shot'; x: number; y: number }
+type MenuState = { kind: 'event' | 'link'; id: string; x: number; y: number; from?: MarkWhere } | { kind: 'one-shot'; x: number; y: number }
 
 const VIEW_KEY = 'story-storyline-view'
 
@@ -64,11 +64,10 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
   const arcs = useAdventureStore(s => s.arcs)
   const events = useAdventureStore(s => s.events)
   const links = useAdventureStore(s => s.eventLinks)
-  const encounters = useAdventureStore(s => s.encounters)
   const locations = useAdventureStore(s => s.locations)
   const setView = useUiStore(s => s.setView)
   const frames = useFrames()
-  const { story, partySize } = frames
+  const { story } = frames
   const xp = useEncounterXp()
   const party = useParty()
   const [mode, toggleMode] = useStorylineView()
@@ -105,12 +104,8 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
   const shown: StoryShown = selected ? { kind: 'event', eventId: selected.id } : info ? { kind: 'part', partId: info.part.id } : { kind: 'no-part' }
   useEffect(() => usePopoutStore.getState().showStory(shown), [JSON.stringify(shown)])
   const ahead = useMemo(() => new Set(frontier(events, links).map(e => e.id)), [events, links])
-  // Where the XP planned so far reaches a level: every event with a Part, in story order, from the first level.
-  const xpMarks = useMemo(() => {
-    const ordered = storyOrder(events.filter(e => e.partId && known.has(e.partId)), story.parts.map((p, i) => ({ id: p.part.id, order: i })))
-    const fightOf = new Map(encounters.filter(e => e.eventId).map(e => [e.eventId!, e.id]))
-    return xpLevelUps(ordered, id => (xp[fightOf.get(id) ?? ''] ?? 0) / partySize, story.startLevel)
-  }, [events, encounters, xp, story, partySize])
+  /** The level in effect at an event (a new mark starts one above it). */
+  const inEffect = (id: string) => frames.levels.levelOf('event', id).level
 
   const select = (id: string | null) => { setSelectedId(id); setSelectedLinkId(null); setPane({ kind: 'event' }); setNpc(null) }
   const selectLink = (id: string) => { setSelectedId(null); setSelectedLinkId(id); setPane({ kind: 'event' }); setNpc(null) }
@@ -123,7 +118,7 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
   }
   const oneShotMenu = (): MenuItem[] => !info ? [] : [
     { label: 'Part', icon: 'plus', className: 'story-one-shot-add-part', title: 'A second Part: the Story page then lists its Parts', onSelect: () => void addPart() },
-    { label: 'First level…', icon: 'flag', className: 'story-one-shot-level', hint: 'Double click', title: 'The level it is for', onSelect: () => setEditing('level') },
+    { label: 'First level…', icon: 'flag', className: 'story-one-shot-level', hint: 'Double click', title: 'The adventure\'s first level, where it starts until a level mark says otherwise (a Part\'s mark: its pane\'s ⋯)', onSelect: () => setEditing('level') },
     { label: 'Designed for… PCs', icon: 'users', className: 'story-one-shot-size', hint: 'Double click', title: 'The party size it is designed for: budgets and difficulty use it', onSelect: () => setEditing('size') },
     ...(loose ? [{ label: 'Events in no Part', icon: 'arrow-right', separated: true, className: 'story-one-shot-no-part', hint: String(loose),
       onSelect: () => setView({ type: 'story', noPart: true }) } as MenuItem] : []),
@@ -206,8 +201,11 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
     return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', keyUp); window.removeEventListener('blur', blur) }
   }, [])
 
-  const arc = info ? orderedArcs(arcs).find(a => a.id === info.part.arcId) : undefined
+  // Its Arc, in the path while there are several (one Arc is not shown: the one-shot display rule).
+  const arc = info && arcs.length > 1 ? orderedArcs(arcs).find(a => a.id === info.part.arcId) : undefined
   const num = (t: string) => Math.round(Number(t))
+  // A one-shot's bar: its first level (what First level… edits), and the highest when marks take it further ("Levels 1-3").
+  const spans = story.levels.maxLevel > story.startLevel
   const bar = oneShot && info ? (
     <StoryBar onContextMenu={e => { if ((e.target as HTMLElement).closest('a, button, [contenteditable]')) return; e.preventDefault(); setMenu({ kind: 'one-shot', x: e.clientX, y: e.clientY }) }}>
       <InPlaceText className="sb-name story-title story-adventure-name" value={adventure?.name ?? ''} shown={adventure?.name || 'Adventure'} label="Adventure name"
@@ -217,9 +215,9 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
           onMouseDown={e => e.stopPropagation()} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ kind: 'one-shot', x: r.left, y: r.bottom + 4 }) }}><Icon name="ellipsis" /></button>
       </span>
       <span className="story-bar-right">
-        <span className="story-bar-level">Level&nbsp;<InPlaceText key={editing === 'level' ? 'edit' : 'shown'} className="story-start-level" value={String(info.level)} label="First level"
-          title="Double click to change" autoEdit={editing === 'level'} onEditEnd={() => setEditing(null)}
-          onCommit={t => { const n = num(t); if (n >= 1 && n <= 30) void window.api.adventure.update({ startLevel: n }) }} /></span>
+        <span className="story-bar-level" title="Where the adventure starts, until a level mark says otherwise">{spans ? 'Levels' : 'Level'}&nbsp;<InPlaceText key={editing === 'level' ? 'edit' : 'shown'} className="story-start-level" value={String(story.startLevel)} label="First level"
+          title="The adventure's first level (double click to change)" autoEdit={editing === 'level'} onEditEnd={() => setEditing(null)}
+          onCommit={t => { const n = num(t); if (n >= 1 && n <= 30) void window.api.adventure.update({ startLevel: n }) }} />{spans && `-${story.levels.maxLevel}`}</span>
         <SizeMark editing={editing === 'size'} onEditEnd={() => setEditing(null)} />
       </span>
     </StoryBar>
@@ -249,15 +247,18 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
         {rows.length === 0
           ? <div className="story-empty">{info ? 'No events yet' : 'No events in no Part'}</div>
           : <div className="striped-rows">
-              {rows.flatMap(ev => {
+              {rows.map(ev => {
                 const places = placeNames(ev)
-                const out = [
+                return (
                   <div key={ev.id} role="row" tabIndex={0} data-id={ev.id} aria-selected={selectedId === ev.id}
                     className={`story-row story-event-row${ev.done ? ' done' : ''}`}
                     onClick={() => select(ev.id)}
                     onContextMenu={e => { e.preventDefault(); select(ev.id); setMenu({ kind: 'event', id: ev.id, x: e.clientX, y: e.clientY }) }}>
-                    <InPlaceText className="story-num story-row-number" value={ev.number} shown={ev.number || '·'} label="Number" title="Double click to change its number"
-                      onCommit={number => void saveEvent({ ...latestEvent(ev), number })} />
+                    <span className="story-row-num-cell">
+                      <InPlaceText className="story-num story-row-number" value={ev.number} shown={ev.number || '·'} label="Number" title="Double click to change its number"
+                        onCommit={number => void saveEvent({ ...latestEvent(ev), number })} />
+                      <LevelMark on="event" id={ev.id} mark={ev.levelMark} inEffect={inEffect(ev.id)} where="row" style={{ marginLeft: 4 }} />
+                    </span>
                     <span>
                       <InPlaceText className="story-row-name" value={ev.name} label="Name" title="Double click to rename" placeholder="Unnamed event"
                         autoEdit={renamingId === ev.id} onEditEnd={renamingId === ev.id ? () => setRenamingId(null) : undefined}
@@ -269,13 +270,8 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
                     <EncounterCell eventId={ev.id} xp={xp} party={party} />
                     <span><input type="checkbox" className="story-row-done" checked={!!ev.done} aria-label="Done" title="It has happened"
                       onClick={e => e.stopPropagation()} onChange={e => void saveEvent({ ...latestEvent(ev), done: e.target.checked || undefined })} /></span>
-                  </div>,
-                ]
-                for (const level of xpMarks.get(ev.id) ?? []) out.push(
-                  <div key={`${ev.id}:xp${level}`} className="story-divider xp story-xp-mark" title="Approximate: the XP planned up to here (events in story order, for the designed party size) reaches this level">
-                    <span /><span>≈ Level {level} by XP</span>
-                  </div>)
-                return out
+                  </div>
+                )
               })}
             </div>}
       </div>
@@ -294,7 +290,7 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
       </div>
       {graph && info
         ? <div className="story-graph-body">
-            <StoryGraph info={info} rows={rows} selectedId={selectedId} selectedLinkId={selectedLinkId} ahead={ahead} xpMarks={xpMarks}
+            <StoryGraph info={info} rows={rows} selectedId={selectedId} selectedLinkId={selectedLinkId} ahead={ahead}
               renamingId={renamingId} onRenameEnd={() => setRenamingId(null)} labellingId={labellingId} onLabelling={setLabellingId} shift={shift}
               onSelect={select} onSelectLink={selectLink} onMenu={(id, x, y) => setMenu({ kind: 'event', id, x, y })} onLinkMenu={(id, x, y) => { selectLink(id); setMenu({ kind: 'link', id, x, y }) }}
               onMoved={(id, pos) => undo.current.push({ id, pos })} onNewAt={pos => void addEvent(pos)} onGo={go} onConnect={(a, b) => void connect(a, b)} />
@@ -312,7 +308,7 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
     : npc
     ? <NpcPane id={npc} onGone={() => setNpc(null)} onPopout={() => { usePopoutStore.getState().popNpc(npc); setNpc(null) }} />
     : selected
-      ? <EventPane key={selected.id} event={selected} onGo={go} onMenu={(x, y) => setMenu({ kind: 'event', id: selected.id, x, y })}
+      ? <EventPane key={selected.id} event={selected} onGo={go} onMenu={(x, y) => setMenu({ kind: 'event', id: selected.id, x, y, from: 'pane' })}
           editWhen={whenId === selected.id} onWhenEnd={() => setWhenId(null)} onPopout={pop} />
       : info
         ? <PartPane key={info.part.id} info={info} onPopout={pop} oneShot={oneShot} />
@@ -321,7 +317,7 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
   const menuLink = menu?.kind === 'link' ? links.find(l => l.id === menu.id) : undefined
   return <>
     <StoryPage bar={bar} box={box} pane={<EntityOpenContext.Provider value={openInPlace}>{paneBody}</EntityOpenContext.Provider>} className="story-part-page" />
-    {menu && menuEvent && <Menu x={menu.x} y={menu.y} onClose={() => setMenu(null)} label="Event" items={eventMenu(menuEvent, story, menuActions)} />}
+    {menu && menuEvent && <Menu x={menu.x} y={menu.y} onClose={() => setMenu(null)} label="Event" items={eventMenu(menuEvent, story, menuActions, (menu.kind === 'event' && menu.from) || 'row')} />}
     {menu && menuLink && <Menu x={menu.x} y={menu.y} onClose={() => setMenu(null)} label="Link" items={linkMenu(menuLink)} />}
     {menu?.kind === 'one-shot' && <Menu x={menu.x} y={menu.y} onClose={() => setMenu(null)} label="Adventure" items={oneShotMenu()} />}
     {deleting && <ConfirmDialog message={`Delete "${deleting.name || 'Unnamed event'}"? Its links go too; its encounter and treasure stay, in no event.`}

@@ -536,13 +536,15 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
             </span>
             {(() => {
               // The active PCs today, when they differ: their count and level, and its difficulty for them.
+              // What follows the party says its level today in its chip already: the note leaves it out.
+              const follows = !!frames.encounterLevel(encounter).followsParty
               const sizeOff = currentPartySize > 0 && currentPartySize !== partySize
               const levelOff = currentPartyLevel != null && currentPartyLevel !== partyLevel
               if (!sizeOff && !levelOff) return null
               const today = totalXP > 0 && currentPartySize > 0 && currentPartyLevel != null ? encounterDifficulty(totalXP, currentPartySize, currentPartyLevel) : undefined
               const size = `${currentPartySize} ${currentPartySize === 1 ? 'PC' : 'PCs'}`
               return <span className="encounter-level-note" title="The active PCs today; budget and difficulty are for what it's planned for">
-                · today {size}{currentPartyLevel != null ? ` at level ${currentPartyLevel}` : ''}{today ? `: ${today.label}` : ''}
+                · today {size}{currentPartyLevel != null && !follows ? ` at level ${currentPartyLevel}` : ''}{today ? `: ${today.label}` : ''}
               </span>
             })()}
           </span>

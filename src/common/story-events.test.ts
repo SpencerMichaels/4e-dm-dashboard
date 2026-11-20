@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { EventLink, Part, StoryEvent } from './types'
-import { byNumber, canLinkEvents, eventsAt, linkedByEvents, newEventLink, eventsOfPart, frontier, incomingEvents, linkedIds, linksOfEvent, nextEventNumber, repointLinks, storyOrder, storyPart, unlinkFromEvent } from './story-events'
+import { byNumber, canLinkEvents, eventsAt, linkedByEvents, newEventLink, eventsOfPart, frontier, incomingEvents, linkedIds, linksOfEvent, nextEventNumber, repointLinks, shortList, storyOrder, storyPart, storyParts, unlinkFromEvent } from './story-events'
 import { encounterPart, storyOf, treasurePart } from './story'
 import { storyLevels } from './story-levels'
 
@@ -54,6 +54,19 @@ describe('where the story is', () => {
     const later = events.map(e => ['two', 'interlude'].includes(e.id) ? { ...e, done: true } : e)
     expect(storyPart(story, later, links)?.part.id).toBe('p2')
     expect(storyPart(story, events.map(e => ({ ...e, done: true })), links)).toBeUndefined()
+  })
+
+  it('pins every Part holding a frontier event without a When, in reading order (Parts run side by side)', () => {
+    expect(storyParts(story, events, links).map(p => p.part.id)).toEqual(['p1', 'p2'])
+    // Only the interlude left in Part 1: a When never pins its Part.
+    const later = events.map(e => e.id === 'two' ? { ...e, done: true } : e)
+    expect(storyParts(story, later, links).map(p => p.part.id)).toEqual(['p2'])
+    expect(storyParts(story, events.map(e => ({ ...e, done: true })), links)).toEqual([])
+  })
+
+  it('names a few Parts, or the first and how many more', () => {
+    expect(shortList(['Part 2', 'Part 3'])).toEqual({ shown: ['Part 2', 'Part 3'], more: 0 })
+    expect(shortList(['Part 2', 'Part 3', 'Part 5'])).toEqual({ shown: ['Part 2'], more: 2 })
   })
 })
 

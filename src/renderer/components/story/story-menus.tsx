@@ -1,6 +1,6 @@
 // The Story page's menus (in the Location page's style, location-menus.tsx) and its Connect to… picker: a Part's (right
 // click on its row: Open, New Part before, Delete), an Arc's (right click on its header: Delete), and an event's (right
-// click on its row, or ⋯ in its pane: Connect to…, Done, When…, its banner, Move to Part, Delete).
+// click on its row, or ⋯ in its pane: Connect to…, Done, When…, Level from here… (and Remove level mark), its banner, Move to Part, Delete).
 
 import { useMemo, useState } from 'react'
 import type { StoryEvent } from '@common/types'
@@ -12,6 +12,7 @@ import { Icon } from '../shared/Icon'
 import { RecordCount } from '../compendium/RecordList'
 import type { MenuItem } from '../adventure/location-menus'
 import { linkEvents, moveEvent, saveEvent } from './story-data'
+import { markMenuItems, type MarkWhere } from './level-mark'
 
 /** "Part 2 · L4: The Old Chapel" (a menu's or a picker's line for a Part). */
 export const partChoiceLabel = (p: PartInfo) => `${partLabel(p)} · L${p.level}${partOwnName(p.part) ? `: ${partOwnName(p.part)}` : ''}`
@@ -24,14 +25,15 @@ export interface EventMenuActions {
   moved: (id: string) => void
 }
 
-/** An event's menu. */
-export function eventMenu(ev: StoryEvent, story: Story, actions: EventMenuActions): MenuItem[] {
+/** An event's menu (`where`: the chip its "Level from here…" edits, in its row or card, or in its pane). */
+export function eventMenu(ev: StoryEvent, story: Story, actions: EventMenuActions, where: MarkWhere = 'row'): MenuItem[] {
   const pickBanner = async () => { const id = await window.api.image.importDialog(); if (id) void saveEvent({ ...latest(ev), bannerImageId: id }) }
   const others = story.parts.filter(p => p.part.id !== ev.partId)
   return [
     { label: 'Connect to…', icon: 'link', title: 'An event it leads to', onSelect: () => actions.connect(ev.id) },
     { label: 'Done', icon: 'circle-check', checked: !!ev.done, onSelect: () => void saveEvent({ ...latest(ev), done: ev.done ? undefined : true }) },
     { label: 'When…', icon: 'clock', title: 'What sets it off ("first return to town"): it needs no event before it', onSelect: () => actions.when(ev.id) },
+    ...markMenuItems('event', ev.id, ev.levelMark, where),
     { label: ev.bannerImageId ? 'Replace banner' : 'Add banner', icon: 'image', title: 'Its banner: the Player window\'s background in its fight', separated: true, onSelect: () => void pickBanner() },
     ...(ev.bannerImageId ? [{ label: 'Remove banner', icon: 'image-off', onSelect: () => void saveEvent({ ...latest(ev), bannerImageId: undefined }) }] : []),
     ...(others.length ? [{

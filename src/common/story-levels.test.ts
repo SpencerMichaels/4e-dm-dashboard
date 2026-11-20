@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest'
 import type { Arc, Encounter, Location, Part, Quest, StoryEvent, Treasure } from './types'
-import { byNumber, levelSourceText, readingOrder, runLevel, storyLevels, type StoryLevelsInput } from './story-levels'
+import { byNumber, levelSourceText, markWarningText, newMarkLevel, readingOrder, runLevel, storyLevels, type StoryLevelsInput } from './story-levels'
 
 const at = '2026-11-20T00:00:00.000Z'
 const arc = (id: string, order: number, extra: Partial<Arc> = {}): Arc => ({ id, name: id, order, createdAt: at, updatedAt: at, ...extra })
@@ -248,5 +248,37 @@ describe('what follows the party at run time', () => {
 
   it('keeps its derived level with no levelled PC', () => {
     expect(runLevel(L.encounters.get('raiders')!, undefined)).toBe(2)
+  })
+})
+
+describe('level marks as the UI shows them', () => {
+  const names = { event: (id: string) => ({ gate: 'The gate falls' } as Record<string, string>)[id], place: (id: string) => ({ keep: 'Old Keep' } as Record<string, string>)[id] }
+
+  it('says why a conflicting mark is flagged, naming where the level in effect comes from', () => {
+    expect(markWarningText({ on: 'event', id: 'x', mark: 2, inEffect: 3, reason: 'below-in-effect', from: { kind: 'event', eventId: 'gate' } }, names))
+      .toBe('Level 2 is below level 3, already in effect here (from The gate falls)')
+    expect(markWarningText({ on: 'part', id: 'x', mark: 1, inEffect: 4, reason: 'below-in-effect', from: { kind: 'start' } }, names))
+      .toBe("Level 1 is below level 4, already in effect here (the adventure's start)")
+    expect(markWarningText({ on: 'place', id: 'cellar', mark: 2, inEffect: 5, reason: 'below-holder', from: { kind: 'place', locationId: 'keep' } }, names))
+      .toBe('Level 2 is below level 5 of Old Keep, which holds it')
+  })
+
+  it('flags a mark set below the level in effect on an event, a place and a Part, and no other', () => {
+    const L = storyLevels({
+      adventure: { startLevel: 3 },
+      parts: [part('p1', 0, null, { levelMark: 2 }), part('p2', 1, null)],
+      events: [event('e1', 'p2', '1', { levelMark: 1 }), event('e2', 'p2', '2', { levelMark: 5 })],
+      locations: [place('keep', { levelMark: 6 }), place('cellar', { parentId: 'keep', levelMark: 4 })],
+    })
+    expect(L.warningsOf('p1').map(w => w.inEffect)).toEqual([3])
+    expect(L.warningsOf('e1').map(w => w.inEffect)).toEqual([2])
+    expect(L.warningsOf('e2')).toEqual([])
+    expect(L.warningsOf('cellar').map(w => [w.reason, w.inEffect])).toEqual([['below-holder', 6]])
+    expect(L.warningsOf('keep')).toEqual([])
+  })
+
+  it('offers a new mark one above the level in effect, at most 30', () => {
+    expect(newMarkLevel(4)).toBe(5)
+    expect(newMarkLevel(30)).toBe(30)
   })
 })

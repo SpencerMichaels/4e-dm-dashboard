@@ -19,8 +19,8 @@ import './location-map.css'
 import { isActivePc, partyLevel, pcLevel } from '@common/rules/party'
 import { partyPlaces } from '@common/location-map'
 import { ancestorsOf } from '@common/location-tree'
-import { storyPart } from '@common/story-events'
-import { isOneShot, partTitle } from '@common/story'
+import { shortList, storyParts } from '@common/story-events'
+import { isOneShot, partLabel, partTitle } from '@common/story'
 import { useStory } from '../../hooks/use-story'
 import { PcLevelWarning } from './level-warnings'
 import { PcConditionsDialog } from './PcConditions'
@@ -405,8 +405,9 @@ function Party() {
 
 /**
  * Where the party is, under the Party panel's title: the path of places to the active PCs' place, or each PC's place
- * when they are split; each place a link to its page. At the right, the Part where the story is ("Part 2: The Old
- * Chapel", storyPart), a link to it on the Story page (not in a one-shot, isOneShot). Nothing while there is neither.
+ * when they are split; each place a link to its page. At the right, the Parts where the story is (storyParts: "Part 2:
+ * The Old Chapel" for one, "Part 2, Part 3" for two, "Part 2 +2" for more, the rest in the tooltip), each a link to it on
+ * the Story page (not in a one-shot, isOneShot). Nothing while there is neither.
  */
 function PartyWhere() {
   const locations = useAdventureStore((s) => s.locations)
@@ -417,8 +418,9 @@ function PartyWhere() {
   const setView = useUiStore((s) => s.setView)
   const at = partyPlaces(locations, pcs)
   // A one-shot's Part is the whole story: not named here.
-  const now = isOneShot(story) ? undefined : storyPart(story, events, links)
-  if (!at.length && !now) return null
+  const now = isOneShot(story) ? [] : storyParts(story, events, links)
+  const { shown, more } = shortList(now)
+  if (!at.length && !now.length) return null
   const link = (id: string, key?: string) => (
     <a key={key ?? id} href="#" className="home-party-place" onClick={e => { e.preventDefault(); setView({ type: 'location', locationId: id }) }}
       style={{ color: 'inherit' }}>{locations.find(l => l.id === id)?.name || 'Unnamed location'}</a>
@@ -432,12 +434,16 @@ function PartyWhere() {
         <Icon name="map-pin" style={{ verticalAlign: '-0.125em', flexShrink: 0 }} />
         <span className="home-party-places" style={{ overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }} title={at.length === 1 ? 'Where the party is' : 'Where the PCs are (the party is split)'}>{parts}</span>
       </>}
-      {now && (
-        <a href="#" className="home-story-part" onClick={e => { e.preventDefault(); setView({ type: 'story', partId: now.part.id }) }}
-          title="Where the story is: its next event is in this Part" style={{ color: 'inherit', marginLeft: 'auto', paddingLeft: 'var(--space-3)', display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0, maxWidth: '50%', overflow: 'hidden' }}>
+      {now.length > 0 && (
+        <span className="home-story-parts" title={now.length === 1 ? 'Where the story is: its next event is in this Part' : `Where the story is: its next events are in ${now.map(p => partTitle(p)).join(', ')}`}
+          style={{ marginLeft: 'auto', paddingLeft: 'var(--space-3)', display: 'inline-flex', alignItems: 'center', gap: 4, flexShrink: 0, maxWidth: '50%', overflow: 'hidden' }}>
           <Icon name="scroll-text" style={{ flexShrink: 0 }} />
-          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{partTitle(now)}</span>
-        </a>
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {shown.map((p, i) => <span key={p.part.id}>{i > 0 && ', '}<a href="#" className="home-story-part" onClick={e => { e.preventDefault(); setView({ type: 'story', partId: p.part.id }) }}
+              style={{ color: 'inherit' }}>{now.length === 1 ? partTitle(p) : partLabel(p)}</a></span>)}
+            {more > 0 && <span className="home-story-more"> +{more}</span>}
+          </span>
+        </span>
       )}
     </div>
   )

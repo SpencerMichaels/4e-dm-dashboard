@@ -49,13 +49,24 @@ export function frontier<E extends Pick<StoryEvent, 'id' | 'done' | 'when'>>(eve
 }
 
 /**
- * Where the story is: the Part holding the first frontier event without a When, in story order (Parts in order, then
- * numbers). Undefined when every such event is done, or sits in no Part.
+ * Where the story is: every Part holding a frontier event without a When (Parts may run side by side in play), in
+ * reading order. A When event is left out: a trigger that may come at any time, it would pin its Part from the start.
+ * Empty when every such event is done, or sits in no Part.
  */
+export function storyParts<P extends { id: string; order: number }>(story: Story<P>, events: readonly StoryEvent[], links: readonly Pick<EventLink, 'a' | 'b'>[]): PartInfo<P>[] {
+  const held = new Set(frontier(events, links).filter(e => !e.when?.trim()).map(e => e.partId).filter((id): id is string => !!id))
+  // The story's Parts are in reading order already.
+  return story.parts.filter(p => held.has(p.part.id))
+}
+
+/** The first Part where the story is (`storyParts`), where the sidebar's Story opens. */
 export function storyPart<P extends { id: string; order: number }>(story: Story<P>, events: readonly StoryEvent[], links: readonly Pick<EventLink, 'a' | 'b'>[]): PartInfo<P> | undefined {
-  // The story's Parts are in reading order already: their index is their rank.
-  const first = storyOrder(frontier(events, links).filter(e => !e.when?.trim()), story.parts.map((p, i) => ({ id: p.part.id, order: i })))[0]
-  return story.byId(first?.partId)
+  return storyParts(story, events, links)[0]
+}
+
+/** Names for a short line: all of them up to `max` ("Part 2, Part 3"), else the first and how many more ("Part 2 +2"). */
+export function shortList<T>(items: readonly T[], max = 2): { shown: T[]; more: number } {
+  return items.length <= max ? { shown: [...items], more: 0 } : { shown: items.slice(0, 1), more: items.length - 1 }
 }
 
 // ─── Entity links in notes ───

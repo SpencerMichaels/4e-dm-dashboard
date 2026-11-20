@@ -3,9 +3,10 @@
 // and a Part's (a Part selected in the Parts table, or a Part's storyline with no event selected: its name and notes
 // edited in place, its level, the places and NPCs its events link, its quests, its treasure plan).
 
+import { useState } from 'react'
 import type { PartInfo } from '@common/story'
 import { designedPartySize, partLabel, partTitle, partOwnName } from '@common/story'
-import { eventsOfPart, linkedByEvents, storyPart } from '@common/story-events'
+import { eventsOfPart, linkedByEvents, storyParts } from '@common/story-events'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { useStory } from '../../hooks/use-story'
@@ -20,6 +21,8 @@ import { QuestSection } from '../rewards/Quests'
 import { PartTreasure } from '../rewards/PartTreasure'
 import { Chips, Fact } from './EventPane'
 import { LevelChip } from './level-chip'
+import { LevelMark, markMenuItems } from './level-mark'
+import { Menu } from '../adventure/location-menus'
 
 const pcs = (n: number) => `${n} ${n === 1 ? 'PC' : 'PCs'}`
 
@@ -63,7 +66,7 @@ export function AdventurePane() {
   const setView = useUiStore(s => s.setView)
   const story = useStory()
   const size = designedPartySize(adventure)
-  const now = storyPart(story, events, links)
+  const now = storyParts(story, events, links)
   return (
     <div className="stat-block-4e location-summary story-adventure-pane" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
       <div className="sb-header" style={{ gap: 6 }}>
@@ -81,9 +84,9 @@ export function AdventurePane() {
             title="Where the story starts, until a level mark says otherwise (double click to change)"
             onCommit={t => { const n = Math.round(Number(t)); if (n >= 1 && n <= 30) void window.api.adventure.update({ startLevel: n }) }} />
         </Fact>
-        <Fact kind="now" icon="map-pin" label="Where the story is: the Part of its next event">
-          {now
-            ? <a href="#" className="story-now-link" onClick={e => { e.preventDefault(); setView({ type: 'story', partId: now.part.id }) }}>{partTitle(now)}</a>
+        <Fact kind="now" icon="map-pin" label="Where the story is: the Parts of its next events">
+          {now.length
+            ? now.map((p, i) => <span key={p.part.id}>{i > 0 && ', '}<a href="#" className="story-now-link" onClick={e => { e.preventDefault(); setView({ type: 'story', partId: p.part.id }) }}>{partTitle(p)}</a></span>)
             : <span style={{ color: 'var(--muted)' }}>{events.length ? 'Nothing left to happen' : 'No events yet'}</span>}
         </Fact>
       </div>
@@ -106,21 +109,30 @@ export function PartPane({ info, onOpen, onPopout, oneShot }: { info: PartInfo; 
   const people = linkedByEvents(evs, 'npc').filter(id => npcs.some(n => n.id === id))
   const done = evs.filter(e => e.done).length
   const story = useStory()
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const entry = story.levels.levelOf('part', part.id)
+  // Its level mark's menu (⋯, or a right click on its header).
+  const contextMenu = (e: React.MouseEvent) => { if ((e.target as HTMLElement).closest('a, button, input, [contenteditable]')) return; e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }) }
   return <>
     <div className="stat-block-4e location-summary story-part-pane" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
-      <div className="sb-header" style={{ gap: 6 }}>
+      <div className="sb-header" style={{ gap: 6 }} onContextMenu={contextMenu}>
         {oneShot
           ? <InPlaceText className="sb-name story-part-pane-name" value={adventure?.name ?? ''} shown={adventure?.name || 'Adventure'} label="Adventure name"
               title="Double click to rename" style={{ flex: '0 1 auto', minWidth: 0 }} onCommit={n => { if (n) void window.api.adventure.update({ name: n }) }} />
           : <InPlaceText className="sb-name story-part-pane-name" value={partOwnName(part) ?? ''} shown={partTitle(info)} label="Part name"
               title="Double click to rename" style={{ flex: '0 1 auto', minWidth: 0 }} onCommit={t => renamePart(info, t)} />}
-        {(onOpen || onPopout) && <span className="sb-header-actions" style={{ marginLeft: 2 }}>
+        <span className="sb-header-actions" style={{ marginLeft: 2 }}>
           {onPopout && <PopoutButton onClick={onPopout} />}
           {onOpen && <button className="sb-icon-btn story-part-open" onClick={onOpen} aria-label="Open its storyline" title="Open its storyline (Enter, or double click)"><Icon name="arrow-right" /></button>}
-        </span>}
-        <LevelChip className="story-part-level" level={story.levels.levelOf('part', part.id)} max={info.maxLevel} inPart={part.id}
-          style={{ marginLeft: 'auto', fontWeight: 'normal', fontSize: 'var(--font-size-xs)' }} />
+          <button className="sb-icon-btn story-part-more" aria-label="More" aria-haspopup="menu" title="Level mark"
+            onMouseDown={e => e.stopPropagation()} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4 }) }}><Icon name="ellipsis" /></button>
+        </span>
+        <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0, fontWeight: 'normal', fontSize: 'var(--font-size-xs)' }}>
+          <LevelMark on="part" id={part.id} mark={part.levelMark} inEffect={entry.level} where="pane" />
+          <LevelChip className="story-part-level" level={entry} max={info.maxLevel} inPart={part.id} />
+        </span>
       </div>
+      {menu && <Menu x={menu.x} y={menu.y} onClose={() => setMenu(null)} label="Part" items={markMenuItems('part', part.id, part.levelMark, 'pane')} />}
       <Description className="location-summary-prose story-part-notes" value={part.notes ?? ''} onChange={notes => void savePart({ ...latestPart(part.id) ?? part, notes })}
         empty="No notes" label="Notes" placeholder="What this Part is about. @ links places, NPCs, events…" />
       <div className="location-facts-lines">

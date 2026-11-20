@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChallengeProgress } from './rewards'
-import { ADVANCEMENT_XP, challengeDc, challengeLevel, challengeOutcome, challengeSuccesses, challengeXp, isSkillChallenge, questXp, recordChallengeCheck, xpLevelUps, xpToNextLevel } from './rewards'
+import { ADVANCEMENT_XP, challengeDc, challengeLevel, challengeOutcome, challengeSuccesses, challengeXp, isSkillChallenge, questXp, recordChallengeCheck, xpToNextLevel } from './rewards'
 
 describe('experience by level', () => {
   it('takes the Character Advancement table\'s steps (PHB p. 29, RC p. 85)', () => {
@@ -69,19 +69,5 @@ describe('running a skill challenge', () => {
     expect(recordChallengeCheck<ChallengeProgress>(2, {}, 'failure', -1).failures).toBeUndefined()
     const failed = [1, 2, 3].reduce<ChallengeProgress>(x => recordChallengeCheck(5, x, 'failure', 1), {})
     expect(challengeOutcome(5, failed)).toBe('failure')
-  })
-})
-
-describe('level-ups by XP', () => {
-  it('marks the event after which the planned XP reaches each next level, from the start level\'s total', () => {
-    // From level 2 (1,000 XP): level 3 at 2,250 (after b: 2,300), levels 4 and 5 at 3,750 and 5,500 (after d: 5,600).
-    const xp: Record<string, number> = { a: 700, b: 600, c: 0, d: 3300 }
-    const marks = xpLevelUps(['a', 'b', 'c', 'd'].map(id => ({ id })), id => xp[id], 2)
-    expect([...marks]).toEqual([['b', [3]], ['d', [4, 5]]])
-  })
-
-  it('stops at level 30 and ignores events without XP', () => {
-    expect([...xpLevelUps([{ id: 'x' }], () => 10_000_000, 29)]).toEqual([['x', [30]]])
-    expect(xpLevelUps([{ id: 'x' }], () => NaN, 1).size).toBe(0)
   })
 })

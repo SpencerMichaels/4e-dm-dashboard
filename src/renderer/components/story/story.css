@@ -11,7 +11,7 @@
 
 /* Its tables: one grid, the headings and every row subgrids, so each column is as wide as its widest cell. */
 .story-table { display: grid; column-gap: 12px; align-content: start; font-size: 12px; }
-.story-table > .sb-columns, .story-table > .striped-rows, .story-table .story-row, .story-table .story-arc-row, .story-table .story-divider { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; }
+.story-table > .sb-columns, .story-table > .striped-rows, .story-table .story-row, .story-table .story-arc-row { grid-column: 1 / -1; display: grid; grid-template-columns: subgrid; align-items: center; }
 .story-parts { grid-template-columns: max-content minmax(140px, 1.6fr) max-content max-content minmax(80px, 1fr) max-content; }
 .story-storyline { grid-template-columns: max-content minmax(140px, 1.4fr) minmax(70px, 1fr) minmax(70px, 1fr) max-content max-content; }
 .story-row { padding: 2px var(--space-2); cursor: pointer; min-height: 24px; outline: none; }
@@ -34,12 +34,6 @@
 .story-parts .drop-before { box-shadow: inset 0 3px 0 var(--accent); }
 .story-parts .drop-after { box-shadow: inset 0 -3px 0 var(--accent); }
 
-/* A faint dashed divider between a storyline's rows where the planned XP reaches a level. */
-.story-divider { padding: 1px var(--space-2); font-size: 11px; font-weight: 700; color: var(--accent); border-top: 1px solid var(--accent); border-bottom: 1px solid var(--accent); }
-.story-divider > span:last-child { display: inline-flex; align-items: center; gap: 4px; }
-.story-divider.xp { color: var(--muted); font-weight: 400; border-top-style: dashed; border-bottom-style: dashed; border-color: var(--muted); }
-.striped-rows > .story-divider { background: none; }
-
 /* The name bar: the path up, the name, and at the right the level and the party size. */
 .story-bar .sb-header { gap: 6px; }
 .story-bar-right { margin-left: auto; display: inline-flex; align-items: center; gap: 12px; font-weight: 400; font-size: 12px; white-space: nowrap; }
@@ -56,7 +50,7 @@
 /* The storyline graph (StoryGraph.tsx): the Location map's canvas (location-map.css) under the box's top row, its
    cards and links in the map's fixed paper and ink (they sit on the sketch, which looks the same in either theme). */
 .story-graph-body { position: relative; flex: 1 1 0; min-height: 0; border-top: 1px solid var(--sb-separator); }
-.story-graph .story-node, .story-graph .story-lvmarks { --pin-paper: #f3ead6; --pin-ink: #2a2216; --pin-key: #8b1e10; --pin-face: #6b5a3c; }
+.story-graph .story-node { --pin-paper: #f3ead6; --pin-ink: #2a2216; --pin-key: #8b1e10; --pin-face: #6b5a3c; }
 .story-node { position: absolute; z-index: 1; width: 150px; box-sizing: border-box; transform: translate(-50%, -50%); padding: 4px 8px 5px;
   background: var(--pin-paper); color: var(--pin-ink); border: 1.5px solid var(--pin-ink); border-radius: var(--radius-sm);
   box-shadow: 0 1px 3px rgb(0 0 0 / 25%); font: 12px/1.3 var(--font-ui); cursor: pointer; outline: none; }
@@ -77,7 +71,7 @@
 .story-graph.shift .story-link .map-connection-hit { cursor: move; }
 .story-graph-empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); font-style: italic; pointer-events: none; }
 
-/* Under a card, a faint dashed pill where the planned XP reaches a level. */
-.story-lvmarks { position: absolute; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: default; }
-.story-lvmark { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font: 700 11px/1.4 var(--font-ui); white-space: nowrap; }
-.story-lvmark.xp { border: 1px dashed var(--pin-face); color: var(--pin-face); background: var(--pin-paper); font-weight: 400; }
+
+/* A level mark on a card, in the map's fixed paper and ink (its warning darkened to read on the paper). */
+.story-node .level-mark { color: var(--pin-key); }
+.story-node .level-mark .level-warning { color: #9a5b00 !important; }

@@ -16,7 +16,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { isOneShot, orderedArcs, partDropTarget, partTitle, type PartDropOver, type PartInfo } from '@common/story'
-import { eventsOfPart, linkedByEvents, storyPart } from '@common/story-events'
+import { eventsOfPart, linkedByEvents, storyParts } from '@common/story-events'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { useFrames, useStory } from '../../hooks/use-story'
@@ -30,6 +30,7 @@ import { NpcPane } from '../npc/NpcPane'
 import { Menu, type MenuItem } from '../adventure/location-menus'
 import { AdventurePane, PartPane, SizeMark, levelsText } from './StoryPanes'
 import { levelChipText, useLevelNames } from './level-chip'
+import { LevelMark, markMenuItems } from './level-mark'
 import { Storyline } from './Storyline'
 import { StoryBar, StoryPage, overlayOpen, typingIn, useNpcInPlace } from './story-page'
 import '../creature/statblock.css'
@@ -73,7 +74,8 @@ function PartsPage({ selectId }: { selectId?: string }) {
   const popped = usePopoutStore(s => s.storyPopped)
   const { npc, setNpc, open: openInPlace } = useNpcInPlace()
   const selected = selectedId ? story.byId(selectedId) : undefined
-  const now = storyPart(story, events, links)
+  // Where the story is: every Part holding a frontier event (Parts may run side by side).
+  const now = storyParts(story, events, links)
   const arcList = orderedArcs(arcs)
   const known = new Set(story.parts.map(p => p.part.id))
   const loose = events.filter(e => !e.partId || !known.has(e.partId))
@@ -169,6 +171,7 @@ function PartsPage({ selectId }: { selectId?: string }) {
       { label: 'Open', icon: 'arrow-right', hint: 'Enter', onSelect: () => openPart(id) },
       { label: 'New Part before', icon: 'plus', className: 'story-menu-before', onSelect: () => insert(at) },
       { label: 'New Part after', icon: 'plus', className: 'story-menu-after', onSelect: () => insert(at + 1) },
+      ...markMenuItems('part', id, info.part.levelMark, 'row', () => select(id)).map((m, i) => i === 0 ? { ...m, separated: true } : m),
       { label: 'Delete', icon: 'trash', hint: 'Del', danger: true, separated: true, onSelect: () => setDeleting(info) },
     ]
   }
@@ -191,6 +194,8 @@ function PartsPage({ selectId }: { selectId?: string }) {
 
   const arcIds = new Set(arcList.map(a => a.id))
   const noArc = story.parts.filter(p => !p.part.arcId || !arcIds.has(p.part.arcId))
+  // Arcs show while there are two groups or more (two Arcs, or an Arc and Parts in none): one Arc is not shown.
+  const showArcs = arcList.length > 1 || (arcList.length === 1 && noArc.length > 0)
   const spanText = (list: PartInfo[]) => levelsText(Math.min(...list.map(p => p.minLevel)), Math.max(...list.map(p => p.maxLevel)))
   const partRows = (list: PartInfo[]) => (
     <div className="striped-rows">
@@ -204,14 +209,17 @@ function PartsPage({ selectId }: { selectId?: string }) {
             onClick={() => select(id)} onDoubleClick={() => openPart(id)}
             onPointerDown={e => { if (e.shiftKey && e.button === 0) { e.preventDefault(); select(id); setDrag({ id, over: null }) } }}
             onContextMenu={e => { e.preventDefault(); select(id); setMenu({ kind: 'part', id, x: e.clientX, y: e.clientY }) }}>
-            <span className="story-part-level-cell" title={levelChipText(story.levels.levelOf('part', id), names, frames.partyLevel, info.maxLevel, id).title}>{info.minLevel === info.maxLevel ? info.level : `${info.minLevel}-${info.maxLevel}`}</span>
+            <span className="story-part-level-cell-wrap">
+              <span className="story-part-level-cell" title={levelChipText(story.levels.levelOf('part', id), names, frames.partyLevel, info.maxLevel, id).title}>{info.minLevel === info.maxLevel ? info.level : `${info.minLevel}-${info.maxLevel}`}</span>
+              <LevelMark on="part" id={id} mark={info.part.levelMark} inEffect={info.level} where="row" style={{ marginLeft: 4 }} />
+            </span>
             <span className="story-part-name">{partTitle(info)}</span>
             <span className="story-part-events">{r.evs.length ? `${r.done} / ${r.evs.length}` : <span style={{ color: 'var(--muted)' }}>–</span>}</span>
             <span className="story-part-fights">{r.fights || <span style={{ color: 'var(--muted)' }}>–</span>}</span>
             <span className="story-part-places" title={r.places.join(', ') || undefined} style={{ color: 'var(--muted)' }}>
               {r.places.length ? `${r.places.slice(0, 2).join(', ')}${r.places.length > 2 ? ` +${r.places.length - 2}` : ''}` : '–'}
             </span>
-            <span>{now?.part.id === id && <span className="story-now story-part-now" title="Where the story is: its next event is in this Part"><Icon name="map-pin" label="Where the story is" /></span>}</span>
+            <span>{now.some(p => p.part.id === id) && <span className="story-now story-part-now" title="Where the story is: its next event is in this Part"><Icon name="map-pin" label="Where the story is" /></span>}</span>
           </div>
         )
       })}
@@ -230,7 +238,8 @@ function PartsPage({ selectId }: { selectId?: string }) {
       <div className="story-box-body" onClick={e => { if (!(e.target as HTMLElement).closest('.story-row, .story-arc-row')) select(null) }}>
         <div className={`story-table story-parts${shift ? ' shift' : ''}`} role="grid" aria-label="Parts">
           <div className="sb-columns" role="row"><span>Level</span><span>Part</span><span title="Done / all">Events</span><span>Encounters</span><span title="Places its events link">Places</span><span /></div>
-          {arcList.map(arc => {
+          {!showArcs && story.parts.length > 0 && partRows(story.parts)}
+          {showArcs && arcList.map(arc => {
             const inArc = story.parts.filter(p => p.part.arcId === arc.id)
             return (
               <Fragment key={arc.id}>
@@ -246,7 +255,7 @@ function PartsPage({ selectId }: { selectId?: string }) {
               </Fragment>
             )
           })}
-          {noArc.length > 0 && <>
+          {showArcs && noArc.length > 0 && <>
             <div className="story-arc-row story-no-arc" role="row">
               <span />
               <span className="story-arc-name" style={{ gridColumn: 'span 3', color: 'var(--muted)' }} title="Parts whose Arc was deleted: Shift+drag one into an Arc">No Arc</span>

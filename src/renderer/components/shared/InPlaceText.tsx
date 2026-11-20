@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 
-export function InPlaceText({ value, shown, onCommit, autoEdit, onEditEnd, className, title, placeholder, style, label }: {
+export function InPlaceText({ value, shown, onCommit, autoEdit, commitUnchanged, onEditEnd, className, title, placeholder, style, label }: {
   /** The text editing starts from. */
   value: string
   /** What shows while not editing (default `value`, or `placeholder` when empty). */
@@ -12,6 +12,8 @@ export function InPlaceText({ value, shown, onCommit, autoEdit, onEditEnd, class
   onCommit: (text: string) => void
   /** Start editing at once, all of it selected (a new place's name). */
   autoEdit?: boolean
+  /** Enter (or clicking away) keeps the text even when unchanged (a new value offered with a default). */
+  commitUnchanged?: boolean
   /** Editing ended, kept or not. */
   onEditEnd?: () => void
   className?: string
@@ -42,7 +44,7 @@ export function InPlaceText({ value, shown, onCommit, autoEdit, onEditEnd, class
     const text = (ref.current?.textContent ?? '').replace(/\s+/g, ' ').trim()
     ref.current = null
     setEditing(false)
-    if (!cancelled.current && text !== value.trim()) onCommit(text)
+    if (!cancelled.current && (commitUnchanged || text !== value.trim())) onCommit(text)
     cancelled.current = false
     onEditEnd?.()
   }

@@ -5,8 +5,8 @@
 // pins do. A card: its number and name (double click the name to rename it), its When, its encounter's difficulty dot
 // with "L5 Hard"; done ones faded with a check, those on the frontier outlined in the accent, the selected one ringed.
 // Click selects, right click opens the event's menu, Shift+drag moves a card (saved on release; Ctrl+Z, the page's,
-// puts it back), double click on the empty canvas makes an event there. Under a card, the faint dashed "≈ Level N by
-// XP" where the planned XP reaches a level. Leads-to links are drawn as the map's connections
+// puts it back), double click on the empty canvas makes an event there. A card shows its event's level mark beside its
+// number (level-mark.tsx). Leads-to links are drawn as the map's connections
 // (location-connections.tsx): a line from card edge to card edge with an arrowhead at its end, its label beside its
 // middle (double click edits it, or adds one), an arc through a free point (Shift+drag on the line), a right click for
 // its menu (the page's); Shift+right drag from a card to another connects them. A link to an event in another Part is a
@@ -30,6 +30,7 @@ import { MapTools, useMapView, type Pos } from '../adventure/use-map-view'
 import { useEncounterXp } from '../rewards/encounter-xp'
 import { useParty } from '../treasure/treasure-data'
 import { latestEvent, saveEvent, saveEventLink } from './story-data'
+import { LevelMark } from './level-mark'
 
 type Half = { w: number; h: number }
 /** A card's half size before it has been measured. */
@@ -45,8 +46,6 @@ export interface StoryGraphProps {
   selectedLinkId: string | null
   /** The frontier's events. */
   ahead: Set<string>
-  /** The levels the planned XP reaches after each event. */
-  xpMarks: Map<string, number[]>
   /** The event whose name is being typed (a new one). */
   renamingId: string | null
   onRenameEnd: () => void
@@ -74,7 +73,7 @@ export function StoryGraph(props: StoryGraphProps) {
   const { info, rows, selectedId, selectedLinkId, ahead, shift, onSelect } = props
   const size = STORY_CANVAS
   const box = useRef<HTMLDivElement>(null)
-  const mapView = useMapView(box, size, 0, info.part.id, '.story-node, button, .map-connection-label, .story-lvmarks')
+  const mapView = useMapView(box, size, 0, info.part.id, '.story-node, button, .map-connection-label')
   const { boxSize, shown, panned } = mapView
   const events = useAdventureStore(s => s.events)
   const links = useAdventureStore(s => s.eventLinks)
@@ -235,7 +234,7 @@ export function StoryGraph(props: StoryGraphProps) {
         onSelect(null)
       }}
       onDoubleClick={e => {
-        if ((e.target as HTMLElement).closest('.story-node, button, .map-connection, .map-connection-label, .story-lvmarks')) return
+        if ((e.target as HTMLElement).closest('.story-node, button, .map-connection, .map-connection-label')) return
         const at = canvasAt(e.clientX, e.clientY)
         if (at) props.onNewAt(at)
       }}
@@ -303,19 +302,13 @@ export function StoryGraph(props: StoryGraphProps) {
         })}
         {rows.map(ev => {
           const c = project(posOf(ev))
-          const xp = props.xpMarks.get(ev.id) ?? []
           return (
-            <Card key={ev.id} ev={ev} at={c} selected={selectedId === ev.id} frontier={ahead.has(ev.id)} target={linking?.over === ev.id}
+            <Card key={ev.id} ev={ev} at={c} inEffect={story.levels.levelOf('event', ev.id).level} selected={selectedId === ev.id} frontier={ahead.has(ev.id)} target={linking?.over === ev.id}
               renaming={props.renamingId === ev.id} onRenameEnd={props.onRenameEnd}
               onPointerDown={e => { if (!startLink(e, ev)) startMove(e, ev) }}
               onClick={e => { e.stopPropagation(); onSelect(ev.id) }}
               onDoubleClick={e => e.stopPropagation()}
               onContextMenu={e => { e.preventDefault(); e.stopPropagation(); if (!e.shiftKey && !linking && Date.now() - quietMenu.current > 250) { onSelect(ev.id); props.onMenu(ev.id, e.clientX, e.clientY) } }}>
-              {xp.length > 0 && (
-                <div className="story-lvmarks" style={{ top: `calc(100% + 5px)` }} onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
-                  {xp.map(level => <span key={level} className="story-lvmark xp story-graph-xp" title="Approximate: the XP planned up to here (events in story order, for the designed party size) reaches this level">≈ Level {level} by XP</span>)}
-                </div>
-              )}
             </Card>
           )
         })}
@@ -329,9 +322,11 @@ export function StoryGraph(props: StoryGraphProps) {
 const latestLink = (l: EventLink): EventLink => useAdventureStore.getState().eventLinks.find(x => x.id === l.id) ?? l
 
 /** An event's card: its number and name, its When, its encounter; done, frontier and selected marked. */
-function Card({ ev, at, selected, frontier, target, renaming, onRenameEnd, children, ...handlers }: {
+function Card({ ev, at, inEffect, selected, frontier, target, renaming, onRenameEnd, children, ...handlers }: {
   ev: StoryEvent
   at: Pos
+  /** The level in effect at it (a new mark starts one above). */
+  inEffect: number
   selected: boolean
   frontier: boolean
   /** The card a link being drawn would end at. */
@@ -346,6 +341,7 @@ function Card({ ev, at, selected, frontier, target, renaming, onRenameEnd, child
       title={frontier ? 'Next: nothing before it is left' : ev.done ? 'Done' : undefined} style={{ left: at.x, top: at.y }} {...handlers}>
       <div className="story-node-name">
         <span className="story-node-num">{ev.number}</span>
+        <LevelMark on="event" id={ev.id} mark={ev.levelMark} inEffect={inEffect} where="row" className="story-node-mark" />
         <InPlaceText className="story-node-title" value={ev.name} label="Name" title="Double click to rename" placeholder="Unnamed event"
           autoEdit={renaming} onEditEnd={renaming ? onRenameEnd : undefined}
           onCommit={name => { if (name) void saveEvent({ ...latestEvent(ev), name }) }} />

@@ -16,7 +16,7 @@ import { rewardsByLevel, slotMismatch, type FoundPlacedBudget, type LevelOvervie
 import { currentPart, partLabel, partTitle, type PartInfo } from '@common/story'
 import type { DerivedLevel } from '@common/story-levels'
 import { levelsText } from '../story/StoryPanes'
-import { eventLabel, storyPart } from '@common/story-events'
+import { eventLabel, frontier, storyOrder } from '@common/story-events'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { useFrames } from '../../hooks/use-story'
@@ -67,9 +67,18 @@ export function RewardsView({ initialLevel }: { initialLevel?: number }) {
   const encounterXp = useEncounterXp()
   const setView = useUiStore(s => s.setView)
   const { placeOf } = usePlaces()
-  const now = storyPart(story, events, links)
+  // Where the story is: the levels of the frontier events in a Part (several Parts may be under way), with their Parts.
+  const nowAt = useMemo(() => {
+    const at = new Map<number, string[]>()
+    const ahead = storyOrder(frontier(events, links).filter(e => !e.when?.trim() && story.byId(e.partId)), story.parts.map((p, i) => ({ id: p.part.id, order: i })))
+    for (const e of ahead) {
+      const level = story.levels.levelOf('event', e.id).level, part = partLabel(story.byId(e.partId)!)
+      at.set(level, [...new Set([...(at.get(level) ?? []), part])])
+    }
+    return at
+  }, [events, links, story])
   const levelPlans = useAdventureStore(s => s.levelPlans)
-  const [selected, setSelected] = useState<number | undefined>(() => initialLevel ?? now?.level ?? currentPart(story, activePcs.level)?.level)
+  const [selected, setSelected] = useState<number | undefined>(() => initialLevel ?? [...nowAt.keys()][0] ?? currentPart(story, activePcs.level)?.level)
 
   const summaries = useMemo(() => rewardsByLevel({
     levels: story.levels, parts: story.parts.map(p => ({ id: p.part.id, minLevel: p.minLevel, maxLevel: p.maxLevel })),
@@ -131,7 +140,7 @@ export function RewardsView({ initialLevel }: { initialLevel?: number }) {
                     {o.encounters.done} / {o.encounters.planned}
                   </span>
                   <span style={{ display: 'inline-flex', color: 'var(--accent)' }}>
-                    {now && s.parts.some(p => p.part.id === now.part.id) && now.level === level && <span className="rewards-now" title={`Where the story is: its next event is in ${partLabel(now)}`}><Icon name="map-pin" label="Where the story is" /></span>}
+                    {nowAt.has(level) && <span className="rewards-now" title={`Where the story is: its next ${nowAt.get(level)!.length === 1 ? 'event is' : 'events are'} in ${nowAt.get(level)!.join(', ')}`}><Icon name="map-pin" label="Where the story is" /></span>}
                   </span>
                 </div>
               )
