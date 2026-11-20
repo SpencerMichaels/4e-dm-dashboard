@@ -8,6 +8,47 @@ The design was settled with the DM on 2026-11-18/19 in two Claude Docs, whose De
 
 This file is the spec the steps below are built from. Where it and the docs disagree, the docs' Decisions tables win; tell the DM.
 
+## Revision 2 (2026-11-20): Parts carry no level; level marks
+
+**This section supersedes everything below about Parts and levels** (one Part per level, contiguity, levels from position, `Part.treasure`, Rewards by Part, the milestone and ≈XP storyline marks). Steps 1-9 below were built as written on 2026-11-19; the rebuild steps R1-R7 at the end of this section change them. Decided with the DM in the Claude Doc "Story Model: The Midnight Mirror Test" (https://claude.ai/artifact/HX3htcothzG7hv6fphsBW3) after mapping three real adventures (*The Midnight Mirror*, a 4th-level module with two Parts at one level; *The Haunting of Harrowstone* and *Battle of Bloodmarch Hill*, Pathfinder adventure path books each spanning levels 1-4 in three or four Parts with no Part levels, their level-ups placed mid-Part by "Advancement Track" sidebars), and after an independent review whose recommendations the DM accepted.
+
+**Guiding principle (DM):** the DM should never have to think about how to fit their ideas into the app's structure; the structure is a natural place to put ideas. No arbitrary rules: optional, derived, forgiving designs; warnings, never refusals; defaults, never required fields; nothing that must be set before something else works.
+
+### The model
+
+- **Adventure**: `startLevel` (its first level) and `partySize` (designed for; information only).
+- **Arc**: a book or module-sized folder of Parts: `name`, `notes?`, `order`, `endLevel?` (the level-up that ends it; optional, and an open-ended homebrew Arc has none). An Arc's start is derived: the previous Arc's end (or the level in effect there), else the adventure's start. Hidden while there is one Arc.
+- **Part**: a grouping of story content, **no level**: `arcId?`, `name`, `notes?`, `order` (within its Arc). Parts keep reading order (Arc order, then Part order) but may run side by side in play. Insert anywhere, move anywhere (Shift+drag; into any Arc), delete any (including the last): no refusals, no level shifting, no "heir". Deleting a Part leaves its events, and the places, quests, encounters and treasure that named it, with no Part ("No part" is a normal home, not only for migrated data). Deleting an Arc leaves its Parts without an Arc.
+- **Level marks** ("Level N from here"), optional, as books' Advancement Tracks print them: `levelMark?: number` on an **event** (covers that event and what follows it in its Part's reading order), on a **place** (covers its subtree), and on a **Part** (from its start). Conflicts (a mark lower than the level already in effect; a place marked lower than a place holding it) get the warning icon with a tooltip; never refused.
+- **Levels are derived, never stored per encounter, quest or treasure** (DM: books rate encounters for their context's level). `levelOf(x)`, computed once per adventure update as a memoised map with each level's **source**:
+  1. a mark on its event or place;
+  2. for a place: a mark on a place holding it; for an event: the latest event mark before it in its Part's reading order;
+  3. the **entry level of its Part** (an event's Part; a place's Part, `Location.partId`, inherited down the tree; an unplaced encounter's, quest's or treasure's own optional `partId`). A Part's entry level = its own mark, else the latest mark before its first event in reading order (event marks in earlier Parts, and place marks of places whose Part is earlier: by the end of a Part its marked places have been reached), else its Arc's derived start;
+  4. the adventure's start level.
+  A quest attached to an event takes the event's level. A skill challenge with `level: null` follows the level so derived.
+- **When-events follow the party** (DM accepted, option B4): an event with a `when` and no mark of its own is fought at the party's current level at run time (difficulty and generic DCs use the active party's level); Rewards still buckets it at its derived level, with a "follows the party" tooltip.
+- **Showing the level**: one chip "L2 · from Plague House basement" / "L1 · start" (level plus source in the tooltip or text) in the encounter builder's header, the event pane, a place's summary, and a Part row (a Part spanning marks shows "Levels 2-3"). Marks are set from an event's and a place's ⋯ / right-click menu ("Level from here…") and a Part's menu, shown as a chip beside the event's number (cards and table rows) and in a place's summary; edited by double click, removed by Delete. Not on map pins.
+- **Rewards per level again**: one row per level from the adventure's start to the highest level anything derives; content bucketed by derived level; each row lists the Parts touching it; the treasure plan per level again (`levels/<n>.json`: mode and rolled slots), shown in a Part's pane as "Level N's plan" (shared by the Parts at that level, said so); treasure whose slot belongs to another level than its derived one gets the warning icon. **Planned XP per level** (counting event encounters, place encounters, unplaced encounters and quests) against what the next level takes replaces the storyline's ≈XP marks, which are removed (they counted only events' own encounters).
+- **Story awards are quests on events**: `Quest.eventId?`; `Quest.partId` becomes optional; a quest shows with its Done box in its event's pane; a tiered award is two quests.
+- **Kept**: one encounter per place and per event (a fight that happens at a time is an event linking the place; a place's own encounter is whoever lives there — say so in the docs, no rule); never inferring a place from `@` links (an event's fight takes its level from the event's marks and Part, never a linked place's); unique event links per direction; `Location.partId` (optional, inherited, no warning when missing — the "No Part" warning on places is removed).
+- **One-shot display**: hide Arcs while there is one Arc, and the Parts table while there is one Part, independently (*The Midnight Mirror* has one Arc and two Parts: Parts table shown, Arcs hidden).
+- **Where the story is**: the frontier may span Parts: the Parts table pins every Part holding a frontier event; Home names them ("Part 2, Part 3", or the first and "+1").
+- **Later, wanted**: running scores and clocks (Trust, Resolve Points, a ten-tick countdown).
+
+### Migration v2 (the DM's real adventure was converted to Parts-per-level on first open)
+
+A version marker (`adventure.storyVersion: 2`) gates it (the first migration was gated on a missing `startLevel`). Freeze the old formula inside the migration file (each Part's level = `startLevel` + its index in sorted order, ids like `part-level-<n>`, and Parts the DM may have renamed or reordered since). For each Part whose old level is above the level in effect before it, write a mark on the Part, so **every derived level equals today's**. Places, quests, encounters and treasure keep their `partId`. Each `Part.treasure` goes back to `levels/<n>.json` (those names are free: the first migration renamed the old ones to `_legacy-<n>.json`), written atomically. **Backups use a new prefix** (`_legacy-v2-<file>`), and the migration must never read the first migration's `_legacy-` copies as current data (they predate the DM's edits since 2026-11-19). Log what can't be expressed to `_legacy-story-v2.txt`. Unit tests on a Parts-per-level fixture with renamed and reordered Parts, rerun idempotent.
+
+### Rebuild steps
+
+- **R1.** Pure `levelOf` (memoised map with sources) in `src/common/`, with fixture tests built from the three books' skeletons (invented names, the books' mark positions).
+- **R2.** Types (`levelMark`, `Arc.endLevel`, optional `Quest.partId`, `Quest.eventId`, `storyVersion`) and migration v2.
+- **R3.** Strip the Part constraints from `story.ts` and `story-handlers.ts` (contiguity, ends-only inserts, refusals, minimum one Arc/Part, level shifts, heirs); Part add/move/delete become ordinary saves.
+- **R4.** Frames switched to `levelOf` everywhere (encounter builder, combat, quests, challenges, treasure); Rewards per level with planned XP and the slot warning; `PartTreasure` becomes the level's plan; remove the place "No Part" warning; When-events follow the party.
+- **R5.** The mark UI and the level chips with sources; remove the storyline's ≈XP marks; frontier pins on several Parts, Home's line; one-shot display rule.
+- **R6.** Quests on events (`Quest.eventId`, the event pane's quests with Done).
+- **R7.** Docs: AGENTS.md, TODO.md, and this file's status.
+
 ## Vocabulary
 
 | Word | Means | Was |
