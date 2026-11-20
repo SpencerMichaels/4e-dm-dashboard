@@ -74,9 +74,9 @@ describe('where the Locations page opens', () => {
   const parts = [part('p1', 0), part('p2', 1)]
   const locations = [place('town'), place('chapel', { parentId: 'town' }), place('road')]
   const events = [
-    ev('door', 'p1', '1', { done: true, notes: '[Chapel](location:chapel)' }),
-    ev('nave', 'p1', '2', { notes: '[Gone](location:gone) then [Chapel](location:chapel)' }),
-    ev('fair', 'p1', '3', { when: 'market day', notes: '[Road](location:road)' }),
+    ev('door', 'p1', '1', { done: true, where: ['chapel'] }),
+    ev('nave', 'p1', '2', { where: ['gone', 'chapel'], notes: '[Road](location:road)' }),
+    ev('fair', 'p1', '3', { when: 'market day', where: ['road'] }),
   ]
   const links = [link('door', 'nave')]
 
@@ -84,9 +84,11 @@ describe('where the Locations page opens', () => {
     expect(locationsStart(locations, [pc('ash', 'road')], events, links, parts)).toBe('road')
   })
 
-  it('else at the first place a frontier event links (one without a When first), skipping places that are gone', () => {
+  it('else at the first place a frontier event happens at (one without a When first), skipping places that are gone; never a mention', () => {
     expect(locationsStart(locations, [pc('ash')], events, links, parts)).toBe('chapel')
     expect(frontierPlace([events[0], { ...events[1], done: true }, events[2]], links, parts, locations)).toBe('road')
+    // A link in the notes is a mention: it never says where.
+    expect(frontierPlace([{ ...events[1], where: undefined }], [], parts, locations)).toBeUndefined()
   })
 
   it('else at the top level', () => {

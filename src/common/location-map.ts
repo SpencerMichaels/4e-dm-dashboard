@@ -212,20 +212,23 @@ export function zoomAt(view: MapView, factor: number, at: Point, min: number, ma
 
 /**
  * The Player window's background during a fight: the encounter's own, else its event's banner (a story event's
- * encounter), else its place's banner (a place's encounter), else the banner of where the party is now (the active
- * PCs' place, or the closest place holding all of theirs: `partyLocation`), else none. Links in notes never decide
- * where a fight is (the inference from them was removed 2026-11-19).
+ * encounter), else its place's banner (a place's encounter, or an event's whose Where names one place alone), else the
+ * banner of where the party is now (the active PCs' place, or the closest place holding all of theirs:
+ * `partyLocation`), else none. Links in notes never decide where a fight is (the inference from them was removed
+ * 2026-11-19); an event at several places leaves it to where the party is.
  */
 export function fightBackground(
   encounter: { backgroundImageId?: string; locationId?: string; eventId?: string } | null | undefined,
-  events: readonly { id: string; bannerImageId?: string }[],
+  events: readonly { id: string; bannerImageId?: string; where?: string[] }[],
   locations: readonly (Place & Pick<Location, 'sceneImageId'>)[],
   pcs: readonly PlayerCharacter[],
 ): string | undefined {
   if (encounter?.backgroundImageId) return encounter.backgroundImageId
   const event = encounter?.eventId ? events.find(e => e.id === encounter.eventId) : undefined
   if (event?.bannerImageId) return event.bannerImageId
-  const place = encounter?.locationId ? locations.find(l => l.id === encounter.locationId) : undefined
+  const where = event?.where?.length === 1 ? event.where[0] : undefined
+  const placeId = encounter?.locationId ?? where
+  const place = placeId ? locations.find(l => l.id === placeId) : undefined
   if (place?.sceneImageId) return place.sceneImageId
   const party = partyLocation(locations, pcs)
   return party ? locations.find(l => l.id === party)?.sceneImageId : undefined

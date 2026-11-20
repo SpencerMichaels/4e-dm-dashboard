@@ -5,9 +5,8 @@
 // header shows its portrait and name on the Player window (nothing else). Dead is the skull in its
 // header (a toggle), Delete the trash (only on the NPCs page).
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Npc } from '@common/types'
-import { ancestorsOf, byName } from '@common/location-tree'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useLiveRecord } from '../treasure/treasure-data'
 import { CreatureImageEditor } from '../shared/CreatureImageEditor'
@@ -16,7 +15,7 @@ import { Icon } from '../shared/Icon'
 import { PopoutButton } from '../shared/popped-pane'
 import { Menu } from '../adventure/location-menus'
 import { Description } from '../adventure/location-pane'
-import { RecordCount } from '../compendium/RecordList'
+import { PlacePicker } from '../adventure/place-picker'
 import { useOpenEntity } from '../entities/entity-open'
 import { PlaceName } from '../entities/place-ref'
 import { placeLabel } from '@common/location-map'
@@ -95,7 +94,10 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
           <CreatureFact c={creature} />
         </div>
       </div>
-      {picking && <PlacePicker current={npc.locationId} onPick={locationId => { save({ locationId }); setPicking(false) }} onClose={() => setPicking(false)} />}
+      {/* Where an NPC usually is: every place with its path, searched by name or key. */}
+      {picking && <PlacePicker cls="npc-place" chosen={npc.locationId ? [npc.locationId] : []} chosenLabel="Its place now"
+        onPick={locationId => { save({ locationId }); setPicking(false) }} onNone={npc.locationId ? () => { save({ locationId: undefined }); setPicking(false) } : undefined}
+        noneTitle="No usual place" onClose={() => setPicking(false)} />}
       {/* Its stat block (or the creature picker) under the facts. */}
       <CreatureBlock c={creature} hidden={picking} />
       {!picking && !creature.picking && <>
@@ -111,47 +113,6 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
           </div>
         </>}
       {menu && <Menu x={menu.x} y={menu.y} label="Attitude" onClose={() => setMenu(null)} items={attitudeMenu(npc.attitude, attitude => save({ attitude }))} />}
-    </div>
-  )
-}
-
-/** Where an NPC usually is: every place (not events) with its path, searched by name; double click or Enter picks. */
-function PlacePicker({ current, onPick, onClose }: { current?: string; onPick: (id: string | undefined) => void; onClose: () => void }) {
-  const locations = useAdventureStore(s => s.locations)
-  const [search, setSearch] = useState('')
-  const [pick, setPick] = useState<string | null>(current ?? null)
-  const all = useMemo(() => [...locations]
-    .map(l => ({ l, path: ancestorsOf(locations, l.id).map(a => a.name).join(' › ') }))
-    .sort((a, b) => a.path.localeCompare(b.path, 'en', { numeric: true }) || byName(a.l, b.l)), [locations])
-  const q = search.trim().toLowerCase()
-  const rows = q ? all.filter(r => placeLabel(r.l, locations, r.l.name).toLowerCase().includes(q)) : all
-  const cols = '1fr 1fr'
-  return (
-    <div className="npc-place-picker" aria-label="Place"
-      onKeyDown={e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose() } }}>
-      <div className="stat-block-4e record-compendium" style={{ display: 'flex', flexDirection: 'column', minHeight: 0, fontSize: 12 }}>
-        <div className="sb-header" style={{ flexShrink: 0 }}>
-          <input className="ghost sb-name" value={search} autoFocus placeholder="Place…" aria-label="Search places"
-            onChange={e => setSearch(e.target.value)} style={{ color: 'inherit', flex: 1 }}
-            onKeyDown={e => { const id = q ? rows[0]?.l.id : pick; if (e.key === 'Enter' && id) { e.preventDefault(); onPick(id) } }} />
-          {current && <button className="btn btn-sm npc-place-none" title="No usual place" onClick={() => onPick(undefined)}>None</button>}
-        </div>
-        <div className="record-columns" style={{ gridTemplateColumns: cols }}><span>Name</span><span>In</span></div>
-        <div style={{ overflowY: 'auto', minHeight: 0, maxHeight: 320 }}>
-          {rows.length === 0
-            ? <div className="record-empty">No matching places</div>
-            : rows.map(({ l, path }) => (
-              <div key={l.id} data-id={l.id} tabIndex={0} className={`record-row npc-place-row${pick === l.id ? ' active' : ''}`}
-                style={{ gridTemplateColumns: cols }} title="Double click to choose"
-                onClick={() => setPick(l.id)} onDoubleClick={() => onPick(l.id)}
-                onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); onPick(l.id) } }}>
-                <span className="record-name">{l.id === current && <Icon name="check" label="Its place now" />} <PlaceName place={l} /></span>
-                <span className="record-cell" style={{ color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{path || '–'}</span>
-              </div>
-            ))}
-        </div>
-        <RecordCount>{`${rows.length.toLocaleString()} of ${all.length.toLocaleString()}`}</RecordCount>
-      </div>
     </div>
   )
 }

@@ -146,8 +146,13 @@ export interface StoryEvent {
   /** Its number in its Part's storyline ("1", "2a"). */
   number: string
   name: string
-  /** A note (Markdown with entity links): what happens, and where (a location link). */
+  /** A note (Markdown with entity links): what happens. Its links are mentions; where it happens is `where`. */
   notes: string
+  /**
+   * Where it happens: place ids, in the DM's order (none: not said). Set by the DM (the event pane's Where line), never
+   * inferred from the notes' links (a converted book links every place a text mentions).
+   */
+  where?: string[]
   /** A trigger ("first return to town"): an event with one needs no incoming link to be reachable. */
   when?: string
   done?: boolean

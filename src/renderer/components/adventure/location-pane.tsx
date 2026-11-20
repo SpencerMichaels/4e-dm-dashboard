@@ -384,7 +384,7 @@ function EncounterLine({ encounter: e }: { encounter: Encounter }) {
  * A selected place at a glance, its own page for anything more. Its header: key and name (edited in place),
  * the open icon, Hidden as an eye toggle (places), and its encounter's level and difficulty at the right. Then its
  * banner and description, and one line per fact it has, each led by an icon: its encounter, treasure not yet found,
- * the PCs there, the NPCs whose place it is, the story events whose notes link it, its connections, the places inside it (and its map). Nothing is said of what it hasn't.
+ * the PCs there, the NPCs whose place it is, the story events happening in it (their Where), its connections, the places inside it (and its map). Nothing is said of what it hasn't.
  */
 function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: PaneProps & { place: Location }) {
   // Edits go on the latest version at once (a broadcast older than the last edit is ignored), so typing never jumps back.

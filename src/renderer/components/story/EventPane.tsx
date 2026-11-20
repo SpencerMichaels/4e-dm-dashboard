@@ -1,13 +1,14 @@
 // A story event's pane (the Story page's right pane with an event selected). Its header: number and name (edited in
 // place by double click), ⋯ (its menu: story-menus.tsx; a right click on the header too), Done, its Part at the right.
 // Then its banner; its When line (edited in place; When… in its menu adds it); its notes (edited in place); one icon-led
-// line per fact it has (the places and NPCs its notes link, the events it comes after and leads to with their labels,
-// its traps); its level mark beside its number (level-mark.tsx); its encounter as the Location page shows a place's (edit in the builder, Start combat); its quests (story awards, with + in their header);
+// line per fact it has (Where it happens: its places, set by the DM with a place picker in the pane, never inferred
+// from its notes; the NPCs its notes link; the events it comes after and leads to with their labels; its traps); its level mark beside its number (level-mark.tsx); its encounter as the Location page shows a place's (edit in the builder, Start combat); its quests (story awards, with + in their header);
 // its treasure. A link to another event selects it (in its own Part); a right click on one offers Label… and Remove.
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { EventLink, StoryEvent } from '@common/types'
-import { eventLabel, linkedIds } from '@common/story-events'
+import { eventLabel, linkedIds, whereOf } from '@common/story-events'
+import { placeLabel } from '@common/location-map'
 import { isOneShot, partLabel, partTitle } from '@common/story'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useImage } from '../../hooks/use-image'
@@ -28,6 +29,8 @@ import { LevelChip } from './level-chip'
 import { LevelMark } from './level-mark'
 import { QuestSection } from '../rewards/Quests'
 import { SectionHeader } from '../adventure/location-rows'
+import { PlacePicker } from '../adventure/place-picker'
+import { typingIn } from './story-page'
 
 export function Fact({ kind, icon, label, children }: { kind: string; icon: string; label: string; children: React.ReactNode }) {
   return (
@@ -67,7 +70,24 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
   const art = useImage(ev.bannerImageId)
   const traps = useTraps(ev.traps ?? [])
   const part = story.byId(ev.partId)
-  const places = linkedIds(ev.notes, 'location').filter(id => locations.some(l => l.id === id))
+  const where = whereOf(ev, locations)
+  const [pickingWhere, setPickingWhere] = useState(false)
+  const picker = useRef<HTMLDivElement>(null)
+  const removeWhere = (id: string) => { const rest = (ev.where ?? []).filter(x => x !== id); save({ where: rest.length ? rest : undefined }) }
+  const addWhere = (id: string) => { if (!(ev.where ?? []).includes(id)) save({ where: [...(ev.where ?? []), id] }); setPickingWhere(false) }
+  // Esc closes the picker wherever the focus is in the pane's window (not a menu's or a dialog's, not a note being typed).
+  useEffect(() => {
+    if (!pickingWhere) return
+    const win = picker.current?.ownerDocument.defaultView ?? window
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      const t = e.target as HTMLElement
+      if (win.document.querySelector('[role="dialog"], [role="menu"]') || (typingIn(t) && !t.closest('.story-where-picker'))) return
+      e.preventDefault(); e.stopImmediatePropagation(); setPickingWhere(false)
+    }
+    win.addEventListener('keydown', key, true)
+    return () => win.removeEventListener('keydown', key, true)
+  }, [pickingWhere])
   const people = linkedIds(ev.notes, 'npc').filter(id => npcs.some(n => n.id === id))
   const live = (l: EventLink, other: string) => events.some(e => e.id === other) && l.a !== l.b
   const after = links.filter(l => l.b === ev.id && live(l, l.a))
@@ -107,8 +127,13 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
       <Description className="location-summary-prose story-event-notes" value={ev.notes} onChange={notes => save({ notes })} empty="No notes"
         label="Notes" placeholder="What happens. @ links where it happens, who is there…" />
       <div className="location-facts-lines">
-        {places.length > 0 && <Fact kind="places" icon="map-pin" label="Places its notes link">
-          <Chips kind="location" ids={places} name={id => locations.find(l => l.id === id)?.name ?? ''} /></Fact>}
+        <Fact kind="where" icon="map-pin" label="Where it happens">
+          {where.length
+            ? <WherePlaces ids={where} onRemove={removeWhere} />
+            : <span className="story-where-none" style={{ color: 'var(--muted)' }}>Not set</span>}
+          <button className="fact-icon-btn story-where-add" aria-pressed={pickingWhere} aria-label="Add a place" title="Add a place where it happens"
+            onClick={() => setPickingWhere(p => !p)} style={{ marginLeft: 4 }}><Icon name="plus" /></button>
+        </Fact>
         {people.length > 0 && <Fact kind="npcs" icon="user" label="NPCs its notes link">
           <Chips kind="npc" ids={people} name={id => npcs.find(n => n.id === id)?.name ?? ''} /></Fact>}
         {after.length > 0 && <Fact kind="after" icon="arrow-left" label="Comes after"><EventLinks links={after} end="a" here={ev} onGo={onGo} /></Fact>}
@@ -116,6 +141,10 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
         {traps.length > 0 && <Fact kind="traps" icon="bomb" label="Traps (they join its encounter's combat, hidden)">{traps.map(t => t.name).join(', ')}</Fact>}
       </div>
     </div>
+    {pickingWhere && <div ref={picker} style={{ flexShrink: 0 }}>
+      <PlacePicker cls="story-where" chosen={where} chosenLabel="Here already" placeholder="Where it happens…" onPick={addWhere} onClose={() => setPickingWhere(false)} />
+    </div>}
+    {!pickingWhere && <>
     <EncounterSection location={ev} event editing={false} />
     <div className="stat-block-4e story-event-quests" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
       <QuestSection eventId={ev.id} header={add => (
@@ -128,7 +157,30 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
     <div className="stat-block-4e story-event-treasure" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5, padding: 'var(--space-2) var(--space-3)' }}>
       <TreasureSection place={{ eventId: ev.id }} label={<b className="sb-label">Treasure</b>} />
     </div>
+    </>}
   </>
+}
+
+/**
+ * Where it happens: its places as references ("Sitting Room (A8)", links opening them), each with × to remove it (the
+ * × parts them, no commas);
+ * Delete with a place focused removes it too.
+ */
+function WherePlaces({ ids, onRemove }: { ids: string[]; onRemove: (id: string) => void }) {
+  const locations = useAdventureStore(s => s.locations)
+  const kind = entityKind('location')
+  if (!kind) return null
+  return <>{ids.map((id, i) => {
+    const l = locations.find(x => x.id === id)
+    const label = l ? placeLabel(l, locations) : 'it'
+    return (
+      <span key={id} className="story-where-place" data-id={id} style={{ display: 'inline-flex', alignItems: 'center', marginRight: i < ids.length - 1 ? 6 : 0 }}
+        onKeyDown={e => { if ((e.key === 'Delete' || e.key === 'Backspace') && (e.target as HTMLElement).tagName === 'A') { e.preventDefault(); e.stopPropagation(); onRemove(id) } }}>
+        <EntityChip kind={kind} id={id} label={l?.name ?? ''} editable={() => false} />
+        <button className="fact-icon-btn story-where-remove" aria-label={`Remove ${label}`} title={`Remove ${label} (Del)`} onClick={() => onRemove(id)}><Icon name="x" /></button>
+      </span>
+    )
+  })}</>
 }
 
 /**

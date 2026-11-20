@@ -6,7 +6,7 @@
 import { useState } from 'react'
 import type { PartInfo } from '@common/story'
 import { designedPartySize, partLabel, partTitle, partOwnName } from '@common/story'
-import { eventsOfPart, linkedByEvents, storyParts } from '@common/story-events'
+import { eventsOfPart, linkedByEvents, storyParts, whereOfEvents } from '@common/story-events'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { useStory } from '../../hooks/use-story'
@@ -105,7 +105,7 @@ export function PartPane({ info, onOpen, onPopout, oneShot }: { info: PartInfo; 
   const npcs = useAdventureStore(s => s.npcs)
   const part = info.part
   const evs = eventsOfPart(events, part.id)
-  const places = linkedByEvents(evs, 'location').filter(id => locations.some(l => l.id === id))
+  const places = whereOfEvents(evs, locations)
   const people = linkedByEvents(evs, 'npc').filter(id => npcs.some(n => n.id === id))
   const done = evs.filter(e => e.done).length
   const story = useStory()
@@ -138,7 +138,7 @@ export function PartPane({ info, onOpen, onPopout, oneShot }: { info: PartInfo; 
         empty="No notes" label="Notes" placeholder="What this Part is about. @ links places, NPCs, events…" />
       <div className="location-facts-lines">
         {evs.length > 0 && <Fact kind="events" icon="zap" label="Events">{evs.length} {evs.length === 1 ? 'event' : 'events'}, {done} done</Fact>}
-        {places.length > 0 && <Fact kind="places" icon="map-pin" label="Places its events link">
+        {places.length > 0 && <Fact kind="places" icon="map-pin" label="Where its events happen">
           <Chips kind="location" ids={places} name={id => locations.find(l => l.id === id)?.name ?? ''} /></Fact>}
         {people.length > 0 && <Fact kind="npcs" icon="user" label="NPCs its events link">
           <Chips kind="npc" ids={people} name={id => npcs.find(n => n.id === id)?.name ?? ''} /></Fact>}

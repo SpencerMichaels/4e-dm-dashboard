@@ -167,6 +167,10 @@
 .location-fact { display: flex; align-items: flex-start; gap: 8px; }
 .location-fact-icon { display: inline-flex; flex-shrink: 0; color: var(--muted); font-size: 13px; padding-top: 2px; }
 .location-fact-text { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; }
+/* A small icon button in a fact line (Where's + and ×), as the NPC pane's place pencil. */
+.fact-icon-btn { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; box-sizing: border-box; width: 18px; height: 18px; padding: 0; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; }
+.fact-icon-btn:not(:disabled):hover { background: color-mix(in srgb, currentColor 18%, transparent); box-shadow: none; color: var(--text); }
+.fact-icon-btn[aria-pressed="true"] { background: color-mix(in srgb, currentColor 28%, transparent); border-color: currentColor; color: var(--text); }
 .location-facts-lines:empty { display: none; }
 .location-summary .location-summary-prose:has(+ .location-facts-lines:empty) { border-bottom: none; }
 /* This location's own facts under its description in the pane (NPCs here). */

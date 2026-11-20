@@ -3,7 +3,7 @@
 // (StoryGraph.tsx) or a table (one choice for every Part, remembered in this window: the icon after the back arrow; the
 // events in no Part are always a table), and the pane at the right: the selected event's (EventPane.tsx), its Connect
 // to… picker, an NPC shown in place, or with nothing selected the Part's (StoryPanes.tsx). The table: #, Event, When,
-// Places its notes link, Encounter, Done; a pin on an event of the frontier; an event's level mark beside its number
+// Places (where it happens), Encounter, Done; a pin on an event of the frontier; an event's level mark beside its number
 // (level-mark.tsx). The box's top row: the way back up
 // to the Parts table (also Esc with nothing selected), the graph/table toggle, the event count, "+ Event" (new events
 // only in a Part, numbered next; its name typed at once). Click selects an event (or, on the graph, a link), right click
@@ -18,7 +18,7 @@ import type { EventLink, StoryEvent } from '@common/types'
 import { isOneShot, orderedArcs, partLabel, partOwnName, partTitle, type PartInfo } from '@common/story'
 import { LevelChip } from './level-chip'
 import { LevelMark, type MarkWhere } from './level-mark'
-import { canLinkEvents, eventsOfPart, frontier, linkedIds } from '@common/story-events'
+import { canLinkEvents, eventsOfPart, frontier, whereOf } from '@common/story-events'
 import { reversedLink } from '@common/story-graph'
 import { placeLabel } from '@common/location-map'
 import { useAdventureStore } from '../../stores/adventure-store'
@@ -241,11 +241,11 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
     </StoryBar>
   )
 
-  const placeNames = (ev: StoryEvent) => linkedIds(ev.notes, 'location').map(id => { const l = locations.find(x => x.id === id); return l && placeLabel(l, locations) }).filter((n): n is string => !!n)
+  const placeNames = (ev: StoryEvent) => whereOf(ev, locations).map(id => placeLabel(locations.find(x => x.id === id)!, locations))
   const table = (
     <div className="story-box-body" onClick={e => { if (!(e.target as HTMLElement).closest('.story-row')) select(null) }}>
       <div className="story-table story-storyline" role="grid" aria-label="Storyline">
-        <div className="sb-columns" role="row"><span>#</span><span>Event</span><span>When</span><span title="Places its notes link">Places</span><span>Encounter</span><span>Done</span></div>
+        <div className="sb-columns" role="row"><span>#</span><span>Event</span><span>When</span><span title="Where it happens">Places</span><span>Encounter</span><span>Done</span></div>
         {rows.length === 0
           ? <div className="story-empty">{info ? 'No events yet' : 'No events in no Part'}</div>
           : <div className="striped-rows">

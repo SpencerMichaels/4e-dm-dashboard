@@ -65,8 +65,8 @@ export function registerCombatHandlers(): void {
     // The encounter's creatures join as kit monsters with the encounter's adjustments applied (and its place's or
     // event's traps, hidden).
     if (encounter) for (const c of encounterCombatants(encounter, await adventureSources(encounter))) engine.addCombatant(c)
-    // Background image: the encounter's own, else its event's banner, else its place's, else the banner of where the
-    // party is (fightBackground: links in notes never decide where a fight is).
+    // Background image: the encounter's own, else its event's banner, else its place's (or its event's one Where place),
+    // else the banner of where the party is (fightBackground: links in notes never decide where a fight is).
     const [events, locations, pcs] = await Promise.all([listEntities<StoryEvent>('event'), listEntities<Location>('location'), listEntities<PlayerCharacter>('player-character')])
     const backgroundImageId = fightBackground(encounter, events, locations, pcs)
 

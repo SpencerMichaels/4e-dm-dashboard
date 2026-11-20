@@ -1,6 +1,7 @@
 // The story's events (docs/story-and-npcs-plan.md, step 6): each a node of its Part's storyline with a number ("1",
-// "2a"), linked by "leads to" links (`EventLink`, a to b). Where an event happens is a location link in its notes
-// (`[Old Chapel](location:<id>)`), never a parent, so a place's events are the events whose notes link it. Where the
+// "2a"), linked by "leads to" links (`EventLink`, a to b). Where an event happens is its `where` (places the DM set,
+// never a parent, never inferred from its notes' links, which are mentions), so a place's events are those whose
+// `where` holds it or a place inside it. Where the
 // story is: the frontier, the events not done whose incoming events are all done, or that have a When (a trigger needs
 // no incoming link); the current Part holds the first frontier event without a When. Shared by main and the renderer.
 
@@ -10,7 +11,7 @@ import { orderedParts, type PartInfo, type Story } from './story'
 /** Parts and Arcs as story order reads them (reading order: Arc order, then Part order). */
 type PartOrder = { id: string; order: number; arcId?: string }
 type ArcOrder = { id: string; order: number }
-import { partyLocation } from './location-map'
+import { isWithin, partyLocation } from './location-map'
 import { byNumber } from './story-levels'
 
 /** Storyline order within a Part: by number ("2" < "2a" < "10"), then by name. */
@@ -83,9 +84,57 @@ export function linkedIds(markdown: string | undefined, kind: string): string[] 
 /** Whether a note links `kind:id`. */
 export const linksTo = (markdown: string | undefined, kind: string, id: string): boolean => linkedIds(markdown, kind).includes(id)
 
-/** The events whose notes link the place `locationId` (where they may happen), in storyline order within each Part. */
-export function eventsAt<E extends Pick<StoryEvent, 'notes' | 'partId' | 'number' | 'name'>>(events: readonly E[], locationId: string, parts: readonly PartOrder[] = [], arcs: readonly ArcOrder[] = []): E[] {
-  return storyOrder(events.filter(e => linksTo(e.notes, 'location', locationId)), parts, arcs)
+/** Where an event happens: its `where` places, each once, in its order (with `locations`: those that exist). */
+export function whereOf(ev: Pick<StoryEvent, 'where'>, locations?: readonly { id: string }[]): string[] {
+  const ids = [...new Set(ev.where ?? [])]
+  return locations ? ids.filter(id => locations.some(l => l.id === id)) : ids
+}
+
+/** The events happening at `locationId` itself (their `where` holds it), in story order. */
+export function eventsAt<E extends Pick<StoryEvent, 'where' | 'partId' | 'number' | 'name'>>(events: readonly E[], locationId: string, parts: readonly PartOrder[] = [], arcs: readonly ArcOrder[] = []): E[] {
+  return storyOrder(events.filter(e => (e.where ?? []).includes(locationId)), parts, arcs)
+}
+
+/**
+ * The events happening at `locationId` or in a place inside it, grouped by where (`at`): those at it first, then a
+ * group per place inside it, in story order of their first event. An event is listed once: under `locationId` when
+ * its `where` holds it, else under the first of its places inside it.
+ */
+export function eventsWithin<E extends Pick<StoryEvent, 'where' | 'partId' | 'number' | 'name'>>(events: readonly E[],
+  locations: Parameters<typeof isWithin>[0], locationId: string, parts: readonly PartOrder[] = [], arcs: readonly ArcOrder[] = []): { at: string; events: E[] }[] {
+  const groups = new Map<string, E[]>()
+  for (const e of storyOrder(events, parts, arcs)) {
+    const where = whereOf(e, locations)
+    const at = where.includes(locationId) ? locationId : where.find(id => isWithin(locations, id, locationId))
+    if (at) groups.set(at, [...(groups.get(at) ?? []), e])
+  }
+  return [...groups].map(([at, events]) => ({ at, events })).sort((x, y) => Number(x.at !== locationId) - Number(y.at !== locationId))
+}
+
+/** The places the events happen at (their `where`), in event order, each once (a Part's places). */
+export function whereOfEvents(events: readonly Pick<StoryEvent, 'where'>[], locations?: readonly { id: string }[]): string[] {
+  return [...new Set(events.flatMap(e => whereOf(e, locations)))]
+}
+
+/**
+ * "Set Where from its links": the event's `where` with the places its notes link (that exist) added after it, for the
+ * DM to trim. Undefined when that would change nothing.
+ */
+export function whereFromLinks(ev: Pick<StoryEvent, 'where' | 'notes'>, locations: readonly { id: string }[]): string[] | undefined {
+  const now = ev.where ?? []
+  const add = linkedIds(ev.notes, 'location').filter(id => locations.some(l => l.id === id) && !now.includes(id))
+  return add.length ? [...now, ...add] : undefined
+}
+
+/**
+ * The events whose `where` names a deleted place, with it replaced by `up` (the place that held it, where its
+ * contents move), or dropped when there is none or `where` has it already. The changed events only.
+ */
+export function whereOnDelete<E extends Pick<StoryEvent, 'where'>>(events: readonly E[], id: string, up: string | undefined): E[] {
+  return events.filter(e => e.where?.includes(id)).map(e => {
+    const where = [...new Set(e.where!.map(x => x === id ? up : x).filter((x): x is string => !!x))]
+    return { ...e, where: where.length ? where : undefined }
+  })
 }
 
 /** A note with every link to `fromKind:id` made a link to `toKind:id` (the text is kept). */
@@ -122,21 +171,22 @@ export const newEventLink = (id: string, a: string, b: string, at: string): Even
 // ─── Where the story is, on the Locations page ───
 
 /**
- * The first place a frontier event links (its notes' first location link that still exists): the frontier events
- * without a When first, in story order (they say where the story is), then those with one. Undefined when none links one.
+ * The first place a frontier event happens at (its first `where` place that still exists): the frontier events without
+ * a When first, in story order (they say where the story is), then those with one. Undefined when none has one. Links
+ * in notes are mentions and never count.
  */
 export function frontierPlace(events: readonly StoryEvent[], links: readonly Pick<EventLink, 'a' | 'b'>[], parts: readonly PartOrder[],
   locations: readonly { id: string }[], arcs: readonly ArcOrder[] = []): string | undefined {
   const known = new Set(locations.map(l => l.id))
   const ahead = frontier(events, links)
   const ordered = [...storyOrder(ahead.filter(e => !e.when?.trim()), parts, arcs), ...storyOrder(ahead.filter(e => !!e.when?.trim()), parts, arcs)]
-  for (const e of ordered) for (const id of linkedIds(e.notes, 'location')) if (known.has(id)) return id
+  for (const e of ordered) for (const id of whereOf(e)) if (known.has(id)) return id
   return undefined
 }
 
 /**
  * Where the sidebar's Locations opens: the party's place (`partyLocation`), else the first place a frontier event
- * links (`frontierPlace`), else the top level (undefined).
+ * happens at (`frontierPlace`), else the top level (undefined).
  */
 export function locationsStart(locations: readonly Location[], pcs: readonly PlayerCharacter[], events: readonly StoryEvent[],
   links: readonly Pick<EventLink, 'a' | 'b'>[], parts: readonly PartOrder[], arcs: readonly ArcOrder[] = []): string | undefined {

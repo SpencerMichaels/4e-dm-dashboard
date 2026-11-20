@@ -1,10 +1,11 @@
 // The Story page's menus (in the Location page's style, location-menus.tsx) and its Connect to… picker: a Part's (right
 // click on its row: Open, New Part before, Delete), an Arc's (right click on its header: Delete), and an event's (right
-// click on its row, or ⋯ in its pane: Connect to…, Done, When…, Level from here… (and Remove level mark), its banner, Move to Part, Delete).
+// click on its row, or ⋯ in its pane: Connect to…, Done, When…, Set Where from its links (while its notes link places
+// not in it), Level from here… (and Remove level mark), its banner, Move to Part, Delete).
 
 import { useMemo, useState } from 'react'
 import type { StoryEvent } from '@common/types'
-import { eventLabel, storyOrder } from '@common/story-events'
+import { eventLabel, storyOrder, whereFromLinks } from '@common/story-events'
 import { partLabel, partOwnName, partTitle, type PartInfo, type Story } from '@common/story'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useStory } from '../../hooks/use-story'
@@ -29,10 +30,14 @@ export interface EventMenuActions {
 export function eventMenu(ev: StoryEvent, story: Story, actions: EventMenuActions, where: MarkWhere = 'row'): MenuItem[] {
   const pickBanner = async () => { const id = await window.api.image.importDialog(); if (id) void saveEvent({ ...latest(ev), bannerImageId: id }) }
   const others = story.parts.filter(p => p.part.id !== ev.partId)
+  // Where from the notes' links, on request only (a converted book links every place it mentions; the DM trims).
+  const fromLinks = whereFromLinks(ev, useAdventureStore.getState().locations)
   return [
     { label: 'Connect to…', icon: 'link', title: 'An event it leads to', onSelect: () => actions.connect(ev.id) },
     { label: 'Done', icon: 'circle-check', checked: !!ev.done, onSelect: () => void saveEvent({ ...latest(ev), done: ev.done ? undefined : true }) },
     { label: 'When…', icon: 'clock', title: 'What sets it off ("first return to town"): it needs no event before it', onSelect: () => actions.when(ev.id) },
+    ...(fromLinks ? [{ label: 'Set Where from its links', icon: 'map-pin', className: 'story-menu-where-links', title: 'Adds the places its notes link to Where (remove those it only mentions)',
+      onSelect: () => { const now = latest(ev); const where = whereFromLinks(now, useAdventureStore.getState().locations); if (where) void saveEvent({ ...now, where }) } } as MenuItem] : []),
     ...markMenuItems('event', ev.id, ev.levelMark, where),
     { label: ev.bannerImageId ? 'Replace banner' : 'Add banner', icon: 'image', title: 'Its banner: the Player window\'s background in its fight', separated: true, onSelect: () => void pickBanner() },
     ...(ev.bannerImageId ? [{ label: 'Remove banner', icon: 'image-off', onSelect: () => void saveEvent({ ...latest(ev), bannerImageId: undefined }) }] : []),

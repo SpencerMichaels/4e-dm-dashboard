@@ -1,7 +1,7 @@
 // The Story page (docs/story-and-npcs-plan.md, step 6), laid out as the Location page is: a name bar, then a box at the
 // left (the page never scrolls; the box's table does) and the pane at the right. Two levels:
 // - the adventure's (`{ type: 'story' }`): its Parts as a table grouped by Arc (Level, Part, Events done / all,
-//   Encounters, Places its events link, a pin on the Part where the story is), "+ Arc" and "+ Part" over it, and a
+//   Encounters, Places (where its events happen), a pin on the Part where the story is), "+ Arc" and "+ Part" over it, and a
 //   "No part" row while events in no Part remain (Parts in no Arc, after an Arc was deleted, under "No Arc"). Click
 //   selects a Part (the pane shows it; with none, the adventure's pane), double click or Enter opens its storyline,
 //   right click its menu (Open, New Part before / after, Delete), Delete asks to delete it, Shift+drag moves it (into
@@ -16,7 +16,7 @@
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { isOneShot, orderedArcs, partDropTarget, partTitle, type PartDropOver, type PartInfo } from '@common/story'
-import { eventsOfPart, linkedByEvents, storyParts } from '@common/story-events'
+import { eventsOfPart, storyParts, whereOfEvents } from '@common/story-events'
 import { placeLabel } from '@common/location-map'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
@@ -89,10 +89,10 @@ function PartsPage({ selectId }: { selectId?: string }) {
   }
   const addArc = async () => { try { const a = await window.api.story.addArc() as { id: string }; setRenamingArc(a.id) } catch (e) { fail(e) } }
 
-  // Each Part's row: its events (done / all), the encounters planned in it, the places its events link.
+  // Each Part's row: its events (done / all), the encounters planned in it, where its events happen.
   const rows = useMemo(() => new Map(story.parts.map(info => {
     const evs = eventsOfPart(events, info.part.id)
-    const places = linkedByEvents(evs, 'location').map(id => { const l = locations.find(x => x.id === id); return l && placeLabel(l, locations) }).filter((n): n is string => !!n)
+    const places = whereOfEvents(evs, locations).map(id => placeLabel(locations.find(x => x.id === id)!, locations))
     const fights = encounters.filter(e => frames.encounterPart(e)?.part.id === info.part.id).length
     return [info.part.id, { evs, done: evs.filter(e => e.done).length, places, fights }]
   })), [story, events, locations, encounters, frames])
@@ -238,7 +238,7 @@ function PartsPage({ selectId }: { selectId?: string }) {
       </div>
       <div className="story-box-body" onClick={e => { if (!(e.target as HTMLElement).closest('.story-row, .story-arc-row')) select(null) }}>
         <div className={`story-table story-parts${shift ? ' shift' : ''}`} role="grid" aria-label="Parts">
-          <div className="sb-columns" role="row"><span>Level</span><span>Part</span><span title="Done / all">Events</span><span>Encounters</span><span title="Places its events link">Places</span><span /></div>
+          <div className="sb-columns" role="row"><span>Level</span><span>Part</span><span title="Done / all">Events</span><span>Encounters</span><span title="Where its events happen">Places</span><span /></div>
           {!showArcs && story.parts.length > 0 && partRows(story.parts)}
           {showArcs && arcList.map(arc => {
             const inArc = story.parts.filter(p => p.part.arcId === arc.id)

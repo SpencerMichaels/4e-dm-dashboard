@@ -51,12 +51,13 @@ describe('location events into the story', () => {
     const wreckers = a.read('events', 'wreckers')
     expect(wreckers).toMatchObject({
       id: 'wreckers', partId: 'p2', number: '2', name: 'Wreckers on the road', bannerImageId: 'wreck.png', traps: [{ compendiumId: 'net-trap' }],
-      notes: '[Harrowmere](location:town)\n\nThey strike at dusk.', pos: gridPos(1),
+      notes: '[Harrowmere](location:town)\n\nThey strike at dusk.', where: ['town'], pos: gridPos(1),
     })
     // In no Part, nothing holding it: no link, number 1.
     const storm = a.read('events', 'storm')
     expect(storm.partId).toBeUndefined()
     expect(storm).toMatchObject({ number: '1', notes: '', pos: gridPos(0) })
+    expect(storm.where).toBeUndefined()
     // The locations are gone, kept as _legacy copies.
     expect(a.list('locations').map(l => l.id).sort()).toEqual(['market', 'town'])
     expect(a.has('locations', '_legacy-wreckers.json')).toBe(true)

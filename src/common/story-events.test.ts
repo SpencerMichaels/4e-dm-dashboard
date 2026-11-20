@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { EventLink, Part, StoryEvent } from './types'
-import { byNumber, canLinkEvents, eventsAt, linkedByEvents, newEventLink, eventsOfPart, frontier, incomingEvents, linkedIds, linksOfEvent, nextEventNumber, repointLinks, shortList, storyOrder, storyPart, storyParts, unlinkFromEvent } from './story-events'
+import { byNumber, canLinkEvents, eventsAt, eventsWithin, linkedByEvents, whereFromLinks, whereOf, whereOfEvents, whereOnDelete, newEventLink, eventsOfPart, frontier, incomingEvents, linkedIds, linksOfEvent, nextEventNumber, repointLinks, shortList, storyOrder, storyPart, storyParts, unlinkFromEvent } from './story-events'
 import { encounterPart, storyOf, treasurePart } from './story'
 import { storyLevels } from './story-levels'
 
@@ -72,10 +72,11 @@ describe('where the story is', () => {
 
 describe('events and places', () => {
   const events = [
-    ev('ambush', 'p2', '1', { notes: '[Old Chapel](location:chapel) at dusk; see [Mira](npc:mira).' }),
-    ev('vigil', 'p1', '2', { notes: 'In [the chapel](location:chapel) and [the crypt](location:crypt).' }),
-    ev('elsewhere', 'p1', '1', { notes: '[Town](location:town)' }),
+    ev('ambush', 'p2', '1', { where: ['chapel'], notes: '[Old Chapel](location:chapel) at dusk; see [Mira](npc:mira).' }),
+    ev('vigil', 'p1', '2', { where: ['chapel', 'crypt'], notes: 'In [the chapel](location:chapel) and [the crypt](location:crypt).' }),
+    ev('elsewhere', 'p1', '1', { where: ['town'], notes: '[Town](location:town) and [the mill](location:mill)' }),
   ]
+  const locations = [{ id: 'town', name: 'Town' }, { id: 'chapel', name: 'Chapel', parentId: 'town' }, { id: 'crypt', name: 'Crypt', parentId: 'chapel' }, { id: 'mill', name: 'Mill' }]
 
   it('reads the links of one kind in a note, each once', () => {
     expect(linkedIds(events[1].notes, 'location')).toEqual(['chapel', 'crypt'])
@@ -83,10 +84,37 @@ describe('events and places', () => {
     expect(linkedIds(undefined, 'location')).toEqual([])
   })
 
-  it('lists the events whose notes link a place, in story order', () => {
+  it('lists the events whose Where holds a place, in story order; a mention in the notes is not where', () => {
     expect(eventsAt(events, 'chapel', parts).map(e => e.id)).toEqual(['vigil', 'ambush'])
     expect(eventsAt(events, 'crypt', parts).map(e => e.id)).toEqual(['vigil'])
     expect(eventsAt(events, 'mill', parts)).toEqual([])
+  })
+
+  it('groups the events in a place and in the places inside it, its own first, each event once', () => {
+    const groups = eventsWithin(events, locations, 'town', parts)
+    expect(groups.map(g => [g.at, g.events.map(e => e.id)])).toEqual([['town', ['elsewhere']], ['chapel', ['vigil', 'ambush']]])
+    expect(eventsWithin(events, locations, 'chapel', parts).map(g => [g.at, g.events.map(e => e.id)])).toEqual([['chapel', ['vigil', 'ambush']]])
+    expect(eventsWithin([ev('deep', 'p1', '9', { where: ['crypt'] })], locations, 'town', parts).map(g => g.at)).toEqual(['crypt'])
+    expect(eventsWithin(events, locations, 'mill', parts)).toEqual([])
+  })
+
+  it('reads where, each place once, those still there', () => {
+    expect(whereOf({ where: ['crypt', 'gone', 'crypt'] })).toEqual(['crypt', 'gone'])
+    expect(whereOf({ where: ['crypt', 'gone'] }, locations)).toEqual(['crypt'])
+    expect(whereOf({})).toEqual([])
+    expect(whereOfEvents(events, locations)).toEqual(['chapel', 'crypt', 'town'])
+  })
+
+  it('sets Where from the notes\' links on request, keeping what is there, adding only places that exist', () => {
+    expect(whereFromLinks({ notes: '[Town](location:town), [Gone](location:gone), [Mira](npc:mira)' }, locations)).toEqual(['town'])
+    expect(whereFromLinks({ where: ['crypt'], notes: '[Mill](location:mill) [Crypt](location:crypt)' }, locations)).toEqual(['crypt', 'mill'])
+    expect(whereFromLinks({ where: ['town'], notes: '[Town](location:town)' }, locations)).toBeUndefined()
+  })
+
+  it('a deleted place leaves Where for the place that held it, or goes', () => {
+    const evs = [ev('a', 'p1', '1', { where: ['crypt', 'town'] }), ev('b', 'p1', '2', { where: ['crypt', 'chapel'] }), ev('c', 'p1', '3', { where: ['crypt'] }), ev('d', 'p1', '4', { where: ['mill'] })]
+    expect(whereOnDelete(evs, 'crypt', 'chapel').map(e => [e.id, e.where])).toEqual([['a', ['chapel', 'town']], ['b', ['chapel']], ['c', ['chapel']]])
+    expect(whereOnDelete(evs, 'crypt', undefined).map(e => [e.id, e.where])).toEqual([['a', ['town']], ['b', ['chapel']], ['c', undefined]])
   })
 
   it('repoints a link to another kind, keeping its text', () => {

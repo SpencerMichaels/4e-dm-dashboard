@@ -6,8 +6,8 @@
 // - its name; its Part, the effective Part it had as a place in the tree (its own, else inherited from the places
 //   holding it; none: "No part"); its number, the next free one in that Part, in the order the events were made;
 //   a position on its Part's canvas in a simple grid;
-// - its notes: a link to the place that held it first (`[Town](location:<id>)`: where it happens is a link now, never a
-//   parent), then its description;
+// - its notes: a link to the place that held it first (`[Town](location:<id>)`), then its description; and that place
+//   as its `where` (where it happens, never a parent);
 // - its banner (`sceneImageId`) as `bannerImageId`, its traps;
 // - its encounter (`locationId` the event) gets `eventId` instead, and so does its treasure.
 //
@@ -95,6 +95,7 @@ export async function migrateLocationEvents(adventureDir: string, at = new Date(
       number: nextEventNumber(inPart, partId),
       name: l.name,
       notes,
+      ...(parent && { where: [parent.id] }),
       ...(l.sceneImageId && { bannerImageId: l.sceneImageId }),
       pos: gridPos(inPart.length),
       ...(l.traps?.length && { traps: l.traps }),

@@ -1,7 +1,7 @@
 import { ipcMain, dialog, BrowserWindow } from 'electron'
 import { CMD, SYNC } from '@common/ipc-channels'
 import type { AdventureRecord, Connection, Encounter, EntityType, EventLink, Location, Npc, PlayerCharacter, Quest, StoryEvent, Treasure } from '@common/types'
-import { linksOfEvent, unlinkFromEvent } from '@common/story-events'
+import { linksOfEvent, unlinkFromEvent, whereOnDelete } from '@common/story-events'
 import { npcsMovedOnDelete, ownCreaturesOf } from '@common/npcs'
 import { parentOf, reparentOnDelete } from '@common/location-tree'
 import { connectionsOf } from '@common/location-connections'
@@ -90,6 +90,10 @@ export function registerAdventureHandlers(): void {
       const npcs = npcsMovedOnDelete(await store.listEntities('npc') as Npc[], entityId, up)
       for (const n of npcs) await store.saveEntity('npc', { ...n, updatedAt: new Date().toISOString() })
       if (npcs.length) broadcastEntityUpdate('npc')
+      // The events happening there happen in the place holding it (or Where loses it).
+      const moved = whereOnDelete(await store.listEntities('event') as StoryEvent[], entityId, up)
+      for (const e of moved) await store.saveEntity('event', { ...e, updatedAt: new Date().toISOString() })
+      if (moved.length) broadcastEntityUpdate('event')
       // Its connections go with it.
       const connections = connectionsOf(await store.listEntities('connection') as Connection[], entityId)
       for (const c of connections) await store.deleteEntity('connection', c.id)

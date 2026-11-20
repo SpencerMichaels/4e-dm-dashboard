@@ -178,6 +178,12 @@ describe('the Player window\'s background in a fight', () => {
     expect(fightBackground({ locationId: 'chapel' }, events, banners, [pc('a', 'nave')])).toBe('chapel.png')
   })
 
+  it('takes an event\'s place when its Where names one place alone; several leave it to the party', () => {
+    const where = [{ id: 'one', where: ['chapel'] }, { id: 'two', where: ['chapel', 'nave'] }]
+    expect(fightBackground({ eventId: 'one' }, where, banners, [pc('a', 'nave')])).toBe('chapel.png')
+    expect(fightBackground({ eventId: 'two' }, where, banners, [pc('a', 'nave')])).toBe('nave.png')
+  })
+
   it('is else the banner of where the party is (never a place guessed from links)', () => {
     expect(fightBackground({ eventId: 'quiet' }, events, banners, [pc('a', 'nave'), pc('b', 'nave'), pc('c', 'fen', { active: false })])).toBe('nave.png')
     // Split between the nave and the vestry: the chapel holds both.
