@@ -139,12 +139,11 @@ describe('findRooms', () => {
 
   it('uses the grid it is given', () => {
     const { img, W, H } = dungeon()
-    // Half a square off the drawn grid: the squares follow the given one, those half on A's floor A's (not the
-    // corners, a quarter on it).
+    // Half a square off the drawn grid: the squares follow the given one, those half on A's floor A's, and the corners
+    // too (a quarter on it, between two of A's squares: `joinSquares`).
     const res = findRooms(img, { seeds: [{ id: 'A', ...frac(140, 120, W, H) }], grid: { size: 20, x: 10, y: 10 } })
     expect(res.grid).toEqual({ size: 20, x: 10, y: 10 })
-    const corners = ['0:1,1', '0:11,1', '0:1,9', '0:11,9']
-    expect(keys(res.rooms.get('A'))).toEqual(new Set(block(1, 1, 11, 9).filter(k => !corners.includes(k))))
+    expect(keys(res.rooms.get('A'))).toEqual(new Set(block(1, 1, 11, 9)))
   })
 
   it('finds nothing on a map without a grid', () => {
@@ -578,5 +577,79 @@ describe('findRooms: rock, corridors and closets', () => {
     const res = findRooms(c.img, { seeds: [{ id: 'R', ...frac(160, 130, W, H) }], unkeyed: true })
     const at = inside(res, W, H)
     for (const x of [70, 150, 230]) expect(at(res.rooms.get('R'), frac(x, 68, W, H))).toBe(true)
+  })
+})
+
+// Invented reproductions of what the DM saw on Boroi Manor after Find rooms again (2026-11-20, third review): the tip of
+// a diagonal wall's corner a little under a third floor, at a hallway's corner and in a vault's bow beside a statue; a
+// square of a hallway pinched by pillars left out between the hallway's two pieces.
+
+/** Each square's owner on a 20px grid, by "col,row": a room's id, or "block <n>". */
+function owners(res: RoomResult) {
+  const out = new Map<string, string>()
+  for (const [id, cells] of res.rooms) for (const c of cells ?? []) out.set(`${c[0]},${c[1]}`, id)
+  res.unkeyed.forEach((u, n) => { for (const c of u.cells) out.set(`${c[0]},${c[1]}`, `block ${n}`) })
+  return out
+}
+
+describe('findRooms: squares between squares of one area', () => {
+  it('a hallway has the corner squares a diagonal wall leaves a quarter floor', () => {
+    // A building [40, 40]..[300, 260] round a room R (its walls 6px of rock, a door bar south); the hallway round R is
+    // a block. Its north-east corner is cut by a diagonal 6px off the grid's, so the squares along it alternate nearly
+    // whole and a quarter floor (the manor's hallway beside A5): the quarter ones have hallway on two sides.
+    const W = 360, H = 300
+    const c = canvas(W, H)
+    c.fill([40, 40, 260, 220], GREY_FLOOR)
+    c.fill([94, 94, 132, 112], 40); c.fill([100, 100, 120, 100], GREY_FLOOR)
+    c.fill([150, 200, 20, 6], GREY_FLOOR)
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (x - y > 214) c.fill([x, y, 1, 1], 40)
+    c.grid(20)
+    doorBar(c, [151, 200, 18, 6])
+    const res = findRooms(c.img, { seeds: [{ id: 'R', ...frac(160, 150, W, H) }], unkeyed: true })
+    expect(res.unkeyed).toHaveLength(1)
+    const own = owners(res), shares = floorShares(c.img)
+    for (const k of ['13,2', '14,3']) {
+      expect(shares.get(`0:${k}`)).toBeLessThan(0.3)
+      expect(own.get(k), k).toBe('block 0')
+    }
+    for (const [k, share] of shares) if (share < 0.15) expect(own.has(k.slice(2)), k).toBe(false)
+  })
+
+  it('a room\'s pointed bow has its half squares, a statue in one', () => {
+    // A room with a bow to the west, its point at the middle of a grid line; a dark round statue in the bow's upper half
+    // square leaves it under a third floor (the manor's vault, A14).
+    const W = 360, H = 300
+    const c = canvas(W, H)
+    c.fill([120, 80, 180, 120], FLOOR)
+    for (let y = 80; y < 200; y++) for (let x = 40; x < 120; x++) if (Math.abs(y - 140) < (x - 40) * 0.75) c.fill([x, y, 1, 1], FLOOR)
+    c.grid(20)
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (Math.hypot(x - 92, y - 140) < 8) c.fill([x, y, 1, 1], 60)
+    const res = findRooms(c.img, { seeds: [{ id: 'R', ...frac(220, 140, W, H) }], unkeyed: true })
+    const own = owners(res)
+    // The bow's two squares at its widest, cut by its sides, the statue in the upper: both the room's.
+    expect(own.get('2,6')).toBe('R')
+    expect(own.get('2,7')).toBe('R')
+    for (const [k, share] of floorShares(c.img)) if (share < 0.15) expect(own.has(k.slice(2)), k).toBe(false)
+  })
+
+  it('a hallway pinched by pillars is one block, the square between its pieces in it', () => {
+    // Room R with a door north onto an L-shaped hallway a square wide (north, then down the east), which ends at a door
+    // into room S; two pillars pinch the east stretch to 6px (the closing cuts it there, the pieces never meet along
+    // half a square, and the pinched square was no one's).
+    const W = 400, H = 300
+    const c = canvas(W, H)
+    c.fill([60, 60, 140, 120], GREY_FLOOR) // R
+    c.fill([300, 200, 80, 80], GREY_FLOOR); c.fill([280, 240, 20, 20], GREY_FLOOR) // S, its doorway
+    c.fill([20, 20, 260, 20], GREY_FLOOR); c.fill([260, 20, 20, 240], GREY_FLOOR) // the hallway
+    c.fill([120, 40, 20, 20], GREY_FLOOR) // R's doorway
+    c.grid(20)
+    doorBar(c, [121, 52, 18, 5]); doorBar(c, [282, 241, 5, 18])
+    c.fill([260, 100, 7, 20], 40); c.fill([273, 100, 7, 20], 40) // the pillars
+    const res = findRooms(c.img, { seeds: [{ id: 'R', ...frac(130, 120, W, H) }, { id: 'S', ...frac(340, 240, W, H) }], unkeyed: true })
+    expect(res.unkeyed).toHaveLength(1)
+    const own = owners(res)
+    for (const k of ['2,1', '13,1', '13,4', '13,5', '13,6', '13,12']) expect(own.get(k), k).toBe('block 0')
+    expect(own.get('8,5')).toBe('R')
+    expect(own.get('16,12')).toBe('S')
   })
 })

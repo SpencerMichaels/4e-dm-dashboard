@@ -30,8 +30,11 @@
 // 6. Each square of the grid goes to the place holding most of it, if a third of it or more is floor (a square cut by
 //    a diagonal or curved wall has half its floor or less; a square mostly wall is nobody's), so the pixel regions
 //    become sets of squares, one place at most to a square.
+// 7. A square left out between squares of one area, open to them on two sides (opposite: a hallway's square between
+//    two of its pieces; or at a corner: the tip of a diagonal wall's corner), a fifth floor or more, is that area's; one
+//    between two passages joins them, and passages meeting along an open side are one (`joinSquares`).
 
-import { cellBox, cellOwnedByLattice, latticeOf, regionAt, type Cell, type GridLattice, type GridRegion, type MapGrid } from './map-grid'
+import { cellBox, cellKey, cellOfKey, cellOwnedByLattice, latticeOf, regionAt, type Cell, type GridLattice, type GridRegion, type MapGrid } from './map-grid'
 
 export interface RgbaImage { data: Uint8ClampedArray | Uint8Array; width: number; height: number }
 export interface Pt { x: number; y: number }
@@ -703,6 +706,109 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
       if (best >= 0 && floor >= SQUARE_SHARE * full) cellsOf[best].push(cell)
     }
   }
+  joinSquares()
+
+  /**
+   * Squares left out between squares of one area (`JOIN_SHARE` of floor or more, open to them: no wall or door between):
+   * on two opposite sides (a hallway's square whose floor the pixel passes left out, between two of its pieces) or two
+   * sides at a corner (the tip of a diagonal or curved wall's corner, a little under `SQUARE_SHARE` floor: the manor's
+   * hallway beside its drawing room, its vault's bow). One between two passages joins them; one between a room and
+   * anything else stays out. Then passages whose squares meet along an open side are one (a hallway in two blocks).
+   */
+  function joinSquares() {
+    const mg = mapGrid!
+    const areaOf = new Map<string, number>()
+    cellsOf.forEach((cells, r) => { for (const c of cells) areaOf.set(cellKey(c), r) })
+    const passage = new Uint8Array(regions)
+    for (const r of unkeyedRegions) passage[r] = 1
+    const groupsOf = new Map<number, Set<number>>()
+    for (let r = 0; r < regions; r++) { const a = placeRegion[r]; if (!groupsOf.has(a)) groupsOf.set(a, new Set()); groupsOf.get(a)!.add(groupOf[r]) }
+    const parent = Array.from({ length: regions }, (_, i) => i)
+    const find = (r: number): number => parent[r] === r ? r : (parent[r] = find(parent[r]))
+    // A pixel is floor for an area: its own, or no one's and not a wall by the floors of its regions.
+    const floorFor = (area: number, i: number) => {
+      const o = owner[i]
+      if (o >= 0) return find(placeRegion[o]) === find(area)
+      if (o !== -1) return false
+      for (const gi of groupsOf.get(area) ?? []) if (!walls[gi].wall[i]) return true
+      return false
+    }
+    const box = (cell: Cell) => {
+      const b = cellBox(mg, cell)
+      return { x0: Math.max(0, Math.ceil(b.x0 * sx - 0.5)), x1: Math.min(W - 1, Math.ceil(b.x1 * sx - 0.5) - 1), y0: Math.max(0, Math.ceil(b.y0 * sy - 0.5)), y1: Math.min(H - 1, Math.ceil(b.y1 * sy - 0.5) - 1) }
+    }
+    // How wide the floor crosses the side between two neighbouring squares (in pixels): rows (or columns) floor from a
+    // little inside one to a little inside the other, for `a` on the first's side and `b` on the second's.
+    const depth = Math.max(1, Math.round(0.15 * g))
+    const crossing = (p: Cell, q: Cell, a: number, b: number) => {
+      const A = box(p), B = box(q)
+      let n = 0
+      if (p[1] === q[1]) {
+        const [L, R, la, lb] = p[0] < q[0] ? [A, B, a, b] : [B, A, b, a]
+        for (let y = Math.max(L.y0, R.y0); y <= Math.min(L.y1, R.y1); y++) {
+          let open = true
+          for (let x = L.x1 - depth + 1; x <= L.x1 && open; x++) open = x >= 0 && floorFor(la, y * W + x)
+          for (let x = R.x0; x < R.x0 + depth && open; x++) open = x < W && floorFor(lb, y * W + x)
+          if (open) n++
+        }
+      } else {
+        const [T, U, ta, ub] = p[1] < q[1] ? [A, B, a, b] : [B, A, b, a]
+        for (let x = Math.max(T.x0, U.x0); x <= Math.min(T.x1, U.x1); x++) {
+          let open = true
+          for (let y = T.y1 - depth + 1; y <= T.y1 && open; y++) open = y >= 0 && floorFor(ta, y * W + x)
+          for (let y = U.y0; y < U.y0 + depth && open; y++) open = y < H && floorFor(ub, y * W + x)
+          if (open) n++
+        }
+      }
+      return n
+    }
+    const sides = (cell: Cell): Cell[] => [[cell[0] - 1, cell[1], cell[2]], [cell[0] + 1, cell[1], cell[2]], [cell[0], cell[1] - 1, cell[2]], [cell[0], cell[1] + 1, cell[2]]]
+    const joins: { cell: Cell; area: number }[] = []
+    for (const { k, l, box: lb } of lattices) {
+      const c0 = Math.floor((Math.max(0, lb[0]) - l.x) / l.size), c1 = Math.ceil((Math.min(W0, lb[2]) - l.x) / l.size)
+      const r0 = Math.floor((Math.max(0, lb[1]) - l.y) / l.size), r1 = Math.ceil((Math.min(H0, lb[3]) - l.y) / l.size)
+      const full = l.size * sx * l.size * sy
+      for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) {
+        const cell: Cell = [c, r, k]
+        if (areaOf.has(cellKey(cell)) || !cellOwnedByLattice(mg, cell)) continue
+        // The areas its sides open onto: [left, right, up, down].
+        const open = sides(cell).map(q => {
+          const a = areaOf.get(cellKey(q))
+          return a !== undefined && crossing(cell, q, a, a) >= 0.25 * g ? a : -1
+        })
+        const pairs = [[0, 1], [2, 3], [0, 2], [0, 3], [1, 2], [1, 3]].filter(([i, j]) => open[i] >= 0 && open[j] >= 0)
+        if (!pairs.length) continue
+        const met = [...new Set(open.filter(a => a >= 0))]
+        if (met.length > 1 && !met.every(a => passage[a])) continue
+        if (met.length === 1 && !pairs.some(([i, j]) => open[i] === open[j])) continue
+        let floor = 0
+        pixelsOf(cell, i => { if (met.some(a => floorFor(a, i))) floor++ })
+        if (floor < JOIN_SHARE * full) continue
+        for (const a of met.slice(1)) { const x = find(a), y = find(met[0]); if (x !== y) parent[Math.max(x, y)] = Math.min(x, y) }
+        joins.push({ cell, area: met[0] })
+      }
+    }
+    for (const { cell, area } of joins) { cellsOf[area].push(cell); areaOf.set(cellKey(cell), area) }
+    // Passages meeting along an open side, half a square or more of it.
+    for (const [key, a] of areaOf) {
+      if (!passage[a]) continue
+      const cell = cellOfKey(key)
+      const [, right, , down] = sides(cell)
+      for (const q of [right, down]) {
+        const b = areaOf.get(cellKey(q))
+        if (b === undefined || !passage[b] || find(a) === find(b)) continue
+        if (crossing(cell, q, a, b) >= 0.5 * g) { const x = find(a), y = find(b); parent[Math.max(x, y)] = Math.min(x, y) }
+      }
+    }
+    const roots = new Set<number>()
+    for (const r of unkeyedRegions) {
+      const root = find(r)
+      roots.add(root)
+      if (root !== r) { cellsOf[root].push(...cellsOf[r]); cellsOf[r] = [] }
+    }
+    unkeyedRegions.length = 0
+    unkeyedRegions.push(...roots)
+  }
   const cellArea = (cells: Cell[]) => cells.reduce((sum, c) => { const l = latticeOf(mapGrid, c[2]); return sum + l.size * l.size }, 0)
   const rooms = new Map<string, Cell[] | null>()
   // A place's squares: those of every one of its seeds' regions.
@@ -945,6 +1051,9 @@ const CORNER = 0.5
 
 /** The least share of a square a region must hold to have it. */
 const SQUARE_SHARE = 0.3
+
+/** The least share of floor a square left out between squares of one area needs to join it (`joinSquares`). */
+const JOIN_SHARE = 0.2
 
 /** A room found with a wider closing is kept when it is under this share of the one the narrowest closing found. */
 const SPLIT = 0.4
