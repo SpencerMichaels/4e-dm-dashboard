@@ -113,7 +113,7 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
           <Chips kind="npc" ids={people} name={id => npcs.find(n => n.id === id)?.name ?? ''} /></Fact>}
         {after.length > 0 && <Fact kind="after" icon="arrow-left" label="Comes after"><EventLinks links={after} end="a" here={ev} onGo={onGo} /></Fact>}
         {leads.length > 0 && <Fact kind="leads" icon="arrow-right" label="Leads to"><EventLinks links={leads} end="b" here={ev} onGo={onGo} /></Fact>}
-        {traps.length > 0 && <Fact kind="traps" icon="triangle-exclamation-point" label="Traps (they join its encounter's combat, hidden)">{traps.map(t => t.name).join(', ')}</Fact>}
+        {traps.length > 0 && <Fact kind="traps" icon="bomb" label="Traps (they join its encounter's combat, hidden)">{traps.map(t => t.name).join(', ')}</Fact>}
       </div>
     </div>
     <EncounterSection location={ev} event editing={false} />
