@@ -29,6 +29,7 @@ import { migrateLocationEvents, repointEventLinks } from './legacy-location-even
 import { migrateStoryV2, STORY_V2 } from './legacy-story-v2'
 import { migrateStoryV3, STORY_VERSION } from './legacy-story-v3'
 import { migrateRoomOutlines } from './legacy-room-outlines'
+import { migratePassages } from './legacy-passages'
 import { DEFAULT_PARTY_SIZE, firstStory } from '@common/story'
 import { RECORD_STORAGE, checkRecord, isLibrary, isRecordType } from '@common/adventure-records'
 import { monsterIndexRow } from '@common/compendium-index'
@@ -123,6 +124,13 @@ export async function openAdventure(adventureId: string): Promise<Adventure | nu
     }
     // Rooms on battle maps became sets of grid squares; their outlines are dropped (2026-11-20).
     await migrateRoomOutlines(getEntityDir(adventureId, 'location'))
+    // The passages Find rooms made became blocks on their maps, but those the DM renamed or used (2026-11-20).
+    if ((meta.mapVersion ?? 0) < 1) {
+      const passages = await migratePassages(getAdventureDir(adventureId), getEntityDir(adventureId, 'location'), meta)
+      if (passages.top.length) meta.mapBlocks = [...(meta.mapBlocks ?? []), ...passages.top]
+      if (passages.blocks || passages.kept) console.log(`Passages: ${passages.blocks} made map blocks, ${passages.kept} untouched but in use, kept as places`)
+      meta.mapVersion = 1
+    }
     delete meta.partyLevel
   })
 
