@@ -5,7 +5,10 @@
 /* The map's box fills the column under the banner (the page never scrolls); the map zooms and pans inside it. Its
    image (or a blank sketch) is a layer the view places, scales and turns; pins sit on it at screen size. */
 .location-map { overflow: hidden; user-select: none; touch-action: none; cursor: grab; outline: none; background: color-mix(in srgb, var(--surface) 60%, var(--background)); }
-.location-map:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
+/* No focus ring on the map or graph box itself: Chromium shows :focus-visible on a click that follows any key (Shift for
+   Shift+drag, Esc), which put a ring around the whole map at random; its keys (+ - 0, arrows) work without one, and the
+   pins and cards inside keep their own focus marks. */
+.location-map:focus-visible { outline: none; box-shadow: none; }
 .location-map-layer.sketch { background-color: var(--parchment); background-image: linear-gradient(var(--sb-separator) 1px, transparent 1px), linear-gradient(90deg, var(--sb-separator) 1px, transparent 1px); }
 .location-map-image { display: block; pointer-events: none; }
 .location-map.placing { cursor: crosshair; }
