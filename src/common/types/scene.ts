@@ -26,6 +26,10 @@ export interface PlayerMap {
   /** Turned clockwise in quarter turns, as the DM reads it. */
   rotation?: number
   pins: PlayerPin[]
+  /** Some place on it has an area: only the revealed areas show the image, the rest is dark (@common/location-areas). */
+  masked?: boolean
+  /** The revealed areas' outlines, 0-1 of the image (unrotated); never a hidden one's. */
+  areas?: { id: string; points: { x: number; y: number }[] }[]
 }
 
 export interface PlayerPin {

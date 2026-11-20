@@ -83,12 +83,25 @@ export interface Location {
   keyPrefix?: string
   /** Its key on the map holding it ("3", "3a"), shown after that map's letter ("C3"). Keys never nest: a keyed place with its own map gets a letter of its own. */
   key?: string
-  /** Its pin is shown to players (on the Player window's map); hidden by default. */
+  /** Its pin is shown to players (on the Player window's map); hidden by default. Revealed, its area shows them its part of the map. */
   revealed?: boolean
+  /** Its room on the map holding it (a battle map), found from its pin by Find rooms (@common/room-areas). */
+  area?: LocationArea
   // Its encounter (at most one) is the one whose `locationId` is this location.
   tags: string[]
   createdAt: string
   updatedAt: string
+}
+
+/**
+ * A place's area on its parent's map image: its outline in fractions of the image (unrotated, like `mapPos`). An
+ * unkeyed place with one is a passage Find rooms made for floor no pin reached (@common/location-areas).
+ */
+export interface LocationArea {
+  /** Its outline; empty when the DM cleared it (`manual` keeps Find rooms again from finding it again). */
+  points: { x: number; y: number }[]
+  /** Set by the DM (Redo room from here, Clear room): Find rooms again leaves it as it is. */
+  manual?: boolean
 }
 
 /**
