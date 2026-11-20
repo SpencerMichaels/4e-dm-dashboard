@@ -4,7 +4,7 @@
 /* The map's box: the image's aspect ratio (a sketch's 4:3); the table takes the same box, so switching moves nothing. */
 /* The map's box fills the column under the banner (the page never scrolls); the map zooms and pans inside it. Its
    image (or a blank sketch) is a layer the view places, scales and turns; pins sit on it at screen size. */
-.location-map { overflow: hidden; user-select: none; touch-action: none; cursor: grab; outline: none; background: color-mix(in srgb, var(--surface) 60%, var(--background)); }
+.location-map { overflow: hidden; user-select: none; touch-action: none; cursor: default; outline: none; background: color-mix(in srgb, var(--surface) 60%, var(--background)); }
 /* No focus ring on the map or graph box itself: Chromium shows :focus-visible on a click that follows any key (Shift for
    Shift+drag, Esc), which put a ring around the whole map at random; its keys (+ - 0, arrows) work without one, and the
    pins and cards inside keep their own focus marks. */
@@ -18,6 +18,10 @@
 /* Painting squares: the map takes every click (pins and areas let it through); the cell cursor says so. */
 .location-map.painting { cursor: cell; }
 .location-map.painting .map-pin, .location-map.painting .map-area, .location-map.painting .map-connection, .location-map.painting .map-connection-label { pointer-events: none; }
+/* Panning (use-map-view.tsx): the grab cursor while Space is held over the box, grabbing while it pans (a middle-button
+   drag too), over everything on it. */
+.location-map.space-pan, .location-map.space-pan * { cursor: grab !important; }
+.location-map.panning, .location-map.panning * { cursor: grabbing !important; }
 .location-map.dragover { outline: 2px dashed var(--accent); outline-offset: -4px; }
 .location-map.shift .map-pin .map-pin-marker { cursor: move; }
 

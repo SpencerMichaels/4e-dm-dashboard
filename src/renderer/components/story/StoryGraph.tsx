@@ -1,6 +1,6 @@
 // A Part's storyline as a graph (docs/story-and-npcs-plan.md, step 7), the Story page's box in graph mode: an unbounded
-// canvas (2026-11-20) with the Location map's view (use-map-view.tsx: the wheel zooms around the pointer, a drag on the
-// empty canvas pans as far as the DM likes, the corner icons and + - 0 zoom and fit) and its blank sketch's grid, which
+// canvas (2026-11-20) with the Location map's view (use-map-view.tsx: the wheel zooms around the pointer, a middle-button
+// drag or Space+drag pans as far as the DM likes, the corner icons and + - 0 zoom and fit) and its blank sketch's grid, which
 // fills the whole box at any pan and zoom (a background sized and placed by the view, no sheet and no edges). Its events
 // are cards at `StoryEvent.pos`, in canvas units, any real numbers (@common/story-graph: those without one stand in a
 // grid near the origin until moved). Unlike the map's pins, everything on it is part of the picture: cards are 150
@@ -111,7 +111,7 @@ export function StoryGraph(props: StoryGraphProps) {
     }) ?? { x0: 0, y0: 0, x1: 0, y1: 0 }
     return fitBounds(boxSize, b, FIT_MARGIN)
   }
-  const mapView = useMapView(box, size, 0, info.part.id, '.story-node, button, .map-connection-label',
+  const mapView = useMapView(box, size, 0, info.part.id, 'button, input, textarea, [contenteditable="true"]',
     { fit, range: f => [Math.min(ZOOM_OUT, f.scale), ZOOM_IN] })
   const { shown, panned } = mapView
   /** The zoom: screen pixels per canvas unit, what cards, lines and labels scale by. */
@@ -269,10 +269,11 @@ export function StoryGraph(props: StoryGraphProps) {
   const labelForm = (id: string) => placedLabels.get(id)?.form === 'none' ? ' none' : ''
 
   return (
-    <div ref={box} tabIndex={0} aria-label="Storyline" className={`location-map story-graph${shift ? ' shift' : ''}${linking ? ' linking' : ''}`}
+    <div ref={box} tabIndex={0} aria-label="Storyline" className={`location-map story-graph${shift ? ' shift' : ''}${linking ? ' linking' : ''}${mapView.panClass}`}
       style={{ position: 'absolute', inset: 0, '--k': k } as React.CSSProperties} data-scale={shown?.scale} data-x={shown?.x} data-y={shown?.y}
-      onPointerDownCapture={e => { if (!(e.target as HTMLElement).closest('.location-map-tools')) mapView.hold() }}
-      onPointerDown={mapView.startPan}
+      // A middle-button drag or Space+drag pans before a card or a line takes the press.
+      onPointerDownCapture={e => { if (!(e.target as HTMLElement).closest('.location-map-tools')) mapView.hold(); mapView.startPan(e) }}
+      onClickCapture={mapView.onClickCapture}
       onClick={e => {
         if (panned.current) { panned.current = false; return }
         if ((e.target as HTMLElement).closest('.location-map-tools')) return

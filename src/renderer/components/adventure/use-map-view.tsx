@@ -1,6 +1,8 @@
 // The zoom and pan of a map's box (the Location page's map, the Story page's storyline graph): it opens fitted (and is
-// fitted again when `fitKey` changes), the wheel zooms around the pointer, a drag on its empty background pans, + - and
-// 0 zoom and fit while it has focus, and the corner icons (MapTools) do the same. The view is not saved. The map fits
+// fitted again when `fitKey` changes), the wheel zooms around the pointer, a middle-button drag pans (anywhere on it; a
+// touchpad's three-finger drag sends one under libinput), as does a left drag with Space held (the grab cursor while
+// Space is down, not while typing), so a plain left drag is free for the page's own drags; + - and 0 zoom and fit
+// while it has focus, and the corner icons (MapTools) do the same. The view is not saved. The map fits
 // its whole image; the storyline graph passes its own fit (its cards, at most actual size) and zoom range (`MapViewOptions`).
 
 import { useEffect, useRef, useState } from 'react'
@@ -24,7 +26,7 @@ export interface MapViewOptions {
 
 /**
  * `box` is the map's element; `size` the image's (or canvas's) size in its pixels, null until known; `noPan` the
- * targets a drag starts something else on (a pin, a button).
+ * targets a Space+drag doesn't pan from (buttons, fields; the middle button pans from anywhere).
  */
 export function useMapView(box: React.RefObject<HTMLDivElement | null>, size: Size | null, rotation: number, fitKey: string, noPan: string, options: MapViewOptions = {}) {
   const boxSize = useBoxSize(box)
@@ -49,22 +51,69 @@ export function useMapView(box: React.RefObject<HTMLDivElement | null>, size: Si
     el.addEventListener('wheel', wheel, { passive: false })
     return () => el.removeEventListener('wheel', wheel)
   }, [])
-  // A drag on the empty map pans it, as does a middle-button drag anywhere on it (while painting squares, the only pan).
+  // Space held (not while typing, nor on a focused button or link, which Space presses), with the pointer over the
+  // box or the focus in it: a left drag pans.
+  const [space, setSpace] = useState(false)
+  const [panning, setPanning] = useState(false)
+  const spaceRef = useRef(false)
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    let over = false
+    const enter = () => { over = true }
+    const leave = () => { over = false }
+    const set = (on: boolean) => { if (spaceRef.current !== on) { spaceRef.current = on; setSpace(on) } }
+    const down = (e: KeyboardEvent) => {
+      if (e.key !== ' ' || e.ctrlKey || e.metaKey || e.altKey) return
+      const t = e.target as HTMLElement
+      if (t.isContentEditable || t.closest?.('input, textarea, select, button, a, [contenteditable="true"]')) return
+      if (!over && !el.contains(t)) return
+      e.preventDefault()
+      set(true)
+    }
+    const up = (e: KeyboardEvent) => { if (e.key === ' ') set(false) }
+    const blur = () => set(false)
+    // The middle button's own doings (autoscroll, pasting the selection, opening a link) don't happen on the map.
+    const quiet = (e: MouseEvent) => { if (e.button === 1) e.preventDefault() }
+    const listen: [EventTarget, string, EventListener][] = [
+      [el, 'pointerenter', enter], [el, 'pointermove', enter], [el, 'pointerleave', leave],
+      [el, 'mousedown', quiet as EventListener], [el, 'mouseup', quiet as EventListener], [el, 'auxclick', quiet as EventListener],
+      [window, 'keydown', down as EventListener], [window, 'keyup', up as EventListener], [window, 'blur', blur],
+    ]
+    for (const [t, type, f] of listen) t.addEventListener(type, f)
+    return () => { for (const [t, type, f] of listen) t.removeEventListener(type, f) }
+  }, [])
+  // A middle-button drag (or Space+left drag) pans the map; a plain left drag doesn't. Meant for the capture phase, so
+  // nothing on the map (a pin, a card, painting) takes the press; the click a Space+drag ends in is swallowed.
   const startPan = (e: React.PointerEvent) => {
-    if (!shown || (e.button !== 1 && (e.button !== 0 || e.shiftKey || (e.target as HTMLElement).closest(noPan)))) return
-    if (e.button === 1) e.preventDefault()
+    if (!shown) return
+    if (e.button !== 1 && !(e.button === 0 && spaceRef.current && !(e.target as HTMLElement).closest(noPan))) return
+    e.preventDefault()
+    e.stopPropagation()
     const start = { x: e.clientX, y: e.clientY, view: shown }
     panned.current = false
+    setPanning(true)
     const move = (ev: PointerEvent) => {
       const dx = ev.clientX - start.x, dy = ev.clientY - start.y
       if (!panned.current && Math.hypot(dx, dy) < 4) return
       panned.current = true
       setView({ ...start.view, x: start.view.x + dx, y: start.view.y + dy })
     }
-    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up) }
+    const up = (ev: PointerEvent) => {
+      if (ev.button !== e.button) return
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      setPanning(false)
+      // The click a pan ends in (if any: none for the middle button, or when released off the box) comes before this.
+      setTimeout(() => { panned.current = false })
+    }
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
   }
+  /** After a Space+drag, the click it ends in does nothing on the map (for the capture phase). */
+  const onClickCapture = (e: React.MouseEvent) => { if (panned.current) { panned.current = false; e.stopPropagation(); e.preventDefault() } }
+  /** The box's cursor classes: `space-pan` while Space is held, `panning` while it pans. */
+  const panClass = `${space ? ' space-pan' : ''}${panning ? ' panning' : ''}`
   /** + - and 0 on the map itself (it has focus). */
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey || e.altKey) return
@@ -74,11 +123,11 @@ export function useMapView(box: React.RefObject<HTMLDivElement | null>, size: Si
   }
   // Keeps the view where it is: a fit that follows its content (the graph's) would otherwise move under the DM's hand.
   const hold = () => { if (!view && shown) setView(shown) }
-  return { boxSize, fitted, shown, panned, zoom, hold, fit: () => setView(null), startPan, onKeyDown, zoomIn: () => zoom(ZOOM_STEP), zoomOut: () => zoom(1 / ZOOM_STEP) }
+  return { boxSize, fitted, shown, panned, zoom, hold, fit: () => setView(null), startPan, onClickCapture, panClass, onKeyDown, zoomIn: () => zoom(ZOOM_STEP), zoomOut: () => zoom(1 / ZOOM_STEP) }
 }
 
 /** The map's own buttons in its bottom right corner: Rotate (when given), Zoom in, Zoom out, Fit. */
-export function MapTools({ view, onRotate, what = 'map', children }: { view: Pick<ReturnType<typeof useMapView>, 'zoomIn' | 'zoomOut' | 'fit'>; onRotate?: () => void; what?: string; /** Tools of the map's own, first (Paint squares). */ children?: React.ReactNode }) {
+export function MapTools({ view, onRotate, what = 'map', children }: { view: Pick<ReturnType<typeof useMapView>, 'zoomIn' | 'zoomOut' | 'fit'>; onRotate?: () => void; what?: string; /** Tools of the map's own, first (the rooms view's). */ children?: React.ReactNode }) {
   return (
     <span className="location-map-tools" onDoubleClick={e => e.stopPropagation()} onPointerDown={e => e.stopPropagation()}>
       {children}
