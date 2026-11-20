@@ -13,7 +13,7 @@ import type { Encounter, Location, Treasure } from '@common/types'
 import { contentsLine, ownName, type EncounterContents } from '@common/encounter-name'
 import { isSkillChallenge } from '@common/rules/rewards'
 import { treasureShare } from '@common/rules/treasure'
-import { parseKey, pcPlace, pcsWithin, placesIn } from '@common/location-map'
+import { parseKey, pcPlace, pcsWithin, placeLabel, placesIn } from '@common/location-map'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { useImage } from '../../hooks/use-image'
@@ -404,7 +404,7 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: 
   const connected = connectionsOf(connections, place.id).length > 0
   const hasNpcs = useAdventureStore(s => s.npcs.some(n => n.locationId === place.id))
   const eventsHere = useEventsHere(place.id)
-  const name = (id: string) => locations.find(l => l.id === id)?.name ?? '?'
+  const name = (id: string) => { const l = locations.find(x => x.id === id); return l ? placeLabel(l, locations) : '?' }
   const hiddenTitle = place.revealed ? 'Shown to players' : `Hidden from players${there.length ? ' (shown while PCs are there)' : ''}`
   return (
     <div className="stat-block-4e location-summary" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>

@@ -9,6 +9,7 @@ import { partTitle, storyOf } from '@common/story'
 import { markdownExcerpt } from '@common/utils/markdown-excerpt'
 import { RECORD_STORAGE, type RecordType } from '@common/adventure-records'
 import { listedCreatures } from '@common/npcs'
+import { placeKey, placeLabel } from '@common/location-map'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useLibraryStore } from '../../stores/library-store'
 import { cachedPerVersion, useContentStore } from '../../stores/content-store'
@@ -22,11 +23,17 @@ import { AttitudePill } from '../npc/npc-attitude'
 /** An entry the @ picker offers. */
 export interface EntityHit {
   kind: string; id: string; name: string; detail?: string
+  /** A place's key as shown ("A8"), shown after its name: "Sitting Room (A8)" (place-ref.tsx). */
+  refKey?: string
   /** Not an entry yet: "New NPC: <name>", offered when @ matches nothing (entity-suggest.tsx). */
   create?: true
 }
 /** What an entry is now. */
-export interface EntityInfo { name: string; imageId?: string; excerpt?: string; attitude?: NpcAttitude; /** A line under the name on its card (an event's Part). */ detail?: string }
+export interface EntityInfo {
+  name: string; imageId?: string; excerpt?: string; attitude?: NpcAttitude; /** A line under the name on its card (an event's Part). */ detail?: string
+  /** A place's key as shown ("A8"), after its name wherever it is referred to: "Sitting Room (A8)". */
+  refKey?: string
+}
 
 export interface EntityKind {
   /** The scheme in its links (`location` in `location:<id>`). */
@@ -61,7 +68,30 @@ function adventureKind<T extends { id: string; name: string }>(key: string, labe
   }
 }
 
-/** A compendium kind: the adventure's entries, the Library's, and the installed content pack's. */
+/**
+ * Places: shown with their key after the name, "Sitting Room (A8)" (the key needs the parent's map letter, so it is
+ * read from all the locations), and found by either ("@A8" too). A saved link keeps the name alone.
+ */
+function locationKind(): EntityKind {
+  const all = () => useAdventureStore.getState().locations
+  return {
+    key: 'location', label: 'location', Card: LocationCard,
+    open: id => setView({ type: 'location', locationId: id }),
+    search: async q => {
+      const locations = all()
+      return locations.filter(l => matches(placeLabel(l, locations, l.name), q))
+        .map(l => ({ kind: 'location', id: l.id, name: l.name, refKey: placeKey(l, locations) || undefined }))
+    },
+    useInfo: id => {
+      const l = useAdventureStore(s => s.locations.find(x => x.id === id))
+      const refKey = useAdventureStore(s => { const x = s.locations.find(y => y.id === id); return x ? placeKey(x, s.locations) : '' })
+      return l ? { name: l.name, imageId: l.sceneImageId, excerpt: markdownExcerpt(l.description), refKey: refKey || undefined } : null
+    },
+    nameNow: id => all().find(x => x.id === id)?.name,
+  }
+}
+
+/** A compendium kind:the adventure's entries, the Library's, and the installed content pack's. */
 function recordKind(type: RecordType, label: string): EntityKind {
   const kind = RECORD_KINDS[type]
   const { storeKey } = RECORD_STORAGE[type]
@@ -131,8 +161,7 @@ function NpcCard({ info }: { info: EntityInfo }) {
 }
 
 export const ENTITY_KINDS: EntityKind[] = [
-  adventureKind<{ id: string; name: string; sceneImageId?: string; description: string }>('location', 'location', 'locations',
-    l => ({ name: l.name, imageId: l.sceneImageId, excerpt: markdownExcerpt(l.description) }), id => setView({ type: 'location', locationId: id }), LocationCard),
+  locationKind(),
   // A location's encounter is named after its location (encounter-name.ts).
   adventureKind<Encounter>('encounter', 'encounter', 'encounters', e => ({ name: encounterName(e, holdersNow()) }), id => setView({ type: 'encounter', encounterId: id }),
     undefined, e => encounterName(e, holdersNow())),

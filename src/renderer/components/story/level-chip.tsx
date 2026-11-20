@@ -12,6 +12,7 @@ import { eventLabel } from '@common/story-events'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useFrames, useStory } from '../../hooks/use-story'
 import { partyLevel } from '@common/rules/party'
+import { placeLabel } from '@common/location-map'
 
 /** The names a source's text uses: an event's name, a place's, a Part's title, an Arc's name. */
 export function useLevelNames(): SourceNames {
@@ -21,7 +22,7 @@ export function useLevelNames(): SourceNames {
   const arcs = useAdventureStore(s => s.arcs)
   return useMemo(() => ({
     event: id => { const e = events.find(x => x.id === id); return e ? e.name || eventLabel(e) : undefined },
-    place: id => locations.find(x => x.id === id)?.name || undefined,
+    place: id => { const l = locations.find(x => x.id === id); return l?.name ? placeLabel(l, locations) : undefined },
     part: id => { const p = story.byId(id); return p ? partTitle(p) : undefined },
     arc: id => arcs.find(x => x.id === id)?.name || undefined,
   }), [story, events, locations, arcs])

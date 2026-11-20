@@ -8,6 +8,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Npc } from '@common/types'
 import { npcsByPart } from '@common/npcs'
+import { placeLabel } from '@common/location-map'
 import { eventsOfPart } from '@common/story-events'
 import { partTitle } from '@common/story'
 import { useStory } from '../../hooks/use-story'
@@ -60,7 +61,7 @@ export function NpcsView({ initialId }: { initialId?: string }) {
   const rows = useMemo(() => groups.flatMap(g => g.npcs), [groups])
   // The selected NPC, or the first one listed.
   const selected = npcs.find(n => n.id === selectedId) ?? rows[0]
-  const placeName = (id?: string) => id ? locations.find(l => l.id === id)?.name : undefined
+  const placeName = (id?: string) => { const l = id ? locations.find(x => x.id === id) : undefined; return l && placeLabel(l, locations) }
   // Its pane in its own window follows the selection.
   const popped = usePopoutStore(s => s.npcPopped)
   useEffect(() => { if (selected) usePopoutStore.getState().showNpc(selected.id) }, [selected?.id])

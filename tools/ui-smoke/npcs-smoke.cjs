@@ -71,7 +71,7 @@ app.whenReady().then(async () => {
     await sleep(800)
     await js(ls => Promise.all(ls.map(l => window.api.entity.save('location', l))), [
       loc('town', 'Harrowmere', { description: 'A fishing town on a drowned coast.' }),
-      loc('chapel', 'Old Chapel', { parentId: 'town', key: '1' }),
+      loc('chapel', 'Old Chapel', { parentId: 'town', key: '1', keyPrefix: 'C' }),
       loc('inn', 'Tidewatch Inn', { parentId: 'town', key: '2' }),
       loc('nave', 'Nave', { parentId: 'chapel', key: '1' }),
     ])
@@ -125,7 +125,7 @@ app.whenReady().then(async () => {
     await screenshot('out/npcs-place-picker.png')
     await mouse('.npc-place-picker .npc-place-row[data-id="nave"]', 'dblclick')
     await waitNpc('Maud Callow', n => n.locationId === 'nave', 'the place saved')
-    await until(id => document.querySelector(`.npc-row[data-id="${id}"] .npc-row-place`)?.textContent === 'Nave' && document.querySelector('.npc-pane .npc-pane-place')?.textContent === 'Nave' && !document.querySelector('.npc-place-picker'), 'the place in the row and the pane', maud.id)
+    await until(id => document.querySelector(`.npc-row[data-id="${id}"] .npc-row-place`)?.textContent === 'Nave (C1)' && document.querySelector('.npc-pane .npc-pane-place')?.textContent === 'Nave (C1)' && !document.querySelector('.npc-place-picker'), 'the place in the row and the pane', maud.id)
 
     // ── Background: a note edited in place by double click ──
     await mouse('.npc-pane .npc-background .location-description', 'dblclick')
@@ -197,8 +197,27 @@ app.whenReady().then(async () => {
     for (let i = 0; i < 30 && !(await js(() => window.api.entity.get('location', 'chapel'))).description.includes(`(npc:${wren.id})`); i++) await sleep(100)
     const saved = (await js(() => window.api.entity.get('location', 'chapel'))).description
     if (!saved.includes(`[Maud Callow](npc:${maud.id})`) || !saved.includes(`[Wren the Ferryman](npc:${wren.id})`)) fail('The NPC links were not saved as Markdown: ' + JSON.stringify(saved))
+    // A place is offered and linked as "Name (Key)", found by its key too; the Markdown keeps the name alone.
+    await typeNotes(' Bells in the ')
+    await typeNotes('@C1')
+    await until(() => [...document.querySelectorAll('.entity-suggest [role="option"]')].some(o => o.textContent === 'Nave (C1)location'), 'the @ picker offering Nave (C1)')
+    await screenshot('out/npcs-at-place.png')
+    await js(() => [...document.querySelectorAll('.entity-suggest [role="option"]')].find(o => o.textContent === 'Nave (C1)location').dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })))
+    await until(s => document.querySelector(s)?.querySelector('.entity-link[data-entity-kind="location"]')?.textContent === 'Nave (C1)', 'the place link, editing', prose)
+    for (let i = 0; i < 30 && !(await js(() => window.api.entity.get('location', 'chapel'))).description.includes('(location:nave)'); i++) await sleep(100)
+    const savedPlace = (await js(() => window.api.entity.get('location', 'chapel'))).description
+    if (!savedPlace.includes('[Nave](location:nave)')) fail('The place link was not saved under its name: ' + JSON.stringify(savedPlace))
     await js(() => document.querySelector('.location-banner').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))
     await until(s => document.querySelector(s)?.getAttribute('contenteditable') === 'false', 'the description read only again', prose)
+    await until(s => document.querySelector(s)?.querySelector('.entity-link[data-entity-kind="location"]')?.textContent === 'Nave (C1)', 'the place link, read only', prose)
+    // Its hover card's title reads the same.
+    const placeAt = await js(() => { const r = document.querySelector('.location-notes .entity-link[data-entity-kind="location"]').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } })
+    wc.sendInputEvent({ type: 'mouseMove', x: placeAt.x, y: placeAt.y })
+    await until(() => document.querySelector('.entity-card .sb-name')?.textContent === 'Nave (C1)', 'the place hover card')
+    await sleep(200)
+    await screenshot('out/npcs-place-card.png')
+    wc.sendInputEvent({ type: 'mouseMove', x: 5, y: 5 })
+    await until(() => !document.querySelector('.entity-card'), 'the place card gone')
     // Hovering Maud's link shows her card: her name, her attitude, the start of her background.
     const linkAt = await js(() => { const r = document.querySelector('.location-notes .entity-link[data-entity-kind="npc"]').getBoundingClientRect(); return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) } })
     wc.sendInputEvent({ type: 'mouseMove', x: linkAt.x, y: linkAt.y })

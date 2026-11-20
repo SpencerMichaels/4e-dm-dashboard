@@ -32,6 +32,8 @@ import { QuestEvent } from './Quests'
 import '../creature/statblock.css'
 import { askGrant, askGrantEncounter } from '../treasure/grant'
 import { encounterName, useEncounterHolders } from '../adventure/encounter-name'
+import { placeLabel } from '@common/location-map'
+import { PlaceName } from '../entities/place-ref'
 
 const COLUMNS = 'max-content minmax(120px, 1.4fr) minmax(100px, 1fr) max-content max-content max-content max-content'
 const SUBGRID = { gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'subgrid', columnGap: 'var(--space-4)' } as const
@@ -268,8 +270,8 @@ function EncounterRow({ encounter: e, xp, partySize }: { encounter: Encounter; x
       {xp != null && <span style={{ ...muted, whiteSpace: 'nowrap' }} title={`${num(xp)} XP for the party, ${num(xp / partySize)} each for ${pcs(partySize)}`}>{num(xp / partySize)} XP each</span>}
       {event && <a href="#" className="level-encounter-event" title={`Its event: ${eventLabel(event)} (open it on the Story page)`}
         onClick={ev => { ev.preventDefault(); setView({ type: 'story', eventId: event.id }) }}>{eventLabel(event)}</a>}
-      {place && <a href="#" className="level-encounter-place" title={`Its place: ${place.name} (open its page)`}
-        onClick={ev => { ev.preventDefault(); setView({ type: 'location', locationId: place.id }) }}>{place.name}</a>}
+      {place && <a href="#" className="level-encounter-place" title={`Its place: ${placeLabel(place, locations)} (open its page)`}
+        onClick={ev => { ev.preventDefault(); setView({ type: 'location', locationId: place.id }) }}><PlaceName place={place} /></a>}
       {!event && !place && <span style={muted} title="In neither an event nor a place">–</span>}
     </div>
   )

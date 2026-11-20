@@ -9,6 +9,7 @@ import Suggestion, { type SuggestionKeyDownProps, type SuggestionProps } from '@
 import { entityKind, searchEntities, type EntityHit } from './entity-kinds'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { createNpc } from '../npc/npc-data'
+import { RefName } from './place-ref'
 
 /** A new NPC from @ is being made (a second Enter meanwhile makes no second one). */
 let creating = false
@@ -40,7 +41,7 @@ const EntityList = forwardRef<ListHandle, SuggestionProps<EntityHit, EntityHit>>
             {hit.create
               ? <span className="entity-suggest-name entity-suggest-new">New NPC: {hit.name}</span>
               : <>
-                <span className="entity-suggest-name">{hit.name}</span>
+                <span className="entity-suggest-name"><RefName name={hit.name} refKey={hit.refKey} /></span>
                 <span className="entity-suggest-kind">{entityKind(hit.kind)?.label}{hit.detail ? ` · ${hit.detail}` : ''}</span>
               </>}
           </div>

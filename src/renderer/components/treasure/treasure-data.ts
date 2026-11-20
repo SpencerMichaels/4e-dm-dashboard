@@ -7,6 +7,7 @@ import { generateId } from '@common/utils/id'
 import { BASE_PARTY_SIZE } from '@common/rules/treasure'
 export { levelTreasure, planMode } from '@common/rules/rewards-overview'
 import { isActivePc, partyLevel } from '@common/rules/party'
+import { placeLabel } from '@common/location-map'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useFrames } from '../../hooks/use-story'
 
@@ -53,7 +54,7 @@ export function usePlaces() {
   return useMemo(() => {
     const placeOf = (t: Treasure): { kind: 'location' | 'event' | 'quest'; id: string; name: string } | null => {
       if (t.eventId) { const ev = events.find(x => x.id === t.eventId); if (ev) return { kind: 'event', id: ev.id, name: ev.name } }
-      if (t.locationId) { const l = locations.find(x => x.id === t.locationId); if (l) return { kind: 'location', id: l.id, name: l.name } }
+      if (t.locationId) { const l = locations.find(x => x.id === t.locationId); if (l) return { kind: 'location', id: l.id, name: placeLabel(l, locations) } }
       if (t.questId) { const q = quests.find(x => x.id === t.questId); if (q) return { kind: 'quest', id: q.id, name: q.name } }
       return null
     }

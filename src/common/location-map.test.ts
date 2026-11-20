@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Location, PlayerCharacter } from './types'
 import {
-  duplicateKeys, fightBackground, fitView, keyLabel, keysAfterDrop, nextKey, nextKeyPrefix, nextRotation, parseKey, partyLocation, partyPlaces, pcsWithin, placesIn, playerMap, readingOrder,
+  duplicateKeys, fightBackground, placeKey, placeLabel, fitView, keyLabel, keysAfterDrop, nextKey, nextKeyPrefix, nextRotation, parseKey, partyLocation, partyPlaces, pcsWithin, placesIn, playerMap, readingOrder,
   renumberChanges, rotatePoint, rotatedSize, toImage, toScreen, unrotatePoint, zoomAt,
 } from './location-map'
 
@@ -33,6 +33,25 @@ describe('keys', () => {
     expect(parseKey(' 4a ', 'C')).toBe('4a')
     expect(parseKey('C', 'C')).toBe('C')
     expect(parseKey('  ', 'C')).toBeUndefined()
+  })
+
+  it('shows a reference to a place as its name and its key as shown', () => {
+    const places = [
+      { id: 'manor', name: 'Manor', keyPrefix: 'A' },
+      { id: 'sitting', name: 'Sitting Room', parentId: 'manor', key: '8' },
+      { id: 'hall', name: 'Hall', parentId: 'manor' },
+      { id: 'shed', name: 'Shed', parentId: 'hall', key: '2' },
+      { id: 'gate', name: 'Gate', key: '1' },
+      { id: 'nameless', name: '', parentId: 'manor', key: '9a' },
+    ]
+    const label = (id: string) => placeLabel(places.find(p => p.id === id)!, places)
+    expect(label('sitting')).toBe('Sitting Room (A8)')
+    expect(placeKey(places[1], places)).toBe('A8')
+    expect(label('hall')).toBe('Hall')
+    expect(label('shed')).toBe('Shed (2)')
+    expect(label('gate')).toBe('Gate (1)')
+    expect(label('manor')).toBe('Manor')
+    expect(label('nameless')).toBe('Unnamed location (A9a)')
   })
 
   it('takes the next free number, and finds keys used twice', () => {

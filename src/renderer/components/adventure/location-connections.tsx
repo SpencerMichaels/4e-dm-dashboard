@@ -12,6 +12,8 @@ import { lineCandidates, placeLabels, stubCandidates, type Obstacle } from '@com
 import { useLabelSizes } from '../shared/label-layout'
 import { arcControl, arcOf, arcPoint, arcThrough, distanceToSegment, trimCurve, connectionBetween, connectionsOf, curveTangent, directionFrom, liveConnections, mapConnections, newConnection, otherEnd, reversed, stubDirections } from '@common/location-connections'
 import { useAdventureStore } from '../../stores/adventure-store'
+import { placeKey, placeLabel } from '@common/location-map'
+import { PlaceName, RefName } from '../entities/place-ref'
 import { generateId } from '@common/utils/id'
 import { Icon } from '../shared/Icon'
 import { InPlaceText } from '../shared/InPlaceText'
@@ -101,12 +103,13 @@ export function ConnectedTo({ id, terse, none = null }: { id: string; terse?: bo
   const actions = useContext(ConnectionActionsContext)
   const mine = useMemo(() => {
     const name = (x: string) => locations.find(l => l.id === x)?.name || 'Unnamed location'
-    return connectionsOf(connections, id).map(c => ({ c, far: otherEnd(c, id), name: name(otherEnd(c, id)) })).sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
+    const refKey = (x: string) => { const l = locations.find(y => y.id === x); return (l && placeKey(l, locations)) || undefined }
+    return connectionsOf(connections, id).map(c => ({ c, far: otherEnd(c, id), name: name(otherEnd(c, id)), refKey: refKey(otherEnd(c, id)) })).sort((a, b) => a.name.localeCompare(b.name, 'en', { numeric: true }))
   }, [connections, locations, id])
   if (!mine.length) return <>{none}</>
   if (terse) return (
     <span className="location-connected" title={mine.map(m => m.name + (describe(m.c, id, m.name) ? ` (${describe(m.c, id, m.name)})` : '')).join('\n')}>
-      {mine.map(m => m.name).join(', ')}
+      {mine.map(m => m.refKey ? `${m.name} (${m.refKey})` : m.name).join(', ')}
     </span>
   )
   return (
@@ -117,7 +120,7 @@ export function ConnectedTo({ id, terse, none = null }: { id: string; terse?: bo
           <a href="#" className="location-connection-link" data-id={m.far} title={describe(m.c, id, m.name) || undefined}
             onClick={e => { e.preventDefault(); e.stopPropagation(); actions.follow(m.far) }}
             onContextMenu={e => { e.preventDefault(); e.stopPropagation(); actions.menu(m.c.id, e.clientX, e.clientY) }}>
-            <Marks c={m.c} from={id} />{m.name}
+            <Marks c={m.c} from={id} /><RefName name={m.name} refKey={m.refKey} />
           </a>
           {m.c.label && <span style={{ color: 'var(--muted)' }}> ({m.c.label})</span>}
         </span>
@@ -133,9 +136,11 @@ export function ConnectionPane({ connection: stored, editNote }: { connection: C
   const locations = useAdventureStore(s => s.locations)
   const actions = useContext(ConnectionActionsContext)
   const name = (id: string) => locations.find(l => l.id === id)?.name || 'Unnamed location'
+  const refKey = (id: string) => { const l = locations.find(y => y.id === id); return (l && placeKey(l, locations)) || undefined }
+  const refLabel = (id: string) => { const l = locations.find(y => y.id === id); return l ? placeLabel(l, locations) : 'Unnamed location' }
   const end = (id: string) => (
-    <a href="#" className="location-connection-link" data-id={id} title={`Go to ${name(id)}`} style={{ color: 'inherit' }}
-      onClick={e => { e.preventDefault(); actions.follow(id) }}>{name(id)}</a>
+    <a href="#" className="location-connection-link" data-id={id} title={`Go to ${refLabel(id)}`} style={{ color: 'inherit' }}
+      onClick={e => { e.preventDefault(); actions.follow(id) }}><RefName name={name(id)} refKey={refKey(id)} /></a>
   )
   const check = (cls: string, on: boolean, title: string, onChange: (on: boolean) => void, label: string) => (
     <label className={cls} title={title} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
@@ -161,7 +166,7 @@ export function ConnectionPane({ connection: stored, editNote }: { connection: C
         <dd>{check('location-connection-secret-toggle', !!c.secret, 'The players don\'t know of it (drawn dashed)', on => save({ secret: on || undefined }), 'Secret')}</dd>
         <dt>One-way</dt>
         <dd style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {check('location-connection-oneway-toggle', !!c.oneWay, `It goes one way only, from ${name(c.a)} to ${name(c.b)}`, on => save({ oneWay: on || undefined }), 'One-way')}
+          {check('location-connection-oneway-toggle', !!c.oneWay, `It goes one way only, from ${refLabel(c.a)} to ${refLabel(c.b)}`, on => save({ oneWay: on || undefined }), 'One-way')}
           {/* Kept in place while two-way, so the toggle moves nothing. */}
           <button className="sb-icon-btn location-connection-reverse" style={{ visibility: c.oneWay ? 'visible' : 'hidden' }} tabIndex={c.oneWay ? 0 : -1}
             onClick={() => save(reversed(c))} aria-label="Reverse direction" title="Reverse direction"><Icon name="arrow-left-right" /></button>
@@ -187,7 +192,7 @@ export function ConnectPicker({ from, onDone }: { from: Location; onDone: (made:
     .map(l => ({ l, path: ancestorsOf(locations, l.id).map(a => a.name).join(' › ') }))
     .sort((a, b) => a.path.localeCompare(b.path, 'en', { numeric: true }) || byName(a.l, b.l)), [locations, from.id])
   const q = search.trim().toLowerCase()
-  const rows = q ? all.filter(r => r.l.name.toLowerCase().includes(q)) : all
+  const rows = q ? all.filter(r => placeLabel(r.l, locations, r.l.name).toLowerCase().includes(q)) : all
   const connect = async (id: string) => { if (connectionBetween(connections, from.id, id)) return; onDone(await connectPlaces(from.id, id)) }
   const cols = '1fr 1fr'
   return (
@@ -209,7 +214,7 @@ export function ConnectPicker({ from, onDone }: { from: Location; onDone: (made:
                     style={{ gridTemplateColumns: cols, ...(done && { color: 'var(--muted)' }) }} title={done ? 'Connected already' : 'Double click to connect'}
                     onClick={() => setPick(l.id)} onDoubleClick={() => void connect(l.id)}
                     onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); void connect(l.id) } }}>
-                    <span className="record-name">{done && <Icon name="link" label="Connected already" />} {l.name || 'Unnamed location'}</span>
+                    <span className="record-name">{done && <Icon name="link" label="Connected already" />} <PlaceName place={l} /></span>
                     <span className="record-cell" style={{ color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{path || '–'}</span>
                   </div>
                 )

@@ -8,6 +8,7 @@ import type { ItemFacts } from '@common/rules/treasure'
 import { Icon } from '../shared/Icon'
 import { missingName } from '../shared/missing'
 import { slotMismatch } from '@common/rules/rewards-overview'
+import { placeLabel } from '@common/location-map'
 import { WarningIcon } from '../adventure/level-warnings'
 import { deleteTreasure, gp, slotMismatchText, useLiveTreasure, usePlaces } from './treasure-data'
 
@@ -78,7 +79,7 @@ function PlacePicker({ treasure: t, onChange }: { treasure: Treasure; onChange: 
       }}
       style={{ ...small, maxWidth: 160, color: place ? 'inherit' : 'var(--muted)' }}>
       <option value="">Not placed</option>
-      {places.length > 0 && <optgroup label="Locations">{places.map(l => <option key={l.id} value={`l:${l.id}`}>{l.name}</option>)}</optgroup>}
+      {places.length > 0 && <optgroup label="Locations">{places.map(l => <option key={l.id} value={`l:${l.id}`}>{placeLabel(l, locations)}</option>)}</optgroup>}
       {events.length > 0 && <optgroup label="Events">{events.map(ev => <option key={ev.id} value={`e:${ev.id}`}>{ev.name || 'Unnamed event'}</option>)}</optgroup>}
       {quests.length > 0 && <optgroup label="Quest rewards">{quests.map(q => <option key={q.id} value={`q:${q.id}`}>{q.name}</option>)}</optgroup>}
     </select>

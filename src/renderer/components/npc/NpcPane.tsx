@@ -18,6 +18,8 @@ import { Menu } from '../adventure/location-menus'
 import { Description } from '../adventure/location-pane'
 import { RecordCount } from '../compendium/RecordList'
 import { useOpenEntity } from '../entities/entity-open'
+import { PlaceName } from '../entities/place-ref'
+import { placeLabel } from '@common/location-map'
 import { ATTITUDE_TITLE, AttitudePill, attitudeMenu } from './npc-attitude'
 import { CreatureBlock, CreatureFact, useCreatureControls } from './NpcCreature'
 import '../creature/statblock.css'
@@ -46,6 +48,7 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
   // Edits go on the latest version at once (a broadcast older than the last edit is ignored), so typing never jumps back.
   const [npc, save] = useLiveRecord(stored, 'npc')
   const place = useAdventureStore(s => npc.locationId ? s.locations.find(l => l.id === npc.locationId) : undefined)
+  const locations = useAdventureStore(s => s.locations)
   const open = useOpenEntity()
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const [picking, setPicking] = useState(false)
@@ -84,7 +87,7 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
           <div className="npc-pane-fact">
             <span className="npc-pane-fact-icon" title="Where they usually are"><Icon name="map-pin" label="Place" /></span>
             {place
-              ? <a href="#" className="npc-pane-place" title={`Open ${place.name || 'it'}`} onClick={e => { e.preventDefault(); open('location', place.id) }}>{place.name || 'Unnamed location'}</a>
+              ? <a href="#" className="npc-pane-place" title={`Open ${placeLabel(place, locations)}`} onClick={e => { e.preventDefault(); open('location', place.id) }}><PlaceName place={place} /></a>
               : <span className="npc-pane-place none">No place</span>}
             <button className="npc-icon-btn npc-pane-place-pick" aria-pressed={picking} aria-label="Change place" title="Change place"
               onClick={() => { creature.setPicking(false); setPicking(p => !p) }}><Icon name="pencil" /></button>
@@ -121,7 +124,7 @@ function PlacePicker({ current, onPick, onClose }: { current?: string; onPick: (
     .map(l => ({ l, path: ancestorsOf(locations, l.id).map(a => a.name).join(' › ') }))
     .sort((a, b) => a.path.localeCompare(b.path, 'en', { numeric: true }) || byName(a.l, b.l)), [locations])
   const q = search.trim().toLowerCase()
-  const rows = q ? all.filter(r => r.l.name.toLowerCase().includes(q)) : all
+  const rows = q ? all.filter(r => placeLabel(r.l, locations, r.l.name).toLowerCase().includes(q)) : all
   const cols = '1fr 1fr'
   return (
     <div className="npc-place-picker" aria-label="Place"
@@ -142,7 +145,7 @@ function PlacePicker({ current, onPick, onClose }: { current?: string; onPick: (
                 style={{ gridTemplateColumns: cols }} title="Double click to choose"
                 onClick={() => setPick(l.id)} onDoubleClick={() => onPick(l.id)}
                 onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); onPick(l.id) } }}>
-                <span className="record-name">{l.id === current && <Icon name="check" label="Its place now" />} {l.name || 'Unnamed location'}</span>
+                <span className="record-name">{l.id === current && <Icon name="check" label="Its place now" />} <PlaceName place={l} /></span>
                 <span className="record-cell" style={{ color: 'var(--muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{path || '–'}</span>
               </div>
             ))}

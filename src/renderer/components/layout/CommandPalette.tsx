@@ -2,6 +2,7 @@ import { useState, useRef, useEffect, useMemo } from 'react'
 import { THEME_PREFERENCES, THEME_PREFERENCE_LABELS } from '@kit/theme'
 import { listedCreatures } from '@common/npcs'
 import { eventLabel } from '@common/story-events'
+import { placeLabel } from '@common/location-map'
 import { useUiStore } from '../../stores/ui-store'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { encounterName } from '../adventure/encounter-name'
@@ -53,7 +54,7 @@ export function CommandPalette() {
       // Entity jump-to
       ...listedCreatures(creatures).map(c => ({ id: `creature-${c.id}`, icon: '👹', label: c.content.name, hint: 'Creature', action: () => nav({ type: 'compendium', kind: 'creature', id: c.id }) })),
       ...encounters.map(e => ({ id: `encounter-${e.id}`, icon: '⚔️', label: encounterName(e, [...locations, ...events]), hint: 'Encounter', action: () => nav({ type: 'encounter', encounterId: e.id }) })),
-      ...locations.map(l => ({ id: `location-${l.id}`, icon: '📍', label: l.name, hint: 'Location', action: () => nav({ type: 'location', locationId: l.id }) })),
+      ...locations.map(l => ({ id: `location-${l.id}`, icon: '📍', label: placeLabel(l, locations), hint: 'Location', action: () => nav({ type: 'location', locationId: l.id }) })),
       ...items.map(i => ({ id: `item-${i.id}`, icon: '🎒', label: i.content.name, hint: 'Item', action: () => nav({ type: 'compendium', kind: 'item', id: i.id }) })),
       // The Library's entries, shared by every adventure
       ...library.creatures.map(c => ({ id: `library-creature-${c.id}`, icon: '👹', label: c.content.name, hint: 'Shared creature', action: () => nav({ type: 'compendium', kind: 'creature', id: c.id }) })),

@@ -170,7 +170,7 @@ app.whenReady().then(async () => {
       inside: document.querySelector('.location-fact-inside')?.textContent, map: !!document.querySelector('.location-fact-inside .location-fact-map'),
       hidden: document.querySelector('.location-summary .location-summary-hidden')?.getAttribute('aria-label'),
     }))
-    if (townFacts.kinds !== 'part,pcs,events,inside' || townFacts.pcs !== 'BI(in Nave)' || townFacts.chips !== 'brannoc,ilsa' || townFacts.inside !== '4 places' || !townFacts.map || townFacts.hidden !== 'Shown to players')
+    if (townFacts.kinds !== 'part,pcs,events,inside' || townFacts.pcs !== 'BI(in Nave (C1))' || townFacts.chips !== 'brannoc,ilsa' || townFacts.inside !== '4 places' || !townFacts.map || townFacts.hidden !== 'Shown to players')
       fail('The town\'s summary is wrong: ' + JSON.stringify(townFacts))
     // The eye hides it (shown while the PCs are there), and shows it again.
     await js(() => document.querySelector('.location-summary .location-summary-hidden').click())
@@ -556,7 +556,7 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.location-connection-pane .notes-prose')?.getAttribute('contenteditable') === 'true', 'the note editable in the pane')
     await js(() => { document.querySelector('.location-connection-pane .notes-prose').focus(); document.execCommand('insertText', false, 'Fog most mornings.') })
     await until(() => window.api.entity.list('connection').then(cs => cs[0].note?.includes('Fog most mornings.')), 'the note saved')
-    if (await js(() => document.querySelector('.location-connection-ends').textContent) !== 'Tidewatch Inn → Market Square') fail('The connection\'s pane shows the wrong ends: ' + await js(() => document.querySelector('.location-connection-ends').textContent))
+    if (await js(() => document.querySelector('.location-connection-ends').textContent) !== 'Tidewatch Inn (T3) → Market Square (T2)') fail('The connection\'s pane shows the wrong ends: ' + await js(() => document.querySelector('.location-connection-ends').textContent))
     await sleep(200)
     await screenshot('out/locations-connection.png')
     // Connect to… from a pin's menu: a picker in the pane, every place with its path; double click connects.
@@ -574,7 +574,7 @@ app.whenReady().then(async () => {
     await until(() => window.api.entity.list('connection').then(cs => cs.some(c => c.a === 'market' && c.b === 'abbey')) && !document.querySelector('.location-picker-connect'), 'the market connected to the abbey, the picker closed')
     // The abbey is off this map: a stub from the market, labelled with its name. The pane says what the market is connected to.
     await until(() => document.querySelector('.map-connection-stub-label[data-far="abbey"]')?.textContent === 'Sunken Abbey', 'the stub to the abbey')
-    await until(() => document.querySelector('.location-summary .location-summary-connected')?.textContent === 'Sunken Abbey, ←Tidewatch Inn (Harbour Road)', 'the market\'s Connected to')
+    await until(() => document.querySelector('.location-summary .location-summary-connected')?.textContent === 'Sunken Abbey, ←Tidewatch Inn (T3) (Harbour Road)', 'the market\'s Connected to')
     if (await js(() => !document.querySelector('.location-summary-connected [data-id="inn"] .location-connection-secret'))) fail('A secret connection is not marked in Connected to')
     // A second connect to the inn does nothing: no duplicates.
     await mouse(pin('inn'), 'contextmenu')
@@ -593,13 +593,13 @@ app.whenReady().then(async () => {
     await screenshot('out/locations-connections.png')
     // The table's Connected column.
     await js(() => document.querySelector('.location-view-toggle').click())
-    await until(() => document.querySelector('.location-row[data-id="market"] .location-row-connected')?.textContent === 'Sunken Abbey, Tidewatch Inn', 'the table\'s Connected column')
+    await until(() => document.querySelector('.location-row[data-id="market"] .location-row-connected')?.textContent === 'Sunken Abbey, Tidewatch Inn (T3)', 'the table\'s Connected column')
     await js(() => document.querySelector('.location-view-toggle').click())
     await until(() => !!document.querySelector('.location-map .map-connection-stub-label'), 'the map again')
     // The stub goes to the abbey, shown selected on the map holding it (the adventure's top level), its Connected to back.
     await js(() => document.querySelector('.map-connection-stub-label[data-far="abbey"]').click())
     await onPage('Drowned Bell')
-    await until(() => document.querySelector('.location-summary .location-summary-name')?.textContent === 'Sunken Abbey' && document.querySelector('.location-summary-connected')?.textContent === 'Market Square', 'the abbey selected at the top level')
+    await until(() => document.querySelector('.location-summary .location-summary-name')?.textContent === 'Sunken Abbey' && document.querySelector('.location-summary-connected')?.textContent === 'Market Square (T2)', 'the abbey selected at the top level')
     await js(() => document.querySelector('.location-summary-connected [data-id="market"]').click())
     await onPage('Harrowmere')
     await until(() => document.querySelector('.location-summary .location-summary-name')?.textContent === 'Market Square', 'the market selected in the town again')
@@ -707,7 +707,7 @@ app.whenReady().then(async () => {
       chips: [...document.querySelectorAll('.location-summary .location-fact-pcs .party-chip')].map(c => c.dataset.pc).join(),
       partTitle: document.querySelector('.location-summary .location-part-text')?.title,
     }))
-    if (chapelFacts.lines !== 'Part: Part 1 · L4 · start | Encounter: Chapel · 2× Gutter Knifer | Treasure not yet found: 75 gp | PCs: I | Connected to: Market Square (Lane) | Inside: 2 places' || !/^Level \d+\w+$/.test(chapelFacts.level ?? '') || chapelFacts.chips !== 'ilsa' || chapelFacts.partTitle !== 'Part 1, as Harrowmere')
+    if (chapelFacts.lines !== 'Part: Part 1 · L4 · start | Encounter: Chapel · 2× Gutter Knifer | Treasure not yet found: 75 gp | PCs: I | Connected to: Market Square (T2) (Lane) | Inside: 2 places' || !/^Level \d+\w+$/.test(chapelFacts.level ?? '') || chapelFacts.chips !== 'ilsa' || chapelFacts.partTitle !== 'Part 1, as Harrowmere')
       fail('The chapel\'s summary is wrong: ' + JSON.stringify(chapelFacts))
     await sleep(200)
     await screenshot('out/locations-summary-full.png')

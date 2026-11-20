@@ -11,6 +11,7 @@ import { entityKind, type EntityKind } from './entity-kinds'
 import { missingName } from '../shared/missing'
 import { windowOf } from '../shared/host-window'
 import { useOpenEntity } from './entity-open'
+import { RefName } from './place-ref'
 
 /** `kind:id`, the target of an entity link. */
 const TARGET = /^([a-z][a-z-]*):(.+)$/
@@ -98,10 +99,10 @@ export function EntityChip({ kind, id, label, editable }: { kind: EntityKind; id
         if (missing || (editable() && !e.ctrlKey && !e.metaKey)) return
         hide()
         open(kind.key, id)
-      }}>{name}</a>
+      }}>{missing ? name : <RefName name={name} refKey={info?.refKey} />}</a>
     {card && Card && info && createPortal(
       <div className="stat-block-4e entity-card" role="tooltip" style={{ position: 'fixed', top: card.bottom + 4, left: Math.min(card.left, windowOf(ref.current).innerWidth - 336) }}>
-        <div className="sb-header"><span className="sb-name">{info.name}</span><span style={{ fontWeight: 'normal' }}>{kind.label[0].toUpperCase() + kind.label.slice(1)}</span></div>
+        <div className="sb-header"><span className="sb-name"><RefName name={info.name} refKey={info.refKey} /></span><span style={{ fontWeight: 'normal' }}>{kind.label[0].toUpperCase() + kind.label.slice(1)}</span></div>
         <Card info={info} />
       </div>,
       // In the link's own window (a popped-out pane's, or the DM window's).

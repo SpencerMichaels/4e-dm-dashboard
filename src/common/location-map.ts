@@ -28,6 +28,22 @@ export function placesIn<T extends Place>(locations: readonly T[], parentId: str
 /** A key as shown: the map's letter and the place's number ("C3"); empty without a key. */
 export const keyLabel = (key: string | undefined, prefix: string | undefined) => key ? `${prefix ?? ''}${key}` : ''
 
+/** A place's key as shown ("C3": its parent's map letter and its key; a top-level place's has no letter); empty without a key. */
+export function placeKey(place: Pick<Location, 'parentId' | 'key'>, locations: readonly Pick<Location, 'id' | 'keyPrefix'>[]): string {
+  if (!place.key) return ''
+  return keyLabel(place.key, place.parentId ? locations.find(l => l.id === place.parentId)?.keyPrefix : undefined)
+}
+
+/**
+ * A reference to a place, as notes, links and fact lines show it: "Sitting Room (A8)", or the name alone without a key
+ * (so it reads in a book's sentence, "ushers them inside to Sitting Room (A8)"). Its own header shows the key apart.
+ */
+export function placeLabel(place: Pick<Location, 'name' | 'parentId' | 'key'>, locations: readonly Pick<Location, 'id' | 'keyPrefix'>[], unnamed = 'Unnamed location'): string {
+  const key = placeKey(place, locations)
+  const name = place.name || unnamed
+  return key ? `${name} (${key})` : name
+}
+
 /** A key typed as shown ("C4", or "4"): the map's letter is stripped; empty means none. */
 export function parseKey(text: string, prefix: string | undefined): string | undefined {
   let t = text.trim()

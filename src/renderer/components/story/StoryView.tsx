@@ -17,6 +17,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { isOneShot, orderedArcs, partDropTarget, partTitle, type PartDropOver, type PartInfo } from '@common/story'
 import { eventsOfPart, linkedByEvents, storyParts } from '@common/story-events'
+import { placeLabel } from '@common/location-map'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { useFrames, useStory } from '../../hooks/use-story'
@@ -91,7 +92,7 @@ function PartsPage({ selectId }: { selectId?: string }) {
   // Each Part's row: its events (done / all), the encounters planned in it, the places its events link.
   const rows = useMemo(() => new Map(story.parts.map(info => {
     const evs = eventsOfPart(events, info.part.id)
-    const places = linkedByEvents(evs, 'location').map(id => locations.find(l => l.id === id)?.name).filter((n): n is string => !!n)
+    const places = linkedByEvents(evs, 'location').map(id => { const l = locations.find(x => x.id === id); return l && placeLabel(l, locations) }).filter((n): n is string => !!n)
     const fights = encounters.filter(e => frames.encounterPart(e)?.part.id === info.part.id).length
     return [info.part.id, { evs, done: evs.filter(e => e.done).length, places, fights }]
   })), [story, events, locations, encounters, frames])

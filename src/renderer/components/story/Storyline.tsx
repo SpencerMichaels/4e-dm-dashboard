@@ -20,6 +20,7 @@ import { LevelChip } from './level-chip'
 import { LevelMark, type MarkWhere } from './level-mark'
 import { canLinkEvents, eventsOfPart, frontier, linkedIds } from '@common/story-events'
 import { reversedLink } from '@common/story-graph'
+import { placeLabel } from '@common/location-map'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { useFrames } from '../../hooks/use-story'
@@ -240,7 +241,7 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
     </StoryBar>
   )
 
-  const placeNames = (ev: StoryEvent) => linkedIds(ev.notes, 'location').map(id => locations.find(l => l.id === id)?.name).filter((n): n is string => !!n)
+  const placeNames = (ev: StoryEvent) => linkedIds(ev.notes, 'location').map(id => { const l = locations.find(x => x.id === id); return l && placeLabel(l, locations) }).filter((n): n is string => !!n)
   const table = (
     <div className="story-box-body" onClick={e => { if (!(e.target as HTMLElement).closest('.story-row')) select(null) }}>
       <div className="story-table story-storyline" role="grid" aria-label="Storyline">

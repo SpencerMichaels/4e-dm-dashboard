@@ -151,7 +151,7 @@ app.whenReady().then(async () => {
     await until(() => !!document.querySelector('.rewards-level-row'), 'the Rewards page')
     if (await rows() !== '1 Part 1') fail('The Rewards rows are wrong: ' + await rows())
     // The chapel's fight is in Part 1, through the town; its place links to its page.
-    await until(() => [...document.querySelectorAll('.level-encounter-row')].some(r => r.textContent.includes('Old Chapel') && r.querySelector('.level-encounter-place')?.textContent === 'Old Chapel'), "Part 1's encounter")
+    await until(() => [...document.querySelectorAll('.level-encounter-row')].some(r => r.textContent.includes('Old Chapel') && r.querySelector('.level-encounter-place')?.textContent === 'Old Chapel (1)'), "Part 1's encounter")
     if (await js(() => [...document.querySelectorAll('.rewards-page button')].some(b => b.textContent.trim().startsWith('+')))) fail('The Rewards page still builds')
     // ── A one-shot (one Part): the Story page is its Part, named by the adventure, with no way up; ⋯ edits the first
     // level and size and adds a Part, which makes it an ordinary adventure. Home's Party line names no Part. ──
@@ -476,7 +476,8 @@ app.whenReady().then(async () => {
     // Marks: Part 2 from level 2, Part 3 from 3, Part 4 from 4.
     const marks = { [p2.id]: 2, [p3.id]: 3, [p4.id]: 4 }
     for (const p of await parts()) await js(x => window.api.entity.save('part', x), { ...p, name: named[p.id], ...(marks[p.id] && { levelMark: marks[p.id] }) })
-    await js(l => window.api.entity.save('location', l), loc('chapel', 'Old Chapel'))
+    // The chapel is A8 in the abbey's map: a reference to it reads "Old Chapel (A8)".
+    await js(ls => Promise.all(ls.map(l => window.api.entity.save('location', l))), [loc('abbey', 'Saltmarsh Abbey', { keyPrefix: 'A' }), loc('chapel', 'Old Chapel', { parentId: 'abbey', key: '8' })])
     const npc = (id, name) => ({ id, name, createdAt: now, updatedAt: now })
     for (const n of [npc('maud', 'Maud Callow'), npc('ilse', 'Ilse Varrow'), npc('wenna', 'Old Wenna')]) await js(x => window.api.entity.save('npc', x), n)
     const event = (id, partId, number, name, more = {}) => ({ id, ...(partId && { partId }), number, name, notes: '', createdAt: now, updatedAt: now, ...more })
@@ -503,7 +504,7 @@ app.whenReady().then(async () => {
     // Where the story is: the nave (its only event before it is done) is in Part 2.
     await until(id => !!document.querySelector(`.story-part-row[data-id="${id}"] .story-part-now`) && document.querySelectorAll('.story-part-now').length === 1, 'the pin on Part 2', p2.id)
     if (await js(id => document.querySelector(`.story-part-row[data-id="${id}"] .story-part-events`).textContent, p2.id) !== '1 / 3') fail('Part 2\'s events are not counted')
-    if (await js(id => document.querySelector(`.story-part-row[data-id="${id}"] .story-part-places`).textContent, p2.id) !== 'Old Chapel') fail('Part 2\'s places are wrong')
+    if (await js(id => document.querySelector(`.story-part-row[data-id="${id}"] .story-part-places`).textContent, p2.id) !== 'Old Chapel (A8)') fail('Part 2\'s places are wrong')
     if (await js(() => document.querySelector('.story-no-part')?.children[2].textContent) !== '1') fail('The No part row is missing')
     if (await js(() => document.querySelector('.story-bar-right')?.textContent) !== 'Levels 1-4For 5 PCs · 0 today') fail('The name bar is wrong: ' + await js(() => document.querySelector('.story-bar-right')?.textContent))
     // Nothing selected: the adventure's pane, where the story is.
@@ -526,7 +527,7 @@ app.whenReady().then(async () => {
     await screenshot('out/story-part-name-editing.png', await js(() => { const r = document.querySelector('.story-part-pane .sb-header').getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(Math.min(r.width, 320)), height: Math.round(r.height) } }))
     await js(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
     await until(() => document.querySelector('.story-part-pane .story-part-pane-name')?.textContent === 'Part 2: The Old Chapel' && !document.querySelector('.story-part-pane [contenteditable="plaintext-only"]'), 'the Part name put back')
-    await until(() => document.querySelector('.story-part-pane .story-fact-npcs')?.textContent === 'Maud Callow' && document.querySelector('.story-part-pane .story-fact-places')?.textContent === 'Old Chapel', "Part 2's places and NPCs")
+    await until(() => document.querySelector('.story-part-pane .story-fact-npcs')?.textContent === 'Maud Callow' && document.querySelector('.story-part-pane .story-fact-places')?.textContent === 'Old Chapel (A8)', "Part 2's places and NPCs")
     const audit = async where => { const bad = await js(auditButtons); if (bad.length) fail(`Buttons that read as plain text on ${where}:\n${bad.join('\n')}`) }
     // + Quest in the Part's pane: a quest in that Part.
     await js(() => document.querySelector('.story-part-pane ~ .story-part-quests .story-add-quest').click())
@@ -645,6 +646,9 @@ app.whenReady().then(async () => {
     await js(id => document.querySelector(`.story-connect-picker .story-connect-row[data-id="${id}"]`).dispatchEvent(new MouseEvent('dblclick', { bubbles: true })), stair.id)
     await until(id => window.api.entity.list('event-link').then(ls => ls.some(l => l.a === 'nave' && l.b === id)), 'the link saved', stair.id)
     await until(() => document.querySelector('.story-event-pane .story-fact-leads')?.textContent === '4 · Down the crypt stair' && document.querySelector('.story-event-pane .story-fact-after')?.textContent === '1 · At the chapel door', "the nave's Leads to and Comes after")
+    // Its places line and its note's link name the chapel by its key too.
+    await until(() => document.querySelector('.story-event-pane .story-fact-places')?.textContent === 'Old Chapel (A8)' && document.querySelector('.story-event-pane .story-event-notes .entity-link[data-entity-kind="location"]')?.textContent === 'Old Chapel (A8)', "the nave's places line and note link")
+    await screenshot('out/story-place-refs.png')
     await js(() => document.querySelector('.story-event-pane .story-fact-leads .story-event-go').click())
     await until(() => document.querySelector('.story-event-pane .story-event-name')?.textContent === 'Down the crypt stair' && document.querySelector('.story-event-pane .story-fact-after')?.textContent === '2 · The flooded nave', "the stair's Comes after")
     // An NPC's link in the pane shows the NPC in place; Esc goes back to the event.
