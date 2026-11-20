@@ -11,6 +11,7 @@ import { Placeholder } from '@tiptap/extension-placeholder'
 import { Markdown } from '@tiptap/markdown'
 import { EntityLink } from './EntityLink'
 import { EntitySuggest } from './entity-suggest'
+import { usePopupPlace, type Anchor } from '../shared/popup-place'
 import './notes.css'
 
 /** A web page's address: http or https (no mail, file or script links). */
@@ -31,13 +32,13 @@ export function NotesEditor({ value, onChange, editable, placeholder, label, cla
   const onChangeRef = useRef(onChange)
   onChangeRef.current = onChange
   // Ctrl+K's link box: where it sits (under the selection) and the address it starts with.
-  const [linkBox, setLinkBox] = useState<{ top: number; left: number; href: string } | null>(null)
+  const [linkBox, setLinkBox] = useState<{ anchor: Anchor; href: string } | null>(null)
   const openLinkBox = useRef<(editor: Editor) => boolean>(() => false)
   openLinkBox.current = editor => {
     if (!editor.isEditable) return false
     const at = editor.view.coordsAtPos(editor.state.selection.from)
     const current = editor.getAttributes('link').href as string | undefined
-    setLinkBox({ top: at.bottom + 4, left: at.left, href: current ?? '' })
+    setLinkBox({ anchor: { left: at.left, top: at.top, bottom: at.bottom }, href: current ?? '' })
     // Not in a link already: a web address on the clipboard starts it.
     if (!current) void navigator.clipboard?.readText().then(text => {
       const address = text.trim()
@@ -114,12 +115,13 @@ function applyLink(editor: Editor, address: string) {
 }
 
 /** The link box under the selection: Enter applies, Escape or leaving it cancels. */
-function LinkBox({ doc, top, left, href, onApply, onClose }: { doc: Document; top: number; left: number; href: string; onApply: (href: string) => void; onClose: () => void }) {
+function LinkBox({ doc, anchor, href, onApply, onClose }: { doc: Document; anchor: Anchor; href: string; onApply: (href: string) => void; onClose: () => void }) {
+  const place = usePopupPlace<HTMLDivElement>(anchor)
   const [value, setValue] = useState(href)
   // The clipboard's address arrives a moment later; it fills the box unless something was typed.
   useEffect(() => setValue(v => v || href), [href])
   return createPortal(
-    <div className="stat-block-4e link-box" style={{ position: 'fixed', top, left: Math.min(left, (doc.defaultView ?? window).innerWidth - 336) }}>
+    <div ref={place.ref} className="stat-block-4e link-box" style={place.style}>
       <input autoFocus className="ghost" value={value} onChange={e => setValue(e.target.value)} placeholder="https://…" aria-label="Link address"
         onKeyDown={e => {
           if (e.key === 'Enter') { e.preventDefault(); onApply(value) }

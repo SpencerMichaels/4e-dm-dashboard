@@ -9,7 +9,7 @@ import { Node } from '@tiptap/core'
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from '@tiptap/react'
 import { entityKind, type EntityKind } from './entity-kinds'
 import { missingName } from '../shared/missing'
-import { windowOf } from '../shared/host-window'
+import { usePopupPlace, type Anchor } from '../shared/popup-place'
 import { useOpenEntity } from './entity-open'
 import { RefName } from './place-ref'
 
@@ -101,11 +101,17 @@ export function EntityChip({ kind, id, label, editable }: { kind: EntityKind; id
         open(kind.key, id)
       }}>{missing ? name : <RefName name={name} refKey={info?.refKey} />}</a>
     {card && Card && info && createPortal(
-      <div className="stat-block-4e entity-card" role="tooltip" style={{ position: 'fixed', top: card.bottom + 4, left: Math.min(card.left, windowOf(ref.current).innerWidth - 336) }}>
+      <HoverCard anchor={card}>
         <div className="sb-header"><span className="sb-name"><RefName name={info.name} refKey={info.refKey} /></span><span style={{ fontWeight: 'normal' }}>{kind.label[0].toUpperCase() + kind.label.slice(1)}</span></div>
         <Card info={info} />
-      </div>,
+      </HoverCard>,
       // In the link's own window (a popped-out pane's, or the DM window's).
       ref.current?.ownerDocument.body ?? document.body)}
   </>
+}
+
+/** An entity link's hover card: under the link, kept inside the window (popup-place.ts). */
+function HoverCard({ anchor, children }: { anchor: Anchor; children: React.ReactNode }) {
+  const place = usePopupPlace<HTMLDivElement>(anchor)
+  return <div ref={place.ref} className="stat-block-4e entity-card" role="tooltip" style={place.style}>{children}</div>
 }

@@ -1,5 +1,6 @@
 // The @ picker: typing @ in a note lists entities matching what follows (spaces allowed, for "@Smoke Va"); Up and
-// Down move, Enter or Tab or a click inserts an entity link, Escape closes. Placed under the caret. A name matching
+// Down move, Enter or Tab or a click inserts an entity link, Escape closes. Placed under the caret, kept inside the
+// window (shifted left, or above the caret: popup-place.ts). A name matching
 // nothing offers "New NPC: <name>", which makes the NPC and links it.
 
 import { forwardRef, useEffect, useImperativeHandle, useState } from 'react'
@@ -10,13 +11,14 @@ import { entityKind, searchEntities, type EntityHit } from './entity-kinds'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { createNpc } from '../npc/npc-data'
 import { RefName } from './place-ref'
+import { usePopupPlace } from '../shared/popup-place'
 
 /** A new NPC from @ is being made (a second Enter meanwhile makes no second one). */
 let creating = false
 
 interface ListHandle { onKeyDown: (props: SuggestionKeyDownProps) => boolean }
 
-const EntityList = forwardRef<ListHandle, SuggestionProps<EntityHit, EntityHit>>(function EntityList({ items, command, clientRect, editor }, ref) {
+const EntityList = forwardRef<ListHandle, SuggestionProps<EntityHit, EntityHit>>(function EntityList({ items, command, clientRect }, ref) {
   const [selected, setSelected] = useState(0)
   useEffect(() => setSelected(0), [items])
   useImperativeHandle(ref, () => ({
@@ -28,10 +30,10 @@ const EntityList = forwardRef<ListHandle, SuggestionProps<EntityHit, EntityHit>>
     },
   }), [items, selected, command])
   const rect = clientRect?.()
+  const place = usePopupPlace<HTMLDivElement>(rect)
   if (!rect) return null
   return (
-    <div className="stat-block-4e entity-suggest" role="listbox" aria-label="Link to"
-      style={{ position: 'fixed', top: rect.bottom + 4, left: Math.min(rect.left, (editor.view.dom.ownerDocument.defaultView ?? window).innerWidth - 300) }}>
+    <div ref={place.ref} className="stat-block-4e entity-suggest" role="listbox" aria-label="Link to" style={place.style}>
       {items.length === 0
         ? <div className="sb-row" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>No matches</div>
         : <div className="striped-rows">{items.map((hit, i) => (
