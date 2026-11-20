@@ -503,7 +503,7 @@ function CombatantRow({ c, isCurrent, isDone, isStaging, isHidden, leading, chil
         solidRingColor={c.color}
         miniNumber={c.miniNumber} />
       <span style={{
-        flex: 1, fontWeight: isCurrent || c.isPC ? 600 : 400,
+        flex: 1, fontWeight: c.isPC ? 600 : 400,
         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
         textDecoration: isHidden ? 'line-through' : undefined,
       }}>

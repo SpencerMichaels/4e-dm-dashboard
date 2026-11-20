@@ -17,7 +17,7 @@
 .story-row { padding: 2px var(--space-2); cursor: pointer; min-height: 24px; outline: none; }
 .story-row > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .story-row:focus-visible { box-shadow: inset 0 0 0 2px var(--focus); }
-.story-row[aria-selected="true"] { background: var(--active); font-weight: 600; }
+.story-row[aria-selected="true"] { background: var(--active); }
 .story-row.done { color: var(--muted); }
 .story-row .story-num { color: var(--danger); font-weight: 700; font-family: var(--font-card); }
 .story-now { color: var(--accent); display: inline-flex; vertical-align: -2px; margin-left: 4px; }

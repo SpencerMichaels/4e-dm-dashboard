@@ -25,9 +25,9 @@ export function TriggeredTraps({ combat, selectedIds, onInspect, onTrigger, onTo
     <div className="triggered-traps" role="list" style={{ flexShrink: 0, border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: '4px 6px' }}>
       <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--muted)', marginBottom: 2 }}>Triggered traps</div>
       {traps.map(t => <div key={t.id} role="listitem">
-        <div className="triggered-trap" style={{ display: 'flex', alignItems: 'center', gap: 6, opacity: t.dead ? 0.5 : 1 }}>
+        <div className="triggered-trap" style={{ display: 'flex', alignItems: 'center', gap: 6, opacity: t.dead ? 0.5 : 1, background: selectedIds.includes(t.id) ? 'var(--active)' : undefined }}>
           <button onClick={() => onInspect(t.id)} title="Inspect"
-            style={{ flex: 1, textAlign: 'left', background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontWeight: selectedIds.includes(t.id) ? 700 : 400, textDecoration: t.dead ? 'line-through' : undefined }}>
+            style={{ flex: 1, textAlign: 'left', background: 'none', border: 'none', padding: 0, cursor: 'pointer', textDecoration: t.dead ? 'line-through' : undefined }}>
             {t.name}
           </button>
           <button onClick={() => window.api.combat.updateCombatant(t.id, { hidden: !t.hidden })}

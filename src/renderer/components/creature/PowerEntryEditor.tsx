@@ -516,7 +516,6 @@ function DiceTierButtons({ table, level, currentDice, onSelect, config }: {
         <button key={tier} onClick={() => onSelect(dice)} title={`${tier}: ${dice}`}
           style={{
             padding: '1px 4px', fontSize: '9px',
-            fontWeight: currentDice === dice ? 700 : 400,
             background: currentDice === dice ? (getTierColor(tier, config)) : 'transparent',
             color: currentDice === dice ? 'var(--on-dark)' : 'var(--muted)',
             border: currentDice === dice ? 'none' : '1px solid var(--border)',

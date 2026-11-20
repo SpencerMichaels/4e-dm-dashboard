@@ -66,6 +66,13 @@ app.whenReady().then(async () => {
     wc.on('paint', (_e, _dirty, image) => { frame = image })
     const screenshot = async path => { frame = null; wc.invalidate(); for (let i = 0; i < 50 && !frame; i++) await sleep(100); if (frame && !frame.isEmpty()) writeFileSync(join(process.cwd(), path), frame.toPNG()) }
     const until = async (fn, what, ...args) => { for (let i = 0; i < 80; i++) { if (await js(fn, ...args)) return; await sleep(100) } await screenshot('out/combat-smoke-failure.png'); throw new Error('Timed out waiting for ' + what + '\n' + (await js(() => document.body.innerText)).replace(/^[\s\S]*?Clear filters/, '').slice(0, 2500)) }
+    // Selection is a row's background, never its text: a selected row's cells weigh what an unselected one's do (the row itself
+    // a plain 400 with no other row), and its background differs.
+    const selectionPlain = (rows, cell) => js((rows, cell) => {
+      const rs = [...document.querySelectorAll(rows)].map(r => ({ on: r.getAttribute('aria-selected') === 'true', w: [r, ...r.querySelectorAll(cell)].map(c => getComputedStyle(c).fontWeight).join(), bg: getComputedStyle(r).backgroundColor }))
+      const on = rs.find(r => r.on), off = rs.find(r => !r.on)
+      return on && (off ? on.w === off.w && on.bg !== off.bg : on.w.split(',')[0] === '400') ? '' : JSON.stringify(rs)
+    }, rows, cell)
 
     // Opens an encounter in the builder from the command palette (encounters have no list of their own).
     const openEncounter = async name => {
@@ -204,6 +211,7 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.pc-library .pc-row')?.innerText.includes('Squire'), 'the rows sorted by level')
     // With none clicked, the pane shows the first row; a PC without a sheet picks its mark there and in its row.
     if (!(await js(() => document.querySelector('.pc-detail input[aria-label="Character name"]')?.value === 'Squire' && !!document.querySelector('.pc-detail select[aria-label="Class mark"]') && !!document.querySelector('.pc-row select[aria-label="Class mark"]')))) throw new Error('The detail pane does not show the first row')
+    { const bad = await selectionPlain('.pc-library .pc-row', 'span'); if (bad) throw new Error('The selected PC row changes its text or not its background: ' + bad) }
     await sleep(500) // let the page paint before the frame is taken
     await screenshot('out/pcs-levels.png')
     await js(() => window.api.entity.delete('player-character', 'squire'))
@@ -607,6 +615,7 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.rewards-level-row[aria-selected="true"] .rewards-cell-gold .level-warning')?.title.startsWith('6 potions at level 4'), 'the potion warning')
     for (const d of draughts) await js(id => window.api.entity.delete('treasure', id), d.id)
     await until(() => !document.querySelector('.rewards-level-row[aria-selected="true"] .rewards-cell-gold .level-warning'), 'the potion warning gone')
+    { const bad = await selectionPlain('.rewards-level-row', 'span'); if (bad) throw new Error('The selected Rewards row changes its text: ' + bad) }
     // The Part's link opens its storyline (a one-shot's: named by the adventure).
     await js(() => document.querySelector('.rewards-level-row[aria-selected="true"] .rewards-part-link').click())
     await until(() => document.querySelector('.story-bar .story-title')?.textContent === 'Combat smoke' && !!document.querySelector('.story-part-pane'), "Part 1's storyline from its link")

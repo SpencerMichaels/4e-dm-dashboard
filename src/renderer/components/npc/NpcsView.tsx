@@ -134,7 +134,7 @@ export function NpcsView({ initialId }: { initialId?: string }) {
                 return (
                   <div key={n.id} role="listitem" data-id={n.id} className={`sb-list-row npc-row${n.dead ? ' dead' : ''}`} aria-selected={n.id === selected?.id}
                     onClick={() => setSelectedId(n.id)} title={n.dead ? 'Dead' : undefined}
-                    style={{ ...SUBGRID, alignItems: 'center', padding: '2px var(--space-2)', cursor: 'pointer', ...(n.id === selected?.id ? { background: 'var(--active)', fontWeight: 600 } : {}) }}>
+                    style={{ ...SUBGRID, alignItems: 'center', padding: '2px var(--space-2)', cursor: 'pointer', ...(n.id === selected?.id ? { background: 'var(--active)' } : {}) }}>
                     <CombatToken name={n.name || '?'} imageId={n.imageId} tokenImageId={n.tokenImageId} hp={1} maxHp={1} size={30} hideHpRing isDead={n.dead} />
                     <span className="npc-row-name" title={n.name || undefined}>{n.name || <span style={{ color: 'var(--muted)' }}>Unnamed</span>}</span>
                     <span className="npc-row-attitude">{n.attitude ? <AttitudePill attitude={n.attitude} /> : <span style={{ color: 'var(--muted)' }}>–</span>}</span>

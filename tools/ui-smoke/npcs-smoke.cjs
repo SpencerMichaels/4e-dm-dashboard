@@ -49,6 +49,13 @@ app.whenReady().then(async () => {
       if (f && !f.isEmpty()) writeFileSync(join(process.cwd(), path), f.toPNG())
     }
     const until = async (fn, what, ...args) => { for (let i = 0; i < 80; i++) { if (await js(fn, ...args)) return; await sleep(100) } await screenshot('out/npcs-smoke-failure.png'); throw new Error('Timed out waiting for ' + what + '\n' + (await js(() => document.body.innerText)).slice(0, 1500)) }
+    // Selection is a row's background, never its text: a selected row's cells weigh what an unselected one's do (the row itself
+    // a plain 400 with no other row), and its background differs.
+    const selectionPlain = (rows, cell) => js((rows, cell) => {
+      const rs = [...document.querySelectorAll(rows)].map(r => ({ on: r.getAttribute('aria-selected') === 'true', w: [r, ...r.querySelectorAll(cell)].map(c => getComputedStyle(c).fontWeight).join(), bg: getComputedStyle(r).backgroundColor }))
+      const on = rs.find(r => r.on), off = rs.find(r => !r.on)
+      return on && (off ? on.w === off.w && on.bg !== off.bg : on.w.split(',')[0] === '400') ? '' : JSON.stringify(rs)
+    }, rows, cell)
     const fail = message => { throw new Error(message) }
     const key = (k, opts = {}) => js((k, o) => (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...o })), k, opts)
     const nav = label => js(l => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith(l)).click(), label)
@@ -83,6 +90,7 @@ app.whenReady().then(async () => {
     await typeInPlace('Maud Callow')
     const maud = await waitNpc('Maud Callow', () => true, 'the NPC renamed in place')
     await until(() => document.querySelector('.npc-pane .npc-pane-name')?.textContent === 'Maud Callow' && [...document.querySelectorAll('.npc-row .npc-row-name')].map(r => r.textContent).join() === 'Brother Ansel,Maud Callow', 'the renamed NPC in the pane and the list')
+    { const bad = await selectionPlain('.npc-library .npc-row', '.npc-row-name'); if (bad) fail('The selected NPC row changes its text or not its background: ' + bad) }
     // Renamed again by double click.
     await mouse('.npc-pane .npc-pane-name', 'dblclick')
     await until(() => document.activeElement?.classList.contains('npc-pane-name'), 'the name editable on double click')

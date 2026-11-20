@@ -1078,7 +1078,7 @@ function TemplatePanel({ eligible, appliedNames, previewTemplateName, onSelect, 
               cursor: 'pointer', userSelect: 'none', ...xs,
             }}
           >
-            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', fontWeight: isSelected ? 600 : 400 }}>
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
               {t.name}
               {t.leader && <span title="Leader" style={{ color: 'var(--accent)', marginLeft: 3 }}>L</span>}
             </span>

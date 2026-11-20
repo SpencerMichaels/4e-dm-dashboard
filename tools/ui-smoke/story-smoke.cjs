@@ -510,6 +510,9 @@ app.whenReady().then(async () => {
     // Click selects (the Part's pane); the button audit on the page.
     await js(id => document.querySelector(`.story-part-row[data-id="${id}"]`).click(), p2.id)
     await until(() => document.querySelector('.story-part-pane .story-part-pane-name')?.textContent === 'Part 2: The Old Chapel' && !!document.querySelector('.story-part-quests .quest-section') && !!document.querySelector('.story-part-treasure .treasure-plan'), "Part 2's pane")
+    // Selection is the row's background, never its text: the selected Part's name weighs what the others' do.
+    const partWeights = await js(() => [...document.querySelectorAll('.story-part-row')].map(r => ({ on: r.getAttribute('aria-selected') === 'true', w: getComputedStyle(r.querySelector('.story-part-name')).fontWeight, bg: getComputedStyle(r).backgroundColor })))
+    if (!partWeights.some(w => w.on) || new Set(partWeights.map(w => w.w)).size !== 1 || partWeights.find(w => w.on).bg === partWeights.find(w => !w.on).bg) fail('The selected Part row changes its text or not its background: ' + JSON.stringify(partWeights))
     await until(() => document.querySelector('.story-part-pane .story-fact-npcs')?.textContent === 'Maud Callow' && document.querySelector('.story-part-pane .story-fact-places')?.textContent === 'Old Chapel', "Part 2's places and NPCs")
     const audit = async where => { const bad = await js(auditButtons); if (bad.length) fail(`Buttons that read as plain text on ${where}:\n${bad.join('\n')}`) }
     // + Quest in the Part's pane: a quest in that Part.

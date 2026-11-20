@@ -239,6 +239,10 @@ app.whenReady().then(async () => {
     // In the table too a click outside its rows deselects.
     await js(() => document.querySelector('.location-row[data-id="market"]').click())
     await until(() => !!document.querySelector('.location-summary'), 'the market selected in the table')
+    // Selection is the row's background, never its text: the selected row's cells weigh what the others' do.
+    const weights = await js(() => [...document.querySelectorAll('.location-table .location-row')].map(r => ({ on: r.getAttribute('aria-selected') === 'true', w: getComputedStyle(r.querySelector('.location-row-name')).fontWeight, bg: getComputedStyle(r).backgroundColor })))
+    const on = weights.find(w => w.on), off = weights.find(w => !w.on)
+    if (!on || !off || on.w !== off.w || on.bg === off.bg) fail('The selected place row changes its text or not its background: ' + JSON.stringify(weights))
     await js(() => document.querySelector('.location-table-box').click())
     await until(() => !document.querySelector('.location-summary') && !!document.querySelector('.location-here'), 'deselected by a click on the table\'s background')
     await js(() => document.querySelector('.location-view-toggle').click())

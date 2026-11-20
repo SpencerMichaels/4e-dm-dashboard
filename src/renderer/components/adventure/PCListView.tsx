@@ -187,7 +187,7 @@ function PcRow({ pc, selected, onSelect }: { pc: PlayerCharacter; selected: bool
       style={{
         ...SUBGRID, padding: '2px var(--space-2)', cursor: 'pointer',
         opacity: pc.active !== false ? 1 : 0.55,
-        ...(selected ? { background: 'var(--active)', fontWeight: 600 } : {}),
+        ...(selected ? { background: 'var(--active)' } : {}),
       }}>
       <ActiveToggle pc={pc} />
       <CombatToken name={pc.name || '?'} imageId={pc.imageId} tokenImageId={pc.tokenImageId} hp={1} maxHp={1} size={30} hideHpRing={!!pc.color} solidRingColor={pc.color} />

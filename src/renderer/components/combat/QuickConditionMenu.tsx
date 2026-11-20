@@ -415,7 +415,7 @@ export function QuickConditionMenu({ combatantId, combatant, position, onClose, 
                 padding: '1px 6px', borderRadius: 8,
                 background: active ? style.color : ((markSourcePicker && c.id === 'marked') || (caRecipientPicker && c.id === 'combat-advantage')) ? withAlpha(style.color, 0.56) : withAlpha(style.color, 0.25),
                 color: active || (markSourcePicker && c.id === 'marked') || (caRecipientPicker && c.id === 'combat-advantage') ? style.textColor : 'var(--text)',
-                fontSize: 10, fontWeight: active || (markSourcePicker && c.id === 'marked') || (caRecipientPicker && c.id === 'combat-advantage') ? 600 : 400,
+                fontSize: 10,
               }}>
                 <Glyph icon={style.icon} size={9} />
                 {c.name}
@@ -573,7 +573,6 @@ export function QuickConditionMenu({ combatantId, combatant, position, onClose, 
                     background: isDefault ? withAlpha('var(--selected)', 0.2) : 'var(--hover)',
                     border: isDefault ? `1px solid ${withAlpha('var(--selected)', 0.5)}` : '1px solid var(--border)',
                     color: 'var(--text)',
-                    fontWeight: isDefault ? 600 : 400,
                   }}>
                     {c.color && (
                       <span style={{
@@ -629,7 +628,7 @@ export function QuickConditionMenu({ combatantId, combatant, position, onClose, 
                     display: 'inline-flex', alignItems: 'center', gap: 4,
                     padding: '2px 8px', borderRadius: 10,
                     background: bg, border, color: fg,
-                    fontSize: 10, fontWeight: isDefault || active ? 600 : 400,
+                    fontSize: 10,
                     cursor: 'pointer',
                   }}>
                   {/* Source PC chip */}
@@ -726,7 +725,7 @@ export function QuickConditionMenu({ combatantId, combatant, position, onClose, 
                     background: isSelected ? dtStyle.color
                       : hasValue ? withAlpha(dtStyle.color, 0.8) : withAlpha(dtStyle.color, 0.19),
                     color: isSelected || hasValue ? 'var(--on-warning)' : 'var(--muted)',
-                    fontSize: 9, fontWeight: isSelected ? 700 : 500,
+                    fontSize: 9, fontWeight: 500,
                     cursor: hasValue ? 'pointer' : 'default',
                     opacity: hasValue ? 1 : 0.5,
                     outline: isSelected ? '2px solid var(--on-warning)' : 'none',

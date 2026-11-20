@@ -204,7 +204,7 @@
 /* RecordCompendium: list rows, actions, and the edit bar */
 .record-compendium .record-columns, .stat-block-4e .sb-columns { display: grid; gap: var(--space-2); padding: 2px var(--space-2); border-bottom: 1px solid var(--sb-separator, var(--border)); flex-shrink: 0; color: var(--muted); font-weight: 600; font-size: var(--font-size-xs); user-select: none; }
 .record-compendium .record-row { display: grid; gap: var(--space-2); align-items: center; height: 100%; padding: 0 var(--space-2); cursor: pointer; font-size: var(--font-size-xs); }
-.record-compendium .record-row.active { background: var(--active); font-weight: 600; }
+.record-compendium .record-row.active { background: var(--active); }
 .record-compendium .record-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .record-compendium .record-cell { color: var(--muted); }
 .record-compendium .record-count { color: var(--muted); padding: var(--space-2) 0; flex-shrink: 0; font-size: var(--font-size-xs); }
