@@ -15,7 +15,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { EventLink, StoryEvent } from '@common/types'
-import { isOneShot, orderedArcs, partOwnName, partTitle, type PartInfo } from '@common/story'
+import { isOneShot, orderedArcs, partLabel, partOwnName, partTitle, type PartInfo } from '@common/story'
 import { LevelChip } from './level-chip'
 import { LevelMark, type MarkWhere } from './level-mark'
 import { canLinkEvents, eventsOfPart, frontier, linkedIds } from '@common/story-events'
@@ -229,7 +229,8 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
         {arc && <><span className="story-path-arc">{arc.name}</span><Icon name="chevron-right" /></>}
       </nav>
       {info
-        ? <InPlaceText className="sb-name story-title story-part-name-edit" value={partOwnName(info.part) ?? ''} shown={partTitle(info)} label="Part name"
+        ? <InPlaceText className="sb-name story-title story-part-name-edit" value={partOwnName(info.part) ?? ''} shown={partOwnName(info.part) ?? ''} label="Part name"
+            prefix={editing => partOwnName(info.part) || editing ? `${partLabel(info)}: ` : partLabel(info)}
             title="Double click to rename (its number comes from its place in the order)" onCommit={t => renamePart(info, t)} />
         : <span className="sb-name story-title">No part</span>}
       <span className="story-bar-right">
@@ -255,7 +256,7 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
                     onClick={() => select(ev.id)}
                     onContextMenu={e => { e.preventDefault(); select(ev.id); setMenu({ kind: 'event', id: ev.id, x: e.clientX, y: e.clientY }) }}>
                     <span className="story-row-num-cell">
-                      <InPlaceText className="story-num story-row-number" value={ev.number} shown={ev.number || '·'} label="Number" title="Double click to change its number"
+                      <InPlaceText className="story-num story-row-number" value={ev.number} shown={ev.number || '·'} ghost="·" label="Number" title="Double click to change its number"
                         onCommit={number => void saveEvent({ ...latestEvent(ev), number })} />
                       <LevelMark on="event" id={ev.id} mark={ev.levelMark} inEffect={inEffect(ev.id)} where="row" style={{ marginLeft: 4 }} />
                     </span>

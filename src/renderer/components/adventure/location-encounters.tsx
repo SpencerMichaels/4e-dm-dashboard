@@ -121,8 +121,8 @@ export function EncounterSection({ location, event, editing, collapsed, onToggle
   const holders = useEncounterHolders()
   // Its own name, double click to rename (cleared, it is called after the location or event again); unnamed, what it is, muted.
   const named = (title: string) => e && (
-    <InPlaceText className="sb-name location-encounter-name" value={ownName(e, holders) ?? ''} label="Encounter name" title={`Double click to name it (empty: called after the )`}
-      shown={ownName(e, holders) ?? <span style={{ opacity: 0.6, fontStyle: 'italic' }}>{title}</span>}
+    <InPlaceText className="sb-name location-encounter-name" value={ownName(e, holders) ?? ''} label="Encounter name" title="Double click to name it (empty: called after where it is)"
+      shown={ownName(e, holders) ?? <span style={{ opacity: 0.6, fontStyle: 'italic' }}>{title}</span>} ghost={title}
       onCommit={name => void window.api.entity.save('encounter', { ...e, name, updatedAt: new Date().toISOString() })} />
   )
   const header = (title: string, actions?: React.ReactNode, level?: number, difficulty?: { label: string; color: string }) => (

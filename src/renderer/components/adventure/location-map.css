@@ -85,6 +85,8 @@
 
 /* Text edited in place (double click): no box, as a note; only the caret and a faint tint say so. */
 .in-place-text[contenteditable] { outline: none; background: color-mix(in srgb, var(--accent) 12%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 12%, transparent); border-radius: 1px; cursor: text; white-space: pre; }
+/* While empty, what showed in its place, faintly (InPlaceText `ghost`): the text after it stays where it was. */
+.in-place-text[contenteditable]:empty::before { content: attr(data-ghost); opacity: 0.45; font-style: italic; pointer-events: none; }
 .location-description.editing { background: color-mix(in srgb, var(--accent) 6%, transparent); }
 
 

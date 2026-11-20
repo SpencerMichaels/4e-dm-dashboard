@@ -312,9 +312,9 @@ const round = (n: number) => Math.round(n * 10000) / 10000
 
 
 /** A key as shown ("C3"), with a warning when another place on the map has it too. */
-function KeyText({ place, prefix, dup }: { place: Location; prefix: string | undefined; dup: boolean }) {
+function KeyText({ place, prefix, dup, letterOnly }: { place: Location; prefix: string | undefined; dup: boolean; /** Only the warning and the map's letter (the number being edited after it). */ letterOnly?: boolean }) {
   const label = keyLabel(place.key, prefix)
-  return <>{dup && <WarningIcon icon="triangle-exclamation-point" text={`Two places have ${label}`} />}{label}</>
+  return <>{dup && <WarningIcon icon="triangle-exclamation-point" text={`Two places on this map are ${label}: give one of them another key`} />}{letterOnly ? prefix : label}</>
 }
 
 function Pin({ place, at, prefix, dup, selected, pcs, renaming, onRenameEnd, onSave, linkTarget, ...handlers }: {
@@ -389,8 +389,8 @@ function PlacesTable({ here, places, selectedId, onSelect, onOpen, onMenu, renam
                   onDrop={e => { setDropOn(null); if (draggedPc.id) { e.preventDefault(); dropPc(p.id) } }}>
                   <span className="location-key-cell" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                     <DragGrip drag={drag} index={i} />
-                    <InPlaceText className="location-key" value={keyLabel(p.key, here.keyPrefix)} label="Key" title="Double click to change the key"
-                      shown={<KeyText place={p} prefix={here.keyPrefix} dup={isDuplicateKey(dups, p.key)} />}
+                    <InPlaceText className="location-key" value={p.key ?? ''} label="Key" title="Double click to change the key"
+                      prefix={p.key ? <KeyText place={p} prefix={here.keyPrefix} dup={isDuplicateKey(dups, p.key)} letterOnly /> : undefined}
                       onCommit={text => onSave(p, { key: parseKey(text, here.keyPrefix) })} />
                   </span>
                   <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>

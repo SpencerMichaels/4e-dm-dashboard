@@ -13,7 +13,7 @@ import type { Encounter, Location, Treasure } from '@common/types'
 import { contentsLine, ownName, type EncounterContents } from '@common/encounter-name'
 import { isSkillChallenge } from '@common/rules/rewards'
 import { treasureShare } from '@common/rules/treasure'
-import { keyLabel, parseKey, pcPlace, pcsWithin, placesIn } from '@common/location-map'
+import { parseKey, pcPlace, pcsWithin, placesIn } from '@common/location-map'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { useImage } from '../../hooks/use-image'
@@ -399,7 +399,6 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: 
   const art = useImage(place.sceneImageId)
   const inside = placesIn(locations, place.id)
   const there = pcsWithin(locations, pcs, place.id)
-  const key = keyLabel(place.key, here.keyPrefix)
   const hasMap = !!(place.mapImageId || place.mapSketch)
   const treasure = worthText(worth.get(place.id))
   const connected = connectionsOf(connections, place.id).length > 0
@@ -410,7 +409,7 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: 
   return (
     <div className="stat-block-4e location-summary" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
       <div className="sb-header" style={{ gap: 6 }}>
-        <InPlaceText className="sb-name location-summary-key" value={key} shown={key || '·'} label="Key" title="Double click to change the key" style={{ flex: 'none', minWidth: 0 }}
+        <InPlaceText className="sb-name location-summary-key" value={place.key ?? ''} shown={place.key || '·'} ghost="·" prefix={place.key ? here.keyPrefix : undefined} label="Key" title="Double click to change the key" style={{ flex: 'none', minWidth: 0 }}
           onCommit={text => save({ key: parseKey(text, here.keyPrefix) })} />
         <InPlaceText className="sb-name location-summary-name" value={place.name} label="Name" title="Double click to rename" placeholder="Unnamed" style={{ flex: '0 1 auto', minWidth: 0 }}
           autoEdit={renamingId === place.id} onEditEnd={renamingId === place.id ? onRenameEnd : undefined}

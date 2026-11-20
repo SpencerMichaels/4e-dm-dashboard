@@ -4,7 +4,8 @@
 // x (or Delete with the row selected) removes it. A kind leaves out what it doesn't have rather than doing it
 // differently (a trap has no templates; an item can't be renamed, since a treasure has no name of its own).
 
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { type CSSProperties, type ReactNode } from 'react'
+import { InPlaceText } from '../shared/InPlaceText'
 import { Icon } from '../shared/Icon'
 import { LEVEL_ADJUST_COLOR } from '../creature/dnd4e-utils'
 
@@ -62,12 +63,13 @@ export function RowCells({ children }: { children: ReactNode }) {
 }
 
 /**
- * The name cell: in the accent color when renamed, and renamed by double click (Enter or
- * leaving the field saves, Escape cancels; an empty name goes back to the original). `onRename` absent: not renameable.
+ * The name cell: in the accent color when renamed, and renamed in place by double click (InPlaceText: Enter or
+ * clicking away keeps it, Escape puts it back; an empty name goes back to the original). Its suffix and warning stay
+ * where they are while it is edited. `onRename` absent: not renameable.
  */
 export function RowName({ name, original, renamed, warning, onRename, placeholder, suffix }: {
   name: string
-  /** What the rename field starts from (default `name`). */
+  /** What the rename starts from (default `name`). */
   original?: string
   renamed?: boolean
   warning?: ReactNode
@@ -77,25 +79,16 @@ export function RowName({ name, original, renamed, warning, onRename, placeholde
   /** Shown muted when `name` is empty. */
   placeholder?: string
 }) {
-  const [editing, setEditing] = useState<string | null>(null)
-  const commit = () => { if (editing !== null) onRename!(editing.trim() || undefined); setEditing(null) }
-  // A row: the name truncates on its own, with the warning after it; renaming, the field fills the cell.
+  const textStyle: CSSProperties = { overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, color: renamed ? 'var(--accent)' : name ? undefined : 'var(--muted)' }
+  const after = suffix ? <span style={{ color: 'var(--muted)' }}> {suffix}</span> : undefined
+  // A row: the name truncates on its own, with the warning after it.
   return (
-    <span className="row-name" style={{ ...xs, display: 'flex', alignItems: 'center', gap: 3, whiteSpace: 'nowrap', minWidth: 0 }}
-      onDoubleClick={onRename && (e => { e.stopPropagation(); setEditing(original ?? name) })}>
-      {editing !== null ? (
-        <input autoFocus value={editing} aria-label="Name"
-          onChange={e => setEditing(e.target.value)}
-          onBlur={commit}
-          onKeyDown={e => { if (e.key === 'Enter') commit(); if (e.key === 'Escape') setEditing(null) }}
-          onClick={e => e.stopPropagation()}
-          style={{ flex: 1, minWidth: 0, ...xs, padding: '0 2px', border: '1px solid var(--border)', borderRadius: 2, background: 'var(--background)', color: 'var(--text)' }} />
-      ) : <>
-        <span title={onRename ? 'Double-click to rename' : undefined} style={{ overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, color: renamed ? 'var(--accent)' : name ? undefined : 'var(--muted)' }}>
-          {name || placeholder}{suffix && <span style={{ color: 'var(--muted)' }}> {suffix}</span>}
-        </span>
-        {warning}
-      </>}
+    <span className="row-name" style={{ ...xs, display: 'flex', alignItems: 'center', gap: 3, whiteSpace: 'nowrap', minWidth: 0 }}>
+      {onRename
+        ? <InPlaceText className="row-name-text" value={original ?? name} shown={name || placeholder} ghost={placeholder} suffix={after} label="Name"
+            title="Double click to rename" style={textStyle} onCommit={text => onRename(text || undefined)} />
+        : <span style={textStyle}>{name || placeholder}{after}</span>}
+      {warning}
     </span>
   )
 }

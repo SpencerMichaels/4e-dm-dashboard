@@ -54,14 +54,15 @@ app.whenReady().then(async () => {
     wc.on('console-message', (_e, level, message) => { if (level >= 2) console.error('renderer:', message) })
     await sleep(1000)
     const js = (fn, ...args) => wc.executeJavaScript(`(${fn})(...${JSON.stringify(args)})`)
-    const screenshot = async path => {
+    // `crop`: a region of the window, enlarged 4x (a close-up).
+    const screenshot = async (path, crop) => {
       let f = null
       const on = (_e, _dirty, image) => { f = image }
       wc.on('paint', on)
       wc.invalidate()
       for (let i = 0; i < 50 && !f; i++) await sleep(100)
       wc.off('paint', on)
-      if (f && !f.isEmpty()) writeFileSync(join(process.cwd(), path), f.toPNG())
+      if (f && !f.isEmpty()) writeFileSync(join(process.cwd(), path), (crop ? f.crop(crop).resize({ width: crop.width * 4 }) : f).toPNG())
     }
     const until = async (fn, what, ...args) => { for (let i = 0; i < 80; i++) { if (await js(fn, ...args)) return; await sleep(100) } await screenshot('out/story-smoke-failure.png'); throw new Error('Timed out waiting for ' + what + '\n' + (await js(() => document.body.innerText)).slice(0, 1500)) }
     const fail = message => { throw new Error(message) }
@@ -513,6 +514,18 @@ app.whenReady().then(async () => {
     // Selection is the row's background, never its text: the selected Part's name weighs what the others' do.
     const partWeights = await js(() => [...document.querySelectorAll('.story-part-row')].map(r => ({ on: r.getAttribute('aria-selected') === 'true', w: getComputedStyle(r.querySelector('.story-part-name')).fontWeight, bg: getComputedStyle(r).backgroundColor })))
     if (!partWeights.some(w => w.on) || new Set(partWeights.map(w => w.w)).size !== 1 || partWeights.find(w => w.on).bg === partWeights.find(w => !w.on).bg) fail('The selected Part row changes its text or not its background: ' + JSON.stringify(partWeights))
+    // Double click the Part's name: "Part 2: " stays where it was, and the name is edited where it showed.
+    const partName = () => js(() => { const n = document.querySelector('.story-part-pane .story-part-pane-name'), f = n.querySelector('.in-place-fixed'), v = n.querySelector('.in-place-shown, [contenteditable]'); return { fixed: f?.textContent, fixedLeft: f?.getBoundingClientRect().left, nameLeft: v?.getBoundingClientRect().left, top: v?.getBoundingClientRect().top, text: v?.textContent } })
+    const partBefore = await partName()
+    await mouse('.story-part-pane .story-part-pane-name .in-place-shown', 'dblclick')
+    await until(() => document.activeElement?.getAttribute('aria-label') === 'Part name', 'the Part name being edited')
+    const partEditing = await partName()
+    if (partBefore.fixed !== 'Part 2: ' || partEditing.fixed !== 'Part 2: ' || partEditing.text !== 'The Old Chapel' || Math.abs(partEditing.fixedLeft - partBefore.fixedLeft) > 0.5 || Math.abs(partEditing.nameLeft - partBefore.nameLeft) > 0.5 || Math.abs(partEditing.top - partBefore.top) > 0.5)
+      fail('Editing the Part name moved it or lost "Part 2: ": ' + JSON.stringify({ partBefore, partEditing }))
+    await sleep(100)
+    await screenshot('out/story-part-name-editing.png', await js(() => { const r = document.querySelector('.story-part-pane .sb-header').getBoundingClientRect(); return { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(Math.min(r.width, 320)), height: Math.round(r.height) } }))
+    await js(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    await until(() => document.querySelector('.story-part-pane .story-part-pane-name')?.textContent === 'Part 2: The Old Chapel' && !document.querySelector('.story-part-pane [contenteditable="plaintext-only"]'), 'the Part name put back')
     await until(() => document.querySelector('.story-part-pane .story-fact-npcs')?.textContent === 'Maud Callow' && document.querySelector('.story-part-pane .story-fact-places')?.textContent === 'Old Chapel', "Part 2's places and NPCs")
     const audit = async where => { const bad = await js(auditButtons); if (bad.length) fail(`Buttons that read as plain text on ${where}:\n${bad.join('\n')}`) }
     // + Quest in the Part's pane: a quest in that Part.
@@ -645,6 +658,15 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.story-event-pane .story-event-name')?.textContent === 'At the chapel door', 'back to the event')
     await js(() => document.querySelector('.story-event-row[data-id="nave"]').click())
     await until(() => document.querySelector('.story-event-pane .story-event-name')?.textContent === 'The flooded nave', 'the nave selected')
+    // Double click the event's name: its number and level mark stay where they were, the name is edited where it showed.
+    const evName = () => js(() => { const h = document.querySelector('.story-event-pane .sb-header'), n = h.querySelector('.story-event-name'); return { number: h.querySelector('.story-event-number').getBoundingClientRect().left, name: n.getBoundingClientRect().left, top: n.getBoundingClientRect().top } })
+    const evBefore = await evName()
+    await mouse('.story-event-pane .story-event-name', 'dblclick')
+    await until(() => document.activeElement?.getAttribute('aria-label') === 'Name' && !!document.activeElement.closest('.story-event-pane'), 'the event name being edited')
+    const evEditing = await evName()
+    if (Math.abs(evEditing.number - evBefore.number) > 0.5 || Math.abs(evEditing.name - evBefore.name) > 0.5 || Math.abs(evEditing.top - evBefore.top) > 0.5) fail('Editing the event name moved it: ' + JSON.stringify({ evBefore, evEditing }))
+    await js(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    await until(() => !document.querySelector('.story-event-pane [contenteditable="plaintext-only"]'), 'the event name put back')
     await audit('a Part\'s storyline')
     await sleep(300)
     await screenshot('out/story-storyline.png')

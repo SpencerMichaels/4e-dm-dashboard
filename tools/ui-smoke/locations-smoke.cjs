@@ -210,9 +210,15 @@ app.whenReady().then(async () => {
     if (!rows.includes('T1|Market Square|–|120 gp|') || !/T3\|Old Chapel · 2 inside\|Level \d+\w+\|–\|BI/.test(rows)) fail('The table rows are wrong:\n' + rows)
     await sleep(300)
     await screenshot('out/locations-town-table.png')
-    // Double click a key to edit it: typed as shown, the map's letter stripped; a key used twice is flagged.
+    // Double click a key to edit it: typed as shown, the map's letter stripped; a key used twice is flagged. The map's
+    // letter stays where it was while the number is edited, and the number's field starts where the number was.
+    const innKey = () => js(() => { const k = document.querySelector('.location-row[data-id="inn"] .location-key'), n = k.querySelector('.in-place-shown, [contenteditable]'), f = k.querySelector('.in-place-fixed'); return { letter: f?.textContent, letterLeft: f?.getBoundingClientRect().left, numberLeft: n?.getBoundingClientRect().left } })
+    const innBefore = await innKey()
     await mouse('.location-row[data-id="inn"] .location-key', 'dblclick')
     await until(() => document.activeElement?.getAttribute('aria-label') === 'Key', 'the key being edited')
+    const innEditing = await innKey()
+    if (innBefore.letter !== 'T' || innEditing.letter !== 'T' || Math.abs(innEditing.letterLeft - innBefore.letterLeft) > 0.5 || Math.abs(innEditing.numberLeft - innBefore.numberLeft) > 0.5) fail('Editing a key moved it or lost its letter: ' + JSON.stringify({ innBefore, innEditing }))
+    if (await js(() => document.activeElement.textContent) !== '2') fail('The key field does not hold the number alone')
     await typeInPlace('T3')
     await until(() => window.api.entity.get('location', 'inn').then(l => l.key === '3'), 'the key saved without its letter')
     await until(() => document.querySelectorAll('.location-table .location-key .level-warning').length === 2, 'the duplicate key warnings')

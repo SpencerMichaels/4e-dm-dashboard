@@ -77,7 +77,7 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
   return <>
     <div className="stat-block-4e location-summary story-event-pane" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
       <div className="sb-header" style={{ gap: 6 }} onContextMenu={contextMenu}>
-        <InPlaceText className="sb-name story-event-number" value={ev.number} shown={ev.number || '·'} label="Number" title="Double click to change its number"
+        <InPlaceText className="sb-name story-event-number" value={ev.number} shown={ev.number || '·'} ghost="·" label="Number" title="Double click to change its number"
           style={{ flex: 'none', minWidth: 0 }} onCommit={number => save({ number })} />
         <LevelMark on="event" id={ev.id} mark={ev.levelMark} inEffect={story.levels.levelOf('event', ev.id).level} where="pane" className="story-event-mark" />
         <InPlaceText className="sb-name story-event-name" value={ev.name} label="Name" title="Double click to rename" placeholder="Unnamed event"

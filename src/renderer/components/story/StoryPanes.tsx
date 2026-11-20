@@ -119,7 +119,8 @@ export function PartPane({ info, onOpen, onPopout, oneShot }: { info: PartInfo; 
         {oneShot
           ? <InPlaceText className="sb-name story-part-pane-name" value={adventure?.name ?? ''} shown={adventure?.name || 'Adventure'} label="Adventure name"
               title="Double click to rename" style={{ flex: '0 1 auto', minWidth: 0 }} onCommit={n => { if (n) void window.api.adventure.update({ name: n }) }} />
-          : <InPlaceText className="sb-name story-part-pane-name" value={partOwnName(part) ?? ''} shown={partTitle(info)} label="Part name"
+          : <InPlaceText className="sb-name story-part-pane-name" value={partOwnName(part) ?? ''} shown={partOwnName(part) ?? ''} label="Part name"
+              prefix={editing => partOwnName(part) || editing ? `${partLabel(info)}: ` : partLabel(info)}
               title="Double click to rename" style={{ flex: '0 1 auto', minWidth: 0 }} onCommit={t => renamePart(info, t)} />}
         <span className="sb-header-actions" style={{ marginLeft: 2 }}>
           {onPopout && <PopoutButton onClick={onPopout} />}

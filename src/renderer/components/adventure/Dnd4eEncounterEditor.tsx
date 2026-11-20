@@ -506,7 +506,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
           {location
             ? <InPlaceText className="sb-name encounter-name" value={ownName(encounter, holders) ?? ''} label="Encounter name"
                 title={`Double click to name it (empty: called after its ${event ? 'event' : 'location'}, ${location.name})`}
-                shown={ownName(encounter, holders) ?? <span style={{ opacity: 0.6, fontStyle: 'italic' }}>{location.name}</span>}
+                shown={ownName(encounter, holders) ?? <span style={{ opacity: 0.6, fontStyle: 'italic' }}>{location.name}</span>} ghost={location.name}
                 onCommit={name => save({ name })} />
             : <input className="ghost sb-name" value={encounter.name}
                 onChange={e => save({ name: e.target.value })}
