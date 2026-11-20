@@ -576,6 +576,70 @@ app.whenReady().then(async () => {
     await until(() => window.api.entity.list('connection').then(cs => cs.some(c => c.a === 'market' && c.b === 'abbey')) && !document.querySelector('.location-picker-connect'), 'the market connected to the abbey, the picker closed')
     // The abbey is off this map: a stub from the market, labelled with its name. The pane says what the market is connected to.
     await until(() => document.querySelector('.map-connection-stub-label[data-far="abbey"]')?.textContent === 'Sunken Abbey', 'the stub to the abbey')
+    // A stub's direction is the map's, not the view's: a pan moves it, its ring and its label with the map, unturned;
+    // a zoom keeps its angle (its length and its label stay screen-sized). Pin labels keep their offsets from their
+    // markers through a pan too.
+    {
+      const stubGeom = () => js(() => {
+        const g = [...document.querySelectorAll('.location-map .map-connection-stub')].find(e => document.querySelector(`.map-connection-stub-label[data-id="${e.dataset.id}"]`)?.dataset.far === 'abbey')
+        const l = g.querySelector('.map-connection-line'), ring = g.querySelector('.map-connection-stub-end')
+        const x1 = +l.getAttribute('x1'), y1 = +l.getAttribute('y1'), x2 = +l.getAttribute('x2'), y2 = +l.getAttribute('y2')
+        const label = document.querySelector('.map-connection-stub-label[data-far="abbey"]').getBoundingClientRect(), box = document.querySelector('.location-map').getBoundingClientRect()
+        const pins = Object.fromEntries([...document.querySelectorAll('.location-map .map-pin')].map(p => { const m = p.querySelector('.map-pin-marker').getBoundingClientRect(), t = p.querySelector('.map-pin-label').getBoundingClientRect(); return [p.dataset.id, { dx: t.left - m.left, dy: t.top - m.top, form: p.querySelector('.map-pin-label').dataset.form }] }))
+        return { angle: Math.atan2(y2 - y1, x2 - x1), ring: { x: +ring.getAttribute('cx'), y: +ring.getAttribute('cy') }, label: { dx: label.left - box.left - +ring.getAttribute('cx'), dy: label.top - box.top - +ring.getAttribute('cy') }, pins }
+      })
+      const near = (a, b, eps = 0.5) => Math.abs(a - b) <= eps
+      const before = await stubGeom()
+      const panFrom = await screenAt({ x: 0.08, y: 0.92 }, { w: 900, h: 600 })
+      const v0 = await mapView()
+      // Panned in steps, as a drag goes: every step keeps the stub's angle, its label beside its ring, the pins' labels.
+      // Each step a drag from where the last left off; dx, dy the pan so far.
+      let prev = [0, 0]
+      for (const [dx, dy] of [[-40, -25], [-90, -60], [-150, -110]]) {
+        const sx = dx - prev[0], sy = dy - prev[1]
+        prev = [dx, dy]
+        await js((p, dx, dy) => {
+          const ev = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 1, pointerId: 1, isPrimary: true })
+          document.querySelector('.location-map').dispatchEvent(ev('pointerdown', p.x, p.y))
+          window.dispatchEvent(ev('pointermove', p.x + dx / 2, p.y + dy / 2))
+          window.dispatchEvent(ev('pointermove', p.x + dx, p.y + dy))
+          window.dispatchEvent(ev('pointerup', p.x + dx, p.y + dy))
+        }, panFrom, sx, sy)
+        await until((v, dx, dy) => { const m = document.querySelector('.location-map'); return Math.abs(+m.dataset.x - v.x - dx) < 0.5 && Math.abs(+m.dataset.y - v.y - dy) < 0.5 }, 'the map panned', v0, dx, dy)
+        await sleep(150)
+        const after = await stubGeom()
+        if (!near(after.angle, before.angle, 1e-3)) fail(`Panning the map swung a stub: ${before.angle} -> ${after.angle}`)
+        if (!near(after.ring.x, before.ring.x + dx) || !near(after.ring.y, before.ring.y + dy)) fail('A stub\'s ring did not move with the pan: ' + JSON.stringify({ before: before.ring, after: after.ring, dx, dy }))
+        if (!near(after.label.dx, before.label.dx) || !near(after.label.dy, before.label.dy)) fail('Panning moved a stub\'s label off its ring: ' + JSON.stringify({ before: before.label, after: after.label }))
+        for (const [id, p] of Object.entries(before.pins)) {
+          const q = after.pins[id]
+          if (!q || q.form !== p.form || !near(q.dx, p.dx) || !near(q.dy, p.dy)) fail(`Panning moved ${id}'s label off its pin: ` + JSON.stringify({ before: p, after: q }))
+        }
+      }
+      await screenshot('out/locations-stub-panned.png')
+      await js(() => document.querySelector('.location-map-tool[aria-label="Zoom in"]').click())
+      await until(s => +document.querySelector('.location-map').dataset.scale > s * 1.2, 'the map zoomed in', v0.scale)
+      await sleep(150)
+      if (!near((await stubGeom()).angle, before.angle, 1e-3)) fail('Zooming the map swung a stub')
+      await js(() => document.querySelector('.location-map-tool[aria-label="Zoom out"]').click())
+      await js(() => document.querySelector('.location-map-tool[aria-label="Zoom out"]').click())
+      await sleep(150)
+      if (!near((await stubGeom()).angle, before.angle, 1e-3)) fail('Zooming the map out swung a stub')
+      await screenshot('out/locations-stub-zoomed-out.png')
+      // It turns with the map: a quarter turn clockwise each Rotate, round to where it was.
+      const turnOf = a => ((a % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)
+      for (let turn = 1; turn <= 4; turn++) {
+        const was = await js(() => +document.querySelector('.location-map').dataset.rotation)
+        await js(() => document.querySelector('.location-map-tools [aria-label="Rotate"]').click())
+        await until(r => +document.querySelector('.location-map').dataset.rotation === (r + 90) % 360, 'the map turned', was)
+        await sleep(150)
+        const d = Math.abs(turnOf((await stubGeom()).angle - before.angle - turn * Math.PI / 2))
+        if (Math.min(d, 2 * Math.PI - d) > 1e-3) fail(`A stub did not turn with the map (turn ${turn}): ${before.angle} -> ${(await stubGeom()).angle}`)
+        if (turn === 1) await screenshot('out/locations-stub-turned.png')
+      }
+      await js(() => document.querySelector('.location-map-tools [aria-label="Fit"]').click())
+      await sleep(200)
+    }
     await until(() => document.querySelector('.location-summary .location-summary-connected')?.textContent === 'Sunken Abbey, ←Tidewatch Inn (T3) via Harbour Road', 'the market\'s Connected to')
     if (await js(() => !document.querySelector('.location-summary-connected [data-id="inn"] .location-connection-secret'))) fail('A secret connection is not marked in Connected to')
     // A second connect to the inn does nothing: no duplicates.
@@ -859,7 +923,7 @@ app.whenReady().then(async () => {
     await until(p => !!document.querySelector(p), 'the docks\' pin', pin('docks'))
     await mouse(pin('docks'), 'dblclick')
     await onPage('Drowned Docks')
-    await until(() => document.querySelectorAll('.location-map .map-pin').length === 12 && document.querySelectorAll('.location-map .map-pin-label[data-form="short"]').length > 0, 'the crowded docks, some labels short')
+    await until(() => document.querySelectorAll('.location-map .map-pin').length === 12 && document.querySelectorAll('.location-map .map-pin-label:not([data-form="full"])').length > 0, 'the crowded docks, some labels short or left out')
     await sleep(300)
     // Every label shown (full or short) against every other one and every other pin's marker.
     const labelClashes = () => js(() => {
@@ -875,8 +939,10 @@ app.whenReady().then(async () => {
     const crowded = await labelClashes()
     if (crowded.out.length) fail('Labels overlap on the crowded map: ' + crowded.out.join(', '))
     if (!crowded.forms.includes('full')) fail('No label has room for its full form on the crowded map: ' + crowded.forms.join())
-    const short = await js(() => { const p = document.querySelector('.location-map .map-pin-label[data-form="short"]').closest('.map-pin'), l = p.querySelector('.map-pin-label'); return { text: l.innerText.trim(), key: l.querySelector('.map-pin-key').textContent, title: p.title, name: getComputedStyle(l.querySelector('.map-pin-name')).visibility } })
-    if (short.text !== short.key || !/^G\d+ /.test(short.title) || short.name !== 'hidden') fail('A short label is not its key alone with its whole label in the tooltip: ' + JSON.stringify(short))
+    // A label not in full (its key alone, or none: which depends on where labels were, as they keep their places while
+    // free) has its whole label in the tooltip; a short one shows its key alone.
+    const short = await js(() => { const l = document.querySelector('.location-map .map-pin-label:not([data-form="full"])'), p = l.closest('.map-pin'); return { form: l.dataset.form, text: l.innerText.trim(), key: l.querySelector('.map-pin-key').textContent, title: p.title, name: getComputedStyle(l.querySelector('.map-pin-name')).visibility, label: getComputedStyle(l).visibility } })
+    if (!/^G\d+ /.test(short.title) || (short.form === 'short' ? short.text !== short.key || short.name !== 'hidden' : short.label !== 'hidden')) fail('A label not in full is not its key alone (or hidden) with its whole label in the tooltip: ' + JSON.stringify(short))
     await screenshot('out/locations-crowded-labels.png')
     await shot(win, 'out/locations-crowded-closeup.png', await js(() => { const rs = [...document.querySelectorAll('.location-map .map-pin')].map(p => p.getBoundingClientRect()); const x0 = Math.min(...rs.map(r => r.left)) - 90, y0 = Math.min(...rs.map(r => r.top)) - 30; return { x: Math.round(x0), y: Math.round(y0), width: Math.round(Math.max(...rs.map(r => r.right)) - x0 + 90), height: Math.round(Math.max(...rs.map(r => r.bottom)) - y0 + 40) } }))
     // Zoomed in, the pins spread out: more labels take their full form, still none overlapping.

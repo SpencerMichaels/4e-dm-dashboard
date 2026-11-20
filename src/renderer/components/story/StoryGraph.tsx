@@ -22,7 +22,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { ConnectionArc, EventLink, StoryEvent } from '@common/types'
 import type { PartInfo } from '@common/story'
-import { CANVAS_UNIT, LINE_LABEL_GAP, STUB, STUB_LABEL_GAP, STUB_RING, eventPositions, fitBounds, graphBounds, inRect, rectExit, storylineLinks, stubText } from '@common/story-graph'
+import { CANVAS_UNIT, LINE_LABEL_GAP, STUB, STUB_LABEL_GAP, STUB_RING, cardsCentre, eventPositions, fitBounds, graphBounds, inRect, rectExit, storylineLinks, stubText } from '@common/story-graph'
 import { arcControl, arcPoint, arcThrough, curveTangent, distanceToSegment, stubDirections, trimCurveOutside } from '@common/location-connections'
 import { toImage, toScreen } from '@common/location-map'
 import { useAdventureStore } from '../../stores/adventure-store'
@@ -31,8 +31,8 @@ import { Icon } from '../shared/Icon'
 import { InPlaceText } from '../shared/InPlaceText'
 import { useEncounterFacts } from '../adventure/location-places'
 import { Arrow, SNAP, beside, past, placedStyle } from '../adventure/location-connections'
-import { lineCandidates, placeLabels, rectAt, stubCandidates } from '@common/label-placement'
-import { useLabelSizes } from '../shared/label-layout'
+import { lineCandidates, stubCandidates } from '@common/label-placement'
+import { useLabelPlacement, useLabelSizes } from '../shared/label-layout'
 import { MapTools, useMapView, type Pos } from '../adventure/use-map-view'
 import { useEncounterXp } from '../rewards/encounter-xp'
 import { useParty } from '../treasure/treasure-data'
@@ -113,7 +113,7 @@ export function StoryGraph(props: StoryGraphProps) {
   }
   const mapView = useMapView(box, size, 0, info.part.id, '.story-node, button, .map-connection-label',
     { fit, range: f => [Math.min(ZOOM_OUT, f.scale), ZOOM_IN] })
-  const { boxSize, shown, panned } = mapView
+  const { shown, panned } = mapView
   /** The zoom: screen pixels per canvas unit, what cards, lines and labels scale by. */
   const k = shown?.scale ?? 1
   const scaledHalf = (id: string, by = 0): Half => ({ w: half(id).w * k + by, h: half(id).h * k + by })
@@ -226,17 +226,21 @@ export function StoryGraph(props: StoryGraphProps) {
     const ctl = arc ? project(arcControl(pa, pb, arc, size)) : { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }
     const cut = trimCurveOutside(p, ctl, q, inRect(p, scaledHalf(a.id, 3 * k)), inRect(q, scaledHalf(b.id, 3 * k)))
     if (!cut) return []
-    return [{ l, pa, pb, p, q, ctl, bent: !!arc, mid: project(arcPoint(pa, pb, arc, size)), cut }]
+    return [{ l, pa, pb, p, q, ctl, arc, bent: !!arc, mid: project(arcPoint(pa, pb, arc, size)), cut }]
   })
-  // Stubs of one card fan out, each pointing away from the box's centre, clear of the card's lines.
+  // Stubs of one card fan out, each pointing away from the cards' centre, clear of the card's lines: worked out on the
+  // canvas (as graphBounds does), so a pan or a zoom never swings them; the canvas is never turned, so its directions
+  // are the screen's.
   const stubEnds = new Map<string, { from: Pos; to: Pos; dir: Pos }>()
-  if (shown && boxSize) {
+  if (shown) {
     const byCard = new Map<string, typeof stubs>()
     for (const s of stubs) byCard.set(s.near.id, [...(byCard.get(s.near.id) ?? []), s])
+    const centre = cardsCentre(rows.map(ev => ({ at: grid.get(ev.id)!, half: half(ev.id) })))
     for (const [id, list] of byCard) {
-      const c = project(posOf(list[0].near))
-      const avoid = drawn.flatMap(({ l, p, q, ctl }) => l.a === id ? [Math.atan2(ctl.y - p.y, ctl.x - p.x)] : l.b === id ? [Math.atan2(ctl.y - q.y, ctl.x - q.x)] : [])
-      const dirs = stubDirections(c, { x: boxSize.w / 2, y: boxSize.h / 2 }, list.length, avoid)
+      const at = posOf(list[0].near), c = project(at)
+      const toward = (pa: Pos, pb: Pos, arc: ConnectionArc | undefined, end: Pos) => { const t = arc ? arcControl(pa, pb, arc, size) : end; return Math.atan2(t.y - at.y, t.x - at.x) }
+      const avoid = drawn.flatMap(({ l, pa, pb, arc }) => l.a === id ? [toward(pa, pb, arc, pb)] : l.b === id ? [toward(pa, pb, arc, pa)] : [])
+      const dirs = stubDirections(at, centre, list.length, avoid)
       list.forEach((s, i) => {
         const from = rectExit(c, scaledHalf(id, 2 * k), dirs[i])
         stubEnds.set(s.link.id, { from, dir: dirs[i], to: { x: from.x + dirs[i].x * STUB * k, y: from.y + dirs[i].y * STUB * k } })
@@ -249,23 +253,16 @@ export function StoryGraph(props: StoryGraphProps) {
   })
   const unit = (v: Pos) => { const d = Math.hypot(v.x, v.y) || 1; return { x: v.x / d, y: v.y / d } }
   // Link and stub labels, clear of the cards and of each other (@common/label-placement), at the zoom's scale: a link's
-  // beside its middle (else its other side, else along it), a stub's past its end (else turned), kept inside the box;
-  // with no room, left out (the line's tooltip has it).
+  // beside its middle (else its other side, else along it), a stub's past its end (else turned); with no room, left
+  // out (the line's tooltip has it). Never moved by the box's edges, so a pan never moves a label.
   const cards = shown ? rows.map(ev => { const c = project(posOf(ev)), h = scaledHalf(ev.id); return { x: c.x - h.w, y: c.y - h.h, w: 2 * h.w, h: 2 * h.h, owner: ev.id } }) : []
   const scaledSize = (id: string) => { const s = labelSizes[id]; return s && { w: s.w * k, h: s.h * k } }
-  const inBox = boxSize ? { x: 4, y: 4, w: boxSize.w - 8, h: boxSize.h - 8 } : undefined
-  const ringInBox = (p: Pos) => !!inBox && p.x >= inBox.x && p.x <= inBox.x + inBox.w && p.y >= inBox.y && p.y <= inBox.y + inBox.h
-  const placedLabels = placeLabels([
+  const placedLabels = useLabelPlacement([
     ...drawn.filter(({ l }) => l.label || props.labellingId === l.id).flatMap(({ l, p, q, mid }) => { const s = scaledSize(l.id); return s ? [{ id: l.id, full: s, candidates: lineCandidates(mid, curveTangent(p, q), LINE_LABEL_GAP * k), pinned: props.labellingId === l.id }] : [] }),
     ...stubs.flatMap(({ link: l }) => {
       const e = stubEnds.get(l.id), s = scaledSize(l.id)
       if (!e || !s) return []
-      const candidates = stubCandidates(e.to, e.dir, STUB_LABEL_GAP * k)
-      // Last, its first place pulled inside the box (a stub near its edge). A stub whose ring is out of the box (panned
-      // or zoomed away) keeps its label beside it, out of sight with it: the canvas has no edge for it to stay inside.
-      const bounds = ringInBox(e.to) ? inBox : undefined
-      if (bounds) { const r = rectAt(candidates[0], s); candidates.push({ x: Math.max(bounds.x, Math.min(bounds.x + bounds.w - s.w, r.x)), y: Math.max(bounds.y, Math.min(bounds.y + bounds.h - s.h, r.y)), ax: 0, ay: 0 }) }
-      return [{ id: l.id, full: s, candidates, bounds }]
+      return [{ id: l.id, full: s, candidates: stubCandidates(e.to, e.dir, STUB_LABEL_GAP * k) }]
     }),
   ], cards)
   const labelAt = (id: string, fallback: React.CSSProperties) => { const p = placedLabels.get(id); return p ? placedStyle(p.rect, k) : fallback }
@@ -342,7 +339,7 @@ export function StoryGraph(props: StoryGraphProps) {
           const text = stubText(far, story.byId(far.partId), out)
           return (
             <div key={l.id} className={`map-connection-label map-connection-stub-label story-stub-label${selectedLinkId === l.id ? ' selected' : ''}${labelForm(l.id)}`} data-id={l.id} data-label={l.id} data-far={far.id}
-              role="link" tabIndex={0} style={labelAt(l.id, boxSize && ringInBox(s.to) ? inside(past(s.to, s.dir, k), s.to, s.dir, text, boxSize, k) : past(s.to, s.dir, k))} title={`Go to ${text.replace(/^from /, '')}${l.label ? `: ${l.label}` : ''}`}
+              role="link" tabIndex={0} style={labelAt(l.id, past(s.to, s.dir, k))} title={`Go to ${text.replace(/^from /, '')}${l.label ? `: ${l.label}` : ''}`}
               onClick={e => { e.stopPropagation(); props.onGo(far.id) }} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); props.onGo(far.id) } }}
               onContextMenu={lineHandlers(l).onContextMenu} onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
               {text}{l.label && <span className="map-connection-stub-note"> · {l.label}</span>}
@@ -417,14 +414,3 @@ function CardEncounter({ eventId }: { eventId: string }) {
   )
 }
 
-/**
- * A stub's label kept inside the box: placed past its ring as the map's are (`past`), but moved in when it would reach
- * past an edge (a card near the box's side, its stub pointing out). Its size is estimated from its words, scaled by `k`.
- */
-function inside(style: React.CSSProperties, end: Pos, dir: Pos, text: string, box: { w: number; h: number }, k: number): React.CSSProperties {
-  const w = (text.length * 6 + 12) * k, h = 18 * k, margin = 4
-  const side = (d: number) => d > 0.35 ? 0 : d < -0.35 ? 1 : 0.5
-  const left = end.x + dir.x * 5 * k - w * side(dir.x), top = end.y + dir.y * 5 * k - h * side(dir.y)
-  const x = Math.max(margin, Math.min(box.w - w - margin, left)), y = Math.max(margin, Math.min(box.h - h - margin, top))
-  return x === left && y === top ? style : { left: x, top: y, transform: `scale(${k})`, transformOrigin: '0 0' }
-}

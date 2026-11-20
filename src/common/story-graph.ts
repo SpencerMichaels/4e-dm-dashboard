@@ -116,6 +116,15 @@ export function contentBounds(cards: readonly { at: Pt; half: Half; reach?: numb
   return b
 }
 
+
+/**
+ * The centre of the cards' bounds (canvas units), what stubs point away from: a property of the graph, not of the
+ * view, so a pan or a zoom never swings a stub. The origin for no cards.
+ */
+export function cardsCentre(cards: readonly { at: Pt; half: Half }[]): Pt {
+  const b = contentBounds(cards)
+  return b ? { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 } : { x: 0, y: 0 }
+}
 /** A graph's shape for fitting, in canvas units at scale 1. */
 export interface GraphShape {
   cards: readonly { id: string; at: Pt; half: Half }[]
@@ -128,14 +137,13 @@ export interface GraphShape {
 /**
  * Everything the graph draws, as the fitted view draws it (canvas units): the cards; each line's arc and its label (on
  * either side of its middle, the places label placement tries first); each stub with its ring and its label, pointed
- * away from the cards' centre as the fitted view points them (away from the box's centre). Null for no cards.
+ * away from the cards' centre as the graph points them (cardsCentre, whatever the view). Null for no cards.
  */
 export function graphBounds(g: GraphShape): Bounds | null {
   if (!g.cards.length) return null
   const byId = new Map(g.cards.map(c => [c.id, c]))
   const extra: Rect[] = []
-  const box = contentBounds(g.cards)!
-  const centre = { x: (box.x0 + box.x1) / 2, y: (box.y0 + box.y1) / 2 }
+  const centre = cardsCentre(g.cards)
   const angles = new Map<string, number[]>()
   const leaves = (id: string, from: Pt, to: Pt) => angles.set(id, [...(angles.get(id) ?? []), Math.atan2(to.y - from.y, to.x - from.x)])
   for (const l of g.lines) {

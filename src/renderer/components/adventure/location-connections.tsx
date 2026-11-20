@@ -8,9 +8,9 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import type { Connection, ConnectionArc, Location } from '@common/types'
 import { ancestorsOf, byName } from '@common/location-tree'
 import { MARKER_RADIUS } from './location-pin'
-import { lineCandidates, placeLabels, stubCandidates, type Obstacle } from '@common/label-placement'
-import { useLabelSizes } from '../shared/label-layout'
-import { arcControl, arcOf, arcPoint, arcThrough, distanceToSegment, trimCurve, connectionBetween, connectionsOf, curveTangent, directionFrom, liveConnections, mapConnections, newConnection, otherEnd, reversed, stubDirections } from '@common/location-connections'
+import { lineCandidates, stubCandidates, type Obstacle } from '@common/label-placement'
+import { useLabelPlacement, useLabelSizes } from '../shared/label-layout'
+import { arcControl, arcOf, arcPoint, arcThrough, distanceToSegment, trimCurve, connectionBetween, connectionsOf, curveTangent, directionFrom, liveConnections, mapConnections, mapStubDirections, newConnection, otherEnd, reversed, screenDirection } from '@common/location-connections'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { placeKey, placeLabel } from '@common/location-map'
 import { PlaceName, RefName } from '../entities/place-ref'
@@ -240,7 +240,7 @@ export const SNAP = 6
  * screen-sized). A line may bend into an arc (`Connection.arc`, @common/location-connections): Shift+drag on it moves
  * the arc's point to the pointer (the curve passes through it), and released nearly straight it is straight again.
  */
-export function ConnectionLayer({ parentId, posOf, project, unproject, img, box, selectedId, draft, panned, onSelect, onMenu, onFollow, taken = [] }: {
+export function ConnectionLayer({ parentId, posOf, project, unproject, img, selectedId, draft, panned, onSelect, onMenu, onFollow, taken = [] }: {
   parentId: string | undefined
   /** What its labels keep clear of: the pins' markers and their labels, placed first (usePinLabels). */
   taken?: Obstacle[]
@@ -251,7 +251,6 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, box,
   unproject: (at: Pt) => Pt
   /** The image's size in pixels (arcs are worked out in them). */
   img: { w: number; h: number }
-  box: { w: number; h: number }
   selectedId: string | null
   /** A connection being drawn (Shift+right drag): from a pin to the pointer. */
   draft: { from: Location; to: Pt } | null
@@ -272,7 +271,7 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, box,
   useEffect(() => setBending(b => b?.done ? null : b), [connections])
   // A place's point on the screen: its marker's centre. Lines run between centres, drawn from rim to rim.
   const centre = (p: Location): Pt | null => { const pos = posOf(p); return pos && project(pos) }
-  // Stubs of one pin fan out, each pointing away from the box's centre.
+  // Stubs of one pin fan out, each pointing away from the map image's centre.
   const stubEnds = new Map<string, { from: Pt; to: Pt; dir: Pt }>()
   const byPin = new Map<string, typeof stubs>()
   for (const s of stubs) byPin.set(s.near.id, [...(byPin.get(s.near.id) ?? []), s])
@@ -283,7 +282,7 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, box,
     const arc = bending?.id === c.id ? bending.arc : arcOf(c)
     const p = project(pa), q = project(pb)
     const ctl = arc ? project(arcControl(pa, pb, arc, img)) : null
-    return [{ c, pa, pb, p, q, ctl, mid: project(arcPoint(pa, pb, arc, img)), shown: trimCurve(p, ctl ?? { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, q, MARKER_RADIUS) }]
+    return [{ c, pa, pb, arc, p, q, ctl, mid: project(arcPoint(pa, pb, arc, img)), shown: trimCurve(p, ctl ?? { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, q, MARKER_RADIUS) }]
   })
   const startBend = (e: React.PointerEvent, c: Connection, pa: Pt, pb: Pt) => {
     if (e.button !== 0 || !e.shiftKey) return
@@ -315,11 +314,13 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, box,
     window.addEventListener('pointerup', up)
   }
   for (const [pinId, list] of byPin) {
-    const from = centre(list[0].near as Location)
-    if (!from) continue
-    // Clear of the lines leaving this pin (an arc leaves toward its control point).
-    const avoid = drawn.flatMap(({ c, p, q, ctl }) => c.a === pinId ? [Math.atan2((ctl ?? q).y - p.y, (ctl ?? q).x - p.x)] : c.b === pinId ? [Math.atan2((ctl ?? p).y - q.y, (ctl ?? p).x - q.x)] : [])
-    const dirs = stubDirections(from, { x: box.w / 2, y: box.h / 2 }, list.length, avoid)
+    const pos = posOf(list[0].near as Location)
+    if (!pos) continue
+    const from = project(pos)
+    // Worked out on the image (away from its centre, clear of the lines leaving this pin, an arc toward its control
+    // point), so a stub turns with the map and never swings as it pans or zooms; only its length is the screen's.
+    const toward = drawn.flatMap(({ c, pa, pb, arc }) => c.a === pinId ? [arc ? arcControl(pa, pb, arc, img) : pb] : c.b === pinId ? [arc ? arcControl(pa, pb, arc, img) : pa] : [])
+    const dirs = mapStubDirections(pos, img, list.length, toward).map(d => screenDirection(pos, d, img, project))
     const at = (d: Pt, k: number) => ({ x: from.x + d.x * k, y: from.y + d.y * k })
     list.forEach((s, i) => stubEnds.set(s.connection.id, { from: at(dirs[i], MARKER_RADIUS), dir: dirs[i], to: at(dirs[i], MARKER_RADIUS + STUB) }))
   }
@@ -331,7 +332,7 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, box,
   // Labels, clear of the pins' and of each other (@common/label-placement): a line's beside its middle (else its other side,
   // else along it), a stub's past its end (else turned); with no room, left out (the line's tooltip has it).
   const sizes = useLabelSizes(() => svg.current?.parentElement, '.map-connection-label[data-label]')
-  const placed = placeLabels([
+  const placed = useLabelPlacement([
     ...drawn.filter(({ c }) => c.label || labelling === c.id).flatMap(({ c, p, q, mid }) => sizes[c.id] ? [{ id: c.id, full: sizes[c.id], candidates: lineCandidates(mid, curveTangent(p, q), 7), pinned: labelling === c.id }] : []),
     ...stubs.flatMap(({ connection: c }) => { const s = stubEnds.get(c.id); return s && sizes[c.id] ? [{ id: c.id, full: sizes[c.id], candidates: stubCandidates(s.to, s.dir, 5) }] : [] }),
   ], taken)

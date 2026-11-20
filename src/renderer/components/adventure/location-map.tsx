@@ -183,7 +183,7 @@ function PlaceMap(props: PlacesProps) {
   const box = useRef<HTMLDivElement>(null)
   // The view (zoom and pan): fitted until the DM zooms or pans, and again when the map, its turn or (while fitted) the box changes.
   const mapView = useMapView(box, size, rotation, `${here.id}:${here.mapImageId}:${size?.w}x${size?.h}:${rotation}`, '.map-pin, button, .location-map-strip')
-  const { boxSize, shown, panned, startPan } = mapView
+  const { shown, panned, startPan } = mapView
   const [dragOver, setDragOver] = useState(false)
   // A pin being Shift+dragged: where it shows until it is dropped (then saved once).
   const [moving, setMoving] = useState<{ id: string; pos: Pos } | null>(null)
@@ -301,7 +301,7 @@ function PlaceMap(props: PlacesProps) {
       {shown && size && <MapImage url={here.mapImageId ? url : null} size={size} rotation={rotation} view={shown} />}
       {shown && size && <AreaLayer places={places} selectedId={selectedId} project={pos => toScreen(pos, size, rotation, shown)} panned={panned} passive={!!placing || !!seeding}
         onSelect={onSelect} onOpen={onOpen} onMenu={onMenu} />}
-      {shown && size && boxSize && <ConnectionLayer parentId={here.id} box={boxSize} selectedId={props.selectedConnectionId} panned={panned} img={size} taken={labels.taken}
+      {shown && size && <ConnectionLayer parentId={here.id} selectedId={props.selectedConnectionId} panned={panned} img={size} taken={labels.taken}
         posOf={p => p.mapPos ? (moving?.id === p.id ? moving.pos : p.mapPos) : null}
         project={pos => toScreen(pos, size, rotation, shown)} unproject={at => toImage(at, size, rotation, shown)}
         draft={linking && { from: linking.from, to: linking.to }} onSelect={id => actions.select(id)} onMenu={actions.menu} onFollow={actions.follow} />}

@@ -50,13 +50,23 @@ export const within = (r: Rect, b: Rect) => r.x >= b.x && r.y >= b.y && r.x + r.
  * first claims room for it (so every pin keeps at least its key where there is any room), then each label in turn
  * takes its full form where that is free (else keeps its short one), and those with no room for either are left out
  * ('none', at their first candidate, for a hover to show them there). A pinned label is placed first, in full.
+ * `previous` (the last placement) gives hysteresis: in each of those passes a label tries the candidate it had first
+ * (in either form), so it keeps its place while that stays free, and labels don't flicker
+ * between places frame to frame as the view zooms; who gets room, keys first, is decided as before.
  */
-export function placeLabels(labels: readonly LabelRequest[], obstacles: readonly Obstacle[] = []): Map<string, Placement> {
+export function placeLabels(labels: readonly LabelRequest[], obstacles: readonly Obstacle[] = [], previous?: ReadonlyMap<string, Placement>): Map<string, Placement> {
   const placed = new Map<string, Rect>()
   const out = new Map<string, Placement>()
   const free = (r: Rect, id: string) => ![...placed].some(([k, p]) => k !== id && overlaps(p, r)) && !obstacles.some(o => o.owner !== id && overlaps(o, r))
+  // The order a label tries its candidates in: the one it had first, then the rest best first.
+  const order = (l: LabelRequest): number[] => {
+    const all = l.candidates.map((_, i) => i)
+    const was = previous?.get(l.id)
+    if (!was || was.form === 'none' || was.candidate >= all.length) return all
+    return [was.candidate, ...all.filter(i => i !== was.candidate)]
+  }
   const take = (l: LabelRequest, form: LabelForm, size: Size): boolean => {
-    for (let i = 0; i < l.candidates.length; i++) {
+    for (const i of order(l)) {
       const r = rectAt(l.candidates[i], size)
       if (l.bounds && !within(r, l.bounds)) continue
       if (free(r, l.id)) { placed.set(l.id, r); out.set(l.id, { form, rect: r, candidate: i }); return true }

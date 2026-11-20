@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Connection } from './types'
-import { arcControl, arcOf, arcPoint, arcThrough, distanceToSegment, trimCurve, canConnect, connectionBetween, connectionsOf, curveTangent, directionFrom, liveConnections, mapConnections, newConnection, otherEnd, reversed, stubDirections, withoutBend } from './location-connections'
-import { toImage, toScreen } from './location-map'
+import { arcControl, arcOf, arcPoint, arcThrough, distanceToSegment, trimCurve, canConnect, connectionBetween, connectionsOf, curveTangent, directionFrom, liveConnections, mapConnections, mapStubDirections, newConnection, otherEnd, reversed, screenDirection, stubDirections, withoutBend } from './location-connections'
+import { toImage, toScreen, type MapView, type Rotation } from './location-map'
 
 const loc = (id: string, more: { parentId?: string; mapPos?: { x: number; y: number } } = {}) => ({ id, name: id, ...more })
 const at = { x: 0.5, y: 0.5 }
@@ -162,5 +162,43 @@ describe('trimming a connection to the markers\' rims', () => {
 
   it('draws nothing between markers that touch', () => {
     expect(trimCurve({ x: 0, y: 0 }, { x: 15, y: 0 }, { x: 30, y: 0 }, 18)).toBeNull()
+  })
+})
+
+describe('stubs on a map: a property of the map, not of the view', () => {
+  const img = { w: 800, h: 400 }
+  const pin = { x: 0.9, y: 0.4 }
+  const angle = (d: { x: number; y: number }) => Math.atan2(d.y, d.x)
+  const shown = (rotation: Rotation, view: MapView) =>
+    mapStubDirections(pin, img, 2, [{ x: 0.5, y: 0.4 }]).map(d => screenDirection(pin, d, img, p => toScreen(p, img, rotation, view)))
+
+  it('points away from the image\'s centre, in its pixels, clear of the pin\'s lines', () => {
+    // A pin right of the centre: its stub points right, turned clear of nothing; a line leaving left doesn't move it.
+    const [right] = mapStubDirections(pin, img, 1, [{ x: 0.5, y: 0.4 }])
+    expect(right.x).toBeGreaterThan(0.9)
+    // Worked out in pixels, not 0-1 positions: on a wide image a pin at (0.75, 0.75) is nearer below than right.
+    const [d] = mapStubDirections({ x: 0.75, y: 0.75 }, img, 1)
+    expect(angle(d)).toBeCloseTo(Math.atan2(100, 200))
+  })
+
+  it('is the same for any pan or zoom', () => {
+    const base = shown(0, { scale: 1, x: 0, y: 0 })
+    for (const view of [{ scale: 1, x: 300, y: -120 }, { scale: 0.37, x: -50, y: 900 }, { scale: 4, x: 12, y: 7 }]) {
+      shown(0, view).forEach((d, i) => { expect(d.x).toBeCloseTo(base[i].x); expect(d.y).toBeCloseTo(base[i].y) })
+    }
+  })
+
+  it('turns with the map', () => {
+    const view = { scale: 0.5, x: 10, y: 20 }
+    const base = shown(0, view)
+    for (const rotation of [90, 180, 270] as Rotation[]) {
+      const turned = shown(rotation, view)
+      // A quarter turn clockwise turns each stub a quarter turn clockwise on the screen (y down).
+      turned.forEach((d, i) => {
+        const a = rotation * Math.PI / 180
+        expect(d.x).toBeCloseTo(base[i].x * Math.cos(a) - base[i].y * Math.sin(a))
+        expect(d.y).toBeCloseTo(base[i].x * Math.sin(a) + base[i].y * Math.cos(a))
+      })
+    }
   })
 })

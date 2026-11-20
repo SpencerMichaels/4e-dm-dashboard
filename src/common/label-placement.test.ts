@@ -95,3 +95,49 @@ describe('label placement in a crowd', () => {
     expect(p.rect.y + p.rect.h).toBeLessThanOrEqual(110)
   })
 })
+
+describe('label placement with hysteresis', () => {
+  // Two pins side by side (G20 and G21), whose labels can't both go under their markers.
+  const labels = [pin('g20', 100, 100, 90), pin('g21', 140, 100, 90)]
+  const obstacles = [marker('g20', 100, 100), marker('g21', 140, 100)]
+
+  it('keeps a label where it was while that place stays free, whatever the greedy order would pick', () => {
+    // Placed afresh, g20 doesn't get the place under its marker; but last frame it had it, and g21 another: both keep theirs.
+    expect(placeLabels(labels, obstacles).get('g20')!.candidate).not.toBe(0)
+    const before = new Map([
+      ['g21', { form: 'full' as const, rect: rectAt(labels[1].candidates[1], labels[1].full), candidate: 1 }],
+      ['g20', { form: 'full' as const, rect: rectAt(labels[0].candidates[0], labels[0].full), candidate: 0 }],
+    ])
+    const kept = placeLabels(labels, obstacles, before)
+    expect(kept.get('g21')!.candidate).toBe(1)
+    expect(kept.get('g20')!.candidate).toBe(0)
+    expect(overlaps(kept.get('g20')!.rect, kept.get('g21')!.rect)).toBe(false)
+    // And again, frame after frame: no flicker.
+    expect([...placeLabels(labels, obstacles, kept)]).toEqual([...kept])
+  })
+
+  it('moves a label once its place is taken', () => {
+    const before = new Map([['g20', { form: 'full' as const, rect: rectAt(labels[0].candidates[0], labels[0].full), candidate: 0 }]])
+    const block = { x: 40, y: 115, w: 120, h: 30 }
+    const p = placeLabels([labels[0]], [obstacles[0], block], before).get('g20')!
+    expect(p.candidate).not.toBe(0)
+    expect(overlaps(p.rect, block)).toBe(false)
+  })
+
+  it('is unchanged by a pan: every label keeps its offset from its pin', () => {
+    const at = [{ id: 'a', x: 100, y: 100 }, { id: 'b', x: 130, y: 110 }, { id: 'c', x: 115, y: 140 }, { id: 'd', x: 160, y: 95 }]
+    const place = (dx: number, dy: number, previous?: Map<string, ReturnType<typeof placeLabels> extends Map<string, infer P> ? P : never>) =>
+      placeLabels(at.map(p => pin(p.id, p.x + dx, p.y + dy, 80)), at.map(p => marker(p.id, p.x + dx, p.y + dy)), previous)
+    // Settled (a label whose full form found room only once the others had theirs takes it on the next frame).
+    let last = place(0, 0, place(0, 0))
+    expect([...place(0, 0, last)]).toEqual([...last])
+    for (const [dx, dy] of [[13.37, -7.1], [250.5, 80.25], [-999.9, 0.3]]) {
+      const now = place(dx, dy, last)
+      for (const p of at) {
+        expect(now.get(p.id)!.form).toBe(last.get(p.id)!.form)
+        expect(now.get(p.id)!.candidate).toBe(last.get(p.id)!.candidate)
+      }
+      last = now
+    }
+  })
+})

@@ -4,8 +4,8 @@
 
 import { forwardRef, useEffect, useLayoutEffect, useState } from 'react'
 import { rotatedSize, type MapView } from '@common/location-map'
-import { compareKeys, markerCandidates, placeLabels, type LabelRequest, type Obstacle, type Placement } from '@common/label-placement'
-import { useLabelSizes } from '../shared/label-layout'
+import { compareKeys, markerCandidates, type LabelRequest, type Obstacle, type Placement } from '@common/label-placement'
+import { useLabelPlacement, useLabelSizes } from '../shared/label-layout'
 import { useImage } from '../../hooks/use-image'
 import { Icon } from '../shared/Icon'
 import './location-map.css'
@@ -109,7 +109,8 @@ export function pinObstacles(p: PinLabel): Obstacle[] {
  * Where each pin's label goes on a map (@common/label-placement): under its marker if that's free, else above, right,
  * left or off centre; crowded, the key alone; with no room even for that, none (the tooltip and a hover show it). Pins
  * claim places in key order (then name), so labels don't jump between renders. Recomputed on every render, from the
- * pins' screen positions: zoom, pan, a resize or a turn places them afresh at screen size. `root` holds the labels.
+ * pins' screen positions at screen size, each label keeping its last place while that is still free (useLabelPlacement):
+ * a pan moves none, and a zoom, a resize or a turn moves only those that must. `root` holds the labels.
  */
 export function usePinLabels(root: () => HTMLElement | null | undefined, pins: readonly PinLabel[]): { placed: Map<string, Placement>; taken: Obstacle[] } {
   const sizes = useLabelSizes(root, '.map-pin-label[data-label]')
@@ -122,7 +123,7 @@ export function usePinLabels(root: () => HTMLElement | null | undefined, pins: r
     const full = { w: 2 * LABEL_PAD + key + (key && name ? LABEL_GAP : 0) + name, h: s.h }
     return [{ id: p.id, full, short: key ? { w: 2 * LABEL_PAD + key, h: s.h } : null, candidates: markerCandidates(p.at, MARKER_RADIUS), pinned: p.pinned }]
   })
-  const placed = placeLabels(requests, obstacles)
+  const placed = useLabelPlacement(requests, obstacles)
   const taken: Obstacle[] = [...obstacles.map(({ owner: _, ...o }) => o), ...[...placed.values()].filter(p => p.form !== 'none').map(p => p.rect)]
   return { placed, taken }
 }

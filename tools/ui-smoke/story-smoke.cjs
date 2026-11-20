@@ -859,6 +859,44 @@ app.whenReady().then(async () => {
     const framed = v => v.scale <= 1 && v.cards.every(c => c.l >= v.box.l && c.r <= v.box.r && c.t >= v.box.t && c.b <= v.box.b)
     const fitted = await graphView()
     if (!framed(fitted)) fail('Fit does not frame every card at scale 1 or less: ' + JSON.stringify(fitted))
+    // A stub's direction is the graph's, not the view's: a pan moves it with its card, its angle and its label beside
+    // its ring unchanged (frame by frame), and a zoom keeps its angle.
+    const stubGeom = () => js(() => {
+      const g = document.querySelector('.story-stub[data-id="nave-ossuary"]'), l = g.querySelector('.map-connection-line'), ring = g.querySelector('.map-connection-stub-end')
+      const box = document.querySelector('.story-graph').getBoundingClientRect(), label = document.querySelector('.story-stub-label[data-far="ossuary"]').getBoundingClientRect()
+      const cx = +ring.getAttribute('cx'), cy = +ring.getAttribute('cy')
+      return { angle: Math.atan2(+l.getAttribute('y2') - +l.getAttribute('y1'), +l.getAttribute('x2') - +l.getAttribute('x1')), ring: { x: cx, y: cy }, label: { dx: label.left - box.left - cx, dy: label.top - box.top - cy } }
+    })
+    {
+      const before = await stubGeom()
+      const g0 = await js(() => { const g = document.querySelector('.story-graph'); return { x: +g.dataset.x, y: +g.dataset.y } })
+      let prev = [0, 0]
+      for (const [dx, dy] of [[35, 20], [120, -60], [260, 140]]) {
+        const sx = dx - prev[0], sy = dy - prev[1]
+        prev = [dx, dy]
+        await js((dx, dy) => {
+          const g = document.querySelector('.story-graph'), r = g.getBoundingClientRect(), x = r.left + 6, y = r.bottom - 6
+          const ev = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 1, pointerId: 1, isPrimary: true })
+          g.dispatchEvent(ev('pointerdown', x, y))
+          window.dispatchEvent(ev('pointermove', x + dx / 2, y + dy / 2))
+          window.dispatchEvent(ev('pointermove', x + dx, y + dy))
+          window.dispatchEvent(ev('pointerup', x + dx, y + dy))
+        }, sx, sy)
+        await until((v, dx, dy) => { const g = document.querySelector('.story-graph'); return Math.abs(+g.dataset.x - v.x - dx) < 0.5 && Math.abs(+g.dataset.y - v.y - dy) < 0.5 }, 'the graph panned', g0, dx, dy)
+        await sleep(150)
+        const after = await stubGeom()
+        if (Math.abs(after.angle - before.angle) > 1e-3) fail(`Panning the graph swung a stub: ${before.angle} -> ${after.angle}`)
+        if (Math.abs(after.ring.x - before.ring.x - dx) > 0.5 || Math.abs(after.ring.y - before.ring.y - dy) > 0.5) fail('A stub\'s ring did not move with the pan')
+        if (Math.abs(after.label.dx - before.label.dx) > 0.5 || Math.abs(after.label.dy - before.label.dy) > 0.5) fail('Panning moved a stub\'s label off its ring: ' + JSON.stringify({ before: before.label, after: after.label }))
+      }
+      await screenshot('out/story-graph-stub-panned.png')
+      await js(() => document.querySelector('.story-graph [aria-label="Zoom out"]').click())
+      await sleep(150)
+      if (Math.abs((await stubGeom()).angle - before.angle) > 1e-3) fail('Zooming the graph swung a stub')
+      await js(() => document.querySelector('.story-graph [aria-label="Fit"]').click())
+      await until(s => Math.abs(+document.querySelector('.story-graph').dataset.scale - s) < 1e-6, 'Fit again', fitted.scale)
+      await sleep(150)
+    }
     if (Math.abs(fitted.cards[0].w - 150 * fitted.scale) > 1) fail(`A card is ${fitted.cards[0].w}px wide at scale ${fitted.scale}`)
     const zoomOut = () => js(() => document.querySelector('.story-graph [aria-label="Zoom out"]').click())
     for (let i = 0; i < 3; i++) { await zoomOut(); await sleep(50) }

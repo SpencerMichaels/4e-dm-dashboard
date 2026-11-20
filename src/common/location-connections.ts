@@ -94,9 +94,10 @@ const STUB_CLEAR = 0.6
 const angleBetween = (a: number, b: number) => { const d = Math.abs(a - b) % (2 * Math.PI); return d > Math.PI ? 2 * Math.PI - d : d }
 
 /**
- * The directions (unit vectors, screen axes) of `count` stubs from a pin at `at`: outward from the map box's `centre`
- * through the pin, toward its nearest side (straight up from the centre), each turned as little as it takes to keep
- * clear of the pin's lines (`avoid`, their angles) and its other stubs.
+ * The directions (unit vectors) of `count` stubs from a pin at `at`: outward from `centre` through the pin (straight up
+ * from the centre), each turned as little as it takes to keep clear of the pin's lines (`avoid`, their angles) and its
+ * other stubs. All in one space, never the view's (a pan or a zoom would swing them): a map's image pixels
+ * (`mapStubDirections`), the storyline's canvas.
  */
 export function stubDirections(at: { x: number; y: number }, centre: { x: number; y: number }, count: number, avoid: readonly number[] = []): { x: number; y: number }[] {
   const dx = at.x - centre.x, dy = at.y - centre.y
@@ -110,6 +111,27 @@ export function stubDirections(at: { x: number; y: number }, centre: { x: number
     taken.push(angle)
     return { x: Math.cos(angle), y: Math.sin(angle) }
   })
+}
+
+/**
+ * A map pin's stub directions, a property of the map, not of the view: worked out in the unturned image's pixels, away
+ * from the image's centre and clear of the pin's lines (`toward`: the image points, 0-1, each line leaves the pin
+ * toward: its other end, or a bent line's control point). Unit vectors in image pixels; `screenDirection` shows them,
+ * so they turn with the map and stay put under a pan or a zoom.
+ */
+export function mapStubDirections(pin: Pt, img: Size, count: number, toward: readonly Pt[] = []): Pt[] {
+  const px = (p: Pt) => ({ x: p.x * img.w, y: p.y * img.h })
+  const at = px(pin)
+  const avoid = toward.map(px).map(t => Math.atan2(t.y - at.y, t.x - at.x))
+  return stubDirections(at, { x: img.w / 2, y: img.h / 2 }, count, avoid)
+}
+
+/** A direction in image pixels at the image point `at` (0-1), as a unit vector on the screen (`project`: an image point's place there). */
+export function screenDirection(at: Pt, dir: Pt, img: Size, project: (pos: Pt) => Pt): Pt {
+  // One image pixel along it (the projection is affine, so any step gives the same direction).
+  const p = project(at), q = project({ x: at.x + dir.x / (img.w || 1), y: at.y + dir.y / (img.h || 1) })
+  const d = Math.hypot(q.x - p.x, q.y - p.y) || 1
+  return { x: (q.x - p.x) / d, y: (q.y - p.y) / d }
 }
 
 // ── Arcs ──
