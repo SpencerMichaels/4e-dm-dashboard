@@ -36,3 +36,6 @@ images/
 
 # The scraped compendium (WotC-derived): local input for the content pipeline, never committed
 /content/
+
+# Backups of the DM's app data (~/.config/4e-dm-dashboard) taken before installs or migrations, by date
+.backups/
