@@ -15,7 +15,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { EventLink, StoryEvent } from '@common/types'
-import { isOneShot, orderedArcs, partOwnName, partTitle, type PartInfo } from '@common/story'
+import { isOneShot, orderedArcs, partLevelsText, partOwnName, partTitle, type PartInfo } from '@common/story'
 import { canLinkEvents, eventsOfPart, frontier, linkedIds, storyOrder } from '@common/story-events'
 import { reversedLink } from '@common/story-graph'
 import { xpLevelUps } from '@common/rules/rewards'
@@ -106,7 +106,7 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
   const ahead = useMemo(() => new Set(frontier(events, links).map(e => e.id)), [events, links])
   // Where the XP planned so far reaches a level: every event with a Part, in story order, from the first level.
   const xpMarks = useMemo(() => {
-    const ordered = storyOrder(events.filter(e => e.partId && known.has(e.partId)), story.parts.map(p => p.part))
+    const ordered = storyOrder(events.filter(e => e.partId && known.has(e.partId)), story.parts.map((p, i) => ({ id: p.part.id, order: i })))
     const fightOf = new Map(encounters.filter(e => e.eventId).map(e => [e.eventId!, e.id]))
     return xpLevelUps(ordered, id => (xp[fightOf.get(id) ?? ''] ?? 0) / partySize, story.startLevel)
   }, [events, encounters, xp, story, partySize])
@@ -115,14 +115,13 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
   const selectLink = (id: string) => { setSelectedId(null); setSelectedLinkId(id); setPane({ kind: 'event' }); setNpc(null) }
   const up = () => setView(info ? { type: 'story', selectId: info.part.id } : { type: 'story' })
   const fail = (e: unknown) => setError(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
-  // A one-shot's + Part: the next level, in its Arc; the page becomes the ordinary one, still on this Part.
+  // A one-shot's + Part: a second Part after it, in its Arc; the page becomes the ordinary one, still on this Part.
   const addPart = async () => {
     if (!info) return
-    try { await window.api.story.addPart('end', info.part.arcId); setView({ type: 'story', partId: info.part.id }) } catch (e) { fail(e) }
+    try { await window.api.story.addPart(info.part.arcId ?? null); setView({ type: 'story', partId: info.part.id }) } catch (e) { fail(e) }
   }
   const oneShotMenu = (): MenuItem[] => !info ? [] : [
-    ...(story.nextLevel <= 30 ? [{ label: 'Part', icon: 'plus', className: 'story-one-shot-add-part', hint: `level ${story.nextLevel}`,
-      title: 'A second Part, at the next level: the Story page then lists its Parts', onSelect: () => void addPart() } as MenuItem] : []),
+    { label: 'Part', icon: 'plus', className: 'story-one-shot-add-part', title: 'A second Part: the Story page then lists its Parts', onSelect: () => void addPart() },
     { label: 'First level…', icon: 'flag', className: 'story-one-shot-level', hint: 'Double click', title: 'The level it is for', onSelect: () => setEditing('level') },
     { label: 'Designed for… PCs', icon: 'users', className: 'story-one-shot-size', hint: 'Double click', title: 'The party size it is designed for: budgets and difficulty use it', onSelect: () => setEditing('size') },
     ...(loose ? [{ label: 'Events in no Part', icon: 'arrow-right', separated: true, className: 'story-one-shot-no-part', hint: String(loose),
@@ -235,7 +234,7 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
             title="Double click to rename (its number comes from its place in the order)" onCommit={t => renamePart(info, t)} />
         : <span className="sb-name story-title">No part</span>}
       <span className="story-bar-right">
-        {info && <span className="story-bar-level" title="From its place in the order">Level {info.level}</span>}
+        {info && <span className="story-bar-level" title={`Entered at level ${info.level}`}>{partLevelsText(info)}</span>}
         <SizeMark />
       </span>
     </StoryBar>

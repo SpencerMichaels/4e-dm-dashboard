@@ -2,10 +2,12 @@
 // left (the page never scrolls; the box's table does) and the pane at the right. Two levels:
 // - the adventure's (`{ type: 'story' }`): its Parts as a table grouped by Arc (Level, Part, Events done / all,
 //   Encounters, Places its events link, a pin on the Part where the story is), "+ Arc" and "+ Part" over it, and a
-//   "No part" row while events in no Part remain. Click selects a Part (the pane shows it; with none, the adventure's
-//   pane), double click or Enter opens its storyline, right click its menu (Open, New Part before, Delete), Delete asks
-//   to delete it, Shift+drag moves it (where it lands sets its level and its Arc; an accent line shows where; Esc
-//   cancels). An Arc's name is edited in place by double click; a right click on it deletes it.
+//   "No part" row while events in no Part remain (Parts in no Arc, after an Arc was deleted, under "No Arc"). Click
+//   selects a Part (the pane shows it; with none, the adventure's pane), double click or Enter opens its storyline,
+//   right click its menu (Open, New Part before / after, Delete), Delete asks to delete it, Shift+drag moves it (into
+//   any Arc, anywhere: nothing is refused; an accent line shows where; Esc cancels). Parts carry no level: the Level
+//   column shows each one's derived entry level, or the levels it spans. An Arc's name is edited in place by double
+//   click; a right click on it deletes it (its Parts stay, in no Arc).
 // - a Part's, or the events in no Part (Storyline.tsx).
 // The sidebar's Story opens on the Part where the story is (storyPart), else on the Parts table. A one-shot (one Part,
 // isOneShot) has no Parts table: every way to the Story page opens its Part.
@@ -13,7 +15,7 @@
 // arrows move the selection; Esc steps back one thing at a time.
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { isOneShot, orderedArcs, levelShiftsOnDelete, partDropTarget, partTitle, type PartDropOver, type PartInfo } from '@common/story'
+import { isOneShot, orderedArcs, partDropTarget, partTitle, type PartDropOver, type PartInfo } from '@common/story'
 import { eventsOfPart, linkedByEvents, storyPart } from '@common/story-events'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
@@ -78,7 +80,7 @@ function PartsPage({ selectId }: { selectId?: string }) {
   const openPart = (id: string) => setView({ type: 'story', partId: id })
   const fail = (e: unknown) => setError(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
   const addPart = async () => {
-    try { const p = await window.api.story.addPart('end', arcList[arcList.length - 1]?.id) as { id: string }; select(p.id) } catch (e) { fail(e) }
+    try { const p = await window.api.story.addPart() as { id: string }; select(p.id) } catch (e) { fail(e) }
   }
   const addArc = async () => { try { const a = await window.api.story.addArc() as { id: string }; setRenamingArc(a.id) } catch (e) { fail(e) } }
 
@@ -107,7 +109,7 @@ function PartsPage({ selectId }: { selectId?: string }) {
     const up = () => {
       const d = dragRef.current, t = target()
       setDrag(null)
-      if (d && t) window.api.story.movePart(d.id, t.index, t.arcId).then(() => select(d.id), fail)
+      if (d && t) window.api.story.movePart(d.id, t.index, t.arcId ?? null).then(() => select(d.id), fail)
     }
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setDrag(null) } }
     window.addEventListener('pointermove', move)
@@ -134,7 +136,7 @@ function PartsPage({ selectId }: { selectId?: string }) {
       else return
       e.preventDefault()
     } else if (e.key === 'Enter' && selected && !t.closest('button, a')) { e.preventDefault(); openPart(selected.part.id) }
-    else if (e.key === 'Delete' && selected && story.parts.length > 1) { e.preventDefault(); setDeleting(selected) }
+    else if (e.key === 'Delete' && selected) { e.preventDefault(); setDeleting(selected) }
     else if (['j', 'k', 'ArrowDown', 'ArrowUp'].includes(e.key) && story.parts.length) {
       e.preventDefault()
       const i = story.parts.findIndex(p => p.part.id === selectedId)
@@ -157,20 +159,21 @@ function PartsPage({ selectId }: { selectId?: string }) {
   const partMenu = (id: string): MenuItem[] => {
     const info = story.byId(id)
     if (!info) return []
-    const first = story.parts[0]?.part.id === id
+    // Its place among its Arc's Parts (or those in no Arc), for a new Part beside it.
+    const siblings = story.parts.filter(p => (p.part.arcId ?? null) === (info.part.arcId ?? null))
+    const at = siblings.findIndex(p => p.part.id === id)
+    const insert = (index: number) => void window.api.story.addPart(info.part.arcId ?? null, index).then(p => select((p as { id: string }).id), fail)
     return [
       { label: 'Open', icon: 'arrow-right', hint: 'Enter', onSelect: () => openPart(id) },
-      ...(first && story.startLevel > 1 ? [{ label: 'New Part before', icon: 'plus', hint: `level ${story.startLevel - 1}`, className: 'story-menu-before',
-        onSelect: () => void window.api.story.addPart('start', info.part.arcId).then(p => select((p as { id: string }).id), fail) }] : []),
-      ...(story.parts.length > 1 ? [{ label: 'Delete', icon: 'trash', hint: 'Del', danger: true, separated: true, onSelect: () => setDeleting(info) } as MenuItem] : []),
+      { label: 'New Part before', icon: 'plus', className: 'story-menu-before', onSelect: () => insert(at) },
+      { label: 'New Part after', icon: 'plus', className: 'story-menu-after', onSelect: () => insert(at + 1) },
+      { label: 'Delete', icon: 'trash', hint: 'Del', danger: true, separated: true, onSelect: () => setDeleting(info) },
     ]
   }
   const arcMenu = (id: string): MenuItem[] => {
-    const i = arcList.findIndex(a => a.id === id)
-    const heir = arcList[i - 1] ?? arcList[i + 1]
     return [
       { label: 'Rename', icon: 'pencil', hint: 'Double click', onSelect: () => setRenamingArc(id) },
-      ...(heir ? [{ label: 'Delete', icon: 'trash', danger: true, separated: true, title: `Its Parts join ${heir.name}`, onSelect: () => void window.api.story.deleteArc(id).catch(fail) } as MenuItem] : []),
+      { label: 'Delete', icon: 'trash', danger: true, separated: true, title: 'Its Parts stay, in no Arc', onSelect: () => void window.api.story.deleteArc(id).catch(fail) },
     ]
   }
 
@@ -178,10 +181,39 @@ function PartsPage({ selectId }: { selectId?: string }) {
     <StoryBar>
       <span className="sb-name story-title">{adventure?.name ?? 'Adventure'}</span>
       <span className="story-bar-right">
-        <span className="story-bar-level" title="Its Parts' levels">{levelsText(story.startLevel, story.parts.length)}</span>
+        <span className="story-bar-level" title="The levels its story spans">{levelsText(story.startLevel, story.levels.maxLevel)}</span>
         <SizeMark />
       </span>
     </StoryBar>
+  )
+
+  const arcIds = new Set(arcList.map(a => a.id))
+  const noArc = story.parts.filter(p => !p.part.arcId || !arcIds.has(p.part.arcId))
+  const spanText = (list: PartInfo[]) => levelsText(Math.min(...list.map(p => p.minLevel)), Math.max(...list.map(p => p.maxLevel)))
+  const partRows = (list: PartInfo[]) => (
+    <div className="striped-rows">
+      {list.map(info => {
+        const r = rows.get(info.part.id)!
+        const id = info.part.id
+        return (
+          <div key={id} role="row" tabIndex={0} data-id={id} aria-selected={selectedId === id}
+            className={`story-row story-part-row${drag?.id === id ? ' dragging' : ''}${mark({ partId: id, after: false })}`}
+            title={partTitle(info)}
+            onClick={() => select(id)} onDoubleClick={() => openPart(id)}
+            onPointerDown={e => { if (e.shiftKey && e.button === 0) { e.preventDefault(); select(id); setDrag({ id, over: null }) } }}
+            onContextMenu={e => { e.preventDefault(); select(id); setMenu({ kind: 'part', id, x: e.clientX, y: e.clientY }) }}>
+            <span title={info.minLevel === info.maxLevel ? `Level ${info.level}` : `Entered at level ${info.level}; levels ${info.minLevel}-${info.maxLevel}`}>{info.minLevel === info.maxLevel ? info.level : `${info.minLevel}-${info.maxLevel}`}</span>
+            <span className="story-part-name">{partTitle(info)}</span>
+            <span className="story-part-events">{r.evs.length ? `${r.done} / ${r.evs.length}` : <span style={{ color: 'var(--muted)' }}>–</span>}</span>
+            <span className="story-part-fights">{r.fights || <span style={{ color: 'var(--muted)' }}>–</span>}</span>
+            <span className="story-part-places" title={r.places.join(', ') || undefined} style={{ color: 'var(--muted)' }}>
+              {r.places.length ? `${r.places.slice(0, 2).join(', ')}${r.places.length > 2 ? ` +${r.places.length - 2}` : ''}` : '–'}
+            </span>
+            <span>{now?.part.id === id && <span className="story-now story-part-now" title="Where the story is: its next event is in this Part"><Icon name="map-pin" label="Where the story is" /></span>}</span>
+          </div>
+        )
+      })}
+    </div>
   )
 
   const box = (
@@ -190,7 +222,7 @@ function PartsPage({ selectId }: { selectId?: string }) {
         <span className="story-box-count">{story.parts.length} {story.parts.length === 1 ? 'Part' : 'Parts'}</span>
         <span className="story-box-adds">
           <button className="btn btn-sm story-add-arc" onClick={() => void addArc()} title="A new Arc after the last (Shift+drag Parts into it)">+ Arc</button>
-          {story.nextLevel <= 30 && <button className="btn btn-sm story-add-part" onClick={() => void addPart()} title={`A new Part after the last, at level ${story.nextLevel}`}>+ Part</button>}
+          <button className="btn btn-sm story-add-part" onClick={() => void addPart()} title="A new Part after the last">+ Part</button>
         </span>
       </div>
       <div className="story-box-body" onClick={e => { if (!(e.target as HTMLElement).closest('.story-row, .story-arc-row')) select(null) }}>
@@ -206,34 +238,20 @@ function PartsPage({ selectId }: { selectId?: string }) {
                   <InPlaceText className="story-arc-name" value={arc.name} label="Arc name" title="Double click to rename" autoEdit={renamingArc === arc.id}
                     onEditEnd={() => setRenamingArc(null)} style={{ gridColumn: 'span 3' }}
                     onCommit={name => { if (name) void window.api.entity.save('arc', { ...arc, name, updatedAt: new Date().toISOString() } as unknown as Record<string, unknown>) }} />
-                  <span className="story-arc-levels" style={{ gridColumn: 'span 2' }}>{inArc.length ? levelsText(inArc[0].level, inArc.length) : 'No Parts'}</span>
+                  <span className="story-arc-levels" style={{ gridColumn: 'span 2' }}>{inArc.length ? spanText(inArc) : 'No Parts'}</span>
                 </div>
-                {inArc.length > 0 && <div className="striped-rows">
-                  {inArc.map(info => {
-                    const r = rows.get(info.part.id)!
-                    const id = info.part.id
-                    return (
-                      <div key={id} role="row" tabIndex={0} data-id={id} aria-selected={selectedId === id}
-                        className={`story-row story-part-row${drag?.id === id ? ' dragging' : ''}${mark({ partId: id, after: false })}`}
-                        title={partTitle(info)}
-                        onClick={() => select(id)} onDoubleClick={() => openPart(id)}
-                        onPointerDown={e => { if (e.shiftKey && e.button === 0) { e.preventDefault(); select(id); setDrag({ id, over: null }) } }}
-                        onContextMenu={e => { e.preventDefault(); select(id); setMenu({ kind: 'part', id, x: e.clientX, y: e.clientY }) }}>
-                        <span>{info.level}</span>
-                        <span className="story-part-name">{partTitle(info)}</span>
-                        <span className="story-part-events">{r.evs.length ? `${r.done} / ${r.evs.length}` : <span style={{ color: 'var(--muted)' }}>–</span>}</span>
-                        <span className="story-part-fights">{r.fights || <span style={{ color: 'var(--muted)' }}>–</span>}</span>
-                        <span className="story-part-places" title={r.places.join(', ') || undefined} style={{ color: 'var(--muted)' }}>
-                          {r.places.length ? `${r.places.slice(0, 2).join(', ')}${r.places.length > 2 ? ` +${r.places.length - 2}` : ''}` : '–'}
-                        </span>
-                        <span>{now?.part.id === id && <span className="story-now story-part-now" title="Where the story is: its next event is in this Part"><Icon name="map-pin" label="Where the story is" /></span>}</span>
-                      </div>
-                    )
-                  })}
-                </div>}
+                {inArc.length > 0 && partRows(inArc)}
               </Fragment>
             )
           })}
+          {noArc.length > 0 && <>
+            <div className="story-arc-row story-no-arc" role="row">
+              <span />
+              <span className="story-arc-name" style={{ gridColumn: 'span 3', color: 'var(--muted)' }} title="Parts whose Arc was deleted: Shift+drag one into an Arc">No Arc</span>
+              <span className="story-arc-levels" style={{ gridColumn: 'span 2' }}>{spanText(noArc)}</span>
+            </div>
+            {partRows(noArc)}
+          </>}
           {loose.length > 0 && (
             <div className="story-row story-no-part" role="row" tabIndex={0} title="Events in no Part (from places that had none): double click to see them"
               onDoubleClick={() => setView({ type: 'story', noPart: true })} onKeyDown={e => { if (e.key === 'Enter') setView({ type: 'story', noPart: true }) }}>
@@ -269,28 +287,22 @@ function PartsPage({ selectId }: { selectId?: string }) {
   </>
 }
 
-/** Delete a Part: its events go under No part, its other content to the Part taking its level, the later Parts down a level. */
+/** Delete a Part: its events, and the places, encounters, quests and treasure that named it, are left in no Part. */
 function DeletePartDialog({ info, onClose, onDelete }: { info: PartInfo; onClose: () => void; onDelete: () => void }) {
-  const story = useStory()
   const events = useAdventureStore(s => s.events)
+  const locations = useAdventureStore(s => s.locations)
   const evs = eventsOfPart(events, info.part.id).length
-  const shifts = levelShiftsOnDelete(story, info.part.id)
-  const i = story.parts.findIndex(p => p.part.id === info.part.id)
-  const heir = story.parts[i + 1] ?? story.parts[i - 1]
+  const places = locations.filter(l => l.partId === info.part.id).length
   return (
     <Modal title={`Delete ${partTitle(info)}?`} onClose={onClose} maxWidth={460} footer={<>
       <button className="btn" onClick={onClose}>Cancel</button>
       <button className="btn btn-danger story-delete-part" autoFocus onClick={onDelete}>Delete</button>
     </>}>
       <div className="story-delete-part-body" style={{ lineHeight: 1.5 }}>
-        {evs > 0 && <p style={{ margin: '0 0 6px' }}>Its {evs === 1 ? 'event goes' : `${evs} events go`} under No part.</p>}
-        {heir && <p style={{ margin: '0 0 6px' }}>Its places, quests and treasure go to {partTitle(heir)}{shifts.length ? `, which takes level ${info.level}` : ''}.</p>}
-        {shifts.length > 0 && <>
-          <p style={{ margin: 0 }}>The Parts after it move down a level, with their encounters, quests and treasure:</p>
-          <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
-            {shifts.map(s => <li key={s.info.part.id} className="story-level-shift">{partTitle(s.info)}: level {s.from} → {s.to}</li>)}
-          </ul>
-        </>}
+        <p style={{ margin: 0 }}>
+          {evs > 0 ? `Its ${evs === 1 ? 'event goes' : `${evs} events go`} under No part` : 'It has no events'}{places > 0 ? `, and ${places === 1 ? 'the place' : `the ${places} places`} in it keep no Part` : ''}.
+          {info.part.levelMark != null && ` Its mark (level ${info.part.levelMark} from here) goes with it.`}
+        </p>
       </div>
     </Modal>
   )

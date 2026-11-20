@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { EventLink, Part, StoryEvent } from './types'
 import { byNumber, canLinkEvents, eventsAt, linkedByEvents, newEventLink, eventsOfPart, frontier, incomingEvents, linkedIds, linksOfEvent, nextEventNumber, repointLinks, storyOrder, storyPart, unlinkFromEvent } from './story-events'
 import { encounterPart, storyOf, treasurePart } from './story'
-import { encounterFrame, treasureFrame } from './rules/rewards'
+import { storyLevels } from './story-levels'
 
 const ev = (id: string, partId: string | undefined, number: string, more: Partial<StoryEvent> = {}): StoryEvent =>
   ({ id, partId, number, name: id, notes: '', createdAt: '', updatedAt: '', ...more })
@@ -103,15 +103,17 @@ describe('an event\'s encounter and treasure take its Part', () => {
     expect(encounterPart({ eventId: 'loose', partId: 'p1' }, locations, events)).toBeUndefined()
     // Its event gone: its place's, else its own.
     expect(encounterPart({ eventId: 'gone', locationId: 'chapel' }, locations, events)).toBe('p1')
-    expect(encounterFrame({ eventId: 'ambush' }, story, locations, events)).toBe(4)
-    expect(encounterFrame({ eventId: 'loose' }, story, locations, events)).toBeUndefined()
+    const levels = storyLevels({ adventure: { startLevel: 3 }, parts: [part('p1', 0), { ...part('p2', 1), levelMark: 4 }], locations, events })
+    expect(levels.encounter({ eventId: 'ambush' }).level).toBe(4)
+    expect(levels.encounter({ eventId: 'loose' })).toEqual({ level: 3, source: { kind: 'start' } })
   })
 
   it('reads a treasure\'s Part through its quest, then its event', () => {
     expect(treasurePart({ eventId: 'ambush', partId: 'p1' }, locations, quests, events)).toBe('p2')
     expect(treasurePart({ questId: 'q', eventId: 'ambush' }, locations, quests, events)).toBe('p1')
-    expect(treasureFrame({ eventId: 'ambush' }, story, locations, quests, events)).toBe(4)
-    expect(treasureFrame({ eventId: 'gone', partId: 'p1' }, story, locations, quests, events)).toBe(3)
+    const levels = storyLevels({ adventure: { startLevel: 3 }, parts: [part('p1', 0), { ...part('p2', 1), levelMark: 4 }], locations, events, quests })
+    expect(levels.treasure({ eventId: 'ambush' }).level).toBe(4)
+    expect(levels.treasure({ eventId: 'gone', partId: 'p1' }).level).toBe(3)
   })
 })
 

@@ -262,22 +262,20 @@ function OwnConnections({ id, onAdd }: { id: string; onAdd: () => void }) {
 }
 
 /**
- * The Treasure section's subheader: the treasure budget of this place's Part's level, as the Rewards page counts it (its
- * plan: DMG parcels, RC rolls, or the DMG budget when free), and this location's part of it: its treasure at that
- * level, magic items and currency as `treasureShare` counts them (consumables and items at or below the level count as
- * currency, at their price). Treasure here at other levels (a place without a Part keeps each treasure's own) is left
- * out, and counted after.
+ * The Treasure section's subheader: the treasure budget of this place's derived level (@common/story-levels), as the
+ * Rewards page counts it (its level plan: DMG parcels, RC rolls, or the DMG budget when free), and this location's part
+ * of it: its treasure at that level, magic items and currency as `treasureShare` counts them (consumables and items at
+ * or below the level count as currency, at their price). Treasure here at other levels is left out, and counted after.
  */
 function TreasureSummary({ locationId }: { locationId: string }) {
   const frames = useFrames()
   const treasures = useAdventureStore(s => s.treasures)
   const itemFacts = useItemFacts()
   const { placeOf, frameOf } = usePlaces()
-  const part = frames.placePart(locationId)
-  if (!part) return null
-  const level = part.level
+  const level = frames.placeLevel(locationId)
+  const plan = useAdventureStore(s => s.levelPlans.find(p => p.level === level))
   const facts = (t: Treasure) => t.item ? itemFacts(t.item) : undefined
-  const { budget } = levelTreasure(level, part.part, treasures, frames.partySize, facts, t => !!placeOf(t), frameOf)
+  const { budget } = levelTreasure(level, plan, treasures, frames.partySize, facts, t => !!placeOf(t), frameOf)
   const here = treasures.filter(t => t.locationId === locationId)
   const atLevel = here.filter(t => frameOf(t) === level)
   const shares = atLevel.map(t => treasureShare(t, facts(t), level))

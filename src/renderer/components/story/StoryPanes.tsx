@@ -4,7 +4,7 @@
 // edited in place, its level, the places and NPCs its events link, its quests, its treasure plan).
 
 import type { PartInfo } from '@common/story'
-import { designedPartySize, partTitle, partOwnName } from '@common/story'
+import { designedPartySize, partLevelsText, partTitle, partOwnName } from '@common/story'
 import { eventsOfPart, linkedByEvents, storyPart } from '@common/story-events'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
@@ -23,8 +23,8 @@ import { Chips, Fact } from './EventPane'
 const pcs = (n: number) => `${n} ${n === 1 ? 'PC' : 'PCs'}`
 
 /** "Levels 1-4" (one level: "Level 3"). */
-export function levelsText(start: number, count: number) {
-  return count <= 1 ? `Level ${start}` : `Levels ${start}-${start + count - 1}`
+export function levelsText(min: number, max: number) {
+  return max <= min ? `Level ${min}` : `Levels ${min}-${max}`
 }
 
 /**
@@ -64,7 +64,7 @@ export function AdventurePane() {
     <div className="stat-block-4e location-summary story-adventure-pane" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
       <div className="sb-header" style={{ gap: 6 }}>
         <span className="sb-name">{adventure?.name ?? 'Adventure'}</span>
-        <span style={{ marginLeft: 'auto', fontWeight: 'normal', fontSize: 'var(--font-size-xs)', whiteSpace: 'nowrap' }}>{levelsText(story.startLevel, story.parts.length)}</span>
+        <span style={{ marginLeft: 'auto', fontWeight: 'normal', fontSize: 'var(--font-size-xs)', whiteSpace: 'nowrap' }}>{levelsText(story.startLevel, story.levels.maxLevel)}</span>
       </div>
       <div className="location-facts-lines">
         <Fact kind="size" icon="users" label="Party size">
@@ -74,8 +74,8 @@ export function AdventurePane() {
         </Fact>
         <Fact kind="start" icon="flag" label="First level">
           Starts at level&nbsp;<InPlaceText className="story-start-level" value={String(story.startLevel)} label="First level"
-            title="The first Part's level; every Part moves with it (double click to change)"
-            onCommit={t => { const n = Math.round(Number(t)); if (n >= 1 && n + story.parts.length - 1 <= 30) void window.api.adventure.update({ startLevel: n }) }} />
+            title="Where the story starts, until a level mark says otherwise (double click to change)"
+            onCommit={t => { const n = Math.round(Number(t)); if (n >= 1 && n <= 30) void window.api.adventure.update({ startLevel: n }) }} />
         </Fact>
         <Fact kind="now" icon="map-pin" label="Where the story is: the Part of its next event">
           {now
@@ -114,7 +114,7 @@ export function PartPane({ info, onOpen, onPopout, oneShot }: { info: PartInfo; 
           {onOpen && <button className="sb-icon-btn story-part-open" onClick={onOpen} aria-label="Open its storyline" title="Open its storyline (Enter, or double click)"><Icon name="arrow-right" /></button>}
         </span>}
         <span className="story-part-level" style={{ marginLeft: 'auto', fontWeight: 'normal', fontSize: 'var(--font-size-xs)', whiteSpace: 'nowrap' }}
-          title="From its place in the order">Level {info.level}</span>
+          title={`Entered at level ${info.level}`}>{partLevelsText(info)}</span>
       </div>
       <Description className="location-summary-prose story-part-notes" value={part.notes ?? ''} onChange={notes => void savePart({ ...latestPart(part.id) ?? part, notes })}
         empty="No notes" label="Notes" placeholder="What this Part is about. @ links places, NPCs, events…" />

@@ -56,7 +56,7 @@ export function EventConnectPicker({ from, onDone }: { from: StoryEvent; onDone:
   const story = useStory()
   const [search, setSearch] = useState('')
   const [pick, setPick] = useState<string | null>(null)
-  const all = useMemo(() => storyOrder(events.filter(e => e.id !== from.id), story.parts.map(p => p.part)), [events, from.id, story])
+  const all = useMemo(() => storyOrder(events.filter(e => e.id !== from.id), story.parts.map((p, i) => ({ id: p.part.id, order: i }))), [events, from.id, story])
   const q = search.trim().toLowerCase()
   const rows = q ? all.filter(e => eventLabel(e).toLowerCase().includes(q)) : all
   const linked = (id: string) => links.some(l => l.a === from.id && l.b === id)

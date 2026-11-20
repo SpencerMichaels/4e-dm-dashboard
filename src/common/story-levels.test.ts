@@ -7,7 +7,7 @@ import { byNumber, levelSourceText, readingOrder, storyLevels, type StoryLevelsI
 
 const at = '2026-11-20T00:00:00.000Z'
 const arc = (id: string, order: number, extra: Partial<Arc> = {}): Arc => ({ id, name: id, order, createdAt: at, updatedAt: at, ...extra })
-const part = (id: string, order: number, arcId: string | undefined = 'a1', extra: Partial<Part> = {}): Part =>
+const part = (id: string, order: number, arcId: string | null = 'a1', extra: Partial<Part> = {}): Part =>
   ({ id, ...(arcId && { arcId }), name: id, order, createdAt: at, updatedAt: at, ...extra }) as Part
 const event = (id: string, partId: string | undefined, number: string, extra: Partial<StoryEvent> = {}): StoryEvent =>
   ({ id, ...(partId && { partId }), number, name: id, notes: '', createdAt: at, updatedAt: at, ...extra })
@@ -34,7 +34,7 @@ describe('story levels: a 4th-level module in one Arc and two Parts, no marks', 
     for (const map of [L.events, L.places, L.encounters, L.quests, L.treasures]) for (const d of map.values()) expect(d).toMatchObject({ level: 4, source: { kind: 'start' } })
     expect([...L.parts.values()].map(p => [p.entry.level, p.min, p.max, p.number])).toEqual([[4, 4, 4, 1], [4, 4, 4, 2]])
     expect(L.arcs.get('a1')?.start.level).toBe(4)
-    expect(L.maxLevel).toBe(4)
+    expect([L.minLevel, L.maxLevel]).toEqual([4, 4])
     expect(L.warnings).toEqual([])
   })
 
@@ -180,7 +180,7 @@ describe('story levels: Arcs, Parts in none, marks on Parts', () => {
     const L = storyLevels({
       adventure: { startLevel: 1 },
       arcs: [arc('b1', 0, { endLevel: 5 }), arc('b2', 1), arc('b3', 2)],
-      parts: [part('x', 0, 'b1', { levelMark: 3 }), part('y', 0, 'b2'), part('z', 0, 'b3', { levelMark: 7 }), part('loose', 0, undefined)],
+      parts: [part('x', 0, 'b1', { levelMark: 3 }), part('y', 0, 'b2'), part('z', 0, 'b3', { levelMark: 7 }), part('loose', 0, null)],
     })
     expect(L.parts.get('x')?.entry).toEqual({ level: 3, source: { kind: 'part', partId: 'x' } })
     expect(L.parts.get('y')?.entry).toEqual({ level: 5, source: { kind: 'arc', arcId: 'b1' } })
@@ -193,6 +193,7 @@ describe('story levels: Arcs, Parts in none, marks on Parts', () => {
   it('warns for a Part mark or an Arc end lower than the level in effect', () => {
     const L = storyLevels({ adventure: { startLevel: 4 }, arcs: [arc('b1', 0, { endLevel: 3 })], parts: [part('x', 0, 'b1', { levelMark: 2 })] })
     expect(L.parts.get('x')?.entry.level).toBe(2)
+    expect([L.minLevel, L.maxLevel]).toEqual([2, 4])
     expect(L.warnings.map(w => [w.on, w.id])).toEqual([['part', 'x']])
     const end = storyLevels({ adventure: { startLevel: 4 }, arcs: [arc('b1', 0, { endLevel: 3 })], parts: [] })
     expect(end.warnings.map(w => [w.on, w.id, w.inEffect])).toEqual([['arc', 'b1', 4]])
@@ -220,7 +221,7 @@ describe('story levels: Arcs, Parts in none, marks on Parts', () => {
 
 describe('story levels: order and text', () => {
   it('reads Parts by Arc order, then their own', () => {
-    expect(readingOrder([part('a', 0, 'late'), part('b', 1, 'early'), part('c', 0, 'early'), part('d', 0, undefined)], [arc('late', 1), arc('early', 0)]).map(p => p.id)).toEqual(['c', 'b', 'a', 'd'])
+    expect(readingOrder([part('a', 0, 'late'), part('b', 1, 'early'), part('c', 0, 'early'), part('d', 0, null)], [arc('late', 1), arc('early', 0)]).map(p => p.id)).toEqual(['c', 'b', 'a', 'd'])
   })
   it('numbers events "2" < "2a" < "10"', () => {
     expect([event('x', 'p', '10'), event('y', 'p', '2a'), event('z', 'p', '2')].sort(byNumber).map(e => e.number)).toEqual(['2', '2a', '10'])

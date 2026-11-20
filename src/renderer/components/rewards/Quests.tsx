@@ -1,4 +1,4 @@
-// Quests: an XP (and treasure) reward for reaching a goal, at their Part's level. Their XP comes from their kind
+// Quests: an XP (and treasure) reward for reaching a goal, at their derived level (@common/story-levels). Their XP comes from their kind
 // and level (`questXp`: Minor shares one monster's XP, Moderate gives each PC half a monster's, Major a whole
 // one's). Listed in their Part's pane on the Story page (not on locations: a quest is rarely tied to one place); each row's
 // reward treasure opens under it (the same treasure records, placed on the quest).
@@ -23,7 +23,7 @@ const xpEach = (kind: QuestKind, level: number, size: number) => Math.round(ques
  */
 export function QuestSection({ partId, level, header }: { partId: string; level: number; header?: (add: () => void) => React.ReactNode }) {
   const quests = useAdventureStore(s => s.quests)
-  const { partySize } = useFrames()
+  const { partySize, questFrame } = useFrames()
   const shown = quests
     .filter(q => q.partId === partId)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
@@ -35,7 +35,7 @@ export function QuestSection({ partId, level, header }: { partId: string; level:
         <b className="sb-label">Quests</b>
         <button className="btn btn-sm" onClick={add} title="A quest: XP and treasure for reaching its goal (DMG p. 122)">+ Quest</button>
       </div>}
-      {shown.map(q => <QuestRow key={q.id} quest={q} level={level} partySize={partySize} />)}
+      {shown.map(q => <QuestRow key={q.id} quest={q} level={questFrame(q)} partySize={partySize} />)}
       {shown.length === 0 && <div style={{ ...small, color: 'var(--muted)', padding: '2px var(--space-2)' }}>No quests in this Part.</div>}
     </div>
   )

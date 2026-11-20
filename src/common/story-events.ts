@@ -6,6 +6,10 @@
 
 import type { EventLink, Location, PlayerCharacter, StoryEvent } from './types'
 import { orderedParts, type PartInfo, type Story } from './story'
+
+/** Parts and Arcs as story order reads them (reading order: Arc order, then Part order). */
+type PartOrder = { id: string; order: number; arcId?: string }
+type ArcOrder = { id: string; order: number }
 import { partyLocation } from './location-map'
 import { byNumber } from './story-levels'
 
@@ -24,11 +28,11 @@ export function eventsOfPart<E extends Pick<StoryEvent, 'partId' | 'number' | 'n
 }
 
 /**
- * Every event in story order: by its Part's place in the order (the "No part" events last), then by number. Parts are
- * given as `{ id, order }` records.
+ * Every event in story order: by its Part's place in reading order (the "No part" events last), then by number. Parts
+ * are given as `{ id, order, arcId }` records, ordered by `arcs`.
  */
-export function storyOrder<E extends Pick<StoryEvent, 'partId' | 'number' | 'name'>>(events: readonly E[], parts: readonly { id: string; order: number }[]): E[] {
-  const rank = new Map(orderedParts(parts).map((p, i) => [p.id, i]))
+export function storyOrder<E extends Pick<StoryEvent, 'partId' | 'number' | 'name'>>(events: readonly E[], parts: readonly PartOrder[], arcs: readonly ArcOrder[] = []): E[] {
+  const rank = new Map(orderedParts(parts, arcs).map((p, i) => [p.id, i]))
   const r = (e: E) => (e.partId && rank.has(e.partId) ? rank.get(e.partId)! : Infinity)
   return [...events].sort((a, b) => r(a) - r(b) || byNumber(a, b))
 }
@@ -49,7 +53,8 @@ export function frontier<E extends Pick<StoryEvent, 'id' | 'done' | 'when'>>(eve
  * numbers). Undefined when every such event is done, or sits in no Part.
  */
 export function storyPart<P extends { id: string; order: number }>(story: Story<P>, events: readonly StoryEvent[], links: readonly Pick<EventLink, 'a' | 'b'>[]): PartInfo<P> | undefined {
-  const first = storyOrder(frontier(events, links).filter(e => !e.when?.trim()), story.parts.map(p => p.part))[0]
+  // The story's Parts are in reading order already: their index is their rank.
+  const first = storyOrder(frontier(events, links).filter(e => !e.when?.trim()), story.parts.map((p, i) => ({ id: p.part.id, order: i })))[0]
   return story.byId(first?.partId)
 }
 
@@ -68,8 +73,8 @@ export function linkedIds(markdown: string | undefined, kind: string): string[] 
 export const linksTo = (markdown: string | undefined, kind: string, id: string): boolean => linkedIds(markdown, kind).includes(id)
 
 /** The events whose notes link the place `locationId` (where they may happen), in storyline order within each Part. */
-export function eventsAt<E extends Pick<StoryEvent, 'notes' | 'partId' | 'number' | 'name'>>(events: readonly E[], locationId: string, parts: readonly { id: string; order: number }[] = []): E[] {
-  return storyOrder(events.filter(e => linksTo(e.notes, 'location', locationId)), parts)
+export function eventsAt<E extends Pick<StoryEvent, 'notes' | 'partId' | 'number' | 'name'>>(events: readonly E[], locationId: string, parts: readonly PartOrder[] = [], arcs: readonly ArcOrder[] = []): E[] {
+  return storyOrder(events.filter(e => linksTo(e.notes, 'location', locationId)), parts, arcs)
 }
 
 /** A note with every link to `fromKind:id` made a link to `toKind:id` (the text is kept). */
@@ -109,11 +114,11 @@ export const newEventLink = (id: string, a: string, b: string, at: string): Even
  * The first place a frontier event links (its notes' first location link that still exists): the frontier events
  * without a When first, in story order (they say where the story is), then those with one. Undefined when none links one.
  */
-export function frontierPlace(events: readonly StoryEvent[], links: readonly Pick<EventLink, 'a' | 'b'>[], parts: readonly { id: string; order: number }[],
-  locations: readonly { id: string }[]): string | undefined {
+export function frontierPlace(events: readonly StoryEvent[], links: readonly Pick<EventLink, 'a' | 'b'>[], parts: readonly PartOrder[],
+  locations: readonly { id: string }[], arcs: readonly ArcOrder[] = []): string | undefined {
   const known = new Set(locations.map(l => l.id))
   const ahead = frontier(events, links)
-  const ordered = [...storyOrder(ahead.filter(e => !e.when?.trim()), parts), ...storyOrder(ahead.filter(e => !!e.when?.trim()), parts)]
+  const ordered = [...storyOrder(ahead.filter(e => !e.when?.trim()), parts, arcs), ...storyOrder(ahead.filter(e => !!e.when?.trim()), parts, arcs)]
   for (const e of ordered) for (const id of linkedIds(e.notes, 'location')) if (known.has(id)) return id
   return undefined
 }
@@ -123,6 +128,6 @@ export function frontierPlace(events: readonly StoryEvent[], links: readonly Pic
  * links (`frontierPlace`), else the top level (undefined).
  */
 export function locationsStart(locations: readonly Location[], pcs: readonly PlayerCharacter[], events: readonly StoryEvent[],
-  links: readonly Pick<EventLink, 'a' | 'b'>[], parts: readonly { id: string; order: number }[]): string | undefined {
-  return partyLocation(locations, pcs) ?? frontierPlace(events, links, parts, locations)
+  links: readonly Pick<EventLink, 'a' | 'b'>[], parts: readonly PartOrder[], arcs: readonly ArcOrder[] = []): string | undefined {
+  return partyLocation(locations, pcs) ?? frontierPlace(events, links, parts, locations, arcs)
 }

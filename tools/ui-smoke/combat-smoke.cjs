@@ -81,7 +81,7 @@ app.whenReady().then(async () => {
     const adventureId = await js(async () => { const c = await window.api.adventure.create('Combat smoke'); await window.api.adventure.open(c.id); return c.id })
     await sleep(800)
     // A new adventure starts with one Part at level 1, designed for five PCs: this one is for the hero alone, from level 4.
-    const partId = await js(async () => { await window.api.adventure.update({ startLevel: 4, partySize: 1 }); const parts = await window.api.entity.list('part'); return parts.length === 1 && parts[0].name === 'Level 1' ? parts[0].id : null })
+    const partId = await js(async () => { await window.api.adventure.update({ startLevel: 4, partySize: 1 }); const parts = await window.api.entity.list('part'); return parts.length === 1 && parts[0].name === '' ? parts[0].id : null })
     if (!partId) throw new Error('A new adventure does not start with one Part')
     await js((e, h) => Promise.all([window.api.entity.save('encounter', e), window.api.entity.save('player-character', h)]), encounter, hero)
     // The hero's sheet comes from a Character Builder save.
@@ -536,7 +536,7 @@ app.whenReady().then(async () => {
     await until(() => [...document.querySelectorAll('.level-encounter-row')].some(r => r.textContent.includes('Smoke Vault') && r.querySelector('.level-encounter-place')?.textContent === 'Smoke Vault'), "the Part's encounters with their places")
     const fights = await js(() => document.querySelectorAll('.level-encounter-row').length)
     const encCell = await cell('.rewards-cell-encounters')
-    if (encCell.text !== `0 / ${fights}` || encCell.title !== `0 of the ${fights} ${fights === 1 ? 'encounter' : 'encounters'} planned in Part 1 done`) throw new Error('The encounters cell is wrong: ' + JSON.stringify(encCell))
+    if (encCell.text !== `0 / ${fights}` || encCell.title !== `0 of the ${fights} ${fights === 1 ? 'encounter' : 'encounters'} planned at level 4 done`) throw new Error('The encounters cell is wrong: ' + JSON.stringify(encCell))
     // XP per PC (one PC): the vault's fight with the bridge challenge's 525, against the 1,750 XP from level 4 to 5 (PHB p. 29).
     const fightXp = (await js(() => window.api.combat.encounterXp()))['smoke-fight'] + 525
     const xpOf = want => until((w) => { const b = document.querySelector('.rewards-level-row[aria-selected="true"] .rewards-xp'); return b && `${b.dataset.earned}/${b.dataset.planned}/${b.dataset.need}` === w }, 'XP per PC ' + want, want)
@@ -613,7 +613,8 @@ app.whenReady().then(async () => {
     await js(() => { window.__random = Math.random; Math.random = () => 0.999 })
     await js(() => [...document.querySelectorAll('.story-part-treasure button')].find(b => b.textContent.trim() === 'Roll').click())
     await until(() => document.querySelectorAll('.story-part-treasure .treasure-slot[data-slot^="rc:"]').length > 0, 'the rolled slots')
-    const plan = (await js(id => window.api.entity.get('part', id), partId))
+    // The plan is level 4's (levels/4.json), shared by the Parts at that level.
+    const plan = await js(() => window.api.entity.get('level', '4'))
     await js(() => { Math.random = window.__random })
     if (plan?.treasure?.mode !== 'rc' || plan.treasure.rolled?.length !== 20 || plan.treasure.rolled.some(s => s.kind === 'item' ? s.itemLevel !== 8 || s.rarity !== 'rare' : s.gp !== 5 * 6 * 10 + 3 * 100 + 2 * 250)) throw new Error('The rolled plan was not saved: ' + JSON.stringify(plan))
     // Seven from before the roll and the quest's reward (at this level, outside the slots).

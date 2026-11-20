@@ -1,10 +1,10 @@
 // Experience by level frame. A character needs the Character Advancement table's total XP to reach
 // each level (PHB p. 29, RC p. 85, the same numbers); each PC earns its share of an encounter's XP.
-// Encounters, quests and treasure are planned for a party level (their level frame): their Part's level
-// (@common/story), for the party size the adventure is designed for.
+// Encounters, quests and treasure are planned for a party level (their level frame): their derived level
+// (@common/story-levels: `levels.encounter(e)`, `levels.quest(q)`, `levels.treasure(t)`), for the party size the
+// adventure is designed for.
 
-import type { Encounter, EncounterChallenge, Location, Quest, QuestKind, Treasure } from '../types'
-import { encounterPart, treasurePart, type EventParts, type Story } from '../story'
+import type { Encounter, EncounterChallenge, QuestKind } from '../types'
 import type { ChallengeSkill, SkillChallenge } from '@kit'
 import { dcTable } from './benchmarks'
 import { monsterXp } from '@kit'
@@ -18,23 +18,6 @@ export const ADVANCEMENT_XP: Record<number, number> = {
 
 /** XP a character earns from reaching `level` to reaching the next; undefined at 30. */
 export const xpToNextLevel = (level: number): number | undefined => level >= 30 ? undefined : ADVANCEMENT_XP[level + 1] - ADVANCEMENT_XP[level]
-
-type Places = readonly Pick<Location, 'id' | 'parentId' | 'partId'>[]
-type Parts = Pick<Story<{ id: string; order: number }>, 'byId'>
-
-/** The level an encounter is planned for: its Part's (its event's, else its place's, else its own); undefined with no Part. */
-export const encounterFrame = (e: Pick<Encounter, 'locationId' | 'partId' | 'eventId'>, story: Parts, locations: Places, events: EventParts = []): number | undefined =>
-  story.byId(encounterPart(e, locations, events))?.level
-
-/** A quest's level: its Part's; undefined when its Part is gone. */
-export const questFrame = (q: Pick<Quest, 'partId'>, story: Parts): number | undefined => story.byId(q.partId)?.level
-
-/**
- * A treasure's level frame, the level whose budget it counts toward: its Part's (its quest's, else its event's, else
- * its place's, else its own); undefined with no Part.
- */
-export const treasureFrame = (t: Pick<Treasure, 'questId' | 'locationId' | 'partId' | 'eventId'>, story: Parts, locations: Places, quests: readonly Pick<Quest, 'id' | 'partId'>[], events: EventParts = []): number | undefined =>
-  story.byId(treasurePart(t, locations, quests, events))?.level
 
 export const QUEST_KIND_LABELS: Record<QuestKind, string> = { minor: 'Minor', moderate: 'Moderate', major: 'Major' }
 

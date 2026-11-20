@@ -138,7 +138,7 @@ export const ENTITY_KINDS: EntityKind[] = [
     undefined, e => encounterName(e, holdersNow())),
   // A story event: its Part and the start of its notes on its card; it opens on the Story page.
   adventureKind<StoryEvent>('event', 'event', 'events',
-    ev => { const s = useAdventureStore.getState(); const p = storyOf(s.adventure, s.parts).byId(ev.partId); return { name: ev.name, imageId: ev.bannerImageId, detail: p ? partTitle(p) : 'No part', excerpt: markdownExcerpt(ev.notes ?? '') } },
+    ev => { const s = useAdventureStore.getState(); const p = storyOf(s.adventure, s.parts, { arcs: s.arcs }).byId(ev.partId); return { name: ev.name, imageId: ev.bannerImageId, detail: p ? partTitle(p) : 'No part', excerpt: markdownExcerpt(ev.notes ?? '') } },
     id => setView({ type: 'story', eventId: id }), EventCard),
   // The PCs page has no per-PC address yet: a PC link opens the page.
   adventureKind('pc', 'PC', 'playerCharacters', p => ({ name: p.name }), () => setView({ type: 'entity-list', entityType: 'player-character' })),

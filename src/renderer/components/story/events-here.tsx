@@ -11,7 +11,8 @@ import { entityKind } from '../entities/entity-kinds'
 export function useEventsHere(locationId: string) {
   const events = useAdventureStore(s => s.events)
   const parts = useAdventureStore(s => s.parts)
-  return useMemo(() => eventsAt(events, locationId, parts), [events, locationId, parts])
+  const arcs = useAdventureStore(s => s.arcs)
+  return useMemo(() => eventsAt(events, locationId, parts, arcs), [events, locationId, parts, arcs])
 }
 
 /** Those events as links, in story order; null when none. */

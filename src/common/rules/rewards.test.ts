@@ -1,12 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ChallengeProgress } from './rewards'
-import { ADVANCEMENT_XP, challengeDc, challengeLevel, challengeOutcome, challengeSuccesses, challengeXp, encounterFrame, isSkillChallenge, questFrame, questXp, recordChallengeCheck, treasureFrame, xpLevelUps, xpToNextLevel } from './rewards'
-import { storyOf } from '../story'
-
-const at = '2026-11-19T00:00:00.000Z'
-// Parts p1-p3 at levels 4-6; the town is in Part 1, its chapel inherits it, the crypt names Part 3.
-const story = storyOf({ startLevel: 4 }, ['p1', 'p2', 'p3'].map((id, order) => ({ id, arcId: 'a', name: id, order, createdAt: at, updatedAt: at })))
-const locations = [{ id: 'town', partId: 'p1' }, { id: 'chapel', parentId: 'town' }, { id: 'crypt', parentId: 'chapel', partId: 'p3' }, { id: 'wild' }]
+import { ADVANCEMENT_XP, challengeDc, challengeLevel, challengeOutcome, challengeSuccesses, challengeXp, isSkillChallenge, questXp, recordChallengeCheck, xpLevelUps, xpToNextLevel } from './rewards'
 
 describe('experience by level', () => {
   it('takes the Character Advancement table\'s steps (PHB p. 29, RC p. 85)', () => {
@@ -17,19 +11,6 @@ describe('experience by level', () => {
     expect(xpToNextLevel(30)).toBeUndefined()
   })
 
-  it("plans an encounter at its place's Part's level, else its own Part's", () => {
-    expect(encounterFrame({ locationId: 'chapel' }, story, locations)).toBe(4)
-    expect(encounterFrame({ locationId: 'crypt', partId: 'p2' }, story, locations)).toBe(6)
-    expect(encounterFrame({ locationId: 'wild', partId: 'p2' }, story, locations)).toBe(5)
-    expect(encounterFrame({ partId: 'p2' }, story, locations)).toBe(5)
-    expect(encounterFrame({ locationId: 'wild' }, story, locations)).toBeUndefined()
-    expect(encounterFrame({ partId: 'deleted' }, story, locations)).toBeUndefined()
-  })
-
-  it("plans a quest at its Part's level", () => {
-    expect(questFrame({ partId: 'p3' }, story)).toBe(6)
-    expect(questFrame({ partId: 'deleted' }, story)).toBeUndefined()
-  })
 })
 
 describe('quest XP', () => {
@@ -88,22 +69,6 @@ describe('running a skill challenge', () => {
     expect(recordChallengeCheck<ChallengeProgress>(2, {}, 'failure', -1).failures).toBeUndefined()
     const failed = [1, 2, 3].reduce<ChallengeProgress>(x => recordChallengeCheck(5, x, 'failure', 1), {})
     expect(challengeOutcome(5, failed)).toBe('failure')
-  })
-})
-
-describe('treasure level frame', () => {
-  const quests = [{ id: 'q', partId: 'p2' }]
-
-  it("follows its quest's Part", () => {
-    expect(treasureFrame({ questId: 'q', partId: 'p1' }, story, locations, quests)).toBe(5)
-  })
-
-  it("takes its place's Part, else its own (unplaced, or its quest or place gone)", () => {
-    expect(treasureFrame({ locationId: 'chapel' }, story, locations, quests)).toBe(4)
-    expect(treasureFrame({ partId: 'p3' }, story, locations, quests)).toBe(6)
-    expect(treasureFrame({ questId: 'deleted', partId: 'p2' }, story, locations, quests)).toBe(5)
-    expect(treasureFrame({ locationId: 'deleted', partId: 'p2' }, story, locations, quests)).toBe(5)
-    expect(treasureFrame({ locationId: 'wild' }, story, locations, quests)).toBeUndefined()
   })
 })
 

@@ -86,8 +86,8 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
             <Icon name={ev.done ? 'circle-check' : 'circle'} /></button>
         </span>
         <span className="story-event-part" style={{ marginLeft: 'auto', whiteSpace: 'nowrap', fontWeight: 'normal', fontSize: 'var(--font-size-xs)' }}
-          title={part ? (isOneShot(story) ? undefined : `${partTitle(part)}, level ${part.level}`) : 'In no Part (moved here from a place without one)'}>
-          {part ? (isOneShot(story) ? `Level ${part.level}` : `${partLabel(part)} · L${part.level}`) : 'No part'}
+          title={part ? (isOneShot(story) ? undefined : `${partTitle(part)}, level ${story.levels.levelOf('event', ev.id).level}`) : 'In no Part (moved here from a place without one)'}>
+          {part ? (isOneShot(story) ? `Level ${story.levels.levelOf('event', ev.id).level}` : `${partLabel(part)} · L${story.levels.levelOf('event', ev.id).level}`) : 'No part'}
         </span>
       </div>
       {art && <div className="location-summary-art" style={{ backgroundImage: `url("${art}")` }} title="Its banner: the Player window's background in its fight" />}

@@ -19,9 +19,9 @@ interface NavItem {
  */
 function entryView(view: ViewMode): ViewMode {
   const s = useAdventureStore.getState()
-  if (view.type === 'location') return { type: 'location', locationId: locationsStart(s.locations, s.playerCharacters, s.events, s.eventLinks, s.parts) }
+  if (view.type === 'location') return { type: 'location', locationId: locationsStart(s.locations, s.playerCharacters, s.events, s.eventLinks, s.parts, s.arcs) }
   if (view.type === 'story') {
-    const now = storyPart(storyOf(s.adventure, s.parts), s.events, s.eventLinks)
+    const now = storyPart(storyOf(s.adventure, s.parts, { arcs: s.arcs, events: s.events, locations: s.locations }), s.events, s.eventLinks)
     return now ? { type: 'story', partId: now.part.id } : view
   }
   return view

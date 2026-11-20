@@ -1,28 +1,29 @@
 import { describe, expect, it } from 'vitest'
 import type { Arc, Location, Part } from './types'
-import { addPart, currentPart, deleteArc, deletePart, effectivePart, encounterPart, firstStory, isConsistent, isOneShot, levelShiftsOnDelete, movePart, nextArcOrder, partDropTarget, partOwnName, partTitle, storyOf, treasurePart } from './story'
+import { currentPart, effectivePart, encounterPart, firstStory, insertPart, isOneShot, movePart, nextArcOrder, partDropTarget, partLevelsText, partOwnName, partsLeftByArc, partTitle, questPart, storyOf, treasurePart } from './story'
 
 const at = '2026-11-19T00:00:00.000Z'
 const arc = (id: string, order: number): Arc => ({ id, name: id, order, createdAt: at, updatedAt: at })
-const part = (id: string, order: number, arcId = 'a1'): Part => ({ id, arcId, name: id, order, createdAt: at, updatedAt: at })
+const part = (id: string, order: number, arcId: string | null = 'a1', extra: Partial<Part> = {}): Part =>
+  ({ id, ...(arcId && { arcId }), name: id, order, createdAt: at, updatedAt: at, ...extra }) as Part
 const place = (id: string, parentId?: string, partId?: string) => ({ id, name: id, description: '', tags: [], createdAt: at, updatedAt: at, ...(parentId && { parentId }), ...(partId && { partId }) }) as Location
 
-describe('story: levels and numbers', () => {
-  it('numbers Parts by their order and gives each the next level from the start level', () => {
-    // Stored orders with a gap and out of file order: levels never gap.
-    const s = storyOf({ startLevel: 3 }, [part('c', 9), part('a', 0), part('b', 4)])
-    expect(s.parts.map(p => [p.part.id, p.number, p.level])).toEqual([['a', 1, 3], ['b', 2, 4], ['c', 3, 5]])
-    expect(s.byId('b')?.level).toBe(4)
+describe('story: numbers and levels', () => {
+  it('numbers Parts in reading order; with no marks every Part is at the start level', () => {
+    const s = storyOf({ startLevel: 3 }, [part('c', 9), part('a', 0), part('b', 4)], { arcs: [arc('a1', 0)] })
+    expect(s.parts.map(p => [p.part.id, p.number, p.level])).toEqual([['a', 1, 3], ['b', 2, 3], ['c', 3, 3]])
+    expect(s.byId('b')?.number).toBe(2)
     expect(s.byId(undefined)).toBeUndefined()
-    expect(s.atLevel(5)?.part.id).toBe('c')
-    expect(s.atLevel(2)).toBeUndefined()
-    expect(s.atLevel(6)).toBeUndefined()
-    expect(s.nextLevel).toBe(6)
   })
 
-  it('starts at level 1 without a start level, and breaks order ties by id', () => {
-    const s = storyOf(null, [part('y', 0), part('x', 0)])
-    expect(s.parts.map(p => [p.part.id, p.level])).toEqual([['x', 1], ['y', 2]])
+  it('reads Arcs in order, then their Parts, and gives a marked Part its mark', () => {
+    const s = storyOf({ startLevel: 1 }, [part('x', 0, 'late', { levelMark: 4 }), part('y', 0, 'early'), part('z', 1, null)], { arcs: [arc('late', 1), arc('early', 0)] })
+    expect(s.parts.map(p => [p.part.id, p.number, p.level])).toEqual([['y', 1, 1], ['x', 2, 4], ['z', 3, 4]])
+  })
+
+  it('says the levels a Part spans', () => {
+    expect(partLevelsText({ minLevel: 2, maxLevel: 2 })).toBe('Level 2')
+    expect(partLevelsText({ minLevel: 2, maxLevel: 3 })).toBe('Levels 2-3')
   })
 })
 
@@ -34,75 +35,43 @@ describe('story: one-shots', () => {
   })
 })
 
-describe('story: arcs over consecutive parts', () => {
+describe('story: inserting, moving and deleting, never refused', () => {
   const arcs = [arc('a1', 0), arc('a2', 1)]
-  it('accepts arcs in order along the parts, and refuses an arc split by another', () => {
-    expect(isConsistent([part('p1', 0, 'a1'), part('p2', 1, 'a2'), part('p3', 2, 'a2')], arcs)).toBe(true)
-    expect(isConsistent([part('p1', 0, 'a1'), part('p2', 1, 'a2'), part('p3', 2, 'a1')], arcs)).toBe(false)
-    expect(isConsistent([part('p1', 0, 'gone')], arcs)).toBe(false)
+  const make = (order: number, arcId: string | undefined) => part('new', order, arcId ?? null)
+
+  it('inserts a Part anywhere in an Arc, renumbering the Parts after it', () => {
+    const parts = [part('p1', 0, 'a1'), part('p2', 5, 'a1'), part('p3', 0, 'a2')]
+    expect(insertPart(parts, arcs, make, 'a1')).toEqual({ part: part('new', 2, 'a1'), changed: [{ ...parts[1], order: 1 }] })
+    const first = insertPart(parts, arcs, make, 'a1', 0)
+    expect(first.part.order).toBe(0)
+    expect(first.changed.map(p => [p.id, p.order])).toEqual([['p1', 1], ['p2', 2]])
+    expect(insertPart(parts, arcs, make, 'a2', 1).part).toEqual(part('new', 1, 'a2'))
+    // No Arc at all (none exists, or none named): in no Arc.
+    expect(insertPart([], [], make).part).toEqual(part('new', 0, null))
   })
 
-  it('moves a part to an index and arc, renumbering, and refuses a move that would split an arc', () => {
-    const parts = [part('p1', 0, 'a1'), part('p2', 1, 'a1'), part('p3', 2, 'a2'), part('p4', 3, 'a2')]
-    // p1 to the end of Arc 2: it becomes level start+3.
-    const moved = movePart(parts, arcs, 'p1', 3, 'a2')
-    const after = parts.map(p => moved.find(m => m.id === p.id) ?? p)
-    expect(storyOf({ startLevel: 1 }, after).parts.map(p => [p.part.id, p.part.arcId, p.level])).toEqual([['p2', 'a1', 1], ['p3', 'a2', 2], ['p4', 'a2', 3], ['p1', 'a2', 4]])
-    // Only the files that changed are returned.
-    expect(moved.map(p => p.id).sort()).toEqual(['p1', 'p2', 'p3', 'p4'])
-    expect(movePart(parts, arcs, 'p4', 2, 'a2').map(p => p.id).sort()).toEqual(['p3', 'p4'])
-    // The last part of Arc 1 may join Arc 2 in place.
-    expect(movePart(parts, arcs, 'p2', 1, 'a2')).toEqual([{ ...parts[1], arcId: 'a2' }])
-    expect(() => movePart(parts, arcs, 'p1', 3, 'a1')).toThrow(/consecutive/)
+  it('moves a Part into any Arc at any index, closing up the Arc it left', () => {
+    const parts = [part('p1', 0, 'a1'), part('p2', 1, 'a1'), part('p3', 0, 'a2'), part('p4', 1, 'a2')]
+    const moved = movePart(parts, arcs, 'p1', 1, 'a2')
+    expect(moved.map(p => [p.id, p.arcId, p.order]).sort()).toEqual([['p1', 'a2', 1], ['p2', 'a1', 0], ['p4', 'a2', 2]])
+    // Within its Arc.
+    expect(movePart(parts, arcs, 'p2', 0, 'a1').map(p => [p.id, p.order]).sort()).toEqual([['p1', 1], ['p2', 0]])
+    // Out of every Arc.
+    expect(movePart(parts, arcs, 'p4', 0, undefined)).toEqual([{ ...part('p4', 0, null) }])
     expect(() => movePart(parts, arcs, 'nope', 0, 'a1')).toThrow()
-    expect(() => movePart(parts, arcs, 'p1', 0, 'nope')).toThrow()
-  })
-})
-
-describe('story: adding and deleting', () => {
-  const arcs = [arc('a1', 0), arc('a2', 1)]
-  const make = (order: number, arcId: string) => part('new', order, arcId)
-
-  it('adds a part after the last, in its arc or a later one', () => {
-    const parts = [part('p1', 0, 'a1'), part('p2', 5, 'a1')]
-    expect(addPart(parts, arcs, 2, 'end', make)).toEqual({ part: part('new', 6, 'a1'), startLevel: 2 })
-    expect(addPart(parts, arcs, 2, 'end', make, 'a2').part.arcId).toBe('a2')
-    expect(addPart([part('p1', 0, 'a2')], arcs, 2, 'end', make, 'a1').part.arcId).toBe('a2')
   })
 
-  it('adds a part before the first only above level 1, lowering the start level so the others keep theirs', () => {
-    const parts = [part('p1', 0, 'a1')]
-    const r = addPart(parts, arcs, 4, 'start', make)
-    expect(r).toEqual({ part: part('new', -1, 'a1'), startLevel: 3 })
-    const s = storyOf({ startLevel: r.startLevel }, [...parts, r.part])
-    expect(s.byId('p1')?.level).toBe(4)
-    expect(s.byId('new')?.level).toBe(3)
-    expect(() => addPart(parts, arcs, 1, 'start', make)).toThrow(/level 1/)
-    expect(() => addPart(parts, [], 1, 'end', make)).toThrow()
-  })
-
-  it('deletes a part: the later ones shift down, its content goes to the part now at its level (else the previous)', () => {
-    const parts = [part('p1', 0), part('p2', 1), part('p3', 2)]
-    const mid = deletePart(parts, 'p2')
-    expect(mid.heir).toBe('p3')
-    expect(mid.changed).toEqual([{ ...parts[2], order: 1 }])
-    expect(deletePart(parts, 'p3')).toEqual({ heir: 'p2', changed: [] })
-    expect(() => deletePart([part('p1', 0)], 'p1')).toThrow(/at least one/)
-  })
-
-  it('deletes an arc into the previous one (else the next), never the last', () => {
+  it('deletes an Arc leaving its Parts in no Arc', () => {
     const parts = [part('p1', 0, 'a1'), part('p2', 1, 'a2')]
-    expect(deleteArc(arcs, parts, 'a2')).toEqual({ heir: 'a1', changed: [{ ...parts[1], arcId: 'a1' }] })
-    expect(deleteArc(arcs, parts, 'a1').heir).toBe('a2')
-    expect(() => deleteArc([arc('a1', 0)], parts, 'a1')).toThrow()
+    expect(partsLeftByArc(parts, 'a2')).toEqual([part('p2', 1, null)])
+    expect(partsLeftByArc(parts, 'gone')).toEqual([])
     expect(nextArcOrder(arcs)).toBe(2)
   })
 
-  it('starts a new adventure with Arc 1 and one part at the party level', () => {
-    const s = firstStory(4, { arc: 'A', part: 'P' }, at)
-    expect(s.startLevel).toBe(4)
+  it('starts a new adventure with Arc 1 and one unnamed Part', () => {
+    const s = firstStory({ arc: 'A', part: 'P' }, at)
     expect(s.arc).toMatchObject({ id: 'A', name: 'Arc 1', order: 0 })
-    expect(s.part).toMatchObject({ id: 'P', arcId: 'A', name: 'Level 4', order: 0 })
+    expect(s.part).toEqual({ id: 'P', arcId: 'A', name: '', order: 0, createdAt: at, updatedAt: at })
   })
 })
 
@@ -127,9 +96,13 @@ describe('story: content belongs to parts', () => {
     expect(encounterPart({ locationId: 'deleted' }, locations)).toBeUndefined()
   })
 
-  it("gives a treasure its quest's part, else its place's, else its own", () => {
-    const quests = [{ id: 'q', partId: 'p3' }]
+  it("gives a quest its event's part, else its own; a treasure its quest's, else its place's, else its own", () => {
+    const events = [{ id: 'e', partId: 'p4' }]
+    expect(questPart({ eventId: 'e', partId: 'p9' }, events)).toBe('p4')
+    expect(questPart({ partId: 'p9' }, events)).toBe('p9')
+    const quests = [{ id: 'q', partId: 'p3' }, { id: 'award', eventId: 'e' }]
     expect(treasurePart({ questId: 'q', locationId: 'town', partId: 'p9' }, locations, quests)).toBe('p3')
+    expect(treasurePart({ questId: 'award' }, locations, quests, events)).toBe('p4')
     expect(treasurePart({ locationId: 'chapel', partId: 'p9' }, locations, quests)).toBe('p1')
     expect(treasurePart({ questId: 'gone', partId: 'p9' }, locations, quests)).toBe('p9')
     expect(treasurePart({}, locations, quests)).toBeUndefined()
@@ -137,10 +110,11 @@ describe('story: content belongs to parts', () => {
 })
 
 describe('story: the current part', () => {
-  it("is the part at the party's level, else the nearest end, else the first", () => {
-    const s = storyOf({ startLevel: 3 }, [part('a', 0), part('b', 1)])
+  it("is the last Part entered at or below the party's level, else the first", () => {
+    const s = storyOf({ startLevel: 3 }, [part('a', 0), part('b', 1, 'a1', { levelMark: 4 }), part('c', 2, 'a1', { levelMark: 6 })])
     expect(currentPart(s, 4)?.part.id).toBe('b')
-    expect(currentPart(s, 9)?.part.id).toBe('b')
+    expect(currentPart(s, 5)?.part.id).toBe('b')
+    expect(currentPart(s, 9)?.part.id).toBe('c')
     expect(currentPart(s, 1)?.part.id).toBe('a')
     expect(currentPart(s, undefined)?.part.id).toBe('a')
     expect(currentPart(storyOf(null, []), 2)).toBeUndefined()
@@ -148,7 +122,7 @@ describe('story: the current part', () => {
 })
 
 describe('story: names', () => {
-  it("calls a Part by its number while its name is the level it was made with", () => {
+  it("calls a Part by its number while it has no name of its own (or an old \"Level N\")", () => {
     const s = storyOf({ startLevel: 3 }, [{ ...part('a', 0), name: 'Level 1' }, { ...part('b', 1), name: 'The Old Chapel' }, { ...part('c', 2), name: ' ' }])
     expect(s.parts.map(p => partOwnName(p.part))).toEqual([undefined, 'The Old Chapel', undefined])
     expect(s.parts.map(partTitle)).toEqual(['Part 1', 'Part 2: The Old Chapel', 'Part 3'])
@@ -158,34 +132,27 @@ describe('story: names', () => {
 describe('story: the Parts table', () => {
   const arcs = [arc('a1', 0), arc('a2', 1), arc('a3', 2)]
   // Arc 1: p1 p2 p3; Arc 2: p4; Arc 3 empty.
-  const parts = [part('p1', 0), part('p2', 1), part('p3', 2), part('p4', 3, 'a2')]
-
-  it('lists the later Parts\' level changes when one is deleted', () => {
-    const s = storyOf({ startLevel: 2 }, parts)
-    expect(levelShiftsOnDelete(s, 'p2').map(x => [x.info.part.id, x.from, x.to])).toEqual([['p3', 4, 3], ['p4', 5, 4]])
-    expect(levelShiftsOnDelete(s, 'p4')).toEqual([])
-    expect(levelShiftsOnDelete(s, 'gone')).toEqual([])
-  })
+  const parts = [part('p1', 0), part('p2', 1), part('p3', 2), part('p4', 0, 'a2')]
 
   it('drops a dragged Part before or after the row it is over, in that row\'s Arc', () => {
     expect(partDropTarget(parts, arcs, 'p1', { partId: 'p3', after: true })).toEqual({ index: 2, arcId: 'a1' })
     expect(partDropTarget(parts, arcs, 'p3', { partId: 'p1', after: false })).toEqual({ index: 0, arcId: 'a1' })
-    // Between two Parts of another Arc, or before its first: it joins that Arc.
-    expect(partDropTarget(parts, arcs, 'p1', { partId: 'p4', after: false })).toEqual({ index: 2, arcId: 'a2' })
+    // Over a Part of another Arc: it joins that Arc there.
+    expect(partDropTarget(parts, arcs, 'p1', { partId: 'p4', after: false })).toEqual({ index: 0, arcId: 'a2' })
     expect(partDropTarget(parts, arcs, 'p4', { partId: 'p2', after: false })).toEqual({ index: 1, arcId: 'a1' })
     // Where it already is, or over itself: nowhere.
     expect(partDropTarget(parts, arcs, 'p2', { partId: 'p1', after: true })).toBeUndefined()
     expect(partDropTarget(parts, arcs, 'p2', { partId: 'p2', after: true })).toBeUndefined()
   })
 
-  it('drops a Part on an Arc\'s header first in that Arc, an empty one too', () => {
-    expect(partDropTarget(parts, arcs, 'p1', { arcId: 'a2' })).toEqual({ index: 2, arcId: 'a2' })
-    expect(partDropTarget(parts, arcs, 'p3', { arcId: 'a3' })).toEqual({ index: 3, arcId: 'a3' })
+  it('drops a Part on an Arc\'s header first in that Arc, an empty one too, and every landing is taken', () => {
+    expect(partDropTarget(parts, arcs, 'p1', { arcId: 'a2' })).toEqual({ index: 0, arcId: 'a2' })
+    expect(partDropTarget(parts, arcs, 'p3', { arcId: 'a3' })).toEqual({ index: 0, arcId: 'a3' })
     expect(partDropTarget(parts, arcs, 'p1', { arcId: 'a1' })).toBeUndefined()
-    // Every landing keeps the Arcs over consecutive Parts.
-    for (const over of [{ arcId: 'a2' }, { arcId: 'a3' }, { partId: 'p4', after: true }]) {
+    for (const over of [{ arcId: 'a2' }, { arcId: 'a3' }, { partId: 'p4', after: true }, { partId: 'p1', after: false }]) {
       const t = partDropTarget(parts, arcs, 'p2', over)!
-      expect(() => movePart(parts, arcs, 'p2', t.index, t.arcId)).not.toThrow()
+      const moved = movePart(parts, arcs, 'p2', t.index, t.arcId)
+      expect(moved.find(p => p.id === 'p2')?.arcId).toBe(t.arcId)
     }
   })
 })

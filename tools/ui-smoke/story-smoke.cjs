@@ -3,12 +3,13 @@
 // Part ▸ in a place's menu, a place inside one taking its Part "from" it, Inherit); the Rewards page's rows as Parts
 // (level, Part link) and the pane's encounters, quest and treasure, + Part, a quest and loose treasure going into the Part from its
 // pane on the Story page, the first level and designed party size changed in place; the encounter builder's frame from its Part ("Part 2 · level 2, for 5 PCs") with today's PCs
-// beside it; the main commands that reorder Parts (add before the first, move, delete with the content going to the
-// Part taking its level); an adventure from before Parts migrated when it opens; and (step 6) an adventure with a
+// beside it; the main commands that change Parts, never refusing (insert anywhere, move, delete leaving the content in
+// no Part, the last Part and Arc too); an adventure from before Parts migrated when it opens (through the first Story
+// migration and then Revision 2's, Parts per level becoming level marks); and (step 6) an adventure with a
 // Location event migrated when it opens: the story event on the Story page, "Events here" on the place it links, its
 // encounter on Rewards, its fight on the event's banner, End Combat granting its treasure; and (step 6b) the Story page: the
-// Parts table by Arc with the pin, select, open and back, + Part, New Part before, Shift+drag into another Arc, the delete
-// confirm's level changes, + Arc; a Part's storyline with + Event, renames in place, When, Done, the XP
+// Parts table by Arc with the pin, levels from marks, select, open and back, + Part, New Part before / after anywhere,
+// Shift+drag into another Arc, the delete confirm, + Arc; a Part's storyline with + Event, renames in place, When, Done, the XP
 // dividers, Connect to… with Leads to and Comes after, Move to Part, an NPC's link in place with Esc back; the NPCs page
 // grouped by Part; the button audit on it; a one-shot (one Part: the Story page is its Part, named by the adventure, no
 // way up, ⋯ editing the first level and size and adding a Part; Home naming no Part); and (step 7) where the story is (Locations falling back to a frontier
@@ -64,19 +65,25 @@ app.whenReady().then(async () => {
     const mouse = (sel, type, opts = {}) => js((s, t, o) => { const el = document.querySelector(s); const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, ...o })) }, sel, type, opts)
     const typeInPlace = text => js(t => { const el = document.activeElement; document.execCommand('insertText', false, t); el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) }, text)
     const menuItem = label => js(l => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent.startsWith(l)).click(), label)
-    const parts = async () => (await js(() => window.api.entity.list('part'))).sort((a, b) => a.order - b.order)
+    // The Parts in reading order: by their Arc's order (none last), then their own.
+    const parts = async () => {
+      const [ps, as] = await js(() => Promise.all([window.api.entity.list('part'), window.api.entity.list('arc')]))
+      const rank = p => { const a = as.find(x => x.id === p.arcId); return a ? a.order : Infinity }
+      return ps.sort((a, b) => rank(a) - rank(b) || a.order - b.order || a.id.localeCompare(b.id))
+    }
+    const setMark = (id, levelMark) => js((id, m) => window.api.entity.get('part', id).then(p => window.api.entity.save('part', { ...p, levelMark: m })), id, levelMark)
     const partLine = () => js(() => document.querySelector('.location-summary .location-fact-part .location-fact-text')?.textContent)
-    const rows = () => js(() => [...document.querySelectorAll('.rewards-level-row')].map(r => r.querySelector('.rewards-cell-level').textContent + ' ' + r.querySelector('.rewards-part-link').textContent).join(' | '))
+    const rows = () => js(() => [...document.querySelectorAll('.rewards-level-row')].map(r => r.querySelector('.rewards-cell-level').textContent + ' ' + (r.querySelector('.rewards-part-link')?.textContent ?? '–')).join(' | '))
 
     await js(() => { window.__confirms = []; window.confirm = m => { window.__confirms.push(m); return true } })
     const adventureId = await js(async () => { const c = await window.api.adventure.create('Bell of Harrowmere'); await window.api.adventure.open(c.id); return c.id })
     await sleep(800)
 
-    // ── A new adventure: one Arc ("Arc 1") and one Part at level 1, designed for five PCs ──
+    // ── A new adventure: one Arc ("Arc 1") and one unnamed Part with no mark, from level 1, designed for five PCs ──
     const arcs = await js(() => window.api.entity.list('arc'))
     const [first] = await parts()
     const adventure = await js(() => window.api.adventure.list().then(l => l[0]))
-    if (arcs.length !== 1 || arcs[0].name !== 'Arc 1' || (await parts()).length !== 1 || first.name !== 'Level 1' || first.arcId !== arcs[0].id || adventure.startLevel !== 1 || adventure.partySize !== 5)
+    if (arcs.length !== 1 || arcs[0].name !== 'Arc 1' || (await parts()).length !== 1 || first.name !== '' || 'levelMark' in first || first.arcId !== arcs[0].id || adventure.startLevel !== 1 || adventure.partySize !== 5 || adventure.storyVersion !== 2)
       fail('A new adventure does not start with Arc 1 and one Part at level 1: ' + JSON.stringify({ arcs, first, adventure }))
 
     // ── A place's Part: the chapel's fight and no Part is flagged; the chevron sets it; the town's menu sets the town's ──
@@ -181,7 +188,7 @@ app.whenReady().then(async () => {
     await until(() => document.activeElement?.getAttribute('aria-label') === 'Adventure name', 'the adventure name being edited')
     await typeInPlace('Bell of Harrowmere!')
     await until(() => window.api.adventure.list().then(l => l[0].name === 'Bell of Harrowmere!') && document.querySelector('.story-bar .story-adventure-name')?.textContent === 'Bell of Harrowmere!', 'the adventure renamed')
-    if ((await parts())[0].name !== 'Level 1') fail('Renaming a one-shot renamed its Part')
+    if ((await parts())[0].name !== '') fail('Renaming a one-shot renamed its Part')
     await js(() => window.api.adventure.update({ name: 'Bell of Harrowmere' }))
     { const bad = await js(auditButtons); if (bad.length) fail(`Buttons that read as plain text on a one-shot's Story page:\n${bad.join('\n')}`) }
     await js(() => document.querySelector('.story-one-shot-more').click())
@@ -204,7 +211,7 @@ app.whenReady().then(async () => {
     await js(id => document.querySelector(`.story-part-row[data-id="${id}"]`).click(), (await parts())[1].id)
     await until(() => document.querySelector('.story-part-pane .story-part-pane-name')?.textContent === 'Part 2', 'Part 2 selected again')
     const second = (await parts())[1]
-    if (second?.name !== 'Level 2' || second.arcId !== arcs[0].id) fail('+ Part did not add the next level in the Arc: ' + JSON.stringify(second))
+    if (second?.name !== '' || second.arcId !== arcs[0].id || 'levelMark' in second) fail('+ Part did not add a Part after the first in the Arc: ' + JSON.stringify(second))
     await js(() => document.querySelector('.story-part-quests .story-add-quest').click())
     await until(() => !!document.querySelector('.story-part-quests .quest-row'), 'the new quest')
     const quest = (await js(() => window.api.entity.list('quest')))[0]
@@ -214,17 +221,21 @@ app.whenReady().then(async () => {
     await until(() => window.api.entity.list('treasure').then(ts => ts.length === 1), 'the treasure')
     const loose = (await js(() => window.api.entity.list('treasure')))[0]
     if (loose.partId !== second.id || 'level' in loose) fail('Loose treasure is not in the selected Part: ' + JSON.stringify(loose))
-    // On Rewards: its row, its quest and treasure in its pane, no other Part's encounter.
+    // With no mark it is at level 1 too: one row on Rewards, naming both Parts.
     await nav('Rewards')
-    await until(() => document.querySelectorAll('.rewards-level-row').length === 2, 'two Parts on Rewards')
+    await until(() => document.querySelectorAll('.rewards-level-row').length === 1 && document.querySelectorAll('.rewards-part-link').length === 2, 'one level on Rewards, two Parts')
+    // A mark on it ("Level 2 from here"): its quest and treasure at level 2, a row of their own.
+    await setMark(second.id, 2)
+    await until(() => document.querySelectorAll('.rewards-level-row').length === 2, 'two levels on Rewards')
     if (await rows() !== '1 Part 1 | 2 Part 2') fail('The Rewards rows with Part 2 are wrong: ' + await rows())
-    await js(id => document.querySelector(`.rewards-level-row[data-id="${id}"]`).click(), second.id)
+    await js(() => document.querySelector('.rewards-level-row[data-level="2"]').click())
     await until(() => !!document.querySelector('.rewards-level .level-quest-row') && !!document.querySelector('.rewards-level .level-treasure-row'), "Part 2's quest and treasure on Rewards")
     if (await js(() => document.querySelectorAll('.level-encounter-row').length)) fail('The new Part lists another Part\'s encounter')
     await sleep(300)
     await screenshot('out/story-rewards-parts.png')
 
-    // The first level and the designed size change in place in the adventure's pane: every Part moves with the first.
+    // The first level and the designed size change in place in the adventure's pane: Parts with no mark move with it; a
+    // mark stays where the DM put it (below the start: a warning, never a refusal).
     await nav('Story')
     await until(() => !!document.querySelector('.story-parts'), 'the Parts table again')
     await js(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
@@ -233,6 +244,9 @@ app.whenReady().then(async () => {
     await until(() => document.activeElement?.getAttribute('aria-label') === 'First level', 'the first level being edited')
     await typeInPlace('3')
     await until(() => document.querySelector('.story-part-row')?.firstElementChild.textContent === '3', 'the Parts from level 3')
+    if (await js(id => document.querySelector(`.story-part-row[data-id="${id}"]`).firstElementChild.textContent, second.id) !== '2') fail('A mark moved with the first level')
+    await setMark(second.id, 4)
+    await until(id => document.querySelector(`.story-part-row[data-id="${id}"]`)?.firstElementChild.textContent === '4', 'Part 2 marked level 4', second.id)
     await mouse('.story-party-size', 'dblclick')
     await until(() => document.activeElement?.getAttribute('aria-label') === 'Party size', 'the party size being edited')
     await typeInPlace('4')
@@ -259,34 +273,36 @@ app.whenReady().then(async () => {
     await sleep(300)
     await screenshot('out/story-builder-frame.png')
 
-    // ── The commands that reorder Parts, in main ──
-    // Before the first (level 3, so level 2): every other Part keeps its level.
-    const before = await js(() => window.api.story.addPart('start'))
+    // ── The commands that change Parts, in main: nothing is refused, no level shifts ──
+    // A new Part first in Arc 1: the start level stays, the others keep their levels.
+    const before = await js(a => window.api.story.addPart(a, 0), arcs[0].id)
     let list = await parts()
     let start = (await js(() => window.api.adventure.list().then(l => l[0]))).startLevel
-    if (list[0].id !== before.id || start !== 2 || list.length !== 3) fail('A Part before the first did not lower the start level: ' + JSON.stringify({ list, start }))
-    // Moving the new first Part to the end: it takes level 4, the others step down.
-    await js((id, arc) => window.api.story.movePart(id, 2, arc), before.id, list[0].arcId)
+    if (list[0].id !== before.id || start !== 3 || list.length !== 3 || before.name !== '') fail('A Part first in its Arc is wrong: ' + JSON.stringify({ list, start }))
+    // Moved to the end of its Arc.
+    await js((id, arc) => window.api.story.movePart(id, 2, arc), before.id, arcs[0].id)
     list = await parts()
     if (list.map(p => p.id).join() !== [first.id, second.id, before.id].join()) fail('The move did not reorder the Parts: ' + JSON.stringify(list))
-    // Deleting Part 2 (level 3): its quest, treasure and encounter go to the Part now at its level.
+    // Deleting Part 2: its quest, treasure and encounter are left in no Part (no heir, no shifts).
     await js(id => window.api.story.deletePart(id), second.id)
     list = await parts()
     if (list.map(p => p.id).join() !== [first.id, before.id].join()) fail('The delete did not leave the other Parts: ' + JSON.stringify(list))
-    await until(id => Promise.all([window.api.entity.list('quest'), window.api.entity.list('treasure'), window.api.entity.list('encounter')]).then(([q, t, e]) => q[0].partId === id && t[0].partId === id && e.find(x => x.id !== 'chapel-fight').partId === id), 'the content moved to the heir', before.id)
-    // The only Part can't be deleted.
+    await until(() => Promise.all([window.api.entity.list('quest'), window.api.entity.list('treasure'), window.api.entity.get('encounter', 'vigil')]).then(([q, t, e]) => !('partId' in q[0]) && !('partId' in t[0]) && !('partId' in e)), 'the content left in no Part')
+    // The last Parts go too; a new one goes into the last Arc; deleting the only Arc leaves it in no Arc.
     await js(id => window.api.story.deletePart(id), before.id)
-    if (await js(id => window.api.story.deletePart(id).then(() => 'deleted', () => 'refused'), first.id) !== 'refused') fail('The last Part was deleted')
-    // Level 1 has no level before it.
-    await js(() => window.api.adventure.update({ startLevel: 1 }))
-    if (await js(() => window.api.story.addPart('start').then(() => 'added', () => 'refused')) !== 'refused') fail('A Part was added before level 1')
+    await js(id => window.api.story.deletePart(id), first.id)
+    if ((await parts()).length) fail('The last Part was not deleted')
+    const again = await js(() => window.api.story.addPart())
+    if (again.arcId !== arcs[0].id) fail('A new Part did not go into the Arc: ' + JSON.stringify(again))
+    await js(id => window.api.story.deleteArc(id), arcs[0].id)
+    if ('arcId' in (await js(id => window.api.entity.get('part', id), again.id)) || (await js(() => window.api.entity.list('arc'))).length) fail('Deleting the last Arc did not leave its Part in no Arc')
 
     // ── An adventure from before Parts: levels on its records become Parts when it opens ──
     const oldId = await js(async () => { const c = await window.api.adventure.create('Old Levels'); return c.id })
     const dir = join(root, 'user', 'adventures', oldId)
     for (const sub of ['arcs', 'parts']) for (const f of readdirSync(join(dir, sub))) rmSync(join(dir, sub, f))
     const meta = JSON.parse(readFileSync(join(dir, 'adventure.json'), 'utf8'))
-    delete meta.startLevel; delete meta.partySize
+    delete meta.startLevel; delete meta.partySize; delete meta.storyVersion
     writeFileSync(join(dir, 'adventure.json'), JSON.stringify(meta))
     const put = (sub, id, data) => { mkdirSync(join(dir, sub), { recursive: true }); writeFileSync(join(dir, sub, `${id}.json`), JSON.stringify({ id, createdAt: now, updatedAt: now, ...data })) }
     put('locations', 'keep', { name: 'Keep', description: '', tags: [] })
@@ -296,7 +312,10 @@ app.whenReady().then(async () => {
     await js(id => window.api.adventure.open(id), oldId)
     await sleep(500)
     list = await parts()
-    if (list.map(p => p.name).join() !== 'Level 3,Level 4' || list[1].treasure?.mode !== 'free') fail('The old levels did not become Parts: ' + JSON.stringify(list))
+    // The first migration made a Part per level; Revision 2's marked the second and moved its plan back to levels/4.json.
+    if (list.map(p => p.name).join() !== 'Level 3,Level 4' || 'levelMark' in list[0] || list[1].levelMark !== 4 || list.some(p => 'treasure' in p)) fail('The old levels did not become marked Parts: ' + JSON.stringify(list))
+    if (JSON.parse(readFileSync(join(dir, 'levels', '4.json'), 'utf8')).treasure?.mode !== 'free' || !existsSync(join(dir, 'parts', '_legacy-v2-part-level-4.json'))) fail('The level plan did not move back to levels/4.json')
+    if ((await js(() => window.api.adventure.list().then(l => l.find(a => a.name === 'Old Levels')))).storyVersion !== 2) fail('The story version was not written')
     if ((await js(() => window.api.entity.get('location', 'keep'))).partId !== list[0].id) fail('The keep did not take its encounter\'s Part')
     if ((await js(() => window.api.entity.get('quest', 'bell'))).partId !== list[1].id) fail('The quest did not take the Part at its level')
     if (!existsSync(join(dir, 'encounters', '_legacy-gate.json')) || !existsSync(join(dir, 'levels', '_legacy-4.json'))) fail('The originals were not kept')
@@ -391,11 +410,13 @@ app.whenReady().then(async () => {
     const [arc1] = await js(() => window.api.entity.list('arc'))
     const [p1] = await parts()
     const arc2 = await js(() => window.api.story.addArc('Blackfen'))
-    const p2 = await js(() => window.api.story.addPart('end'))
-    const p3 = await js(() => window.api.story.addPart('end'))
-    const p4 = await js(a => window.api.story.addPart('end', a), arc2.id)
+    const p2 = await js(a => window.api.story.addPart(a), arc1.id)
+    const p3 = await js(a => window.api.story.addPart(a), arc1.id)
+    const p4 = await js(a => window.api.story.addPart(a), arc2.id)
     const named = { [p1.id]: 'Strangers in Harrowmere', [p2.id]: 'The Old Chapel', [p3.id]: 'Under the Abbey', [p4.id]: 'The Marsh Road' }
-    for (const p of await parts()) await js(x => window.api.entity.save('part', x), { ...p, name: named[p.id] })
+    // Marks: Part 2 from level 2, Part 3 from 3, Part 4 from 4.
+    const marks = { [p2.id]: 2, [p3.id]: 3, [p4.id]: 4 }
+    for (const p of await parts()) await js(x => window.api.entity.save('part', x), { ...p, name: named[p.id], ...(marks[p.id] && { levelMark: marks[p.id] }) })
     await js(l => window.api.entity.save('location', l), loc('chapel', 'Old Chapel'))
     const npc = (id, name) => ({ id, name, createdAt: now, updatedAt: now })
     for (const n of [npc('maud', 'Maud Callow'), npc('ilse', 'Ilse Varrow'), npc('wenna', 'Old Wenna')]) await js(x => window.api.entity.save('npc', x), n)
@@ -440,38 +461,42 @@ app.whenReady().then(async () => {
     await sleep(200)
     await screenshot('out/story-parts.png')
 
-    // The first level, in place in the adventure's pane: 3, so a Part fits before the first.
+    // The first level, in place in the adventure's pane: 2; Part 1 (no mark) moves with it.
     await js(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
     await until(() => !!document.querySelector('.story-adventure-pane'), 'the selection cleared')
     await mouse('.story-start-level', 'dblclick')
     await until(() => document.activeElement?.getAttribute('aria-label') === 'First level', 'the first level being edited')
-    await typeInPlace('3')
-    await until(() => document.querySelector('.story-part-row')?.firstElementChild.textContent === '3', 'the Parts from level 3')
+    await typeInPlace('2')
+    await until(() => document.querySelector('.story-part-row')?.firstElementChild.textContent === '2', 'Part 1 from level 2')
     const rightClick = sel => js(s => { const r = document.querySelector(s), b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 5 })) }, sel)
     await rightClick(`.story-part-row[data-id="${p1.id}"]`)
     await until(() => !!document.querySelector('.location-menu .story-menu-before'), 'New Part before in the first Part\'s menu')
     await js(() => document.querySelector('.location-menu .story-menu-before').click())
     await until(() => document.querySelectorAll('.story-part-row').length === 5, 'the Part before the first')
     const beforeFirst = (await parts())[0]
-    if ((await js(() => window.api.adventure.list().then(l => l.find(a => a.name === 'The Drowned Bell')))).startLevel !== 2 || beforeFirst.arcId !== arc1.id) fail('New Part before did not take level 2 in Arc 1')
-    // Only the first Part offers it.
+    if ((await js(() => window.api.adventure.list().then(l => l.find(a => a.name === 'The Drowned Bell')))).startLevel !== 2 || beforeFirst.arcId !== arc1.id) fail('New Part before did not go first in Arc 1, the start level kept')
+    // Any Part offers New Part before and after: after Part 2 (now Part 3), in its Arc.
     await rightClick(`.story-part-row[data-id="${p2.id}"]`)
-    await until(() => !!document.querySelector('.location-menu'), "Part 2's menu")
-    if (await js(() => !!document.querySelector('.location-menu .story-menu-before'))) fail('New Part before is offered on a later Part')
-    await js(() => document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))
-    // Delete it: the confirm lists each later Part's level change.
+    await until(() => !!document.querySelector('.location-menu .story-menu-before') && !!document.querySelector('.location-menu .story-menu-after'), "Part 2's menu with New Part before and after")
+    await js(() => document.querySelector('.location-menu .story-menu-after').click())
+    await until(() => document.querySelectorAll('.story-part-row').length === 6, 'the Part after Part 2')
+    const afterP2 = (await parts())[3]
+    if ((await parts()).map(p => p.id).join() !== [beforeFirst.id, p1.id, p2.id, afterP2.id, p3.id, p4.id].join() || afterP2.arcId !== arc1.id) fail('New Part after did not go after Part 2: ' + JSON.stringify(await parts()))
+    await js(id => window.api.story.deletePart(id), afterP2.id)
+    await until(() => document.querySelectorAll('.story-part-row').length === 5, 'that Part deleted')
+    // Delete the first: the confirm says what is left in no Part; nothing is refused, no level shifts.
     await rightClick(`.story-part-row[data-id="${beforeFirst.id}"]`)
     await until(() => !!document.querySelector('.location-menu'), "the new Part's menu")
     await menuItem('Delete')
     await until(() => !!document.querySelector('.story-delete-part-body'), 'the delete confirm')
-    const shifts = await js(() => [...document.querySelectorAll('.story-level-shift')].map(l => l.textContent).join(' | '))
-    if (shifts !== 'Part 2: Strangers in Harrowmere: level 3 → 2 | Part 3: The Old Chapel: level 4 → 3 | Part 4: Under the Abbey: level 5 → 4 | Part 5: The Marsh Road: level 6 → 5') fail('The delete confirm\'s level changes are wrong: ' + shifts)
+    const body = await js(() => document.querySelector('.story-delete-part-body').textContent)
+    if (body !== 'It has no events.' || await js(() => !!document.querySelector('.story-level-shift'))) fail('The delete confirm is wrong: ' + body)
     await sleep(200)
     await screenshot('out/story-delete-part.png')
     await js(() => document.querySelector('.story-delete-part').click())
-    await until(() => document.querySelectorAll('.story-part-row').length === 4 && document.querySelector('.story-part-row').firstElementChild.textContent === '2', 'the Part deleted, the rest a level down')
+    await until(() => document.querySelectorAll('.story-part-row').length === 4 && document.querySelector('.story-part-row').firstElementChild.textContent === '2', 'the Part deleted, the rest where they were')
 
-    // Shift+drag Part 1 onto Blackfen's header: it joins that Arc, first in it (level 4), the others step up.
+    // Shift+drag Part 1 onto Blackfen's header: it joins that Arc, first in it, at the level in effect there (3).
     const shiftDrag = async (from, to, after) => {
       await js(s => { const el = document.querySelector(s), b = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, shiftKey: true, button: 0, clientX: b.left + 40, clientY: b.top + b.height / 2 })) }, from)
       await sleep(150)
@@ -485,7 +510,7 @@ app.whenReady().then(async () => {
     await js(() => window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })))
     await until((id, a) => window.api.entity.get('part', id).then(p => p.arcId === a), 'Part 1 in Blackfen', p1.id, arc2.id)
     if ((await parts()).map(p => p.id).join() !== [p2.id, p3.id, p1.id, p4.id].join()) fail('The drag did not put it first in Blackfen: ' + JSON.stringify(await parts()))
-    await until(() => document.querySelectorAll('.story-part-row')[2]?.textContent.startsWith('4Part 3: Strangers in Harrowmere'), 'its row at level 4 in Blackfen')
+    await until(() => document.querySelectorAll('.story-part-row')[2]?.textContent.startsWith('3Part 3: Strangers in Harrowmere'), 'its row at level 3 in Blackfen')
     // Esc cancels a drag.
     await shiftDrag(`.story-part-row[data-id="${p4.id}"]`, `.story-part-row[data-id="${p2.id}"]`, false)
     await js(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
@@ -493,9 +518,9 @@ app.whenReady().then(async () => {
     await sleep(300)
     if ((await parts()).map(p => p.id).join() !== [p2.id, p3.id, p1.id, p4.id].join()) fail('A drag cancelled by Esc moved the Part')
 
-    // + Part: the next level, selected; + Arc: its name typed at once.
+    // + Part: after the last, in the last Arc (level 4, from Part 4's mark), selected; + Arc: its name typed at once.
     await js(() => document.querySelector('.story-add-part').click())
-    await until(() => document.querySelectorAll('.story-part-row').length === 5 && document.querySelector('.story-part-row[aria-selected="true"]')?.firstElementChild.textContent === '6', 'the new Part at level 6, selected')
+    await until(() => document.querySelectorAll('.story-part-row').length === 5 && document.querySelector('.story-part-row[aria-selected="true"]')?.firstElementChild.textContent === '4', 'the new Part at level 4, selected')
     await js(() => document.querySelector('.story-add-arc').click())
     await until(() => document.activeElement?.getAttribute('aria-label') === 'Arc name', 'the new Arc being named')
     await typeInPlace('The Sunken Abbey')

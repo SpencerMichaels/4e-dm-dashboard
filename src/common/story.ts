@@ -1,69 +1,71 @@
-// The story's Arcs and Parts (docs/story-and-npcs-plan.md). A Part is exactly one level: its level is the adventure's
-// `startLevel` plus its index in the order, its number ("Part 2") the index plus one, so the Parts cover one unbroken
-// run of levels by construction, and a level has at most one Part. Arcs are folders over consecutive Parts: along the
-// part order, a Part's Arc never comes before the previous Part's. Levels and numbers are always derived from the
-// sorted order, never from the stored `order` values, so gaps or ties there (a crash between two writes) never make a
-// level gap. Content belongs to Parts: a place names its Part or takes the one of the place holding it
-// (`effectivePart`), an encounter takes its event's or its place's (else, in neither, its own), a treasure its quest's, its event's or its place's
-// (else its own), a quest names its own. Shared by main (the commands that reorder Parts, the migration) and the renderer.
+// The story's Arcs and Parts (docs/story-and-npcs-plan.md, Revision 2). A Part is a grouping of story content with no
+// level of its own; Arcs are book or module-sized folders of Parts. Parts keep reading order (Arc order, then their own
+// order within the Arc; Parts in no Arc after every Arc's) and a number from it ("Part 2"), but nothing ties them to
+// levels: levels are derived from optional level marks (@common/story-levels), so a Part's level here is its entry
+// level, and a Part may span several. There are no rules to keep: a Part is inserted, moved (into any Arc, at any index)
+// or deleted (the last one too) as an ordinary save; deleting a Part leaves what named it in no Part, deleting an Arc
+// leaves its Parts in no Arc. Content belongs to Parts: a place names its Part or takes the one of the place holding it
+// (`effectivePart`), an encounter takes its event's or its place's (else, in neither, its own), a treasure its quest's,
+// its event's or its place's (else its own), a quest its event's (else its own). Shared by main and the renderer.
 
 import type { Adventure, Arc, Encounter, Location, Part, Quest, StoryEvent, Treasure } from './types'
+import { readingOrder, storyLevels, type StoryLevels, type StoryLevelsInput } from './story-levels'
 
 /** The party size the books build for (DMG p. 56): an adventure's designed size when none is set. */
 export const DEFAULT_PARTY_SIZE = 5
 
 type Ordered = { id: string; order: number }
+type PartLike = Ordered & { arcId?: string }
 const byOrder = (a: Ordered, b: Ordered) => a.order - b.order || a.id.localeCompare(b.id)
 
-/** Parts in story order. */
-export const orderedParts = <T extends Ordered>(parts: readonly T[]): T[] => [...parts].sort(byOrder)
+/** Parts in reading order (by their Arc's order when `arcs` are given, then their own). */
+export const orderedParts = <T extends PartLike>(parts: readonly T[], arcs: readonly Ordered[] = []): T[] => readingOrder(parts, arcs)
 /** Arcs in story order. */
 export const orderedArcs = <T extends Ordered>(arcs: readonly T[]): T[] => [...arcs].sort(byOrder)
 
-/** The first Part's level (1 when the adventure has none). */
+/** The adventure's first level (1 when none is set). */
 export const startLevelOf = (adventure: Pick<Adventure, 'startLevel'> | null | undefined): number => clampLevel(adventure?.startLevel ?? 1)
 /** The party size the adventure is designed for. */
 export const designedPartySize = (adventure: Pick<Adventure, 'partySize'> | null | undefined): number => adventure?.partySize || DEFAULT_PARTY_SIZE
 
 const clampLevel = (n: number) => Math.min(30, Math.max(1, Math.round(n)))
 
-/** A Part's place in the story: its number ("Part 2") and its level. */
-export interface PartInfo<P extends Ordered = Part> { part: P; number: number; level: number }
+/** A Part's place in the story: its number ("Part 2"), its entry level, and the levels it spans. */
+export interface PartInfo<P extends PartLike = Part> { part: P; number: number; level: number; minLevel: number; maxLevel: number }
 
-/**
- * The story as the rest of the app reads it: the Parts in order with their numbers and levels, and lookups by id and
- * by level. Levels past 30 are still counted (the DM sees them as such); nothing clamps them here.
- */
-export interface Story<P extends Ordered = Part> {
+/** The story as the rest of the app reads it: the Parts in reading order with their numbers and levels, and the levels of everything. */
+export interface Story<P extends PartLike = Part> {
   startLevel: number
   parts: PartInfo<P>[]
   byId: (id: string | undefined) => PartInfo<P> | undefined
-  atLevel: (level: number) => PartInfo<P> | undefined
-  /** The level after the last Part's (the next "+ Part"), or the start level when there are none. */
-  nextLevel: number
+  /** Every derived level (@common/story-levels). */
+  levels: StoryLevels
 }
 
-export function storyOf<P extends Ordered>(adventure: Pick<Adventure, 'startLevel'> | null | undefined, parts: readonly P[]): Story<P> {
-  const startLevel = startLevelOf(adventure)
-  const infos = orderedParts(parts).map((part, i) => ({ part, number: i + 1, level: startLevel + i }))
+/** The rest of the adventure the levels are derived from (the Arcs order the Parts). */
+export type StoryContext = Omit<StoryLevelsInput, 'adventure' | 'parts'>
+
+export function storyOf<P extends PartLike & { levelMark?: number }>(adventure: Pick<Adventure, 'startLevel'> | null | undefined, parts: readonly P[], context: StoryContext = {}): Story<P> {
+  const levels = storyLevels({ adventure, parts, ...context })
+  const infos = orderedParts(parts, context.arcs ?? []).map(part => {
+    const l = levels.parts.get(part.id)!
+    return { part, number: l.number, level: l.entry.level, minLevel: l.min, maxLevel: l.max }
+  })
   const ids = new Map(infos.map(p => [p.part.id, p]))
-  return {
-    startLevel,
-    parts: infos,
-    byId: id => (id ? ids.get(id) : undefined),
-    atLevel: level => infos[level - startLevel],
-    nextLevel: startLevel + infos.length,
-  }
+  return { startLevel: levels.start, parts: infos, byId: id => (id ? ids.get(id) : undefined), levels }
 }
 
 /**
  * A one-shot: an adventure of exactly one Part. Never stored: the Story page opens on that Part and names it by the
  * adventure, and a second Part makes it an ordinary adventure.
  */
-export const isOneShot = (story: Pick<Story<Ordered>, 'parts'>): boolean => story.parts.length === 1
+export const isOneShot = (story: Pick<Story<PartLike>, 'parts'>): boolean => story.parts.length === 1
 
 /** "Part 2" */
 export const partLabel = (p: Pick<PartInfo, 'number'>) => `Part ${p.number}`
+
+/** "Level 2", or "Levels 2-3" for a Part spanning marks. */
+export const partLevelsText = (p: Pick<PartInfo, 'minLevel' | 'maxLevel'>) => p.minLevel === p.maxLevel ? `Level ${p.minLevel}` : `Levels ${p.minLevel}-${p.maxLevel}`
 
 // ─── Where content belongs ───
 
@@ -90,7 +92,7 @@ const placePart = (locations: readonly Place[], id: string | undefined) => {
   return l ? effectivePart(locations, l)?.partId : undefined
 }
 
-/** The story events content may belong to, as the frame helpers read them. */
+/** The story events content may belong to, as the Part helpers read them. */
 export type EventParts = readonly Pick<StoryEvent, 'id' | 'partId'>[]
 
 /** An event's Part, when the event exists (`found` false: no such event). */
@@ -109,31 +111,29 @@ export function encounterPart(e: Pick<Encounter, 'locationId' | 'partId' | 'even
   return placePart(locations, e.locationId) ?? e.partId
 }
 
+/** A quest's Part: its event's, else its own. */
+export function questPart(q: Pick<Quest, 'partId' | 'eventId'>, events: EventParts = []): string | undefined {
+  const ev = eventPart(events, q.eventId)
+  return ev.found ? ev.partId : q.partId
+}
+
 /** A treasure's Part: its quest's (a reward), else its event's, else its place's, else its own (treasure in none). */
-export function treasurePart(t: Pick<Treasure, 'questId' | 'locationId' | 'partId' | 'eventId'>, locations: readonly Place[], quests: readonly Pick<Quest, 'id' | 'partId'>[], events: EventParts = []): string | undefined {
+export function treasurePart(t: Pick<Treasure, 'questId' | 'locationId' | 'partId' | 'eventId'>, locations: readonly Place[], quests: readonly Pick<Quest, 'id' | 'partId' | 'eventId'>[], events: EventParts = []): string | undefined {
   const q = t.questId ? quests.find(x => x.id === t.questId) : undefined
-  if (q) return q.partId
+  if (q) return questPart(q, events)
   const ev = eventPart(events, t.eventId)
   if (ev.found) return ev.partId
   return placePart(locations, t.locationId) ?? t.partId
 }
 
-// ─── Changing the order (main applies these in one command each) ───
+// ─── Changing the order (ordinary saves; main writes the files each returns) ───
 
-/** Whether the Arcs are folders over consecutive Parts: along the part order, a Part's Arc never comes before the previous one's. */
-export function isConsistent(parts: readonly Pick<Part, 'id' | 'order' | 'arcId'>[], arcs: readonly Ordered[]): boolean {
-  const rank = new Map(orderedArcs(arcs).map((a, i) => [a.id, i]))
-  let last = -1
-  for (const p of orderedParts(parts)) {
-    const r = rank.get(p.arcId)
-    if (r === undefined || r < last) return false
-    last = r
-  }
-  return true
+/** The Parts of one Arc (`undefined`: those in no Arc, or in one that is gone) in their order. */
+function partsOfArc<P extends PartLike>(parts: readonly P[], arcs: readonly Ordered[], arcId: string | undefined): P[] {
+  const known = new Set(arcs.map(a => a.id))
+  const inNone = (p: P) => p.arcId == null || !known.has(p.arcId)
+  return [...parts].filter(p => (arcId != null && known.has(arcId) ? p.arcId === arcId : inNone(p))).sort(byOrder)
 }
-
-/** The Parts with their `order` renumbered 0..n-1 in story order. */
-const renumbered = <P extends Ordered>(parts: readonly P[]): P[] => orderedParts(parts).map((p, i) => (p.order === i ? p : { ...p, order: i }))
 
 /** The Parts whose stored fields differ between two versions (the files a command writes). */
 const changed = <P extends Ordered>(before: readonly P[], after: readonly P[]): P[] => {
@@ -141,72 +141,50 @@ const changed = <P extends Ordered>(before: readonly P[], after: readonly P[]): 
   return after.filter(p => old.get(p.id) !== JSON.stringify(p))
 }
 
-/**
- * A new Part at either end: after the last (in the last Part's Arc, or `arcId` when that Arc comes at or after it), or
- * before the first ("New Part before" on the first, only while `startLevel` > 1: the start level drops by one, so every
- * other Part keeps its level). `make` builds the record from its order and Arc.
- */
-export function addPart(parts: readonly Part[], arcs: readonly Arc[], startLevel: number, where: 'start' | 'end',
-  make: (order: number, arcId: string) => Part, arcId?: string): { part: Part; startLevel: number } {
-  const ordered = orderedParts(parts)
-  const arcOrder = orderedArcs(arcs)
-  if (!arcOrder.length) throw new Error('An adventure needs an Arc to hold its Parts')
-  const rank = (id: string | undefined) => arcOrder.findIndex(a => a.id === id)
-  if (where === 'start') {
-    if (startLevel <= 1 && ordered.length) throw new Error('The first Part is at level 1: no level before it')
-    const first = ordered[0]
-    const arc = arcId && (!first || rank(arcId) >= 0 && rank(arcId) <= rank(first.arcId)) ? arcId : first?.arcId ?? arcOrder[0].id
-    const part = make(first ? first.order - 1 : 0, arc)
-    return { part, startLevel: first ? startLevel - 1 : startLevel }
-  }
-  const last = ordered[ordered.length - 1]
-  const arc = arcId && (!last || rank(arcId) >= rank(last.arcId)) && rank(arcId) >= 0 ? arcId : last?.arcId ?? arcOrder[0].id
-  return { part: make(last ? last.order + 1 : 0, arc), startLevel }
+/** `list` with its `order` renumbered 0..n-1 in its current order. */
+const renumbered = <P extends Ordered>(list: readonly P[]): P[] => list.map((p, i) => (p.order === i ? p : { ...p, order: i }))
+
+/** A Part with its Arc set (`undefined`: none). */
+const withArc = <P extends PartLike>(p: P, arcId: string | undefined): P => {
+  if (arcId) return { ...p, arcId }
+  const { arcId: _, ...rest } = p
+  return rest as P
 }
 
 /**
- * Moves a Part to `index` in the order (0 = first), into `arcId`: where it lands sets its level and its Arc. Refused
- * (an error) when the Arc can't hold it there, as the Arcs must stay folders over consecutive Parts. Returns the Parts
- * whose order or Arc changed.
+ * A new Part in `arcId` (none: in no Arc) at `index` among that Arc's Parts (default: last). Returns the new Part and
+ * the other Parts whose order changed to make room.
  */
-export function movePart(parts: readonly Part[], arcs: readonly Arc[], id: string, index: number, arcId: string): Part[] {
-  const ordered = orderedParts(parts)
-  const moving = ordered.find(p => p.id === id)
+export function insertPart(parts: readonly Part[], arcs: readonly Ordered[], make: (order: number, arcId: string | undefined) => Part,
+  arcId?: string, index?: number): { part: Part; changed: Part[] } {
+  const arc = arcId && arcs.some(a => a.id === arcId) ? arcId : undefined
+  const siblings = partsOfArc(parts, arcs, arc)
+  const at = Math.min(siblings.length, Math.max(0, Math.round(index ?? siblings.length)))
+  const part = make(at, arc)
+  const next = renumbered([...siblings.slice(0, at), part, ...siblings.slice(at)])
+  return { part: next[at], changed: changed(siblings, next.filter(p => p.id !== part.id)) }
+}
+
+/**
+ * Moves a Part into `arcId` (none: no Arc) at `index` among that Arc's other Parts (0 = first). Never refused. Returns
+ * the Parts whose order or Arc changed.
+ */
+export function movePart(parts: readonly Part[], arcs: readonly Ordered[], id: string, index: number, arcId: string | undefined): Part[] {
+  const moving = parts.find(p => p.id === id)
   if (!moving) throw new Error('No such Part')
-  if (!arcs.some(a => a.id === arcId)) throw new Error('No such Arc')
-  const rest = ordered.filter(p => p.id !== id)
-  const at = Math.min(rest.length, Math.max(0, Math.round(index)))
-  const next = [...rest.slice(0, at), { ...moving, arcId }, ...rest.slice(at)].map((p, i) => (p.order === i ? p : { ...p, order: i }))
-  if (!isConsistent(next, arcs)) throw new Error('An Arc holds consecutive Parts: that Arc can\'t hold this Part there')
-  return changed(parts, next)
+  const arc = arcId && arcs.some(a => a.id === arcId) ? arcId : undefined
+  const rest = parts.filter(p => p.id !== id)
+  const target = partsOfArc(rest, arcs, arc)
+  const at = Math.min(target.length, Math.max(0, Math.round(index)))
+  const next = renumbered([...target.slice(0, at), withArc(moving, arc), ...target.slice(at)])
+  // The Arc it left keeps its order closed up.
+  const left = moving.arcId !== arc ? renumbered(partsOfArc(rest, arcs, moving.arcId && arcs.some(a => a.id === moving.arcId) ? moving.arcId : undefined)) : []
+  return changed(parts, [...next, ...left])
 }
 
-/**
- * Deletes a Part: the later Parts shift down a level. Its content goes to its heir, the Part that takes its level (the
- * next), else the previous one, so nothing it held changes level when it was not the last. The only Part can't be
- * deleted (there is always a Part to plan in). Returns the heir and the Parts whose order changed.
- */
-export function deletePart(parts: readonly Part[], id: string): { heir: string; changed: Part[] } {
-  const ordered = orderedParts(parts)
-  const i = ordered.findIndex(p => p.id === id)
-  if (i < 0) throw new Error('No such Part')
-  if (ordered.length === 1) throw new Error('An adventure keeps at least one Part')
-  const heir = (ordered[i + 1] ?? ordered[i - 1]).id
-  const rest = ordered.filter(p => p.id !== id)
-  return { heir, changed: changed(rest, renumbered(rest)) }
-}
-
-/**
- * Deletes an Arc: its Parts join the previous Arc (else the next), which keeps the Arcs over consecutive Parts. The
- * only Arc can't be deleted. Returns the Arc taking its Parts and the Parts that moved.
- */
-export function deleteArc(arcs: readonly Arc[], parts: readonly Part[], id: string): { heir: string; changed: Part[] } {
-  const ordered = orderedArcs(arcs)
-  const i = ordered.findIndex(a => a.id === id)
-  if (i < 0) throw new Error('No such Arc')
-  if (ordered.length === 1) throw new Error('An adventure keeps at least one Arc')
-  const heir = (ordered[i - 1] ?? ordered[i + 1]).id
-  return { heir, changed: parts.filter(p => p.arcId === id).map(p => ({ ...p, arcId: heir })) }
+/** Deleting an Arc: its Parts stay, in no Arc. Returns them without it. */
+export function partsLeftByArc(parts: readonly Part[], arcId: string): Part[] {
+  return parts.filter(p => p.arcId === arcId).map(p => withArc(p, undefined))
 }
 
 /** A new Arc's order: after the last. */
@@ -221,20 +199,20 @@ export function firstStory(ids: { arc: string; part: string }, at: string): { ar
 }
 
 /**
- * The Part new content goes into when nothing else says: the one at the party's level now, else the nearest end of the
- * story (the last below it, the first above it). Undefined only with no Parts. (Where the story is, by its events, is
- * `storyPart` in story-events.ts.)
+ * The Part new content goes into when nothing else says: the last one whose entry level is at or below the party's
+ * level now, else the first. Undefined only with no Parts. (Where the story is, by its events, is `storyPart` in
+ * story-events.ts.)
  */
-export function currentPart<P extends Ordered>(story: Story<P>, partyLevel: number | undefined): PartInfo<P> | undefined {
+export function currentPart<P extends PartLike>(story: Pick<Story<P>, 'parts'>, partyLevel: number | undefined): PartInfo<P> | undefined {
   const { parts } = story
   if (!parts.length) return undefined
   if (partyLevel == null) return parts[0]
-  return story.atLevel(partyLevel) ?? (partyLevel < story.startLevel ? parts[0] : parts[parts.length - 1])
+  return [...parts].reverse().find(p => p.level <= partyLevel) ?? parts[0]
 }
 
 /**
- * A Part's own name, or undefined while it has none but the one it was made with ("Level 4", which goes stale once it
- * moves): views then call it by its number.
+ * A Part's own name, or undefined while it has none (or only the one an earlier version gave it, "Level 4", which no
+ * longer says anything): views then call it by its number.
  */
 export const partOwnName = (part: Pick<Part, 'name'>): string | undefined => {
   const name = part.name.trim()
@@ -242,40 +220,33 @@ export const partOwnName = (part: Pick<Part, 'name'>): string | undefined => {
 }
 
 /** "Part 2: The Old Chapel", or "Part 2" for a Part with no name of its own. */
-export const partTitle = (p: PartInfo) => { const own = partOwnName(p.part); return own ? `${partLabel(p)}: ${own}` : partLabel(p) }
+export const partTitle = (p: Pick<PartInfo, 'part' | 'number'>) => { const own = partOwnName(p.part); return own ? `${partLabel(p)}: ${own}` : partLabel(p) }
 
 // ─── The Parts table (the Story page) ───
-
-/** The later Parts' levels when `partId` is deleted: each moves down one (its delete confirm lists them). */
-export function levelShiftsOnDelete<P extends Ordered>(story: Story<P>, partId: string): { info: PartInfo<P>; from: number; to: number }[] {
-  const i = story.parts.findIndex(p => p.part.id === partId)
-  return i < 0 ? [] : story.parts.slice(i + 1).map(info => ({ info, from: info.level, to: info.level - 1 }))
-}
 
 /** Where a Part dragged in the Parts table is over: a Part's row (its top or bottom half), or an Arc's header row. */
 export type PartDropOver = { partId: string; after: boolean } | { arcId: string }
 
 /**
- * Where a dragged Part lands (`movePart`'s index and Arc): before or after the Part it is over, in that Part's Arc, so
- * between two Parts of another Arc it joins that Arc; over an Arc's header, first in that Arc. Undefined when it would
- * land where it is (or over itself).
+ * Where a dragged Part lands (`movePart`'s index and Arc): before or after the Part it is over, in that Part's Arc; over
+ * an Arc's header, first in that Arc. Undefined when it would land where it is (or over itself).
  */
-export function partDropTarget(parts: readonly Pick<Part, 'id' | 'order' | 'arcId'>[], arcs: readonly Ordered[], movingId: string, over: PartDropOver): { index: number; arcId: string } | undefined {
-  const ordered = orderedParts(parts)
-  const moving = ordered.find(p => p.id === movingId)
+export function partDropTarget(parts: readonly PartLike[], arcs: readonly Ordered[], movingId: string, over: PartDropOver): { index: number; arcId: string | undefined } | undefined {
+  const moving = parts.find(p => p.id === movingId)
   if (!moving) return undefined
-  const rest = ordered.filter(p => p.id !== movingId)
-  let target: { index: number; arcId: string }
+  const known = new Set(arcs.map(a => a.id))
+  const arcOf = (p: PartLike) => (p.arcId != null && known.has(p.arcId) ? p.arcId : undefined)
+  let target: { index: number; arcId: string | undefined }
   if ('partId' in over) {
     if (over.partId === movingId) return undefined
-    const i = rest.findIndex(p => p.id === over.partId)
-    if (i < 0) return undefined
-    target = { index: i + (over.after ? 1 : 0), arcId: rest[i].arcId }
+    const o = parts.find(p => p.id === over.partId)
+    if (!o) return undefined
+    const siblings = partsOfArc(parts.filter(p => p.id !== movingId), arcs, arcOf(o))
+    target = { index: siblings.findIndex(p => p.id === o.id) + (over.after ? 1 : 0), arcId: arcOf(o) }
   } else {
-    const rank = new Map(orderedArcs(arcs).map((a, i) => [a.id, i]))
-    const r = rank.get(over.arcId)
-    if (r === undefined) return undefined
-    target = { index: rest.filter(p => (rank.get(p.arcId) ?? -1) < r).length, arcId: over.arcId }
+    if (!known.has(over.arcId)) return undefined
+    target = { index: 0, arcId: over.arcId }
   }
-  return target.index === ordered.indexOf(moving) && target.arcId === moving.arcId ? undefined : target
+  const home = partsOfArc(parts, arcs, arcOf(moving)).findIndex(p => p.id === movingId)
+  return target.arcId === arcOf(moving) && target.index === home ? undefined : target
 }

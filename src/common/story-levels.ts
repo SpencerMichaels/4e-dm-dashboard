@@ -120,7 +120,8 @@ export interface StoryLevels {
   quests: Map<string, DerivedLevel>
   treasures: Map<string, DerivedLevel>
   warnings: LevelWarning[]
-  /** The highest level anything derives (at least the start). */
+  /** The lowest and highest level anything derives (the start between them, or at one end). */
+  minLevel: number
   maxLevel: number
   /** The level of a record of a kind, by id (the adventure's start when it is unknown). */
   levelOf: (kind: 'event' | 'place' | 'encounter' | 'quest' | 'treasure' | 'part', id: string | undefined) => DerivedLevel
@@ -267,13 +268,14 @@ function computeLevels(input: StoryLevelsInput): StoryLevels {
   const encounterLevels = new Map((input.encounters ?? []).map(e => [e.id, ofEncounter(e)]))
   const treasureLevels = new Map((input.treasures ?? []).map(t => [t.id, ofTreasure(t)]))
 
-  const all = [startLevel, ...[...partLevels.values()].map(p => ({ level: p.max } as DerivedLevel)), ...eventLevels.values(), ...placeLevels.values(),
+  const all = [startLevel, ...[...partLevels.values()].flatMap(p => [{ level: p.min }, { level: p.max }] as DerivedLevel[]), ...eventLevels.values(), ...placeLevels.values(),
     ...encounterLevels.values(), ...questLevels.values(), ...treasureLevels.values()]
+  const minLevel = Math.min(...all.map(d => d.level))
   const maxLevel = Math.max(...all.map(d => d.level))
   const maps = { event: eventLevels, place: placeLevels, encounter: encounterLevels, quest: questLevels, treasure: treasureLevels }
   return {
     start, parts: partLevels, arcs: arcLevels, events: eventLevels, places: placeLevels, encounters: encounterLevels,
-    quests: questLevels, treasures: treasureLevels, warnings, maxLevel,
+    quests: questLevels, treasures: treasureLevels, warnings, minLevel, maxLevel,
     levelOf: (kind, id) => (id ? kind === 'part' ? partLevels.get(id)?.entry : maps[kind].get(id) : undefined) ?? startLevel,
     encounter: ofEncounter, quest: ofQuest, treasure: ofTreasure,
     warningsOf: id => warnings.filter(w => w.id === id),
