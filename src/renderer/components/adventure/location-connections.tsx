@@ -108,7 +108,7 @@ export function ConnectedTo({ id, terse, none = null }: { id: string; terse?: bo
   }, [connections, locations, id])
   if (!mine.length) return <>{none}</>
   if (terse) return (
-    <span className="location-connected" title={mine.map(m => m.name + (describe(m.c, id, m.name) ? ` (${describe(m.c, id, m.name)})` : '')).join('\n')}>
+    <span className="location-connected" title={mine.map(m => m.name + (describe(m.c, id, m.name) ? `: ${describe(m.c, id, m.name)}` : '')).join('\n')}>
       {mine.map(m => m.refKey ? `${m.name} (${m.refKey})` : m.name).join(', ')}
     </span>
   )
@@ -122,7 +122,7 @@ export function ConnectedTo({ id, terse, none = null }: { id: string; terse?: bo
             onContextMenu={e => { e.preventDefault(); e.stopPropagation(); actions.menu(m.c.id, e.clientX, e.clientY) }}>
             <Marks c={m.c} from={id} /><RefName name={m.name} refKey={m.refKey} />
           </a>
-          {m.c.label && <span style={{ color: 'var(--muted)' }}> ({m.c.label})</span>}
+          {m.c.label && <span className="location-connection-via" style={{ color: 'var(--muted)' }}> via {m.c.label}</span>}
         </span>
       ))}
     </span>
@@ -327,7 +327,7 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, box,
     onClick: (e: React.MouseEvent) => { e.stopPropagation(); if (panned.current) { panned.current = false; return } onSelect(c.id) },
     onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); e.stopPropagation(); onMenu(c.id, e.clientX, e.clientY) },
   })
-  const where = (id: string) => { const path = ancestorsOf(locations, id); return path.length ? ` (in ${path[path.length - 1].name})` : '' }
+  const where = (id: string) => { const path = ancestorsOf(locations, id); return path.length ? ` in ${path[path.length - 1].name}` : '' }
   // Labels, clear of the pins' and of each other (@common/label-placement): a line's beside its middle (else its other side,
   // else along it), a stub's past its end (else turned); with no room, left out (the line's tooltip has it).
   const sizes = useLabelSizes(() => svg.current?.parentElement, '.map-connection-label[data-label]')
@@ -386,10 +386,10 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, box,
       if (!s) return null
       return (
         <div key={c.id} className={`map-connection-label map-connection-stub-label${selectedId === c.id ? ' selected' : ''}${labelForm(c.id)}`} data-id={c.id} data-label={c.id} data-far={far.id} role="link" tabIndex={0}
-          style={labelStyle(c.id, past(s.to, s.dir))} title={`Go to ${far.name}${where(far.id)}${c.label ? `: ${c.label}` : ''}`}
+          style={labelStyle(c.id, past(s.to, s.dir))} title={`Go to ${far.name}${where(far.id)}${c.label ? ` via ${c.label}` : ''}`}
           onClick={e => { e.stopPropagation(); onFollow(far.id) }} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); onFollow(far.id) } }}
           onContextMenu={handlers(c).onContextMenu} onPointerDown={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
-          {far.name || 'Unnamed location'}{c.label && <span className="map-connection-stub-note"> · {c.label}</span>}
+          {far.name || 'Unnamed location'}{c.label && <span className="map-connection-stub-note"> via {c.label}</span>}
         </div>
       )
     })}
