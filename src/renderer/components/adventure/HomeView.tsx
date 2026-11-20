@@ -200,8 +200,9 @@ function AdventureHome() {
     }}>
       {adventure && <AdventureBanner name={adventure.name} imageId={adventure.bannerImageId} />}
       <CombatInProgress />
-      {/* The description in the space left of the party: as tall as the party panel (it scrolls inside if longer). */}
-      <div style={{ ...panel, display: 'flex', gap: 'var(--space-6)' }}>
+      {/* The description in the space left of the party: at least as tall as the party panel, and the height Recently
+          changed leaves (it scrolls inside if longer). */}
+      <div style={{ ...panel, flexGrow: 1, minHeight: 'min-content', display: 'flex', gap: 'var(--space-6)' }}>
         {/* A click on an NPC's link in it shows the NPC's pane in its place (Esc, or a click elsewhere on the board, goes back),
             at least 20em tall (as editing the description takes 12em; the banner gives up its height first). */}
         {adventure && <NpcPaneHost page=".home-board" className="home-npc" style={{ flex: '1 1 0', minWidth: 0, minHeight: '20em', contain: 'size', overflowY: 'auto' }}>
@@ -471,9 +472,9 @@ function LastingDisease({ carried, chip }: { carried: PcDisease; chip: (classNam
 const RECORD_LABELS: Record<RecordType, string> = { creature: 'Creatures', item: 'Items', trap: 'Traps', disease: 'Diseases', template: 'Templates', theme: 'Themes', challenge: 'Skill Challenges' }
 // Every row has this height, so the rows that fit the remaining height can be counted.
 const ROW_HEIGHT = 24
-// The rows Recently changed keeps room for (fewer if no kind has that many) before it gives the banner any height,
-// and the height of its heading and panel title bars above them.
-const RECENT_MIN_ROWS = 5
+// The rows Recently changed shows at most (fewer if no kind has that many, or if they don't fit), and the height of its
+// heading and panel title bars above them; the description takes the rest of the board.
+const RECENT_ROWS = 5
 const RECENT_HEADINGS = 72
 
 interface RecentRow { key: string; name: string; updatedAt: string; view: ViewMode }
@@ -481,7 +482,7 @@ interface RecentColumn { label: string; rows: RecentRow[] }
 
 const newestFirst = (rows: RecentRow[]) => rows.filter(r => r.updatedAt).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
 
-/** The adventure's most recently changed entries (by the DM or the agent), a column per kind, as many as fit. */
+/** The adventure's most recently changed entries (by the DM or the agent), a column per kind, up to five each. */
 function RecentlyChanged() {
   const state = useAdventureStore()
   const setView = useUiStore((s) => s.setView)
@@ -513,10 +514,10 @@ function RecentlyChanged() {
   }, [columns.length > 0])
 
   if (columns.length === 0) return null
-  const minRows = Math.min(RECENT_MIN_ROWS, Math.max(...columns.map(c => c.rows.length)))
+  const rows = Math.min(RECENT_ROWS, Math.max(...columns.map(c => c.rows.length)))
   // A panel per kind, side by side: each its own list, so rows across panels don't read as one row.
   return (
-    <nav className="home-recent" aria-label="Recently changed" style={{ flex: `1 0 ${RECENT_HEADINGS + minRows * ROW_HEIGHT}px`, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+    <nav className="home-recent" aria-label="Recently changed" style={{ flex: `0 0 ${RECENT_HEADINGS + rows * ROW_HEIGHT}px`, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
       <h2 style={{ fontSize: 'var(--font-size-lg)', marginBottom: 'var(--space-2)' }}>Recently changed</h2>
       <div style={{ flex: 1, minHeight: 0, display: 'grid', gridTemplateColumns: `repeat(${columns.length}, minmax(0, 220px))`, gridTemplateRows: 'minmax(0, 1fr)', gap: 'var(--space-3)' }}>
         {columns.map((c, i) => (
@@ -526,7 +527,7 @@ function RecentlyChanged() {
             </div>
             <div ref={i === 0 ? listRef : undefined} style={{ flex: 1, minHeight: 0, overflow: 'hidden' }}>
               <div className="striped-rows" role="list">
-                {c.rows.slice(0, fit).map(r => (
+                {c.rows.slice(0, Math.min(fit, RECENT_ROWS)).map(r => (
                   <div key={r.key} role="listitem" className="sb-list-row sb-row-link" style={{ height: ROW_HEIGHT }}>
                     <button className="sb-row-button" onClick={() => setView(r.view)} title={`${r.name}, changed ${when(r.updatedAt)}`}>{r.name}</button>
                   </div>

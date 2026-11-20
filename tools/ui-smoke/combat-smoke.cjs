@@ -118,8 +118,14 @@ app.whenReady().then(async () => {
     await screenshot('out/home.png')
     // The session board is one page: its scroll container (the main area) never scrolls.
     if (await js(() => { const main = document.querySelector('.home-board').parentElement; return main.scrollHeight > main.clientHeight })) throw new Error('The session board scrolls')
-    // Recently changed fills the rest of the page: its panels reach the bottom of the main area.
-    if (await js(() => { const main = document.querySelector('.home-board').parentElement; const kind = document.querySelector('.home-recent-kind'); return main.getBoundingClientRect().bottom - kind.getBoundingClientRect().bottom > 48 })) throw new Error('Recently changed does not fill the page')
+    // Recently changed shows at most five rows per kind, and the description takes the height it leaves: Recently changed
+    // still sits at the bottom of the main area.
+    await js(async now => { for (let i = 0; i < 8; i++) await window.api.entity.save('location', { id: `extra-${i}`, name: `Extra ${i}`, description: '', createdAt: now, updatedAt: now }) }, new Date().toISOString())
+    await until(() => [...document.querySelectorAll('.home-recent-kind')].some(k => k.textContent.includes('Extra 4')), 'the extra locations in Recently changed')
+    if (await js(() => [...document.querySelectorAll('.home-recent-kind')].some(k => k.querySelectorAll('.sb-list-row').length > 5))) throw new Error('Recently changed shows more than five rows of a kind')
+    if (await js(() => { const main = document.querySelector('.home-board').parentElement; const kind = document.querySelector('.home-recent-kind'); return main.getBoundingClientRect().bottom - kind.getBoundingClientRect().bottom > 48 })) throw new Error('Recently changed is not at the bottom of the page')
+    if (await js(() => { const desc = document.querySelector('.home-description'), recent = document.querySelector('.home-recent'); return recent.getBoundingClientRect().top - desc.getBoundingClientRect().bottom > 48 })) throw new Error('The description does not take the height Recently changed leaves')
+    for (let i = 0; i < 8; i++) await js(id => window.api.entity.delete('location', id), `extra-${i}`)
     // An adventure banner image: flush with the main area's edges, at most 180px, giving up its height before the board scrolls.
     const bannerImage = await js(async () => { const c = document.createElement('canvas'); c.width = 600; c.height = 200; const g = c.getContext('2d'); g.fillStyle = '#6b4a8a'; g.fillRect(0, 0, 600, 200); return window.api.image.saveData(c.toDataURL('image/png').split(',')[1], 'png') })
     await js(id => window.api.adventure.update({ bannerImageId: id }), bannerImage)
@@ -166,7 +172,7 @@ app.whenReady().then(async () => {
     // A long description scrolls inside its box: the board still fits.
     await js(() => window.api.adventure.update({ description: Array.from({ length: 60 }, (_, i) => `Paragraph ${i + 1}.`).join('\n\n') }))
     await until(() => document.querySelector('.home-description').textContent.includes('Paragraph 60.'), 'the long description')
-    if (await js(() => { const main = document.querySelector('.home-board').parentElement, party = document.querySelector('.home-party'), d = document.querySelector('.home-description'); return main.scrollHeight > main.clientHeight || d.getBoundingClientRect().height > party.getBoundingClientRect().height + 1 })) throw new Error('A long adventure description makes the board taller')
+    if (await js(() => { const main = document.querySelector('.home-board').parentElement, d = document.querySelector('.home-description'); return main.scrollHeight > main.clientHeight || d.scrollHeight <= d.clientHeight })) throw new Error('A long adventure description makes the board taller, or does not scroll inside its box')
     await js(() => window.api.adventure.update({ description: '' }))
     // Double click the name to rename the adventure.
     await dblclickAt('.home-banner h1 span')
