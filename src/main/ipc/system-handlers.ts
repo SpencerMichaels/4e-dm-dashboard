@@ -2,7 +2,8 @@ import { ipcMain } from 'electron'
 import { CMD, SYNC } from '@common/ipc-channels'
 import dnd4e from '../../common/rules/dnd4e'
 import { withConditionText } from '@common/rules/condition-text'
-import { playerMap } from '@common/location-map'
+import { placesIn, playerMap } from '@common/location-map'
+import { withPlayerAreas } from '@common/location-areas'
 import { broadcastToAll, getDmWindow, getPlayerWindow, createPlayerWindow } from '../windows'
 import * as store from '../data/adventure-store'
 import type { Location, PlayerCharacter, SceneState } from '@common/types'
@@ -57,7 +58,8 @@ async function withMap(scene: SceneState): Promise<SceneState> {
   const place = id ? locations.find(l => l.id === id) : undefined
   if (id && !place) return { mode: scene.mode }
   const map = place ? { name: place.name, imageId: place.mapImageId, sketch: place.mapSketch, rotation: place.mapRotation } : { name: adventure?.name ?? '', imageId: adventure?.mapImageId, rotation: adventure?.mapRotation }
-  return { ...scene, title: map.name, map: playerMap(locations, pcs, id, map) }
+  // A map whose places have areas shows only the revealed ones (@common/location-areas).
+  return { ...scene, title: map.name, map: withPlayerAreas(playerMap(locations, pcs, id, map), placesIn(locations, id)) }
 }
 
 /** After a location, a PC or the adventure changed: a map shown to players follows (PCs moved, pins revealed or moved). */
