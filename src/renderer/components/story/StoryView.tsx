@@ -7,12 +7,13 @@
 //   to delete it, Shift+drag moves it (where it lands sets its level and its Arc; an accent line shows where; Esc
 //   cancels). An Arc's name is edited in place by double click; a right click on it deletes it.
 // - a Part's, or the events in no Part (Storyline.tsx).
-// The sidebar's Story opens on the Part where the story is (storyPart), else on the Parts table.
+// The sidebar's Story opens on the Part where the story is (storyPart), else on the Parts table. A one-shot (one Part,
+// isOneShot) has no Parts table: every way to the Story page opens its Part.
 // A Part's box shows its storyline as a graph (StoryGraph.tsx) or a table, by a toggle in its top row. j/k or the
 // arrows move the selection; Esc steps back one thing at a time.
 
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { orderedArcs, levelShiftsOnDelete, partDropTarget, partTitle, type PartDropOver, type PartInfo } from '@common/story'
+import { isOneShot, orderedArcs, levelShiftsOnDelete, partDropTarget, partTitle, type PartDropOver, type PartInfo } from '@common/story'
 import { eventsOfPart, linkedByEvents, storyPart } from '@common/story-events'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
@@ -41,6 +42,8 @@ export function StoryView({ partId, eventId, selectId, noPart }: { partId?: stri
   if (info) return <Storyline key={info.part.id} info={info} selectId={eventId} />
   if (noPart || event) return <Storyline key=":none" info={null} selectId={eventId} />
   if (partId) return <div style={{ color: 'var(--muted)', padding: 'var(--space-6)' }}>This Part no longer exists.</div>
+  // A one-shot has no Parts table: the Story page is its one Part.
+  if (isOneShot(story)) return <Storyline key={story.parts[0].part.id} info={story.parts[0]} />
   return <PartsPage selectId={selectId} />
 }
 

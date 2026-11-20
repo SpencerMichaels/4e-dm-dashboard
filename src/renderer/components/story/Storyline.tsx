@@ -9,10 +9,13 @@
 // only in a Part, numbered next; its name typed at once). Click selects an event (or, on the graph, a link), right click
 // opens its menu, Delete asks to delete the selected event (a link goes at once), Ctrl+Z puts the last card moved back,
 // j/k or the arrows move the selection. Esc steps back: a menu, the picker or an NPC, the selection, up.
+// A one-shot (one Part, isOneShot) is this page alone: the name bar is the adventure's (its name renamed in place, ⋯:
+// + Part, First level…, Designed for… PCs, which edit the level and size shown at the right), no back arrow, and Esc
+// stops at the selection. + Part makes it an ordinary adventure, still on this Part.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { EventLink, StoryEvent } from '@common/types'
-import { orderedArcs, partOwnName, partTitle, type PartInfo } from '@common/story'
+import { isOneShot, orderedArcs, partOwnName, partTitle, type PartInfo } from '@common/story'
 import { canLinkEvents, eventsOfPart, frontier, linkedIds, storyOrder } from '@common/story-events'
 import { reversedLink } from '@common/story-graph'
 import { xpLevelUps } from '@common/rules/rewards'
@@ -22,6 +25,7 @@ import { useFrames } from '../../hooks/use-story'
 import { Icon } from '../shared/Icon'
 import { InPlaceText } from '../shared/InPlaceText'
 import { ConfirmDialog } from '../shared/ConfirmDialog'
+import { Modal } from '../shared/Modal'
 import { PoppedPlaceholder } from '../shared/popped-pane'
 import { usePopoutStore, type StoryShown } from '../../stores/popout-store'
 import { EntityOpenContext } from '../entities/entity-open'
@@ -39,7 +43,7 @@ import { StoryBar, StoryPage, overlayOpen, typingIn, useNpcInPlace } from './sto
 import { StoryGraph } from './StoryGraph'
 
 type Pane = { kind: 'event' } | { kind: 'connect'; from: string }
-type MenuState = { kind: 'event' | 'link'; id: string; x: number; y: number }
+type MenuState = { kind: 'event' | 'link'; id: string; x: number; y: number } | { kind: 'one-shot'; x: number; y: number }
 
 const VIEW_KEY = 'story-storyline-view'
 
@@ -77,6 +81,9 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
   const [labellingId, setLabellingId] = useState<string | null>(null)
   const [whenId, setWhenId] = useState<string | null>(null)
   const [shift, setShift] = useState(false)
+  // A one-shot's first level or designed size being edited in its name bar (from its ⋯ menu).
+  const [editing, setEditing] = useState<'level' | 'size' | null>(null)
+  const [error, setError] = useState<string | null>(null)
   // The cards moved on the graph, for Ctrl+Z: each one's position before (none: its grid cell).
   const undo = useRef<{ id: string; pos: Pos | undefined }[]>([])
   const { npc, setNpc, open: openInPlace } = useNpcInPlace()
@@ -87,6 +94,9 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
   const popped = usePopoutStore(s => s.storyPopped)
 
   const known = new Set(story.parts.map(p => p.part.id))
+  // A one-shot's one Part is the whole Story page: named by the adventure, with no Parts table to go up to.
+  const oneShot = !!info && isOneShot(story)
+  const loose = events.filter(e => !e.partId || !known.has(e.partId)).length
   const rows = useMemo(() => info ? eventsOfPart(events, info.part.id) : eventsOfPart(events.filter(e => !e.partId || !known.has(e.partId)).map(e => ({ ...e, partId: undefined })), undefined),
     [events, info, story])
   const selected = selectedId ? events.find(e => e.id === selectedId) : undefined
@@ -104,6 +114,20 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
   const select = (id: string | null) => { setSelectedId(id); setSelectedLinkId(null); setPane({ kind: 'event' }); setNpc(null) }
   const selectLink = (id: string) => { setSelectedId(null); setSelectedLinkId(id); setPane({ kind: 'event' }); setNpc(null) }
   const up = () => setView(info ? { type: 'story', selectId: info.part.id } : { type: 'story' })
+  const fail = (e: unknown) => setError(e instanceof Error ? e.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(e))
+  // A one-shot's + Part: the next level, in its Arc; the page becomes the ordinary one, still on this Part.
+  const addPart = async () => {
+    if (!info) return
+    try { await window.api.story.addPart('end', info.part.arcId); setView({ type: 'story', partId: info.part.id }) } catch (e) { fail(e) }
+  }
+  const oneShotMenu = (): MenuItem[] => !info ? [] : [
+    ...(story.nextLevel <= 30 ? [{ label: 'Part', icon: 'plus', className: 'story-one-shot-add-part', hint: `level ${story.nextLevel}`,
+      title: 'A second Part, at the next level: the Story page then lists its Parts', onSelect: () => void addPart() } as MenuItem] : []),
+    { label: 'First level…', icon: 'flag', className: 'story-one-shot-level', hint: 'Double click', title: 'The level it is for', onSelect: () => setEditing('level') },
+    { label: 'Designed for… PCs', icon: 'users', className: 'story-one-shot-size', hint: 'Double click', title: 'The party size it is designed for: budgets and difficulty use it', onSelect: () => setEditing('size') },
+    ...(loose ? [{ label: 'Events in no Part', icon: 'arrow-right', separated: true, className: 'story-one-shot-no-part', hint: String(loose),
+      onSelect: () => setView({ type: 'story', noPart: true }) } as MenuItem] : []),
+  ]
   // A link to another event: in this Part (or in none, here) it is selected; in another, that Part opens on it.
   const go = (id: string) => {
     const ev = events.find(e => e.id === id)
@@ -140,7 +164,7 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {})
   onKey.current = e => {
     if (e.key === 'Shift') setShift(true)
-    if (menu || deleting || overlayOpen()) return
+    if (menu || deleting || error || overlayOpen()) return
     const t = e.target as HTMLElement
     if (e.key === 'Escape') {
       if (typingIn(t) && !t.closest('.story-connect-picker')) return
@@ -148,6 +172,7 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
       else if (npc) setNpc(null)
       else if (selectedId) setSelectedId(null)
       else if (selectedLinkId) setSelectedLinkId(null)
+      else if (oneShot) return
       else up()
       e.preventDefault()
       return
@@ -182,7 +207,23 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
   }, [])
 
   const arc = info ? orderedArcs(arcs).find(a => a.id === info.part.arcId) : undefined
-  const bar = (
+  const num = (t: string) => Math.round(Number(t))
+  const bar = oneShot && info ? (
+    <StoryBar onContextMenu={e => { if ((e.target as HTMLElement).closest('a, button, [contenteditable]')) return; e.preventDefault(); setMenu({ kind: 'one-shot', x: e.clientX, y: e.clientY }) }}>
+      <InPlaceText className="sb-name story-title story-adventure-name" value={adventure?.name ?? ''} shown={adventure?.name || 'Adventure'} label="Adventure name"
+        title="Double click to rename" style={{ flex: '0 1 auto', minWidth: 0 }} onCommit={n => { if (n) void window.api.adventure.update({ name: n }) }} />
+      <span className="sb-header-actions" style={{ marginLeft: 2 }}>
+        <button className="sb-icon-btn story-one-shot-more" aria-label="More" aria-haspopup="menu" title="Add a Part, first level, party size"
+          onMouseDown={e => e.stopPropagation()} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ kind: 'one-shot', x: r.left, y: r.bottom + 4 }) }}><Icon name="ellipsis" /></button>
+      </span>
+      <span className="story-bar-right">
+        <span className="story-bar-level">Level&nbsp;<InPlaceText key={editing === 'level' ? 'edit' : 'shown'} className="story-start-level" value={String(info.level)} label="First level"
+          title="Double click to change" autoEdit={editing === 'level'} onEditEnd={() => setEditing(null)}
+          onCommit={t => { const n = num(t); if (n >= 1 && n <= 30) void window.api.adventure.update({ startLevel: n }) }} /></span>
+        <SizeMark editing={editing === 'size'} onEditEnd={() => setEditing(null)} />
+      </span>
+    </StoryBar>
+  ) : (
     <StoryBar>
       <nav className="location-path story-path" aria-label="Where this Part is" style={{ display: 'flex', alignItems: 'center', gap: 4, fontWeight: 400, fontSize: 'var(--font-size-sm)', opacity: 0.75 }}>
         <a href="#" className="story-path-up" onClick={e => { e.preventDefault(); up() }} style={{ color: 'inherit', textDecoration: 'none' }}>{adventure?.name || 'Adventure'}</a>
@@ -243,7 +284,7 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
   const box = (
     <div className="stat-block-4e story-box">
       <div className="story-box-top">
-        <button className="location-map-up story-up" onClick={up} aria-label="Back to the Parts" title="Back to the Parts (Esc)"><Icon name="arrow-left" /></button>
+        {!oneShot && <button className="location-map-up story-up" onClick={up} aria-label="Back to the Parts" title="Back to the Parts (Esc)"><Icon name="arrow-left" /></button>}
         {info && <button className="location-map-up story-view-toggle" onClick={toggleMode} aria-label={graph ? 'Show as a table' : 'Show as a graph'}
           title={graph ? 'Show as a table' : 'Show as a graph'}><Icon name={graph ? 'table' : 'workflow'} /></button>}
         <span className="story-box-count">{rows.length} {rows.length === 1 ? 'event' : 'events'}</span>
@@ -274,7 +315,7 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
       ? <EventPane key={selected.id} event={selected} onGo={go} onMenu={(x, y) => setMenu({ kind: 'event', id: selected.id, x, y })}
           editWhen={whenId === selected.id} onWhenEnd={() => setWhenId(null)} onPopout={pop} />
       : info
-        ? <PartPane key={info.part.id} info={info} onPopout={pop} />
+        ? <PartPane key={info.part.id} info={info} onPopout={pop} oneShot={oneShot} />
         : <NoPartPane />
   const menuEvent = menu?.kind === 'event' ? events.find(e => e.id === menu.id) : undefined
   const menuLink = menu?.kind === 'link' ? links.find(l => l.id === menu.id) : undefined
@@ -282,9 +323,12 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
     <StoryPage bar={bar} box={box} pane={<EntityOpenContext.Provider value={openInPlace}>{paneBody}</EntityOpenContext.Provider>} className="story-part-page" />
     {menu && menuEvent && <Menu x={menu.x} y={menu.y} onClose={() => setMenu(null)} label="Event" items={eventMenu(menuEvent, story, menuActions)} />}
     {menu && menuLink && <Menu x={menu.x} y={menu.y} onClose={() => setMenu(null)} label="Link" items={linkMenu(menuLink)} />}
+    {menu?.kind === 'one-shot' && <Menu x={menu.x} y={menu.y} onClose={() => setMenu(null)} label="Adventure" items={oneShotMenu()} />}
     {deleting && <ConfirmDialog message={`Delete "${deleting.name || 'Unnamed event'}"? Its links go too; its encounter and treasure stay, in no event.`}
       onCancel={() => setDeleting(null)}
       onConfirm={() => { const id = deleting.id; setDeleting(null); void window.api.entity.delete('event', id).then(() => { if (selectedId === id) select(null) }) }} />}
+    {error && <Modal title="Can't do that" onClose={() => setError(null)} maxWidth={420}
+      footer={<button className="btn btn-primary" autoFocus onClick={() => setError(null)}>OK</button>}><p style={{ margin: 0 }}>{error}</p></Modal>}
   </>
 }
 

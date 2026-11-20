@@ -10,7 +10,8 @@
 // Parts table by Arc with the pin, select, open and back, + Part, New Part before, Shift+drag into another Arc, the delete
 // confirm's level changes, + Arc; a Part's storyline with + Event, renames in place, When, Done, the XP
 // dividers, Connect to… with Leads to and Comes after, Move to Part, an NPC's link in place with Esc back; the NPCs page
-// grouped by Part; the button audit on it; and (step 7) where the story is (Locations falling back to a frontier
+// grouped by Part; the button audit on it; a one-shot (one Part: the Story page is its Part, named by the adventure, no
+// way up, ⋯ editing the first level and size and adding a Part; Home naming no Part); and (step 7) where the story is (Locations falling back to a frontier
 // event's place, Home's Part, Story opening on it) and the storyline graph (the toggle, cards, labelled links, the
 // XP pills, Shift+drag and Ctrl+Z, a new event by double click, Shift+right drag connecting, a stub to
 // another Part), and (step 9) the event pane popped out into its own window (the placeholder, the window following
@@ -138,10 +139,70 @@ app.whenReady().then(async () => {
     // The chapel's fight is in Part 1, through the town; its place links to its page.
     await until(() => [...document.querySelectorAll('.level-encounter-row')].some(r => r.textContent.includes('Old Chapel') && r.querySelector('.level-encounter-place')?.textContent === 'Old Chapel'), "Part 1's encounter")
     if (await js(() => [...document.querySelectorAll('.rewards-page button')].some(b => b.textContent.trim().startsWith('+')))) fail('The Rewards page still builds')
+    // ── A one-shot (one Part): the Story page is its Part, named by the adventure, with no way up; ⋯ edits the first
+    // level and size and adds a Part, which makes it an ordinary adventure. Home's Party line names no Part. ──
+    await js((p, n) => window.api.entity.save('event', { id: 'toll', partId: p, number: '1', name: 'The bell tolls', notes: '', createdAt: n, updatedAt: n }), first.id, now)
+    await js(p => window.api.entity.save('player-character', p), { id: 'oona', name: 'Oona', playerName: '', level: 1, active: true, locationId: 'chapel', createdAt: now, updatedAt: now })
+    await nav('Home')
+    await until(() => !!document.querySelector('.home-party-where .home-party-places'), "Home's Party line")
+    if (await js(() => !!document.querySelector('.home-story-part'))) fail("Home names a one-shot's Part")
     await nav('Story')
-    await until(() => !!document.querySelector('.story-add-part'), 'the Parts table')
-    await js(() => document.querySelector('.story-add-part').click())
+    await until(() => document.querySelector('.story-part-page .story-bar .story-adventure-name')?.textContent === 'Bell of Harrowmere', "the one-shot's Part, named by the adventure")
+    if (await js(() => !!document.querySelector('.story-up, .story-path, .story-parts'))) fail('A one-shot shows a way up to the Parts')
+    const oneShotBar = () => js(() => document.querySelector('.story-bar-right')?.textContent.replace(/\u00a0/g, ' '))
+    if (await oneShotBar() !== 'Level 1For 5 PCs · 1 today') fail("The one-shot's name bar is wrong: " + await oneShotBar())
+    if (await js(() => document.querySelector('.story-part-pane .story-part-pane-name')?.textContent) !== 'Bell of Harrowmere') fail("The one-shot's pane is not named by the adventure")
+    // Esc with nothing selected stays.
+    await js(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+    await sleep(300)
+    if (await js(() => !document.querySelector('.story-part-page') || !!document.querySelector('.story-parts'))) fail('Esc left the one-shot\'s Part')
+    // ⋯ › First level… and Designed for… PCs edit them in the bar.
+    const oneShotMore = async item => {
+      await js(() => document.querySelector('.story-one-shot-more').click())
+      await until(c => !!document.querySelector('.location-menu .' + c), 'the one-shot menu', item)
+      await js(c => document.querySelector('.location-menu .' + c).click(), item)
+    }
+    await oneShotMore('story-one-shot-level')
+    await until(() => document.activeElement?.getAttribute('aria-label') === 'First level', 'the first level being edited from ⋯')
+    await typeInPlace('2')
+    await until(() => document.querySelector('.story-bar-right .story-bar-level')?.textContent.replace(/\u00a0/g, ' ') === 'Level 2', 'the one-shot at level 2')
+    await oneShotMore('story-one-shot-size')
+    await until(() => document.activeElement?.getAttribute('aria-label') === 'Party size', 'the size being edited from ⋯')
+    await typeInPlace('6')
+    await until(() => window.api.adventure.list().then(l => l[0].partySize === 6 && l[0].startLevel === 2), 'the size and first level saved')
+    await until(() => document.querySelector('.story-bar-right .story-size')?.textContent.replace(/\u00a0/g, ' ') === 'For 6 PCs · 1 today', 'the size in the bar')
+    // Double click edits the level too: back to 1.
+    await mouse('.story-bar .story-start-level', 'dblclick')
+    await until(() => document.activeElement?.getAttribute('aria-label') === 'First level', 'the first level being edited by double click')
+    await typeInPlace('1')
+    await until(() => document.querySelector('.story-bar-right .story-bar-level')?.textContent.replace(/\u00a0/g, ' ') === 'Level 1', 'the one-shot at level 1 again')
+    // The adventure's name, renamed in the bar (and back).
+    await mouse('.story-bar .story-adventure-name', 'dblclick')
+    await until(() => document.activeElement?.getAttribute('aria-label') === 'Adventure name', 'the adventure name being edited')
+    await typeInPlace('Bell of Harrowmere!')
+    await until(() => window.api.adventure.list().then(l => l[0].name === 'Bell of Harrowmere!') && document.querySelector('.story-bar .story-adventure-name')?.textContent === 'Bell of Harrowmere!', 'the adventure renamed')
+    if ((await parts())[0].name !== 'Level 1') fail('Renaming a one-shot renamed its Part')
+    await js(() => window.api.adventure.update({ name: 'Bell of Harrowmere' }))
+    { const bad = await js(auditButtons); if (bad.length) fail(`Buttons that read as plain text on a one-shot's Story page:\n${bad.join('\n')}`) }
+    await js(() => document.querySelector('.story-one-shot-more').click())
+    await until(() => !!document.querySelector('.location-menu .story-one-shot-add-part'), 'the one-shot menu')
+    await sleep(200)
+    await screenshot('out/story-one-shot-menu.png')
+    // + Part: an ordinary adventure, still on Part 1, with the way up.
+    await js(() => document.querySelector('.location-menu .story-one-shot-add-part').click())
+    await until(() => document.querySelector('.story-bar .story-title')?.textContent === 'Part 1' && !!document.querySelector('.story-up') && !!document.querySelector('.story-path'), 'Part 1 of an ordinary adventure')
+    await js(() => document.querySelector('.story-up').click())
+    await until(() => document.querySelectorAll('.story-part-row').length === 2, 'the Parts table')
+    await js(() => document.querySelectorAll('.story-part-row')[1].click())
     await until(() => document.querySelectorAll('.story-part-row').length === 2 && document.querySelector('.story-part-pane .story-part-pane-name')?.textContent === 'Part 2', 'the new Part, selected')
+    await nav('Home')
+    await until(() => document.querySelector('.home-story-part')?.textContent === 'Part 1', "Home's Part with two")
+    await js(() => window.api.entity.delete('event', 'toll'))
+    await js(() => window.api.entity.delete('player-character', 'oona'))
+    await nav('Story')
+    await until(() => !!document.querySelector('.story-parts'), 'the Parts table again')
+    await js(id => document.querySelector(`.story-part-row[data-id="${id}"]`).click(), (await parts())[1].id)
+    await until(() => document.querySelector('.story-part-pane .story-part-pane-name')?.textContent === 'Part 2', 'Part 2 selected again')
     const second = (await parts())[1]
     if (second?.name !== 'Level 2' || second.arcId !== arcs[0].id) fail('+ Part did not add the next level in the Arc: ' + JSON.stringify(second))
     await js(() => document.querySelector('.story-part-quests .story-add-quest').click())
@@ -271,24 +332,20 @@ app.whenReady().then(async () => {
     if ((await js(() => window.api.entity.get('player-character', 'ash'))).locationId !== 'harbor') fail('The PC at the event did not move to the harbor')
     if ((await js(() => window.api.entity.get('location', 'quay'))).description !== 'Where [the wreckers](event:wreckers) come ashore.') fail('The link to the event was not repointed')
     if (!existsSync(join(evDir, 'locations', '_legacy-wreckers.json'))) fail('The event location was not kept')
-    // The Story page: the Part's row counts the event; opened, the event's row, its pane with its Part, notes, encounter and treasure.
-    // The sidebar's Story opens on the Part where the story is (its one event, not done), as a graph by default; the
-    // toggle after the back arrow shows it as a table (remembered); the back arrow goes up to the Parts table.
+    // The Story page (a one-shot: its one Part, named by the adventure): the event's row, its pane with its level,
+    // notes, encounter and treasure. The sidebar's Story opens on it as a graph by default; the toggle (first in the
+    // top row: no back arrow) shows it as a table (remembered).
     await nav('Story')
-    await until(() => document.querySelector('.story-bar .story-title')?.textContent === 'Part 1' && !!document.querySelector('.story-graph .story-node[data-id="wreckers"]'), 'Story on the Part where the story is, as a graph')
-    if (await js(() => document.querySelector('.story-box-top').firstElementChild.nextElementSibling?.classList.contains('story-view-toggle')) !== true) fail('The graph/table toggle is not after the back arrow')
+    await until(() => document.querySelector('.story-bar .story-adventure-name')?.textContent === 'Old Events' && !!document.querySelector('.story-graph .story-node[data-id="wreckers"]'), 'Story on the one-shot\'s Part, as a graph')
+    if (await js(() => document.querySelector('.story-box-top').firstElementChild?.classList.contains('story-view-toggle')) !== true) fail('The graph/table toggle is not first in a one-shot')
     const togglePos = await js(() => { const r = document.querySelector('.story-view-toggle').getBoundingClientRect(); return `${r.left},${r.top}` })
     await js(() => document.querySelector('.story-view-toggle').click())
     await until(() => !!document.querySelector('.story-event-row[data-id="wreckers"]') && !document.querySelector('.story-graph'), 'the storyline as a table')
     if (await js(() => localStorage.getItem('story-storyline-view')) !== 'table') fail('The table view is not remembered')
     if (await js(() => { const r = document.querySelector('.story-view-toggle').getBoundingClientRect(); return `${r.left},${r.top}` }) !== togglePos) fail('The toggle moved when switching')
-    await js(() => document.querySelector('.story-up').click())
-    await until(id => document.querySelector(`.story-part-row[data-id="${id}"] .story-part-events`)?.textContent === '0 / 1', 'the event counted in its Part', evPart.id)
-    await mouse(`.story-part-row[data-id="${evPart.id}"]`, 'dblclick')
-    await until(() => !!document.querySelector('.story-event-row[data-id="wreckers"]'), 'the event in its Part\'s storyline')
     await js(() => document.querySelector('.story-event-row[data-id="wreckers"]').click())
     await until(() => document.querySelector('.story-event-pane .story-event-name')?.textContent === 'The Wreckers Strike', 'the event\'s pane')
-    if (await js(() => document.querySelector('.story-event-pane .story-event-part')?.textContent) !== 'Part 1 · L1') fail('The event pane does not show its Part')
+    if (await js(() => document.querySelector('.story-event-pane .story-event-part')?.textContent) !== 'Level 1') fail('The event pane does not show its level')
     await until(() => document.querySelector('.story-page .location-encounter')?.innerText.includes('Gutter Ambush') && [...document.querySelectorAll('.story-event-treasure .treasure-row input[aria-label="Monetary treasure"]')].some(i => i.value.includes('sea chest')), 'the event\'s encounter and treasure')
     await sleep(300)
     await screenshot('out/story-event.png')
@@ -356,6 +413,7 @@ app.whenReady().then(async () => {
     await nav('Story')
     // The sidebar opens on the Part where the story is (the nave: its only event before it is done); up to the Parts table.
     await until(id => document.querySelector('.story-bar .story-title')?.textContent === 'Part 2: The Old Chapel', 'Story on Part 2')
+    if (await js(() => document.querySelector('.story-box-top').firstElementChild.classList.contains('story-up') && document.querySelector('.story-box-top').firstElementChild.nextElementSibling?.classList.contains('story-view-toggle')) !== true) fail('The graph/table toggle is not after the back arrow')
     await js(() => document.querySelector('.story-up').click())
     await until(() => !!document.querySelector('.story-parts'), 'up to the Parts table')
     await js(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))

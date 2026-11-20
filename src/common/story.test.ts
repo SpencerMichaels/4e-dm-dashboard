@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Arc, Location, Part } from './types'
-import { addPart, currentPart, deleteArc, deletePart, effectivePart, encounterPart, firstStory, isConsistent, levelShiftsOnDelete, movePart, nextArcOrder, partDropTarget, partOwnName, partTitle, storyOf, treasurePart } from './story'
+import { addPart, currentPart, deleteArc, deletePart, effectivePart, encounterPart, firstStory, isConsistent, isOneShot, levelShiftsOnDelete, movePart, nextArcOrder, partDropTarget, partOwnName, partTitle, storyOf, treasurePart } from './story'
 
 const at = '2026-11-19T00:00:00.000Z'
 const arc = (id: string, order: number): Arc => ({ id, name: id, order, createdAt: at, updatedAt: at })
@@ -23,6 +23,14 @@ describe('story: levels and numbers', () => {
   it('starts at level 1 without a start level, and breaks order ties by id', () => {
     const s = storyOf(null, [part('y', 0), part('x', 0)])
     expect(s.parts.map(p => [p.part.id, p.level])).toEqual([['x', 1], ['y', 2]])
+  })
+})
+
+describe('story: one-shots', () => {
+  it('is a one-shot with exactly one Part, and an ordinary adventure from the second', () => {
+    expect(isOneShot(storyOf({ startLevel: 4 }, [part('a', 0)]))).toBe(true)
+    expect(isOneShot(storyOf({ startLevel: 4 }, [part('a', 0), part('b', 1)]))).toBe(false)
+    expect(isOneShot(storyOf({ startLevel: 4 }, []))).toBe(false)
   })
 })
 

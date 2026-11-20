@@ -547,7 +547,7 @@ app.whenReady().then(async () => {
 
     // "Open Part 1" builds it on the Story page: its quests and treasure plan in the Part's pane.
     await js(() => document.querySelector('.rewards-open-part').click())
-    await until(() => document.querySelector('.story-part-pane .story-part-pane-name')?.textContent.startsWith('Part 1') && !!document.querySelector('.story-part-treasure .treasure-slot'), "Part 1's pane on the Story page")
+    await until(() => document.querySelector('.story-part-pane .story-part-pane-name')?.textContent === 'Combat smoke' && !!document.querySelector('.story-part-treasure .treasure-slot'), "the one Part's pane on the Story page (a one-shot: named by the adventure)")
     if (await js(() => [...document.querySelectorAll('.story-part-treasure .treasure-slot')].map(s => s.dataset.slot).join()) !== 'dmg:3,dmg:6,dmg:7,dmg:8,dmg:9,dmg:10') throw new Error('The DMG slots for a party of one are wrong')
     // The location's treasure shows here, placed in its location.
     if (!await js(() => [...document.querySelectorAll('.story-part-treasure .treasure-others .treasure-row')].some(r => r.textContent.includes('Lantern of Paths') && r.querySelector('select[aria-label="Placed in"]').selectedOptions[0].textContent === 'Smoke Vault'))) throw new Error('The location treasure is not in the Part\'s treasure')
@@ -601,9 +601,9 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.rewards-level-row[aria-selected="true"] .rewards-cell-gold .level-warning')?.title.startsWith('6 potions at level 4'), 'the potion warning')
     for (const d of draughts) await js(id => window.api.entity.delete('treasure', id), d.id)
     await until(() => !document.querySelector('.rewards-level-row[aria-selected="true"] .rewards-cell-gold .level-warning'), 'the potion warning gone')
-    // The Part's link opens its storyline.
+    // The Part's link opens its storyline (a one-shot's: named by the adventure).
     await js(() => document.querySelector('.rewards-level-row[aria-selected="true"] .rewards-part-link').click())
-    await until(() => document.querySelector('.story-bar .story-title')?.textContent.startsWith('Part 1') && !!document.querySelector('.story-part-pane'), "Part 1's storyline from its link")
+    await until(() => document.querySelector('.story-bar .story-title')?.textContent === 'Combat smoke' && !!document.querySelector('.story-part-pane'), "Part 1's storyline from its link")
 
     // RC rolls, in the Part's pane: ten rolled treasures become the slots; the DMG-slotted treasure stays at the level, outside them.
     await setInput('.story-part-treasure select[aria-label="Budget"]', 'rc')

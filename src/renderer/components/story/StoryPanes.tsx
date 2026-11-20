@@ -27,12 +27,23 @@ export function levelsText(start: number, count: number) {
   return count <= 1 ? `Level ${start}` : `Levels ${start}-${start + count - 1}`
 }
 
-/** "For 5 PCs · 4 today": the size the adventure is designed for, and the active PCs now. */
-export function SizeMark() {
+/**
+ * "For 5 PCs · 4 today": the size the adventure is designed for, and the active PCs now. `onEditEnd` makes the size
+ * editable in place (a one-shot's name bar: double click, or `editing` from its ⋯ menu).
+ */
+export function SizeMark({ editing, onEditEnd }: { editing?: boolean; onEditEnd?: () => void } = {}) {
   const adventure = useAdventureStore(s => s.adventure)
   const active = useActivePcs().length
   const size = designedPartySize(adventure)
-  return <span className="story-size" title={`Designed for ${pcs(size)}; ${pcs(active)} active today (the PCs page)`}>For {pcs(size)} · {active} today</span>
+  const title = `Designed for ${pcs(size)}; ${pcs(active)} active today (the PCs page)`
+  if (!onEditEnd) return <span className="story-size" title={title}>For {pcs(size)} · {active} today</span>
+  return (
+    <span className="story-size" title={title}>
+      For&nbsp;<InPlaceText key={editing ? 'edit' : 'shown'} className="story-party-size" value={String(size)} label="Party size"
+        title="The party size it's designed for: budgets and difficulty use it (double click to change)" autoEdit={editing} onEditEnd={onEditEnd}
+        onCommit={t => { const n = Math.round(Number(t)); if (n >= 1 && n <= 12) void window.api.adventure.update({ partySize: n }) }} />&nbsp;{size === 1 ? 'PC' : 'PCs'} · {active} today
+    </span>
+  )
 }
 
 /** Renames a Part: its own name, typed with or without "Part N:" (that comes from its place in the order). */
@@ -76,8 +87,12 @@ export function AdventurePane() {
   )
 }
 
-/** A Part's pane: `onOpen` adds the open icon (in the Parts table), `onPopout` the pop-out icon (not in its own window). */
-export function PartPane({ info, onOpen, onPopout }: { info: PartInfo; onOpen?: () => void; onPopout?: () => void }) {
+/**
+ * A Part's pane: `onOpen` adds the open icon (in the Parts table), `onPopout` the pop-out icon (not in its own window).
+ * A one-shot's (`oneShot`) is named by the adventure, renamed by double click; the Part's own name is kept, unshown.
+ */
+export function PartPane({ info, onOpen, onPopout, oneShot }: { info: PartInfo; onOpen?: () => void; onPopout?: () => void; oneShot?: boolean }) {
+  const adventure = useAdventureStore(s => s.adventure)
   const events = useAdventureStore(s => s.events)
   const locations = useAdventureStore(s => s.locations)
   const npcs = useAdventureStore(s => s.npcs)
@@ -89,8 +104,11 @@ export function PartPane({ info, onOpen, onPopout }: { info: PartInfo; onOpen?: 
   return <>
     <div className="stat-block-4e location-summary story-part-pane" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
       <div className="sb-header" style={{ gap: 6 }}>
-        <InPlaceText className="sb-name story-part-pane-name" value={partOwnName(part) ?? ''} shown={partTitle(info)} label="Part name"
-          title="Double click to rename" style={{ flex: '0 1 auto', minWidth: 0 }} onCommit={t => renamePart(info, t)} />
+        {oneShot
+          ? <InPlaceText className="sb-name story-part-pane-name" value={adventure?.name ?? ''} shown={adventure?.name || 'Adventure'} label="Adventure name"
+              title="Double click to rename" style={{ flex: '0 1 auto', minWidth: 0 }} onCommit={n => { if (n) void window.api.adventure.update({ name: n }) }} />
+          : <InPlaceText className="sb-name story-part-pane-name" value={partOwnName(part) ?? ''} shown={partTitle(info)} label="Part name"
+              title="Double click to rename" style={{ flex: '0 1 auto', minWidth: 0 }} onCommit={t => renamePart(info, t)} />}
         {(onOpen || onPopout) && <span className="sb-header-actions" style={{ marginLeft: 2 }}>
           {onPopout && <PopoutButton onClick={onPopout} />}
           {onOpen && <button className="sb-icon-btn story-part-open" onClick={onOpen} aria-label="Open its storyline" title="Open its storyline (Enter, or double click)"><Icon name="arrow-right" /></button>}

@@ -20,7 +20,7 @@ import { isActivePc, partyLevel, pcLevel } from '@common/rules/party'
 import { partyPlaces } from '@common/location-map'
 import { ancestorsOf } from '@common/location-tree'
 import { storyPart } from '@common/story-events'
-import { partTitle } from '@common/story'
+import { isOneShot, partTitle } from '@common/story'
 import { useStory } from '../../hooks/use-story'
 import { PcLevelWarning } from './level-warnings'
 import { PcConditionsDialog } from './PcConditions'
@@ -406,7 +406,7 @@ function Party() {
 /**
  * Where the party is, under the Party panel's title: the path of places to the active PCs' place, or each PC's place
  * when they are split; each place a link to its page. At the right, the Part where the story is ("Part 2: The Old
- * Chapel", storyPart), a link to it on the Story page. Nothing while there is neither.
+ * Chapel", storyPart), a link to it on the Story page (not in a one-shot, isOneShot). Nothing while there is neither.
  */
 function PartyWhere() {
   const locations = useAdventureStore((s) => s.locations)
@@ -416,7 +416,8 @@ function PartyWhere() {
   const story = useStory()
   const setView = useUiStore((s) => s.setView)
   const at = partyPlaces(locations, pcs)
-  const now = storyPart(story, events, links)
+  // A one-shot's Part is the whole story: not named here.
+  const now = isOneShot(story) ? undefined : storyPart(story, events, links)
   if (!at.length && !now) return null
   const link = (id: string, key?: string) => (
     <a key={key ?? id} href="#" className="home-party-place" onClick={e => { e.preventDefault(); setView({ type: 'location', locationId: id }) }}

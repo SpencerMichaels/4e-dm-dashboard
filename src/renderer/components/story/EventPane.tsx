@@ -8,7 +8,7 @@
 import { useState } from 'react'
 import type { EventLink, StoryEvent } from '@common/types'
 import { eventLabel, linkedIds } from '@common/story-events'
-import { partLabel, partTitle } from '@common/story'
+import { isOneShot, partLabel, partTitle } from '@common/story'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useImage } from '../../hooks/use-image'
 import { useStory } from '../../hooks/use-story'
@@ -86,8 +86,8 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
             <Icon name={ev.done ? 'circle-check' : 'circle'} /></button>
         </span>
         <span className="story-event-part" style={{ marginLeft: 'auto', whiteSpace: 'nowrap', fontWeight: 'normal', fontSize: 'var(--font-size-xs)' }}
-          title={part ? `${partTitle(part)}, level ${part.level}` : 'In no Part (moved here from a place without one)'}>
-          {part ? `${partLabel(part)} · L${part.level}` : 'No part'}
+          title={part ? (isOneShot(story) ? undefined : `${partTitle(part)}, level ${part.level}`) : 'In no Part (moved here from a place without one)'}>
+          {part ? (isOneShot(story) ? `Level ${part.level}` : `${partLabel(part)} · L${part.level}`) : 'No part'}
         </span>
       </div>
       {art && <div className="location-summary-art" style={{ backgroundImage: `url("${art}")` }} title="Its banner: the Player window's background in its fight" />}

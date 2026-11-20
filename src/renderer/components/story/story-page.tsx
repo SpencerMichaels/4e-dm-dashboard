@@ -21,8 +21,8 @@ export function StoryPage({ bar, box, pane, className }: { bar: React.ReactNode;
 }
 
 /** The name bar: a stat block header, as a location's without a banner. */
-export function StoryBar({ children }: { children: React.ReactNode }) {
-  return <div className="stat-block-4e location-banner story-bar" style={{ flexShrink: 0 }}><div className="sb-header">{children}</div></div>
+export function StoryBar({ children, onContextMenu }: { children: React.ReactNode; onContextMenu?: (e: React.MouseEvent) => void }) {
+  return <div className="stat-block-4e location-banner story-bar" style={{ flexShrink: 0 }} onContextMenu={onContextMenu}><div className="sb-header">{children}</div></div>
 }
 
 /** An NPC's link clicked in the pane shows its pane in place; Esc (or `back`) goes back. */

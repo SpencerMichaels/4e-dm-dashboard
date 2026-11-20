@@ -9,7 +9,7 @@
 
 import { useEffect, useState } from 'react'
 import type { StoryEvent } from '@common/types'
-import { partTitle } from '@common/story'
+import { isOneShot, partTitle } from '@common/story'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { usePopoutStore } from '../../stores/popout-store'
 import { useUiStore } from '../../stores/ui-store'
@@ -61,7 +61,7 @@ export function StoryPopout() {
   const shownNpc = npc ? npcs.find(n => n.id === npc) : undefined
   const title = shownNpc ? shownNpc.name || 'Unnamed NPC'
     : event ? event.name || 'Unnamed event'
-    : part ? partTitle(part)
+    : part ? (isOneShot(story) ? adventure?.name || 'Adventure' : partTitle(part))
     : shown.kind === 'no-part' ? 'No part' : adventure?.name || 'Adventure'
 
   // An event link (Comes after, Leads to) selects it on the Story page; this window follows.
@@ -94,7 +94,7 @@ export function StoryPopout() {
       : event
         ? <EventPane key={event.id} event={event} onGo={go} onMenu={(x, y) => setMenu({ x, y })} editWhen={editWhen} onWhenEnd={whenEnd} />
         : part
-          ? <PartPane key={part.part.id} info={part} onOpen={shown.kind === 'part' && shown.fromTable ? () => setView({ type: 'story', partId: part.part.id }) : undefined} />
+          ? <PartPane key={part.part.id} info={part} oneShot={isOneShot(story)} onOpen={shown.kind === 'part' && shown.fromTable ? () => setView({ type: 'story', partId: part.part.id }) : undefined} />
           : shown.kind === 'no-part' ? <NoPartPane /> : <AdventurePane />
 
   return (

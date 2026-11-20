@@ -56,6 +56,12 @@ export function storyOf<P extends Ordered>(adventure: Pick<Adventure, 'startLeve
   }
 }
 
+/**
+ * A one-shot: an adventure of exactly one Part. Never stored: the Story page opens on that Part and names it by the
+ * adventure, and a second Part makes it an ordinary adventure.
+ */
+export const isOneShot = (story: Pick<Story<Ordered>, 'parts'>): boolean => story.parts.length === 1
+
 /** "Part 2" */
 export const partLabel = (p: Pick<PartInfo, 'number'>) => `Part ${p.number}`
 

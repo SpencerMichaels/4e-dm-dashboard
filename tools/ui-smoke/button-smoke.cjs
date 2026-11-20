@@ -130,13 +130,22 @@ app.whenReady().then(async () => {
     await js(e => window.api.entity.save('encounter', { id: 'smoke-event-fight', name: 'Smoke Ambush', tags: [], creatures: [{ compendiumId: 'monster9002', count: 1 }], eventId: 'smoke-event', createdAt: e, updatedAt: e }), now)
     await js(e => window.api.entity.save('treasure', { id: 'smoke-event-loot', money: { text: 'ash-stained coins', gp: 20 }, eventId: 'smoke-event', createdAt: e, updatedAt: e }), now)
     // The Story page: the sidebar opens on the Part where the story is (the event is on the frontier) as a graph, its
-    // card selected; up to the Parts table, a Part selected; back into its storyline as a table, the event in its pane.
+    // card selected; a one-shot's ⋯ adding a second Part; up to the Parts table, a Part selected; back into its storyline as a table, the event in its pane.
     await clickButton('Story')
     await until(() => !!document.querySelector('.story-graph .story-node[data-id="smoke-event"]'), 'the Story page on its Part, as a graph')
     await audit('Story (the graph)')
     await js(() => document.querySelector('.story-node[data-id="smoke-event"]').click())
     await until(() => !!document.querySelector('.story-page .story-event-pane'), 'the card selected')
     await audit('Story (the graph, a card selected)')
+    // A one-shot (one Part): its ⋯ in the name bar; + Part there makes it an ordinary adventure, with the way up.
+    await js(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    await until(() => !!document.querySelector('.story-part-pane .story-part-pane-name') && !document.querySelector('.story-up'), "the one-shot's pane")
+    await audit('Story (a one-shot)')
+    await js(() => document.querySelector('.story-one-shot-more').click())
+    await until(() => !!document.querySelector('.location-menu .story-one-shot-add-part'), "the one-shot's menu")
+    await audit("Story (a one-shot's menu)")
+    await js(() => document.querySelector('.location-menu .story-one-shot-add-part').click())
+    await until(() => !!document.querySelector('.story-up'), 'two Parts: the way up')
     await js(() => document.querySelector('.story-up').click())
     await until(() => !!document.querySelector('.story-parts .story-part-row'), 'the Parts table')
     await js(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
