@@ -28,9 +28,9 @@
 .entity-link { color: var(--accent); text-decoration: none; cursor: pointer; }
 .entity-link:hover { text-decoration: underline; }
 .entity-link.missing { color: var(--muted); text-decoration: line-through; cursor: default; }
-/* A place's key after its name in a reference, "Sitting Room (A8)": the keys' color. */
-.ref-key { color: var(--danger); }
-.entity-link.missing .ref-key { color: inherit; }
+/* A place's key after its name in a reference, "Sitting Room (A8)": the link's own color (the keys' red stood out too much
+   in running text, DM 2026-11-20); the class stays as a hook. */
+.ref-key { color: inherit; }
 .ProseMirror-selectednode .entity-link { outline: 2px solid var(--focus); outline-offset: 1px; }
 
 /* The hover card and the @ picker float over everything. */
