@@ -438,7 +438,7 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: 
               <span className="party-chips-inline">
                 {g.pcs.map(pc => <PcChip key={pc.id} pc={{ id: pc.id, name: pc.name || '?', color: pc.color, imageId: pc.tokenImageId, inside: g.at !== place.id }} />)}
               </span>
-              {g.at !== place.id && <span style={{ color: 'var(--muted)', marginLeft: 4 }}>(in {name(g.at)})</span>}
+              {g.at !== place.id && <span className="location-fact-pcs-in" style={{ color: 'var(--muted)', marginLeft: 4 }}>in {name(g.at)}</span>}
             </span>
           ))}
         </Fact>}

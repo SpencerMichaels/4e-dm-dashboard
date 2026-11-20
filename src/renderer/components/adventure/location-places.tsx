@@ -121,7 +121,7 @@ export const draggedPc: { id: string | null } = { id: null }
 /** PC chips; draggable onto a pin or a row (`draggable`). */
 export function PcChips({ pcs, draggable }: { pcs: PinPc[]; draggable?: boolean }) {
   return <>{pcs.map(pc => (
-    <PcChip key={pc.id} pc={pc} title={pc.inside ? `${pc.name} (in ${pc.at})` : pc.name}
+    <PcChip key={pc.id} pc={pc} title={pc.inside ? `${pc.name} in ${pc.at}` : pc.name}
       onDragStart={draggable ? e => { draggedPc.id = pc.id; e.dataTransfer.setData('text/plain', pc.name); e.dataTransfer.effectAllowed = 'move'; e.stopPropagation() } : undefined} />
   ))}</>
 }
