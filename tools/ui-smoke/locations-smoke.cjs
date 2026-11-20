@@ -690,8 +690,9 @@ app.whenReady().then(async () => {
       lines: [...document.querySelectorAll('.location-summary .location-fact')].map(l => `${l.querySelector('.location-fact-icon svg').getAttribute('aria-label')}: ${l.querySelector('.location-fact-text').textContent}`).join(' | '),
       level: document.querySelector('.location-summary .sb-header .location-encounter-level')?.textContent,
       chips: [...document.querySelectorAll('.location-summary .location-fact-pcs .party-chip')].map(c => c.dataset.pc).join(),
+      partTitle: document.querySelector('.location-summary .location-part-text')?.title,
     }))
-    if (chapelFacts.lines !== 'Part: Part 1 · L4 · from Harrowmere | Encounter: Chapel · 2× Gutter Knifer | Treasure not yet found: 75 gp | PCs: I | Connected to: Market Square (Lane) | Inside: 2 places' || !/^Level \d+\w+$/.test(chapelFacts.level ?? '') || chapelFacts.chips !== 'ilsa')
+    if (chapelFacts.lines !== 'Part: Part 1 · L4 · start | Encounter: Chapel · 2× Gutter Knifer | Treasure not yet found: 75 gp | PCs: I | Connected to: Market Square (Lane) | Inside: 2 places' || !/^Level \d+\w+$/.test(chapelFacts.level ?? '') || chapelFacts.chips !== 'ilsa' || chapelFacts.partTitle !== 'Part 1, as Harrowmere')
       fail('The chapel\'s summary is wrong: ' + JSON.stringify(chapelFacts))
     await sleep(200)
     await screenshot('out/locations-summary-full.png')

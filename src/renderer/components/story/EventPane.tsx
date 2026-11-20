@@ -24,6 +24,7 @@ import { Description } from '../adventure/location-pane'
 import { EncounterSection } from '../adventure/location-encounters'
 import { Menu } from '../adventure/location-menus'
 import { saveEventLink } from './story-data'
+import { LevelChip } from './level-chip'
 
 export function Fact({ kind, icon, label, children }: { kind: string; icon: string; label: string; children: React.ReactNode }) {
   return (
@@ -85,9 +86,10 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
             title={ev.done ? 'Done (click to undo)' : 'Not done yet (click when it has happened)'} onClick={() => save({ done: ev.done ? undefined : true })}>
             <Icon name={ev.done ? 'circle-check' : 'circle'} /></button>
         </span>
-        <span className="story-event-part" style={{ marginLeft: 'auto', whiteSpace: 'nowrap', fontWeight: 'normal', fontSize: 'var(--font-size-xs)' }}
-          title={part ? (isOneShot(story) ? undefined : `${partTitle(part)}, level ${story.levels.levelOf('event', ev.id).level}`) : 'In no Part (moved here from a place without one)'}>
-          {part ? (isOneShot(story) ? `Level ${story.levels.levelOf('event', ev.id).level}` : `${partLabel(part)} · L${story.levels.levelOf('event', ev.id).level}`) : 'No part'}
+        <span className="story-event-part" style={{ marginLeft: 'auto', whiteSpace: 'nowrap', fontWeight: 'normal', fontSize: 'var(--font-size-xs)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          {part && !isOneShot(story) && <span title={partTitle(part)}>{partLabel(part)} · </span>}
+          {!part && <span title="In no Part">No part · </span>}
+          <LevelChip level={story.levels.levelOf('event', ev.id)} inPart={part?.part.id} />
         </span>
       </div>
       {art && <div className="location-summary-art" style={{ backgroundImage: `url("${art}")` }} title="Its banner: the Player window's background in its fight" />}

@@ -20,7 +20,7 @@ import { useRecordList } from '../compendium/RecordList'
 import { CHALLENGE_KIND, TRAP_KIND } from '../compendium/record-kinds'
 import { challengeLevel, challengeXp, isSkillChallenge } from '@common/rules/rewards'
 import { useFrames } from '../../hooks/use-story'
-import { partTitle } from '@common/story'
+import { EncounterPlan } from '../story/level-chip'
 import { useTraps } from '../trap/trap-refs'
 import { EncounterDiseases } from '../disease/disease-refs'
 import { contentText } from '@common/rules/diseases'
@@ -133,9 +133,8 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
   const currentPartySize = playerCharacters.filter(isActivePc).length
   const partySize = frames.partySize
   const currentPartyLevel = derivePartyLevel(playerCharacters)
-  const framePart = frames.encounterPart(encounter)
-  const frameLevel = frames.encounterFrame(encounter)
-  const partyLevel = frameLevel
+  // The level it is fought at: its derived level, or the party's now when it follows the party (a When event's).
+  const partyLevel = frames.runLevel(encounter)
   const partyReady = partySize > 0 && partyLevel != null && partyLevel > 0
 
   const save = (patch: Partial<Encounter>) => {
@@ -531,14 +530,14 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
         {/* Subheader: party info + XP */}
         <div className="sb-subheader" style={{ gap: 8 }}>
           <span style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
-            {/* What it's built for ("Part 2 · level 4, for 5 PCs"), as the location page shows it: its Part's level and the adventure's size. */}
-            <span className="encounter-frame" title={`Planned for level ${frameLevel}${framePart ? ` in ${partTitle(framePart)}` : ''}: budget and difficulty are for it`}>
-              {frames.planText(encounter)}
+            {/* What it's built for ("Part 2 · L4 · from Old Chapel · for 5 PCs"), as the location page shows it: its derived level with its source and the adventure's size. */}
+            <span className="encounter-frame">
+              <EncounterPlan encounter={encounter} />
             </span>
             {(() => {
               // The active PCs today, when they differ: their count and level, and its difficulty for them.
               const sizeOff = currentPartySize > 0 && currentPartySize !== partySize
-              const levelOff = currentPartyLevel != null && currentPartyLevel !== frameLevel
+              const levelOff = currentPartyLevel != null && currentPartyLevel !== partyLevel
               if (!sizeOff && !levelOff) return null
               const today = totalXP > 0 && currentPartySize > 0 && currentPartyLevel != null ? encounterDifficulty(totalXP, currentPartySize, currentPartyLevel) : undefined
               const size = `${currentPartySize} ${currentPartySize === 1 ? 'PC' : 'PCs'}`

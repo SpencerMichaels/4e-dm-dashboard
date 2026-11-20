@@ -2,9 +2,10 @@
 // treasure views need around them (the party, where a treasure is placed, its derived level).
 
 import { useMemo, useReducer, useRef } from 'react'
-import type { EntityType, LevelPlan, Part, Quest, Treasure, TreasureMode, TreasurePlan } from '@common/types'
+import type { EntityType, LevelPlan, Part, Quest, Treasure, TreasurePlan } from '@common/types'
 import { generateId } from '@common/utils/id'
-import { BASE_PARTY_SIZE, planSlots, tallyTreasure, treasureBudget, type ItemFacts } from '@common/rules/treasure'
+import { BASE_PARTY_SIZE } from '@common/rules/treasure'
+export { levelTreasure, planMode } from '@common/rules/rewards-overview'
 import { isActivePc, partyLevel } from '@common/rules/party'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useFrames } from '../../hooks/use-story'
@@ -20,8 +21,6 @@ export function createTreasure(patch: Partial<Treasure>): Promise<unknown> {
   return saveTreasure(t)
 }
 
-/** How a level's treasure is budgeted: as its plan says, or DMG parcels. */
-export const planMode = (plan: Pick<LevelPlan, 'treasure'> | undefined): TreasureMode => plan?.treasure?.mode ?? 'dmg'
 
 /** A level's plan (none until its treasure mode is changed or rolled). */
 export const useLevelPlan = (level: number): LevelPlan | undefined => useAdventureStore(s => s.levelPlans.find(p => p.level === level))
@@ -88,19 +87,15 @@ export function createQuest(patch: Partial<Quest> & { partId: string }): Promise
   return window.api.entity.save('quest', q as unknown as Record<string, unknown>)
 }
 
-/**
- * A level's treasure as the Rewards page meters it: its plan's mode, its treasures, its slots and budget (for the
- * designed party size), and their tally by stage. `placed` says whether a treasure's place exists; `frameOf` is its
- * level frame.
- */
-export function levelTreasure(level: number, plan: Pick<LevelPlan, 'treasure'> | undefined, treasures: Treasure[], partySize: number,
-  facts: (t: Treasure) => ItemFacts | null | undefined, placed: (t: Treasure) => boolean, frameOf: (t: Treasure) => number | undefined) {
-  const mode = planMode(plan)
-  const here = treasures.filter(t => frameOf(t) === level)
-  return {
-    mode, treasures: here,
-    slots: planSlots(mode, level, partySize, plan?.treasure?.rolled),
-    budget: treasureBudget(mode, level, partySize, plan?.treasure?.rolled),
-    tally: tallyTreasure(here, facts, placed, frameOf),
-  }
+
+/** A slot's name from its key, as the plans label them ("dmg:2" Parcel 2, "dmg:+1" Extra parcel 1, "rc:3:money" Treasure 3). */
+export const slotName = (key: string) => {
+  const [mode, n] = key.split(':')
+  if (mode === 'dmg') return n?.startsWith('+') ? `Extra parcel ${n.slice(1)}` : `Parcel ${n?.replace(/[a-z]$/, '')}`
+  if (mode === 'rc') return `Treasure ${n}`
+  return key
 }
+
+/** "Fills Parcel 2 of level 3's plan, but is at level 4 now: a level mark moved it". */
+export const slotMismatchText = (t: Pick<Treasure, 'slot' | 'slotLevel'>, level: number) =>
+  `Fills ${slotName(t.slot ?? '')} of level ${t.slotLevel}'s plan, but is at level ${level} now: a level mark moved it. Empty the slot, or move the treasure back`

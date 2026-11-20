@@ -1,9 +1,10 @@
-// A place's Part (docs/story-and-npcs-plan.md, step 5): with no level mark of its own or above it, its encounter and
-// treasure are planned at that Part's entry level (@common/story-levels). A line of its summary and of the location's
-// own pane, "Part 2 · L4" (L: the place's derived level), or "Part 2 · L4 · from Old Chapel" when it takes
-// the Part of a place holding it (`effectivePart`); shown when it has one, or when it has an encounter without one (then
-// with the warning icon). The chevron after it opens the Parts; so does Part ▸ in the place's menu and the page's ⋯,
-// with "Inherit" (or "None" when nothing holding it has a Part) to clear its own.
+// A place's Part (docs/story-and-npcs-plan.md, Revision 2): optional, inherited down the tree (`effectivePart`), and
+// the place's derived level (a level mark on it or a place holding it, else its Part's entry level, else the adventure's
+// start). A line of its summary and of the location's own pane: "Part 2 · L4 · from Old Chapel" (the level chip with its
+// source; the Part's tooltip says when it is inherited), or the chip alone without a Part (nothing is missing: it
+// derives its level). Shown when it has a Part, an encounter or a level mark. The chevron after it opens the Parts; so
+// does Part ▸ in the place's menu and the page's ⋯, with "Inherit" (or "None" when nothing holding it has a Part) to
+// clear its own.
 
 import { useState } from 'react'
 import type { Location, Part } from '@common/types'
@@ -12,7 +13,7 @@ import { useAdventureStore } from '../../stores/adventure-store'
 import { useStory } from '../../hooks/use-story'
 import { Icon } from '../shared/Icon'
 import { Menu, type MenuItem } from './location-menus'
-import { WarningIcon } from './level-warnings'
+import { LevelChip } from '../story/level-chip'
 
 /** The Parts to pick from for a place, then Inherit (or None) to clear its own. */
 export function partChoices(location: Location, locations: readonly Location[], story: Story<Part>, onSave: (patch: Partial<Location>) => void): MenuItem[] {
@@ -50,19 +51,13 @@ export function PartLine({ location, onSave }: { location: Location; onSave: (pa
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const p = effectivePart(locations, location)
   const info = p && story.byId(p.partId)
-  const level = story.levels.levelOf('place', location.id).level
-  if (!info && !hasEncounter) return null
+  if (!info && !hasEncounter && location.levelMark == null) return null
   return (
     <div className="location-fact location-fact-part">
-      <span className="location-fact-icon" title="Part"><Icon name="bookmark" label="Part" /></span>
+      <span className="location-fact-icon" title="Part and level"><Icon name="bookmark" label="Part" /></span>
       <span className="location-fact-text" style={{ gap: 4 }}>
-        {info
-          ? <span className="location-part-text" title={`${partTitle(info)} (entered at level ${info.level}; this place level ${level})${p?.from ? `, as ${p.from.name || 'the place holding it'}` : ''}`}>
-              {partLabel(info)} · L{level}{p?.from ? ` · from ${p.from.name || 'Unnamed'}` : ''}</span>
-          : <>
-              <span className="location-part-text" style={{ color: 'var(--muted)' }}>No Part</span>
-              <WarningIcon icon="triangle-exclamation-point" text="No Part: its encounter has no level" />
-            </>}
+        {info && <span className="location-part-text" title={`${partTitle(info)}${p?.from ? `, as ${p.from.name || 'the place holding it'}` : ''}`}>{partLabel(info)} · </span>}
+        <LevelChip level={story.levels.levelOf('place', location.id)} inPart={info?.part.id} />
         <button className="sb-icon-btn location-part-pick" aria-label="Set its Part" title="Set its Part" aria-haspopup="menu"
           onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 2 }) }}>
           <Icon name="chevron-down" /></button>

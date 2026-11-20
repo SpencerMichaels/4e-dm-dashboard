@@ -4,7 +4,7 @@
 // edited in place, its level, the places and NPCs its events link, its quests, its treasure plan).
 
 import type { PartInfo } from '@common/story'
-import { designedPartySize, partLevelsText, partTitle, partOwnName } from '@common/story'
+import { designedPartySize, partLabel, partTitle, partOwnName } from '@common/story'
 import { eventsOfPart, linkedByEvents, storyPart } from '@common/story-events'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
@@ -19,8 +19,12 @@ import { savePart } from '../treasure/treasure-data'
 import { QuestSection } from '../rewards/Quests'
 import { PartTreasure } from '../rewards/PartTreasure'
 import { Chips, Fact } from './EventPane'
+import { LevelChip } from './level-chip'
 
 const pcs = (n: number) => `${n} ${n === 1 ? 'PC' : 'PCs'}`
+
+/** The levels a Part spans, lowest first (its plans: usually one). */
+const levelRange = (info: PartInfo) => Array.from({ length: info.maxLevel - info.minLevel + 1 }, (_, i) => info.minLevel + i)
 
 /** "Levels 1-4" (one level: "Level 3"). */
 export function levelsText(min: number, max: number) {
@@ -64,7 +68,7 @@ export function AdventurePane() {
     <div className="stat-block-4e location-summary story-adventure-pane" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
       <div className="sb-header" style={{ gap: 6 }}>
         <span className="sb-name">{adventure?.name ?? 'Adventure'}</span>
-        <span style={{ marginLeft: 'auto', fontWeight: 'normal', fontSize: 'var(--font-size-xs)', whiteSpace: 'nowrap' }}>{levelsText(story.startLevel, story.levels.maxLevel)}</span>
+        <span style={{ marginLeft: 'auto', fontWeight: 'normal', fontSize: 'var(--font-size-xs)', whiteSpace: 'nowrap' }}>{levelsText(story.levels.minLevel, story.levels.maxLevel)}</span>
       </div>
       <div className="location-facts-lines">
         <Fact kind="size" icon="users" label="Party size">
@@ -101,6 +105,7 @@ export function PartPane({ info, onOpen, onPopout, oneShot }: { info: PartInfo; 
   const places = linkedByEvents(evs, 'location').filter(id => locations.some(l => l.id === id))
   const people = linkedByEvents(evs, 'npc').filter(id => npcs.some(n => n.id === id))
   const done = evs.filter(e => e.done).length
+  const story = useStory()
   return <>
     <div className="stat-block-4e location-summary story-part-pane" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
       <div className="sb-header" style={{ gap: 6 }}>
@@ -113,8 +118,8 @@ export function PartPane({ info, onOpen, onPopout, oneShot }: { info: PartInfo; 
           {onPopout && <PopoutButton onClick={onPopout} />}
           {onOpen && <button className="sb-icon-btn story-part-open" onClick={onOpen} aria-label="Open its storyline" title="Open its storyline (Enter, or double click)"><Icon name="arrow-right" /></button>}
         </span>}
-        <span className="story-part-level" style={{ marginLeft: 'auto', fontWeight: 'normal', fontSize: 'var(--font-size-xs)', whiteSpace: 'nowrap' }}
-          title={`Entered at level ${info.level}`}>{partLevelsText(info)}</span>
+        <LevelChip className="story-part-level" level={story.levels.levelOf('part', part.id)} max={info.maxLevel} inPart={part.id}
+          style={{ marginLeft: 'auto', fontWeight: 'normal', fontSize: 'var(--font-size-xs)' }} />
       </div>
       <Description className="location-summary-prose story-part-notes" value={part.notes ?? ''} onChange={notes => void savePart({ ...latestPart(part.id) ?? part, notes })}
         empty="No notes" label="Notes" placeholder="What this Part is about. @ links places, NPCs, events…" />
@@ -134,10 +139,20 @@ export function PartPane({ info, onOpen, onPopout, oneShot }: { info: PartInfo; 
         </SectionHeader>
       )} />
     </div>
-    <div className="stat-block-4e story-part-treasure" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
-      <SectionHeader title="Treasure" />
-      <PartTreasure info={info} plain />
-    </div>
+    {levelRange(info).map(level => {
+      // The level's plan is shared by every Part whose levels include it.
+      const shared = story.parts.filter(p => p.part.id !== part.id && p.minLevel <= level && level <= p.maxLevel)
+      return (
+        <div key={level} className="stat-block-4e story-part-treasure" data-level={level} style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
+          <SectionHeader title={`Level ${level}'s plan`}>
+            {shared.length > 0 && <span className="story-plan-shared" style={{ marginLeft: 'auto', fontWeight: 'normal', fontSize: 'var(--font-size-xs)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+              title={`Level ${level}'s treasure plan is one for the whole level: ${shared.map(p => partTitle(p)).join(', ')} ${shared.length === 1 ? 'shares' : 'share'} it`}>
+              shared with {shared.map(p => partLabel(p)).join(', ')}</span>}
+          </SectionHeader>
+          <PartTreasure info={info} level={level} plain />
+        </div>
+      )
+    })}
   </>
 }
 

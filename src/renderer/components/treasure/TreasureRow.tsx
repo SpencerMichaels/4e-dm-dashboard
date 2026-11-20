@@ -1,28 +1,34 @@
 // One treasure as a row: found (or, for a quest's, granted), what it is (an item, or monetary treasure as text and gp),
-// its value, where it is placed, and remove. Its level frame is its Part's (its quest's, its place's, or its own).
+// its value, where it is placed, and remove. Its level is derived (its quest's, its event's, its place's, or its Part's); shown in a level's
+// plan, a slot of another level's plan gets the warning icon.
 // Shared by the Story page's Part pane and the location page.
 
 import type { Treasure, TreasureSlot } from '@common/types'
 import type { ItemFacts } from '@common/rules/treasure'
 import { Icon } from '../shared/Icon'
 import { missingName } from '../shared/missing'
-import { deleteTreasure, gp, useLiveTreasure, usePlaces } from './treasure-data'
+import { slotMismatch } from '@common/rules/rewards-overview'
+import { WarningIcon } from '../adventure/level-warnings'
+import { deleteTreasure, gp, slotMismatchText, useLiveTreasure, usePlaces } from './treasure-data'
 
 const small = { fontSize: 'var(--font-size-xs)' }
 const muted = { ...small, color: 'var(--muted)', whiteSpace: 'nowrap' as const }
 
-export function TreasureRow({ treasure, facts, showPlace = true, slots }: {
+export function TreasureRow({ treasure, facts, showPlace = true, slots, level }: {
   treasure: Treasure
   /** The item's facts (undefined for money; null when the item no longer exists). */
   facts?: ItemFacts | null
   showPlace?: boolean
-  /** Empty slots this treasure could fill, for a slot picker (in the Part pane). */
+  /** Empty slots this treasure could fill, for a slot picker (in a level's plan). */
   slots?: TreasureSlot[]
+  /** The level whose plan it is shown in: a slot of another level's plan gets the warning icon (`slotMismatch`). */
+  level?: number
 }) {
   const [t, update] = useLiveTreasure(treasure)
   // A quest's reward is granted when it's done (grant.tsx), so it shows only whether it was; the Part pane's list
   // (where places show) keeps the checkbox, to correct a grant.
   const granted = !!t.questId && !showPlace
+  const mismatch = level != null && slotMismatch(t, level)
   return (
     <div className="treasure-row sb-row" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
       {granted
@@ -42,7 +48,9 @@ export function TreasureRow({ treasure, facts, showPlace = true, slots }: {
         </span>
         <span style={muted}>{facts ? facts.consumable ? `L${facts.level} · ${facts.priceGp != null ? gp(facts.priceGp) : 'no price'}` : `L${facts.level}${facts.rarity ? ' ' + facts.rarity : ''}` : ''}</span>
       </>}
-      {slots && slots.length > 0 && !t.slot && <SlotPicker onPick={slot => update({ slot })} slots={slots} />}
+      {mismatch && <WarningIcon icon="triangle-exclamation-point" text={slotMismatchText(t, level!)} />}
+      {slots && level != null && (slots.length > 0 || mismatch) && (!t.slot || mismatch) && <SlotPicker slots={slots} clear={mismatch}
+        onPick={slot => update(slot ? { slot, slotLevel: level } : { slot: undefined, slotLevel: undefined })} />}
       {showPlace && <PlacePicker treasure={t} onChange={update} />}
       <button onClick={() => void deleteTreasure(t.id)} title="Remove this treasure" aria-label="Remove this treasure"
         style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', display: 'inline-flex' }}><Icon name="x" /></button>
@@ -66,7 +74,7 @@ function PlacePicker({ treasure: t, onChange }: { treasure: Treasure; onChange: 
         // another Part's plan no longer applies.
         const level = frameOf(t)
         const next = { ...moved, partId: partOf(t)?.part.id }
-        onChange({ ...next, ...(frameOf(next) !== level ? { slot: undefined } : {}) })
+        onChange({ ...next, ...(frameOf(next) !== level ? { slot: undefined, slotLevel: undefined } : {}) })
       }}
       style={{ ...small, maxWidth: 160, color: place ? 'inherit' : 'var(--muted)' }}>
       <option value="">Not placed</option>
@@ -77,11 +85,13 @@ function PlacePicker({ treasure: t, onChange }: { treasure: Treasure; onChange: 
   )
 }
 
-function SlotPicker({ slots, onPick }: { slots: TreasureSlot[]; onPick: (key: string) => void }) {
+/** `clear`: its slot is another level's plan's; "Clear slot" takes it out. */
+function SlotPicker({ slots, clear, onPick }: { slots: TreasureSlot[]; clear?: boolean; onPick: (key: string | undefined) => void }) {
   return (
     <select className="ghost" value="" aria-label="Fill a slot" title="Count this treasure as one of the level's slots"
-      onChange={e => e.target.value && onPick(e.target.value)} style={{ ...small, maxWidth: 140, color: 'var(--muted)' }}>
-      <option value="">No slot</option>
+      onChange={e => { if (e.target.value === '-') onPick(undefined); else if (e.target.value) onPick(e.target.value) }} style={{ ...small, maxWidth: 140, color: 'var(--muted)' }}>
+      <option value="">{clear ? 'Another level\'s slot' : 'No slot'}</option>
+      {clear && <option value="-">Clear slot</option>}
       {slots.map(s => <option key={s.key} value={s.key}>{s.label}{s.kind === 'item' ? ` (L${s.itemLevel})` : ` (${gp(s.gp ?? 0)})`}</option>)}
     </select>
   )

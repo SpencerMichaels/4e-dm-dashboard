@@ -7,12 +7,12 @@ import { useEffect, useMemo, useState } from 'react'
 import type { Encounter, EncounterCreature, EncounterRowPreview, Location } from '@common/types'
 import { challengeLevel, challengeXp, isSkillChallenge } from '@common/rules/rewards'
 import { useFrames } from '../../hooks/use-story'
+import { EncounterPlan } from '../story/level-chip'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { Icon } from '../shared/Icon'
 import { VirtualizedList } from '../shared/VirtualizedList'
 import { RecordCount } from '../compendium/RecordList'
-import { useParty } from '../treasure/treasure-data'
 import { useEncounterXp } from '../rewards/encounter-xp'
 import { useChallengeFacts } from '../challenge/challenge-refs'
 import { useTrapRows } from './EncounterTraps'
@@ -115,7 +115,6 @@ export function EncounterSection({ location, event, editing, collapsed, onToggle
   const atPlace = useLocationEncounter(event ? '' : location.id)
   const atEvent = useEventEncounter(event ? location.id : '')
   const e = event ? atEvent : atPlace
-  const party = useParty()
   const frames = useFrames()
   const setView = useUiStore(s => s.setView)
   const xp = useEncounterXp()
@@ -139,8 +138,8 @@ export function EncounterSection({ location, event, editing, collapsed, onToggle
   )
   // No section without an encounter (its + Encounter is in the pane, location-pane.tsx).
   if (!e) return null
-  // Its Part's level, for the adventure's party size; without a Part, the party's level now.
-  const frame = frames.encounterFrame(e) ?? party.level
+  // Its derived level (the party's now when it follows the party), for the adventure's party size.
+  const frame = frames.runLevel(e)
   const size = frames.partySize
   const start = async () => {
     await window.api.combat.init(e.id)
@@ -163,7 +162,7 @@ export function EncounterSection({ location, event, editing, collapsed, onToggle
       ), total > 0 ? encounterLevel(total, size) : undefined, difficulty)}
       <div className="sb-subheader" style={{ gap: 8 }}>
         <span>
-          {frames.planText(e)}
+          <EncounterPlan encounter={e} />
           {e.done ? ' · done' : ''}
         </span>
         <span style={{ whiteSpace: 'nowrap' }}>{xp[e.id] != null ? `${xp[e.id].toLocaleString('en-US')} XP` : ''}</span>
@@ -246,15 +245,14 @@ function EncounterRows({ encounter: e, frame, selectedKey, onSelect }: {
 
 /** An encounter picked in the Encounters tab, for the detail pane: its name, the party it's planned for, its XP and its rows. */
 export function EncounterPickPreview({ encounter: e }: { encounter: Encounter }) {
-  const party = useParty()
   const frames = useFrames()
   const xp = useEncounterXp()
-  const frame = frames.encounterFrame(e) ?? party.level
+  const frame = frames.runLevel(e)
   return (
     <div className="stat-block-4e location-encounter-pick">
       <div className="sb-header"><span className="sb-name">{encounterName(e, [])}</span></div>
       <div className="sb-subheader" style={{ gap: 8 }}>
-        <span>{frames.planText(e)}</span>
+        <span><EncounterPlan encounter={e} /></span>
         <span style={{ whiteSpace: 'nowrap' }}>{xp[e.id] != null ? `${xp[e.id].toLocaleString('en-US')} XP` : ''}</span>
       </div>
       <EncounterRows encounter={e} frame={frame} />

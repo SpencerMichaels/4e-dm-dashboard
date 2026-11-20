@@ -4,7 +4,8 @@
 
 import { useMemo } from 'react'
 import type { Encounter, Quest, Treasure } from '@common/types'
-import { currentPart, designedPartySize, effectivePart, encounterPart, partLabel, questPart, storyOf, treasurePart } from '@common/story'
+import { currentPart, designedPartySize, effectivePart, encounterPart, questPart, storyOf, treasurePart } from '@common/story'
+import { runLevel } from '@common/story-levels'
 import { partyLevel } from '@common/rules/party'
 import { useAdventureStore, type AdventureState } from '../stores/adventure-store'
 
@@ -33,6 +34,8 @@ export function useFrames() {
   const locations = useAdventureStore(s => s.locations)
   const quests = useAdventureStore(s => s.quests)
   const events = useAdventureStore(s => s.events)
+  const pcs = useAdventureStore(s => s.playerCharacters)
+  const today = useMemo(() => partyLevel(pcs), [pcs])
   return useMemo(() => {
     const { levels } = story
     return {
@@ -40,19 +43,20 @@ export function useFrames() {
       levels,
       /** The party size the adventure is designed for (encounters and treasure are planned for it). */
       partySize: designedPartySize(adventure),
+      /** The active party's level now (`partyLevel`), what follows the party is fought at. */
+      partyLevel: today,
       encounterPart: (e: EncounterHome) => story.byId(encounterPart(e, locations, events)),
+      /** An encounter's derived level with its source (Rewards counts it there). */
+      encounterLevel: (e: EncounterHome) => levels.encounter(e),
       encounterFrame: (e: EncounterHome) => levels.encounter(e).level,
+      /** The level an encounter is fought at: its derived level, or the party's now when it follows the party (`runLevel`). */
+      runLevel: (e: EncounterHome) => runLevel(levels.encounter(e), today),
       treasurePart: (t: TreasureHome) => story.byId(treasurePart(t, locations, quests, events)),
+      treasureLevel: (t: TreasureHome) => levels.treasure(t),
       treasureFrame: (t: TreasureHome) => levels.treasure(t).level,
       questPart: (q: Pick<Quest, 'partId' | 'eventId'>) => story.byId(questPart(q, events)),
+      questLevel: (q: Pick<Quest, 'partId' | 'eventId'>) => levels.quest(q),
       questFrame: (q: Pick<Quest, 'partId' | 'eventId'>) => levels.quest(q).level,
-      /** What an encounter is planned for: "Part 2 · level 4, for 5 PCs" (no Part: "level 4, for 5 PCs"). */
-      planText: (e: EncounterHome) => {
-        const p = story.byId(encounterPart(e, locations, events))
-        const size = designedPartySize(adventure)
-        const level = levels.encounter(e).level
-        return `${p ? `${partLabel(p)} · ` : ''}level ${level}, for ${size} ${size === 1 ? 'PC' : 'PCs'}`
-      },
       /** A place's Part: its own, or inherited (`from` the place naming it). */
       placePart: (id: string | undefined) => {
         const l = id ? locations.find(x => x.id === id) : undefined
@@ -63,7 +67,7 @@ export function useFrames() {
       /** A place's derived level. */
       placeLevel: (id: string | undefined) => levels.levelOf('place', id).level,
     }
-  }, [story, adventure, locations, quests, events])
+  }, [story, adventure, locations, quests, events, today])
 }
 
 /** The Part new content goes into when nothing else says (`currentPart`), read once outside React. */

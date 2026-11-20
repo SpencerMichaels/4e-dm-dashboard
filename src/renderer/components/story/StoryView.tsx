@@ -29,6 +29,7 @@ import { EntityOpenContext } from '../entities/entity-open'
 import { NpcPane } from '../npc/NpcPane'
 import { Menu, type MenuItem } from '../adventure/location-menus'
 import { AdventurePane, PartPane, SizeMark, levelsText } from './StoryPanes'
+import { levelChipText, useLevelNames } from './level-chip'
 import { Storyline } from './Storyline'
 import { StoryBar, StoryPage, overlayOpen, typingIn, useNpcInPlace } from './story-page'
 import '../creature/statblock.css'
@@ -61,6 +62,7 @@ function PartsPage({ selectId }: { selectId?: string }) {
   const setView = useUiStore(s => s.setView)
   const frames = useFrames()
   const story = useStory()
+  const names = useLevelNames()
   const [selectedId, setSelectedId] = useState<string | null>(selectId ?? null)
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [deleting, setDeleting] = useState<PartInfo | null>(null)
@@ -181,7 +183,7 @@ function PartsPage({ selectId }: { selectId?: string }) {
     <StoryBar>
       <span className="sb-name story-title">{adventure?.name ?? 'Adventure'}</span>
       <span className="story-bar-right">
-        <span className="story-bar-level" title="The levels its story spans">{levelsText(story.startLevel, story.levels.maxLevel)}</span>
+        <span className="story-bar-level" title="The levels its story spans">{levelsText(story.levels.minLevel, story.levels.maxLevel)}</span>
         <SizeMark />
       </span>
     </StoryBar>
@@ -202,7 +204,7 @@ function PartsPage({ selectId }: { selectId?: string }) {
             onClick={() => select(id)} onDoubleClick={() => openPart(id)}
             onPointerDown={e => { if (e.shiftKey && e.button === 0) { e.preventDefault(); select(id); setDrag({ id, over: null }) } }}
             onContextMenu={e => { e.preventDefault(); select(id); setMenu({ kind: 'part', id, x: e.clientX, y: e.clientY }) }}>
-            <span title={info.minLevel === info.maxLevel ? `Level ${info.level}` : `Entered at level ${info.level}; levels ${info.minLevel}-${info.maxLevel}`}>{info.minLevel === info.maxLevel ? info.level : `${info.minLevel}-${info.maxLevel}`}</span>
+            <span className="story-part-level-cell" title={levelChipText(story.levels.levelOf('part', id), names, frames.partyLevel, info.maxLevel, id).title}>{info.minLevel === info.maxLevel ? info.level : `${info.minLevel}-${info.maxLevel}`}</span>
             <span className="story-part-name">{partTitle(info)}</span>
             <span className="story-part-events">{r.evs.length ? `${r.done} / ${r.evs.length}` : <span style={{ color: 'var(--muted)' }}>–</span>}</span>
             <span className="story-part-fights">{r.fights || <span style={{ color: 'var(--muted)' }}>–</span>}</span>

@@ -15,7 +15,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { EventLink, StoryEvent } from '@common/types'
-import { isOneShot, orderedArcs, partLevelsText, partOwnName, partTitle, type PartInfo } from '@common/story'
+import { isOneShot, orderedArcs, partOwnName, partTitle, type PartInfo } from '@common/story'
+import { LevelChip } from './level-chip'
 import { canLinkEvents, eventsOfPart, frontier, linkedIds, storyOrder } from '@common/story-events'
 import { reversedLink } from '@common/story-graph'
 import { xpLevelUps } from '@common/rules/rewards'
@@ -234,7 +235,7 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
             title="Double click to rename (its number comes from its place in the order)" onCommit={t => renamePart(info, t)} />
         : <span className="sb-name story-title">No part</span>}
       <span className="story-bar-right">
-        {info && <span className="story-bar-level" title={`Entered at level ${info.level}`}>{partLevelsText(info)}</span>}
+        {info && <LevelChip className="story-bar-level" level={frames.levels.levelOf('part', info.part.id)} max={info.maxLevel} inPart={info.part.id} />}
         <SizeMark />
       </span>
     </StoryBar>

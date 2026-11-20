@@ -1,9 +1,10 @@
 // Story data (docs/story-and-npcs-plan.md, step 5), end to end: a new adventure's one Arc and Part; a place's Part as a
-// line of its summary ("No Part" and the warning for a place with an encounter and none, the chevron's menu of Parts,
+// line of its summary (its level chip with its source, no warning without a Part, the chevron's menu of Parts,
 // Part ▸ in a place's menu, a place inside one taking its Part "from" it, Inherit); the Rewards page's rows as Parts
 // (level, Part link) and the pane's encounters, quest and treasure, + Part, a quest and loose treasure going into the Part from its
-// pane on the Story page, the first level and designed party size changed in place; the encounter builder's frame from its Part ("Part 2 · level 2, for 5 PCs") with today's PCs
-// beside it; the main commands that change Parts, never refusing (insert anywhere, move, delete leaving the content in
+// pane on the Story page, the first level and designed party size changed in place; the encounter builder's frame from its Part ("Part 2 · L4 · Part mark · for 4 PCs") with today's PCs beside it; (R4) a Part's plans per level ("shared with Part 2"), a slot of another
+// level's plan flagged in the plan and on Rewards, planned XP per level, and a When event's fight following the party (its chip, rated at the party's level)
+// the main commands that change Parts, never refusing (insert anywhere, move, delete leaving the content in
 // no Part, the last Part and Arc too); an adventure from before Parts migrated when it opens (through the first Story
 // migration and then Revision 2's, Parts per level becoming level marks); and (step 6) an adventure with a
 // Location event migrated when it opens: the story event on the Story page, "Events here" on the place it links, its
@@ -104,8 +105,10 @@ app.whenReady().then(async () => {
     if (await js(() => !!document.querySelector('.location-summary .location-fact-part'))) fail('A place with no Part and no encounter has a Part line')
     await js(() => document.querySelector('.location-table .location-row[data-id="chapel"]').click())
     await until(() => document.querySelector('.location-summary .location-summary-name')?.textContent === 'Old Chapel', 'the chapel selected')
-    await until(() => document.querySelector('.location-summary .location-fact-part .level-warning')?.title === 'No Part: its encounter has no level', "the chapel's No Part warning")
-    if (await partLine() !== 'No Part') fail('The chapel\'s Part line is wrong: ' + await partLine())
+    // No Part is nothing missing (Revision 2): it derives its level, from the start; no warning.
+    await until(() => document.querySelector('.location-summary .location-fact-part .location-fact-text')?.textContent === 'L1 · start', "the chapel's level line")
+    if (await js(() => !!document.querySelector('.location-summary .location-fact-part .level-warning'))) fail('A place with no Part is still flagged')
+    if (await js(() => document.querySelector('.location-summary .location-fact-part .level-chip')?.title) !== "Level 1, the adventure's start") fail('The level chip\'s tooltip is wrong: ' + await js(() => document.querySelector('.location-summary .location-fact-part .level-chip')?.title))
     await sleep(200)
     await screenshot('out/story-place-no-part.png')
     await js(() => document.querySelector('.location-summary .location-part-pick').click())
@@ -114,7 +117,7 @@ app.whenReady().then(async () => {
     if (choices !== 'Part 1 · L1,None') fail('The menu of Parts is wrong: ' + choices)
     await menuItem('Part 1 · L1')
     await until(id => window.api.entity.get('location', 'chapel').then(l => l.partId === id), "the chapel's Part saved", first.id)
-    await until(() => document.querySelector('.location-summary .location-fact-part .location-fact-text')?.textContent === 'Part 1 · L1' && !document.querySelector('.location-summary .level-warning'), "the chapel's Part line")
+    await until(() => document.querySelector('.location-summary .location-fact-part .location-fact-text')?.textContent === 'Part 1 · L1 · start' && !document.querySelector('.location-summary .level-warning'), "the chapel's Part line")
     // The town's menu: Part ▸ Part 1; then the chapel inherits it ("from Harrowmere") once it clears its own.
     await nav('Locations')
     await until(() => !!document.querySelector('.location-table .location-row[data-id="town"]'), 'the top level again')
@@ -127,7 +130,7 @@ app.whenReady().then(async () => {
     await mouse('.location-table .location-row[data-id="town"]', 'dblclick')
     await until(() => !!document.querySelector('.location-table .location-row[data-id="chapel"]'), "the town's page again")
     // The town's own pane shows its Part too.
-    await until(() => document.querySelector('.location-here-facts .location-fact-part .location-fact-text')?.textContent === 'Part 1 · L1', "the town's own Part line")
+    await until(() => document.querySelector('.location-here-facts .location-fact-part .location-fact-text')?.textContent === 'Part 1 · L1 · start', "the town's own Part line")
     await js(() => document.querySelector('.location-table .location-row[data-id="chapel"]').click())
     await until(() => !!document.querySelector('.location-summary .location-part-pick'), 'the chapel selected again')
     await js(() => document.querySelector('.location-summary .location-part-pick').click())
@@ -135,7 +138,7 @@ app.whenReady().then(async () => {
     if (await js(() => document.querySelector('.location-menu .location-part-clear').textContent) !== 'Inherit (Part 1 · L1)') fail('Inherit is not offered')
     await js(() => document.querySelector('.location-menu .location-part-clear').click())
     await until(() => window.api.entity.get('location', 'chapel').then(l => !('partId' in l)), "the chapel's own Part cleared")
-    await until(() => document.querySelector('.location-summary .location-fact-part .location-fact-text')?.textContent === 'Part 1 · L1 · from Harrowmere', 'the inherited Part')
+    await until(() => document.querySelector('.location-summary .location-fact-part .location-fact-text')?.textContent === 'Part 1 · L1 · start' && document.querySelector('.location-summary .location-part-text')?.title === 'Part 1, as Harrowmere', 'the inherited Part')
     await sleep(200)
     await screenshot('out/story-place-part.png')
 
@@ -264,7 +267,7 @@ app.whenReady().then(async () => {
     await js(() => { const i = document.querySelector('input[placeholder="Type a command or search..."]'); i.focus(); document.execCommand('insertText', false, 'Chapel Vigil') })
     await until(() => [...document.querySelectorAll('[role="option"]')].some(o => o.textContent.endsWith('Chapel VigilEncounter')), 'the encounter in the command palette')
     await js(() => [...document.querySelectorAll('[role="option"]')].find(o => o.textContent.endsWith('Chapel VigilEncounter')).click())
-    await until(() => document.querySelector('.encounter-frame')?.textContent.trim() === 'Part 2 · level 4, for 4 PCs', 'the builder\'s frame from its Part')
+    await until(() => document.querySelector('.encounter-frame')?.textContent.trim() === 'Part 2 · L4 · Part mark · for 4 PCs', 'the builder\'s frame from its Part')
     if (await js(() => !!document.querySelector('.encounter-level-note'))) fail('The builder shows today\'s party with no PCs')
     const made = await js(() => window.api.entity.get('encounter', 'vigil'))
     if (made?.partId !== second.id || 'level' in made || 'partySize' in made) fail('The new encounter is not in the Part: ' + JSON.stringify(made))
@@ -272,6 +275,58 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.encounter-level-note')?.textContent.trim() === '· today 1 PC at level 3', "today's PCs beside the frame")
     await sleep(300)
     await screenshot('out/story-builder-frame.png')
+
+    // ── Revision 2's R4: the treasure plan per level in a Part's pane (shared by the Parts at that level), a slot of
+    // another level's plan flagged, planned XP per level, and a When event following the party at run time ──
+    // The town marked level 4 (its places with it): Part 1 spans levels 3-4, and level 4 is Part 2's too.
+    await js(() => window.api.entity.get('location', 'town').then(l => window.api.entity.save('location', { ...l, levelMark: 4 })))
+    // The inn's money filled Parcel 5 of level 3's plan before the mark moved it to level 4.
+    await js(t => window.api.entity.save('treasure', t), { id: 'inn-purse', locationId: 'inn', money: { text: 'a fat purse', gp: 120 }, slot: 'dmg:5', slotLevel: 3, createdAt: now, updatedAt: now })
+    // A When event in Part 2 with a fight: counted at level 4, fought at the party's level (Brannoc's 3).
+    await js((p, n) => window.api.entity.save('event', { id: 'raid', partId: p, number: '1', name: 'Night Raid', when: 'whenever they rest in town', notes: '', createdAt: n, updatedAt: n }), second.id, now)
+    await js(e => window.api.entity.save('encounter', e), { id: 'raid-fight', name: 'Raiders', tags: [], eventId: 'raid', creatures: [{ compendiumId: 'monster9002', count: 4 }], createdAt: now, updatedAt: now })
+    await nav('Story')
+    await until(() => !!document.querySelector('.story-parts'), 'the Parts table for the plans')
+    await js(id => document.querySelector(`.story-part-row[data-id="${id}"]`).click(), first.id)
+    await until(() => [...document.querySelectorAll('.story-part-treasure')].map(s => s.dataset.level).join() === '3,4', "Part 1's two levels' plans")
+    if (await js(() => [...document.querySelectorAll('.story-part-treasure > .location-section-header > .sb-name')].map(n => n.textContent).join()) !== "Level 3's plan,Level 4's plan") fail('The plans are not called by their levels')
+    if (await js(() => document.querySelector('.story-part-treasure[data-level="4"] .story-plan-shared')?.textContent) !== 'shared with Part 2') fail("Level 4's plan does not say Part 2 shares it")
+    if (await js(() => !!document.querySelector('.story-part-treasure[data-level="3"] .story-plan-shared'))) fail("Level 3's plan says it is shared")
+    if (await js(() => document.querySelector('.story-part-pane .story-part-level')?.textContent) !== 'L3-4 · start') fail("Part 1's level chip is wrong: " + await js(() => document.querySelector('.story-part-pane .story-part-level')?.textContent))
+    // The inn's purse is at level 4 now: outside level 4's slots, with the warning icon.
+    await until(() => document.querySelector('.story-part-treasure[data-level="4"] .treasure-others .level-warning')?.title.startsWith("Fills Parcel 5 of level 3's plan, but is at level 4 now"), 'the slot of another level flagged in the plan')
+    await sleep(300)
+    await screenshot('out/story-plans-per-level.png')
+    { const bad = await js(auditButtons); if (bad.length) fail(`Buttons that read as plain text with two levels' plans:\n${bad.join('\n')}`) }
+    // Rewards: the level 4 row flagged; its pane's treasure row flagged; the raid's fight follows the party.
+    await nav('Rewards')
+    await until(() => document.querySelectorAll('.rewards-level-row').length === 2 && !!document.querySelector('.rewards-level-row[data-level="4"] .rewards-cell-level .level-warning'), 'the level 4 row flagged')
+    if (await js(() => !!document.querySelector('.rewards-level-row[data-level="3"] .level-warning'))) fail('Level 3 is flagged')
+    await js(() => document.querySelector('.rewards-level-row[data-level="4"]').click())
+    await until(() => !!document.querySelector('.rewards-level .level-treasure-row[data-id="inn-purse"] .level-warning'), "the purse's warning on Rewards")
+    await until(() => document.querySelector('.rewards-level .level-encounter-row[data-id="raid-fight"] .rewards-follows-party')?.title === "Follows the party (a When event's, with no level mark): fought at the party's level (3 today), counted here at level 4", 'the raid following the party on Rewards')
+    // Planned XP per level: the raid's 4 minions (25 XP each, 100 for 4 PCs: 25 each), and Part 2's minor quest at level 4 (175 XP shared: 44 each).
+    const xp4 = await js(() => document.querySelector('.rewards-level-row[data-level="4"] .rewards-xp')?.title)
+    if (!/^Planned \d+ XP per PC \(encounters \d+, quests 44\), earned 0; level 4 to 5 takes 1,750 \(PHB p\. 29\)$/.test(xp4 ?? '')) fail('The planned XP tooltip is wrong: ' + xp4)
+    await sleep(300)
+    await screenshot('out/story-rewards-per-level.png')
+    { const bad = await js(auditButtons); if (bad.length) fail(`Buttons that read as plain text on Rewards per level:\n${bad.join('\n')}`) }
+    // The event pane says it follows the party, and so does its fight's builder; the builder rates it for level 3.
+    await js(() => document.querySelector('.rewards-level .level-encounter-row[data-id="raid-fight"] .level-encounter-event').click())
+    await until(() => document.querySelector('.story-event-pane .story-event-part')?.textContent === 'Part 2 · L4 · follows the party: L3 today', "the raid's level chip")
+    await js(() => document.activeElement?.blur())
+    wc.sendInputEvent({ type: 'keyDown', keyCode: 'P', modifiers: ['control'] }); wc.sendInputEvent({ type: 'keyUp', keyCode: 'P', modifiers: ['control'] })
+    await until(() => !!document.querySelector('input[placeholder="Type a command or search..."]'), 'the command palette for the raid')
+    await js(() => { const i = document.querySelector('input[placeholder="Type a command or search..."]'); i.focus(); document.execCommand('insertText', false, 'Raiders') })
+    await until(() => [...document.querySelectorAll('[role="option"]')].some(o => o.textContent.endsWith('RaidersEncounter')), 'the raid in the command palette')
+    await js(() => [...document.querySelectorAll('[role="option"]')].find(o => o.textContent.endsWith('RaidersEncounter')).click())
+    await until(() => document.querySelector('.encounter-frame')?.textContent.trim() === 'Part 2 · L4 · follows the party: L3 today · for 4 PCs', "the raid's frame following the party")
+    // Rated for level 3 (Brannoc's), not its derived 4: the target, a level 3 encounter for 4 PCs, is 4 x 150 XP (a level 4 one: 700).
+    await until(() => [...document.querySelectorAll('.sb-subheader span')].some(s => s.textContent.trim() === '100 / 600 XP'), 'the raid rated for level 3')
+    await sleep(300)
+    await screenshot('out/story-builder-follows-party.png')
+    await js(() => Promise.all([window.api.entity.delete('treasure', 'inn-purse'), window.api.entity.delete('encounter', 'raid-fight'), window.api.entity.delete('event', 'raid'),
+      window.api.entity.get('location', 'town').then(l => { delete l.levelMark; return window.api.entity.save('location', l) })]))
 
     // ── The commands that change Parts, in main: nothing is refused, no level shifts ──
     // A new Part first in Arc 1: the start level stays, the others keep their levels.
@@ -364,7 +419,7 @@ app.whenReady().then(async () => {
     if (await js(() => { const r = document.querySelector('.story-view-toggle').getBoundingClientRect(); return `${r.left},${r.top}` }) !== togglePos) fail('The toggle moved when switching')
     await js(() => document.querySelector('.story-event-row[data-id="wreckers"]').click())
     await until(() => document.querySelector('.story-event-pane .story-event-name')?.textContent === 'The Wreckers Strike', 'the event\'s pane')
-    if (await js(() => document.querySelector('.story-event-pane .story-event-part')?.textContent) !== 'Level 1') fail('The event pane does not show its level')
+    if (await js(() => document.querySelector('.story-event-pane .story-event-part')?.textContent) !== 'L1 · start') fail('The event pane does not show its level: ' + await js(() => document.querySelector('.story-event-pane .story-event-part')?.textContent))
     await until(() => document.querySelector('.story-page .location-encounter')?.innerText.includes('Gutter Ambush') && [...document.querySelectorAll('.story-event-treasure .treasure-row input[aria-label="Monetary treasure"]')].some(i => i.value.includes('sea chest')), 'the event\'s encounter and treasure')
     await sleep(300)
     await screenshot('out/story-event.png')

@@ -31,7 +31,7 @@ export function useEncounterFacts(holder: string | { eventId: string }, xp: Reco
   if (!e) return null
   const total = xp[e.id] ?? 0
   const size = frames.partySize
-  const frame = frames.encounterFrame(e) ?? party.level
+  const frame = frames.runLevel(e)
   const alone = isSkillChallenge(e)
   return {
     encounter: e, alone, level: total > 0 ? encounterLevel(total, size) : undefined,

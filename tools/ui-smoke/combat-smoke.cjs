@@ -541,7 +541,7 @@ app.whenReady().then(async () => {
     const fightXp = (await js(() => window.api.combat.encounterXp()))['smoke-fight'] + 525
     const xpOf = want => until((w) => { const b = document.querySelector('.rewards-level-row[aria-selected="true"] .rewards-xp'); return b && `${b.dataset.earned}/${b.dataset.planned}/${b.dataset.need}` === w }, 'XP per PC ' + want, want)
     await xpOf(`0/${fightXp}/1750`)
-    if ((await cell('.rewards-xp')).title !== `Earned 0, planned ${fightXp.toLocaleString('en-US')} of 1,750 XP per PC (level 4 to 5, PHB p. 29)`) throw new Error('The XP bar\'s tooltip is wrong: ' + (await cell('.rewards-xp')).title)
+    if ((await cell('.rewards-xp')).title !== `Planned ${fightXp.toLocaleString('en-US')} XP per PC (encounters ${fightXp.toLocaleString('en-US')}, quests 0), earned 0; level 4 to 5 takes 1,750 (PHB p. 29)`) throw new Error('The XP bar\'s tooltip is wrong: ' + (await cell('.rewards-xp')).title)
     // Nothing here builds: no + buttons, mode picker, Suggest or Roll.
     if (await js(() => [...document.querySelectorAll('.rewards-page button, .rewards-page select')].some(b => /^\+|Suggest|Roll/.test(b.textContent.trim()) || b.tagName === 'SELECT'))) throw new Error('The Rewards page still has building controls')
 
@@ -709,7 +709,7 @@ app.whenReady().then(async () => {
     await js(() => { const s = document.querySelector('select.encounter-template'); s.value = ''; s.dispatchEvent(new Event('change', { bubbles: true })) })
     for (let i = 0; i < 30 && (await js(() => window.api.entity.get('encounter', 'smoke-fight'))).template; i++) await sleep(100)
     // What it's planned for is plain text, from its Part and the adventure's size: no level variants, no fields.
-    await until(() => document.querySelector('.encounter-frame')?.textContent.trim() === 'Part 1 · level 4, for 1 PC', 'the planned party')
+    await until(() => document.querySelector('.encounter-frame')?.textContent.trim() === 'L4 · start · for 1 PC', 'the planned party')
     if (await js(() => !!document.querySelector('select.encounter-variant, .encounter-variants, input[aria-label="Planned for party level"], input[aria-label="Planned party size"]'))) throw new Error('The builder still has variants or party fields')
     const targetOf = () => js(() => document.querySelector('.encounter-body')?.parentElement.textContent.match(/([\d,]+) \/ ([\d,]+) XP/)?.[2])
     // Its frame sets its budget: designed for six PCs, the target is six times one PC's, and today's party shows beside it.
@@ -723,7 +723,7 @@ app.whenReady().then(async () => {
     }
     await js(() => window.api.adventure.update({ partySize: 6 }))
     await reopenFight()
-    await until(() => /^· today 1 PC at level 4: \w+$/.test(document.querySelector('.encounter-level-note')?.textContent.trim() ?? '') && document.querySelector('.encounter-frame')?.textContent.trim() === 'Part 1 · level 4, for 6 PCs', 'the six-PC frame and its note')
+    await until(() => /^· today 1 PC at level 4: \w+$/.test(document.querySelector('.encounter-level-note')?.textContent.trim() ?? '') && document.querySelector('.encounter-frame')?.textContent.trim() === 'L4 · start · for 6 PCs', 'the six-PC frame and its note')
     const targetSix = await targetOf()
     if (Number(targetSix.replace(/,/g, '')) !== 6 * Number(targetOne.replace(/,/g, ''))) throw new Error(`The target XP is not for six PCs: ${targetOne} -> ${targetSix}`)
     await sleep(300)
@@ -731,7 +731,7 @@ app.whenReady().then(async () => {
     if (JSON.stringify(await js(() => window.api.entity.get('encounter', 'smoke-fight'))) !== JSON.stringify(fight)) throw new Error('The designed size changed the encounter')
     await js(() => window.api.adventure.update({ partySize: 1 }))
     await reopenFight()
-    await until(() => document.querySelector('.encounter-frame')?.textContent.trim() === 'Part 1 · level 4, for 1 PC' && !document.querySelector('.encounter-level-note'), 'the frame back to one PC')
+    await until(() => document.querySelector('.encounter-frame')?.textContent.trim() === 'L4 · start · for 1 PC' && !document.querySelector('.encounter-level-note'), 'the frame back to one PC')
 
     // Traps: rows with XP in the encounter's list, and a trap row previews the trap stat block.
     // The location's Swinging Blade shows as a read-only row; the other two location traps are the encounter's own.
