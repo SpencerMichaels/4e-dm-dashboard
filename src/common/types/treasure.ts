@@ -18,8 +18,14 @@ export interface Treasure {
   item?: ItemRef & { itemLevel?: number }
   /** Coins, gems and art objects: what they are ("a jade idol and 40 gp") and their total value. */
   money?: { text: string; gp: number }
-  /** The slot of its Part's treasure plan this treasure fills (a TreasureSlot key). */
+  /** The slot of a level's treasure plan this treasure fills (a TreasureSlot key). */
   slot?: string
+  /**
+   * The level whose plan `slot` belongs to, written with the slot. Levels are derived, so a mark added later may move
+   * the treasure to another level: then its slot is another level's and it gets the warning icon (`slotMismatch`).
+   * None (a slot filled before 2026-11-20): the level it derives.
+   */
+  slotLevel?: number
   /**
    * Where it is placed: a place (a location), a story event, or a quest's reward (unplaced with none). An encounter's
    * treasure is its place's or its event's (encounters held treasure until 2026-11-18, legacy-encounter-treasure.ts).

@@ -282,6 +282,14 @@ function computeLevels(input: StoryLevelsInput): StoryLevels {
   }
 }
 
+/**
+ * The level something is fought (or its generic DCs set) at: its derived level, or, for what follows the party (an event
+ * with a When and no mark of its own), the active party's level now when there is one. Rewards still counts it at its
+ * derived level.
+ */
+export const runLevel = (d: DerivedLevel, partyLevel: number | undefined): number =>
+  d.followsParty && partyLevel != null ? partyLevel : d.level
+
 /** Names for a source's text ("from Plague House basement"). */
 export interface SourceNames {
   event?: (id: string) => string | undefined

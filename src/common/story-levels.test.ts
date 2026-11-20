@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest'
 import type { Arc, Encounter, Location, Part, Quest, StoryEvent, Treasure } from './types'
-import { byNumber, levelSourceText, readingOrder, storyLevels, type StoryLevelsInput } from './story-levels'
+import { byNumber, levelSourceText, readingOrder, runLevel, storyLevels, type StoryLevelsInput } from './story-levels'
 
 const at = '2026-11-20T00:00:00.000Z'
 const arc = (id: string, order: number, extra: Partial<Arc> = {}): Arc => ({ id, name: id, order, createdAt: at, updatedAt: at, ...extra })
@@ -229,5 +229,24 @@ describe('story levels: order and text', () => {
   it('says where a level comes from', () => {
     expect(levelSourceText({ kind: 'start' })).toBe('start')
     expect(levelSourceText({ kind: 'place', locationId: 'b' }, { place: () => 'Plague House basement' })).toBe('from Plague House basement')
+  })
+})
+
+describe('what follows the party at run time', () => {
+  // A When event with no mark: counted at its derived level, fought at the party's level now.
+  const L = storyLevels({
+    adventure: { startLevel: 2 }, parts: [part('p', 0, null)],
+    events: [event('raid', 'p', '1', { when: 'whenever they rest in town' }), event('gate', 'p', '2', { levelMark: 3 })],
+    encounters: [encounter('raiders', { eventId: 'raid' }), encounter('guards', { eventId: 'gate' })],
+  })
+
+  it('is fought at the party\'s level, the rest at their derived level', () => {
+    expect(L.encounters.get('raiders')).toMatchObject({ level: 2, followsParty: true })
+    expect(runLevel(L.encounters.get('raiders')!, 4)).toBe(4)
+    expect(runLevel(L.encounters.get('guards')!, 4)).toBe(3)
+  })
+
+  it('keeps its derived level with no levelled PC', () => {
+    expect(runLevel(L.encounters.get('raiders')!, undefined)).toBe(2)
   })
 })
