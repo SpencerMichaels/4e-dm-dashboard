@@ -1,3 +1,4 @@
+import type { Cell, MapGrid } from '../map-grid'
 export interface SceneState {
   mode: 'story' | 'combat'
   locationId?: string
@@ -28,8 +29,10 @@ export interface PlayerMap {
   pins: PlayerPin[]
   /** Some place on it has an area: only the revealed areas show the image, the rest is dark (@common/location-areas). */
   masked?: boolean
-  /** The revealed areas' outlines, 0-1 of the image (unrotated); never a hidden one's. */
-  areas?: { id: string; points: { x: number; y: number }[] }[]
+  /** The map's grid (in the image's pixels), for `areas`. */
+  grid?: MapGrid
+  /** The revealed areas' squares (@common/map-grid `Cell`); never a hidden one's. */
+  areas?: { id: string; cells: Cell[] }[]
 }
 
 export interface PlayerPin {

@@ -1,40 +1,48 @@
 // Rooms on a battle map, found from the pins on it: no annotation by the DM, no machine learning. Pure (an RGBA buffer
-// and its size in, polygons in image fractions out), so it runs anywhere and is tested on drawn images.
+// and its size in, sets of grid squares out, @common/map-grid), so it runs anywhere and is tested on drawn images.
 //
-// 1. The grid square is measured from the period of the map's thin lines, dark or light (`estimateGrid`), and where
-//    the grid is drawn is found (`griddedAt`): printed maps rule their floors only, never the paper, rock or void
-//    around a building, its title or its compass. The work is then done at a scale where a square is ~32 pixels.
+// 1. The grid (`fitGrid`, unless the DM's is given): its square measured from the period of the map's thin lines,
+//    dark or light (`estimateGrid`); where it is drawn (`griddedAt`: printed maps rule their floors only, never the
+//    paper, rock or void around a building, its title or its compass); and each ruled panel's lattice fitted to its
+//    lines (size and offset), panels on one lattice joined, the others kept as regions (a house's floors printed off
+//    each other's grid). The work is then done at a scale where a square is ~32 pixels.
 // 2. Floor is told from wall by colour, not brightness: each pin's floor colour is the commonest colour around it
 //    (its label's white and black, a table it sits on, don't count; `floorColors`), and pins sharing a floor colour
 //    form a group. For a group, a wall is any pixel far from its floor colour (`colorDistance`: hue counts in full,
 //    lightness less, so grey grid lines, shading and highlights stay floor while thin walls drawn in another colour,
 //    painted walls and dark ones don't), but for what stands free of the other walls (labels, furniture, pebbles), and
-//    the ground: floor-coloured pixels off the grid, out to the map's edge.
+//    the ground: floor-coloured pixels off the grid, out to the map's edge. The label under a pin is floor; door bars
+//    (`doorBars`) are walls.
 // 3. A room's core: the floor farther than d from any wall, d about half a square, so a doorway a square wide closes;
 //    the seed's component of that, if it is clean: it holds no other seed, doesn't reach the image's edge, covers no
 //    more than `maxFraction` of the map and lies on or near the grid. As d grows (a wider opening between two pinned
-//    rooms) a much smaller core is preferred (a room open to an unpinned hall).
-// 4. Cores grow back over the floor by d (all at once, so a doorway is split between its rooms), then into the walls
-//    by a little, so a revealed room shows its walls. A pin whose floor found no room tries the other floors.
+//    rooms) a much smaller core is preferred (a room open to an unpinned hall). A place may have several seeds (its
+//    key names several rooms): it gets every one's room.
+// 4. Cores grow back over the floor by d (all at once, so a doorway is split between its rooms). A pin whose floor
+//    found no room tries the other floors.
 // 5. Unkeyed areas: the floor left over, on the grid, the commonest floor's first. The closed-up components holding
 //    no seed (unkeyed rooms, wide halls), grown back; then what is left (corridors a square wide, which the closing
-//    shut), each at least `minSquares` squares big; kept when they are passages (`keepPassages`).
-// 6. Each region's outer boundary (holes, such as a pillar, are ignored) is traced along pixel edges and simplified
-//    (Douglas-Peucker), then given in fractions of the image.
+//    shut), each at least `minSquares` squares big; kept when they are passages (`keepPassages`), then the pieces
+//    of one hallway joined where they meet across open floor (`joinPassages`). Small pockets opening onto one place
+//    alone join it (`joinPockets`: cells off a corridor, closets).
+// 6. Each square of the grid goes to the region holding most of it (at least 40%: a square mostly wall is nobody's),
+//    so the pixel regions become sets of squares, one place at most to a square.
+
+import { cellBox, cellOwnedByLattice, latticeOf, regionAt, type Cell, type GridLattice, type GridRegion, type MapGrid } from './map-grid'
 
 export interface RgbaImage { data: Uint8ClampedArray | Uint8Array; width: number; height: number }
 export interface Pt { x: number; y: number }
-/** A pin to fill from: its place's id and its point, 0-1 of the image (unrotated, as `mapPos`). */
+/** A point to fill from: its place's id and its point, 0-1 of the image (unrotated, as `mapPos`); a place may have several (its pin and its `mapSeeds`). */
 export interface Seed { id: string; x: number; y: number }
 
 export interface RoomOptions {
   seeds: readonly Seed[]
-  /** Areas already decided (the DM's): taken as they are, never filled into. */
-  fixed?: readonly Pt[][]
+  /** Squares already decided (the DM's painted rooms): taken as they are, never filled into. */
+  fixed?: readonly Cell[]
   /** Find the unkeyed areas too (the floor no seed reached). */
   unkeyed?: boolean
-  /** The grid square in the image's pixels, when known; else it is measured (`estimateGrid`). */
-  gridPx?: number
+  /** The map's grid, when known (the DM's); else it is fitted (`fitGrid`). */
+  grid?: MapGrid
   /** The most of the map one area may cover (0-1). */
   maxFraction?: number
   /** The smallest unkeyed area, in grid squares. */
@@ -42,12 +50,12 @@ export interface RoomOptions {
 }
 
 export interface RoomResult {
-  /** Each seed's area (its outline in image fractions), or null: none found, or rejected (a leak, too big). */
-  rooms: Map<string, Pt[] | null>
-  /** The unkeyed areas, each with a point well inside it (for its pin). */
-  unkeyed: { points: Pt[]; at: Pt }[]
-  /** The grid square measured (or given), in the image's pixels; null when none was found. */
-  grid: number | null
+  /** Each seed's squares, or null: none found, or rejected (a leak, too big). */
+  rooms: Map<string, Cell[] | null>
+  /** The unkeyed areas, each with a point (0-1 of the image) at a square near its middle (for its pin). */
+  unkeyed: { cells: Cell[]; at: Pt }[]
+  /** The grid fitted (or given); null when none was found (then nothing is). */
+  grid: MapGrid | null
 }
 
 /** Pixels per grid square at the scale the fill works at (thin walls, a few pixels wide on the map, must survive). */
@@ -60,7 +68,9 @@ const FLOOR_TOLERANCE = 40
 export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
   const { width: W0, height: H0 } = img
   const lum0 = luminance(img)
-  const grid = opts.gridPx ?? estimateGrid(lum0, W0, H0)
+  const mapGrid = opts.grid ?? fitGrid(img, lum0)
+  if (!mapGrid) return { rooms: new Map(opts.seeds.map(s => [s.id, null])), unkeyed: [], grid: null }
+  const grid = mapGrid.size
   const maxDim = Math.max(W0, H0)
   let s = grid ? Math.min(1, WORK_SQUARE / grid) : Math.min(1, 1000 / maxDim)
   s = Math.min(s, WORK_MAX / maxDim)
@@ -78,7 +88,15 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
 
   const owner = new Int32Array(N).fill(-1)
   const FIXED = -2
-  for (const poly of opts.fixed ?? []) fillPolygon(poly, W, H, i => { owner[i] = FIXED })
+  const sx = W / W0, sy = H / H0
+  // The work pixels whose centres are in a square.
+  const pixelsOf = (cell: Cell, each: (i: number) => void) => {
+    const b = cellBox(mapGrid, cell)
+    const x0 = Math.max(0, Math.ceil(b.x0 * sx - 0.5)), x1 = Math.min(W - 1, Math.ceil(b.x1 * sx - 0.5) - 1)
+    const y0 = Math.max(0, Math.ceil(b.y0 * sy - 0.5)), y1 = Math.min(H - 1, Math.ceil(b.y1 * sy - 0.5) - 1)
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) each(y * W + x)
+  }
+  for (const cell of opts.fixed ?? []) pixelsOf(cell, i => { owner[i] = FIXED })
 
   const seeds = opts.seeds.map((sd, k) => ({ ...sd, k, px: Math.min(W - 1, Math.max(0, Math.floor(sd.x * W))), py: Math.min(H - 1, Math.max(0, Math.floor(sd.y * H))) }))
   // Each seed's floor colour (the colour most of the floor around its pin has: not its label's, not a grid line's),
@@ -117,6 +135,45 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
   for (const gr of groups) gr.ruled = gr.members.filter(k => onGrid(seeds[k])).length * 2 >= gr.members.length
 
   const bfs = new Bfs(W, H)
+  // Door bars lie along the grid's lines, as walls do (a label's 1 seldom does).
+  const onLine = (x: number, y: number, horizontal: boolean) => {
+    const p = { x: x / sx, y: y / sy }
+    const l = latticeOf(mapGrid, regionAt(mapGrid, p))
+    const v = horizontal ? (p.y - l.y) / l.size : (p.x - l.x) / l.size
+    return Math.abs(v - Math.round(v)) <= 0.25
+  }
+  const doors = doorBars(px, W, H, g, false, onLine)
+  // A label as books print them: white letters, outlined in black. Its black is only what borders its white (a wall
+  // as dark is never taken for it).
+  const white = (i: number) => !doors[i] && Math.abs(px.a[i]) + Math.abs(px.b[i]) < 40 && px.l[i] > 200
+  const nearWhite = (() => {
+    const m = new Uint8Array(W * H)
+    for (let i = 0; i < W * H; i++) if (white(i)) m[i] = 1
+    const d = edt(m, W, H), r2 = Math.max(2, 0.12 * g) ** 2
+    return (i: number) => d[i] <= r2
+  })()
+  const labelInk = (i: number) => white(i) || (!doors[i] && nearWhite(i) && Math.abs(px.a[i]) + Math.abs(px.b[i]) < 40 && px.l[i] < 60)
+  const clearLabel = (wall: Uint8Array, cx: number, cy: number) => {
+    const R = Math.ceil(0.8 * g)
+    let start = -1
+    for (let r = 0; r <= Math.ceil(0.2 * g) && start < 0; r++)
+      for (let dy = -r; dy <= r && start < 0; dy++) for (let dx = -r; dx <= r; dx++) {
+        const x = cx + dx, y = cy + dy
+        if (x >= 0 && y >= 0 && x < W && y < H && labelInk(y * W + x)) { start = y * W + x; break }
+      }
+    if (start < 0) return
+    const stack = [start], seen = new Set([start])
+    while (stack.length) {
+      const j = stack.pop()!
+      wall[j] = 0
+      const x = j % W, y = (j - x) / W
+      for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H || (nx - cx) ** 2 + (ny - cy) ** 2 > R * R) continue
+        const m = ny * W + nx
+        if (!seen.has(m) && labelInk(m)) { seen.add(m); stack.push(m) }
+      }
+    }
+  }
   const regionOf = new Int32Array(seeds.length).fill(-1)
   const budget: number[] = []
   const groupOf: number[] = []
@@ -132,6 +189,11 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
     const holders = only === undefined ? group.members : [...group.members, only]
     const gi = walls.length
     const wall = floorWalls(px, W, H, group.color, g)
+    // A room's label under a pin is floor, even where it touches a wall (a corridor's label filling it): its white and
+    // black, joined to the pin's spot, within most of a square of it; never a door bar.
+    for (const sd of seeds) clearLabel(wall, sd.px, sd.py)
+    // A door divides the floor as a wall does (a pocket's opening may pass through one, `joinPockets`).
+    for (let i = 0; i < N; i++) if (doors[i]) wall[i] = 1
     // The ground around the buildings: floor-coloured but off the grid, out to the map's edge (or a great part of it).
     // Floor off the grid but enclosed (a small room, a courtyard's cobbles, under a rug) is still floor.
     if (group.ruled) {
@@ -148,7 +210,8 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
 
     // Each seed on the floor: the nearest pixel within a square that is floor and not a sliver of it.
     const open = (g * 0.2) ** 2
-    const onFloor = seeds.map(sd => bfs.nearest(sd.py * W + sd.px, () => true, j => toWall[j] > open, Math.ceil(g)))
+    // From a pin on the floor (its label cleared), across the floor only: never into a closet past a wall beside it.
+    const onFloor = seeds.map(sd => { const i = sd.py * W + sd.px; return bfs.nearest(i, wall[i] ? () => true : j => !wall[j], j => toWall[j] > open, Math.ceil(g)) })
     // Cores: the closed-up floor's component of each seed, the first clean one as d grows.
     const comps = dSteps.map(d => components(N, W, H, i => toWall[i] > d * d))
     // How much of each lies a square or more off the grid: none of a room (a courtyard's cobbles may hide its grid,
@@ -159,8 +222,16 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
       if (ruled) for (let i = 0; i < N; i++) if (c.label[i] >= 0 && far(i)) n[c.label[i]]++
       return n
     })
-    // The nearest closed-up floor, within a square across anything (a pin may sit on a wall's edge).
-    const nearFree = dSteps.map((d, di) => seeds.map(sd => bfs.nearest(sd.py * W + sd.px, () => true, j => comps[di].label[j] >= 0, Math.ceil(Math.max(d, g)))))
+    // The nearest closed-up floor within a square, across the floor from the pin's spot on it (a pin in a corridor a
+    // square wide never jumps a wall or a door into a closet beside it), or across anything when it has none, or its
+    // spot is a sliver of floor (a nook by a wall, the pin's room past it).
+    const spots = components(N, W, H, i => toWall[i] > open)
+    const nearFree = dSteps.map((d, di) => seeds.map(sd => {
+      const from = onFloor[sd.k], R = Math.ceil(Math.max(d, g)), goal = (j: number) => comps[di].label[j] >= 0
+      const viaFloor = from >= 0 ? bfs.nearest(from, j => !wall[j], goal, R) : -1
+      if (viaFloor >= 0 || (from >= 0 && spots.size[spots.label[from]] >= 2 * g * g)) return viaFloor
+      return bfs.nearest(sd.py * W + sd.px, () => true, goal, R)
+    }))
     const order: { k: number; di: number }[] = []
     for (const k of filling) {
       const clean: number[] = []
@@ -168,8 +239,9 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
         const p = nearFree[di][k]
         if (p < 0) continue
         const c = comps[di], lab = c.label[p]
-        // Another pin in it: one of this floor's, or one whose very point is on it.
-        const others = seeds.some(o => o.k !== k && (holders.includes(o.k)
+        // Another place's pin in it: one of this floor's, or one whose very point is on it (a place's own seeds, its
+        // label printed in each of its rooms, may share one).
+        const others = seeds.some(o => o.id !== seeds[k].id && (holders.includes(o.k)
           ? nearFree[di][o.k] >= 0 && c.label[nearFree[di][o.k]] === lab
           : c.label[o.py * W + o.px] === lab))
         if (others || c.border[lab] || c.size[lab] > maxPixels || (group.ruled && offIn[di][lab] > offGridShare * c.size[lab])) continue
@@ -185,9 +257,14 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
     }
     // Smaller cores (larger d) first, so one never takes another's.
     order.sort((a, b) => b.di - a.di)
+    const coreRegion = new Map<string, number>()
     for (const { k, di } of order) {
       const c = comps[di], lab = c.label[nearFree[di][k]]
+      // A place's two seeds in one core: one region.
+      const same = coreRegion.get(`${seeds[k].id}:${di}:${lab}`)
+      if (same !== undefined) { regionOf[k] = same; continue }
       const r = newRegion(Math.ceil(dSteps[di]) + 1)
+      coreRegion.set(`${seeds[k].id}:${di}:${lab}`, r)
       regionOf[k] = r
       for (let i = 0; i < N; i++) if (c.label[i] === lab && owner[i] === -1) owner[i] = r
     }
@@ -240,7 +317,8 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
       for (let i = 0; i < N; i++) { const lab = c0.label[i]; if (lab >= 0 && coreOf[lab] >= 0 && owner[i] === -1) owner[i] = coreOf[lab] }
       if (regions > firstHall) growBack(owner, uw, W, H, budget, firstHall)
       // What is left, closed a little (a window or an arrow slit in a wall, narrower than a corridor, doesn't join
-      // the floor on its two sides), grown back.
+      // the floor on its two sides), grown back. These are pieces: those that are passages are joined where they meet
+      // (`joinPassages`).
       const narrow = 0.3 * g
       const rest = components(N, W, H, i => utw[i] > narrow * narrow && owner[i] === -1)
       const regionOfRest = new Int32Array(rest.count).fill(-1)
@@ -270,6 +348,170 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
   // close to much else (a courtyard's earth).
   for (const pass of unkeyedPasses.sort((a, b) => b.size - a.size)) pass.run()
   if (unkeyedRegions.length) keepPassages()
+  if (unkeyedRegions.length > 1) joinPassages()
+  if (opts.unkeyed) joinPockets()
+
+  /**
+   * Small pockets of floor (up to `POCKET` squares) that open onto one place alone, through a doorway or a door, are
+   * that place's: the servants' rooms off a hall, cells off a corridor, closets, a strip behind furniture. A pocket is
+   * a passage that small or floor no one has (too small, or without a grid line of its own, to be a passage). One
+   * opening onto several places stays as it was.
+   */
+  function joinPockets() {
+    const doorways = doorBars(px, W, H, g, true, onLine)
+    const maxPocket = POCKET * g * g, minPocket = 0.3 * g * g
+    // What a region is a part of: its place (a place's seeds' regions are one), or itself (a passage).
+    const placeOf = new Map<number, string>()
+    for (const sd of seeds) if (regionOf[sd.k] >= 0) placeOf.set(regionOf[sd.k], `place:${sd.id}`)
+    const partOf = (r: number) => placeOf.get(r) ?? `region:${r}`
+    type Pocket = { pixels: number[]; group: number; region: number; joined: boolean }
+    const pockets: Pocket[] = []
+    const count = new Float64Array(regions)
+    for (let i = 0; i < N; i++) if (owner[i] >= 0) count[owner[i]]++
+    for (const r of unkeyedRegions) if (count[r] <= maxPocket) {
+      const pixels: number[] = []
+      for (let i = 0; i < N; i++) if (owner[i] === r) pixels.push(i)
+      pockets.push({ pixels, group: groupOf[r], region: r, joined: false })
+    }
+    // The floor no one has, by floor (each pixel the floor whose colour it is nearest): small pieces are pockets; any
+    // other piece is more floor a pocket may open onto.
+    const nearest = new Int8Array(N)
+    for (let i = 0; i < N; i++) {
+      if (owner[i] !== -1) continue
+      const c = colorAt(px, i)
+      let best = Infinity
+      passColor.forEach((f, gi) => { const d = colorDistance(c, f); if (d < best) { best = d; nearest[i] = gi } })
+    }
+    const floorPiece = new Int32Array(N).fill(-1)
+    let pieces = 0
+    const pieceGroup: number[] = []
+    walls.forEach(({ toWall }, gi) => {
+      const c = components(N, W, H, i => owner[i] === -1 && nearest[i] === gi && floorPiece[i] < 0 && toWall[i] > (0.15 * g) ** 2 && (!offGrid || offGrid[i] <= (1.5 * g) ** 2))
+      const lists: number[][] = Array.from({ length: c.count }, () => [])
+      for (let i = 0; i < N; i++) if (c.label[i] >= 0) lists[c.label[i]].push(i)
+      lists.forEach((pixels, lab) => {
+        if (pixels.length < minPocket) return
+        // More floor is on the grid (the paper or rock just outside a building's walls is not).
+        const onGrid = !offGrid || pixels.filter(i => offGrid[i] <= (0.5 * g) ** 2).length * 2 >= pixels.length
+        if (!onGrid && pixels.length > maxPocket) return
+        const id = pieces++
+        pieceGroup[id] = gi
+        for (const i of pixels) floorPiece[i] = id
+        if (!c.border[lab] && pixels.length <= maxPocket) pockets.push({ pixels, group: gi, region: -1, joined: false })
+      })
+    })
+    const meanOf = (pixels: number[]): Color => {
+      let l = 0, a = 0, b = 0
+      for (const i of pixels) { l += px.l[i]; a += px.a[i]; b += px.b[i] }
+      const n = pixels.length || 1
+      return { l: l / n, a: a / n, b: b / n }
+    }
+    const regionPixels = (r: number) => { const out: number[] = []; for (let i = 0; i < N; i++) if (owner[i] === r) out.push(i); return out }
+    const seen = new Int32Array(N).fill(-1)
+    const reach = Math.ceil(0.6 * g)
+    let stamp = 0
+    for (let round = 0; round < 4; round++) {
+      let changed = false
+      for (const P of pockets) {
+        if (P.joined) continue
+        const { wall } = walls[P.group]
+        stamp++
+        const own = P.region < 0 ? floorPiece[P.pixels[0]] : -1
+        let frontier = P.pixels.slice()
+        for (const i of frontier) seen[i] = stamp
+        // What it opens onto: places and passages, and other floor no one has (then it is no dead end).
+        const met = new Set<string>()
+        for (let step = 0; step < reach && frontier.length; step++) {
+          const next: number[] = []
+          for (const j of frontier) {
+            const x = j % W
+            for (const m of [x > 0 ? j - 1 : -1, x < W - 1 ? j + 1 : -1, j - W, j + W]) {
+              if (m < 0 || m >= N || seen[m] === stamp) continue
+              seen[m] = stamp
+              const o = owner[m]
+              if (o >= 0 && o !== P.region) { met.add(partOf(o)); continue }
+              // The DM's squares: a place too (which one is not known here, so never the one it joins).
+              if (o === FIXED) { met.add('fixed'); continue }
+              if (o !== -1 || (wall[m] && !doorways[m])) continue
+              if (!wall[m] && floorPiece[m] >= 0 && floorPiece[m] !== own && pieceGroup[floorPiece[m]] === P.group) { met.add(`floor:${floorPiece[m]}`); continue }
+              next.push(m)
+            }
+          }
+          frontier = next
+        }
+        if (met.size !== 1) continue
+        const [only] = met
+        if (only.startsWith('floor:') || only === 'fixed') continue
+        // Its region: the place's first (or the passage), and the floor by its walls it left out.
+        const to = only.startsWith('region:') ? Number(only.slice(7)) : [...placeOf].find(([, p]) => p === only)![0]
+        // Of its floor's very colour: the ground outside a building, past its door, is no room of it.
+        if (colorDistance(meanOf(P.pixels), meanOf(regionPixels(to))) >= FLOOR_TOLERANCE / 2) continue
+        let edge = P.pixels
+        for (const i of edge) owner[i] = to
+        for (let step = 0; step < Math.ceil(0.2 * g) && edge.length; step++) {
+          const next: number[] = []
+          for (const j of edge) {
+            const x = j % W
+            for (const m of [x > 0 ? j - 1 : -1, x < W - 1 ? j + 1 : -1, j - W, j + W]) {
+              if (m < 0 || m >= N || owner[m] !== -1 || wall[m]) continue
+              owner[m] = to
+              next.push(m)
+            }
+          }
+          edge = next
+        }
+        if (P.region >= 0) unkeyedRegions.splice(unkeyedRegions.indexOf(P.region), 1)
+        P.joined = true
+        changed = true
+      }
+      if (!changed) break
+    }
+  }
+
+
+  /**
+   * Passages that meet across open floor along half a square or more are one: the pieces of a hallway the closing cut
+   * where it narrows or turns, or between stretches found as halls and as corridors (Boroi Manor's hallway around its
+   * courtyard came out as five, 2026-11-20), found by different floors' passes (a hallway changing colour), or parted
+   * by a sliver of floor no pass took (by a stair, a label), nothing drawn between them. Each first grows over the
+   * floor no one has on the grid, up to a square, so the pieces of one hallway meet; a drawn wall or door, never
+   * floor, keeps two apart.
+   */
+  function joinPassages() {
+    const isUnkeyed = new Uint8Array(regions)
+    for (const r of unkeyedRegions) isUnkeyed[r] = 1
+    let frontier: number[] = []
+    for (let i = 0; i < N; i++) if (owner[i] >= 0 && isUnkeyed[owner[i]]) frontier.push(i)
+    for (let step = 0; step < Math.ceil(g) && frontier.length; step++) {
+      const next: number[] = []
+      for (const j of frontier) {
+        const r = owner[j], wall = walls[groupOf[r]].wall
+        const x = j % W
+        for (const m of [x > 0 ? j - 1 : -1, x < W - 1 ? j + 1 : -1, j - W, j + W]) {
+          if (m < 0 || m >= N || owner[m] !== -1 || wall[m] || (offGrid && offGrid[m] > (0.5 * g) ** 2)) continue
+          owner[m] = r
+          next.push(m)
+        }
+      }
+      frontier = next
+    }
+    const touch = new Map<number, number>()
+    const meet = (r: number, q: number) => { if (r === q || !isUnkeyed[r] || !isUnkeyed[q]) return; const k = Math.min(r, q) * regions + Math.max(r, q); touch.set(k, (touch.get(k) ?? 0) + 1) }
+    for (let i = 0; i < N; i++) {
+      const r = owner[i]
+      if (r < 0) continue
+      const x = i % W
+      if (x < W - 1 && owner[i + 1] >= 0) meet(r, owner[i + 1])
+      if (i + W < N && owner[i + W] >= 0) meet(r, owner[i + W])
+    }
+    const parent = Array.from({ length: regions }, (_, i) => i)
+    const find = (r: number): number => parent[r] === r ? r : (parent[r] = find(parent[r]))
+    for (const [k, n] of touch) if (n >= 0.5 * g) { const a = find(Math.floor(k / regions)), b = find(k % regions); if (a !== b) parent[Math.max(a, b)] = Math.min(a, b) }
+    for (let i = 0; i < N; i++) if (owner[i] >= 0 && isUnkeyed[owner[i]]) owner[i] = find(owner[i])
+    const roots = [...new Set(unkeyedRegions.map(find))]
+    unkeyedRegions.length = 0
+    unkeyedRegions.push(...roots)
+  }
 
   /**
    * Unkeyed areas are kept when they are passages: on the grid, with a grid of their own, of their own floor's colour,
@@ -277,6 +519,7 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
    * a wall (the paper around a building, a compass or a title drawn with straight lines are none).
    */
   function keepPassages() {
+    const unkeyedSet = new Set(unkeyedRegions)
     const count = new Float64Array(regions), onGrid = new Float64Array(regions), widest = new Float64Array(regions)
     // The grid less its spill past the floor's edge (a fifth of a square).
     const intoGrid = ruled ? edt(invert(ruled), W, H) : null
@@ -311,14 +554,22 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
     const sum = new Float64Array(regions * 3)
     for (let i = 0; i < N; i++) { const r = owner[i]; if (r >= 0) { sum[3 * r] += px.l[i]; sum[3 * r + 1] += px.a[i]; sum[3 * r + 2] += px.b[i] } }
     const mean = (r: number): Color => ({ l: sum[3 * r] / count[r], a: sum[3 * r + 1] / count[r], b: sum[3 * r + 2] / count[r] })
-    const ownFloor = (r: number) => { const m = mean(r), d = colorDistance(m, passColor[groupOf[r]]); return passColor.every(c => colorDistance(m, c) >= d) }
+    // Most of it (a hallway joined across a change of floor is of two): of its pixels, at least half nearest its own.
+    const nearestOwn = new Float64Array(regions)
+    for (let i = 0; i < N; i++) {
+      const r = owner[i]
+      if (r < 0 || !unkeyedSet.has(r)) continue
+      const c = colorAt(px, i), d = colorDistance(c, passColor[groupOf[r]])
+      if (passColor.every(o => colorDistance(c, o) >= d)) nearestOwn[r]++
+    }
+    const ownFloor = (r: number) => nearestOwn[r] * 2 >= count[r]
     const candidate = new Set(unkeyedRegions.filter(r => count[r] && (!ruled || onGrid[r] * 4 >= count[r]) && gridded(r) && ownFloor(r) && widest[r] >= (0.35 * g) ** 2))
     const kept = new Uint8Array(regions)
     for (let r = 0; r < regions; r++) if (!unkeyedRegions.includes(r)) kept[r] = 1
     // By floor: a passage has the floor of the rooms it leads to (another floor's colour may match the ground).
     const reach = Math.ceil(0.6 * g)
     const leadsTo = (r: number) => {
-      const own = mean(r)
+      const own = passColor[groupOf[r]]
       const b = boxes0[r]
       if (!b) return false
       for (let y = b.y0; y <= b.y1; y++) for (let x = b.x0; x <= b.x1; x++) {
@@ -346,69 +597,45 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
     unkeyedRegions.push(...keptUnkeyed)
   }
 
-  // Outlines, each region taking a little of the walls around it.
-  const boxes = regionBoxes(owner, W, regions)
-  const halo = Math.max(1, Math.round(g * 0.3))
-  const outline = (r: number): { points: Pt[]; at: Pt; pixels: number } | null => {
-    const b = boxes[r]
-    if (!b) return null
-    const { wall, toWall } = walls[groupOf[r]]
-    const x0 = Math.max(0, b.x0 - halo - 1), y0 = Math.max(0, b.y0 - halo - 1), x1 = Math.min(W - 1, b.x1 + halo + 1), y1 = Math.min(H - 1, b.y1 + halo + 1)
-    const w = x1 - x0 + 1, h = y1 - y0 + 1
-    const mask = new Uint8Array(w * h)
-    let queue: number[] = [], pixels = 0, best = -1, sx = 0, sy = 0
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-      const i = y * W + x
-      if (owner[i] !== r) continue
-      mask[(y - y0) * w + (x - x0)] = 1
-      queue.push((y - y0) * w + (x - x0))
-      pixels++
-      if (toWall[i] > best) best = toWall[i]
-      sx += x; sy += y
-    }
-    for (let step = 0; step < halo && queue.length; step++) {
-      const next: number[] = []
-      for (const j of queue) {
-        const x = j % w, y = (j - x) / w
-        for (const [nx, ny] of [[x + 1, y], [x - 1, y], [x, y + 1], [x, y - 1]]) {
-          if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue
-          const m = ny * w + nx
-          const i = (ny + y0) * W + nx + x0
-          if (mask[m] || !wall[i] || owner[i] >= 0) continue
-          mask[m] = 1
-          next.push(m)
-        }
-      }
-      queue = next
-    }
-    // Its point: of the pixels nearly as far from the walls as any, the one nearest its centroid (the middle of a
-    // corridor, not an end of it).
-    const cx = sx / pixels, cy = sy / pixels
-    let at = 0, near = Infinity
-    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
-      const i = y * W + x
-      if (owner[i] !== r || toWall[i] < best * 0.8) continue
-      const dd = (x - cx) ** 2 + (y - cy) ** 2
-      if (dd < near) { near = dd; at = i }
-    }
-    const ring = traceOuter(mask, w, h)
-    if (ring.length < 3) return null
-    const simple = simplifyClosed(ring, 1)
-    if (simple.length < 3) return null
-    return {
-      points: simple.map(p => ({ x: round4((p.x + x0) / W), y: round4((p.y + y0) / H) })),
-      at: { x: round4(((at % W) + 0.5) / W), y: round4((Math.floor(at / W) + 0.5) / H) },
-      pixels,
+  // Squares: each to the region holding most of it, if that is at least 40% of it.
+  const cellsOf: Cell[][] = Array.from({ length: regions }, () => [])
+  const lattices: { k: number; l: GridLattice; box: [number, number, number, number] }[] = [
+    { k: 0, l: mapGrid, box: [0, 0, W0, H0] },
+    ...(mapGrid.regions ?? []).map((r, i) => ({ k: i + 1, l: r as GridLattice, box: r.box })),
+  ]
+  const counts = new Map<number, number>()
+  for (const { k, l, box } of lattices) {
+    const c0 = Math.floor((Math.max(0, box[0]) - l.x) / l.size), c1 = Math.ceil((Math.min(W0, box[2]) - l.x) / l.size)
+    const r0 = Math.floor((Math.max(0, box[1]) - l.y) / l.size), r1 = Math.ceil((Math.min(H0, box[3]) - l.y) / l.size)
+    const full = l.size * sx * l.size * sy
+    for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) {
+      const cell: Cell = [c, r, k]
+      if (!cellOwnedByLattice(mapGrid, cell)) continue
+      counts.clear()
+      pixelsOf(cell, i => { const o = owner[i]; if (o >= 0) counts.set(o, (counts.get(o) ?? 0) + 1) })
+      let best = -1, most = 0
+      for (const [o, n] of counts) if (n > most) { most = n; best = o }
+      if (best >= 0 && most >= SQUARE_SHARE * full) cellsOf[best].push(cell)
     }
   }
-  const rooms = new Map<string, Pt[] | null>()
-  for (const sd of seeds) {
-    const r = regionOf[sd.k]
-    const o = r >= 0 ? outline(r) : null
-    rooms.set(sd.id, o && o.pixels <= maxPixels ? o.points : null)
+  const cellArea = (cells: Cell[]) => cells.reduce((sum, c) => { const l = latticeOf(mapGrid, c[2]); return sum + l.size * l.size }, 0)
+  const rooms = new Map<string, Cell[] | null>()
+  // A place's squares: those of every one of its seeds' regions.
+  for (const id of new Set(seeds.map(sd => sd.id))) {
+    const rs = new Set(seeds.filter(sd => sd.id === id && regionOf[sd.k] >= 0).map(sd => regionOf[sd.k]))
+    const cells = [...rs].flatMap(r => cellsOf[r])
+    rooms.set(id, cells.length && cellArea(cells) <= (opts.maxFraction ?? 0.5) * W0 * H0 ? cells : null)
   }
-  const unkeyed = unkeyedRegions.flatMap(r => { const o = outline(r); return o ? [{ points: o.points, at: o.at }] : [] })
-  return { rooms, unkeyed, grid }
+  // A passage's point: its square nearest the middle of its squares.
+  const middle = (cells: Cell[]): Pt => {
+    const centres = cells.map(c => { const b = cellBox(mapGrid, c); return { x: (b.x0 + b.x1) / 2, y: (b.y0 + b.y1) / 2 } })
+    const mx = centres.reduce((s, p) => s + p.x, 0) / centres.length, my = centres.reduce((s, p) => s + p.y, 0) / centres.length
+    let at = centres[0], near = Infinity
+    for (const p of centres) { const d = (p.x - mx) ** 2 + (p.y - my) ** 2; if (d < near) { near = d; at = p } }
+    return { x: round4(at.x / W0), y: round4(at.y / H0) }
+  }
+  const unkeyed = unkeyedRegions.flatMap(r => cellsOf[r].length ? [{ cells: cellsOf[r], at: middle(cellsOf[r]) }] : [])
+  return { rooms, unkeyed, grid: mapGrid }
 }
 
 /** A colour as luminance and two opponent channels (red-green, yellow-blue), each 0-255-ish. */
@@ -577,6 +804,48 @@ export function griddedAt(lum: Float32Array, w0: number, h0: number, p: number, 
   }
   return out
 }
+
+/** The largest pocket of floor that joins the one place it opens onto, in squares. */
+const POCKET = 4.5
+
+/**
+ * Door bars, as printed maps draw doors: short, light, unsaturated bars across a doorway (a square or less long, a
+ * third of one thick at most, several times longer than thick, mostly solid). A pocket's opening may pass through one.
+ */
+function doorBars(px: Opponent, W: number, H: number, g: number, thick = false, onLine?: (x: number, y: number, horizontal: boolean) => boolean): Uint8Array {
+  const N = W * H
+  const light = (i: number) => px.l[i] > 200 && Math.abs(px.a[i]) + Math.abs(px.b[i]) < 40
+  const c = components(N, W, H, light)
+  const box = new Int32Array(c.count * 4)
+  for (let k = 0; k < c.count; k++) { box[4 * k] = W; box[4 * k + 1] = H; box[4 * k + 2] = -1; box[4 * k + 3] = -1 }
+  for (let i = 0; i < N; i++) {
+    const k = c.label[i]
+    if (k < 0) continue
+    const x = i % W, y = (i - x) / W
+    if (x < box[4 * k]) box[4 * k] = x
+    if (y < box[4 * k + 1]) box[4 * k + 1] = y
+    if (x > box[4 * k + 2]) box[4 * k + 2] = x
+    if (y > box[4 * k + 3]) box[4 * k + 3] = y
+  }
+  const door = new Uint8Array(c.count)
+  for (let k = 0; k < c.count; k++) {
+    const bw = box[4 * k + 2] - box[4 * k] + 1, bh = box[4 * k + 3] - box[4 * k + 1] + 1
+    const long = Math.max(bw, bh), short = Math.min(bw, bh)
+    door[k] = long >= 0.3 * g && long <= 1.4 * g && short <= 0.35 * g && long >= 2.5 * short && c.size[k] >= 0.5 * bw * bh
+      && (!onLine || onLine((box[4 * k] + box[4 * k + 2] + 1) / 2, (box[4 * k + 1] + box[4 * k + 3] + 1) / 2, bw > bh)) ? 1 : 0
+  }
+  const bar = new Uint8Array(N)
+  for (let i = 0; i < N; i++) if (c.label[i] >= 0 && door[c.label[i]]) bar[i] = 1
+  if (!thick) return bar
+  // With the line drawn round it (and its hinges), so a way through it meets the floor either side.
+  const near = edt(bar, W, H), r2 = Math.max(1, 0.1 * g) ** 2
+  const out = new Uint8Array(N)
+  for (let i = 0; i < N; i++) if (near[i] <= r2) out[i] = 1
+  return out
+}
+
+/** The least share of a square a region must hold to have it. */
+const SQUARE_SHARE = 0.4
 
 /** A room found with a wider closing is kept when it is under this share of the one the narrowest closing found. */
 const SPLIT = 0.4
@@ -800,89 +1069,6 @@ function regionBoxes(owner: Int32Array, W: number, count: number) {
   return boxes
 }
 
-/** Calls `set` for each pixel whose centre is inside the polygon (in image fractions; even-odd). */
-export function fillPolygon(poly: readonly Pt[], W: number, H: number, set: (i: number) => void) {
-  if (poly.length < 3) return
-  const pts = poly.map(p => ({ x: p.x * W, y: p.y * H }))
-  for (let y = 0; y < H; y++) {
-    const cy = y + 0.5
-    const xs: number[] = []
-    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
-      const a = pts[i], b = pts[j]
-      if ((a.y > cy) !== (b.y > cy)) xs.push(a.x + (cy - a.y) * (b.x - a.x) / (b.y - a.y))
-    }
-    xs.sort((a, b) => a - b)
-    for (let k = 0; k + 1 < xs.length; k += 2) {
-      const x0 = Math.max(0, Math.ceil(xs[k] - 0.5)), x1 = Math.min(W - 1, Math.floor(xs[k + 1] - 0.5))
-      for (let x = x0; x <= x1; x++) set(y * W + x)
-    }
-  }
-}
-
-/**
- * The outer boundary of the set pixels (the first one in reading order, and those 8-connected to it), along pixel
- * edges, as the corners where it turns, clockwise on the screen. Holes are never followed.
- */
-export function traceOuter(mask: Uint8Array, w: number, h: number): Pt[] {
-  let start = -1
-  for (let i = 0; i < mask.length; i++) if (mask[i]) { start = i; break }
-  if (start < 0) return []
-  const at = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && mask[y * w + x] === 1
-  const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1]
-  const sx = start % w, sy = (start - sx) / w
-  let cx = sx, cy = sy, d = 0
-  const out: Pt[] = []
-  const limit = 4 * (w + 1) * (h + 1)
-  for (let n = 0; n < limit; n++) {
-    // The two pixels ahead of the corner, left and right of the way it is going (the region on the right).
-    let lx: number, ly: number, rx: number, ry: number
-    switch (d) {
-      case 0: lx = cx; ly = cy - 1; rx = cx; ry = cy; break
-      case 1: lx = cx; ly = cy; rx = cx - 1; ry = cy; break
-      case 2: lx = cx - 1; ly = cy; rx = cx - 1; ry = cy - 1; break
-      default: lx = cx - 1; ly = cy - 1; rx = cx; ry = cy - 1
-    }
-    const nd = at(lx, ly) ? (d + 3) % 4 : at(rx, ry) ? d : (d + 1) % 4
-    if (nd !== d || n === 0) out.push({ x: cx, y: cy })
-    d = nd
-    cx += DX[d]; cy += DY[d]
-    if (cx === sx && cy === sy) break
-  }
-  // The start counts as a corner only where the way turns.
-  if (out.length > 2) {
-    const a = out[out.length - 1], b = out[0], c = out[1]
-    if ((a.x === b.x && b.x === c.x) || (a.y === b.y && b.y === c.y)) out.shift()
-  }
-  return out
-}
-
-/** A closed polygon simplified (Douglas-Peucker, `eps` in its units), split at its first point and the point farthest from it. */
-export function simplifyClosed(points: readonly Pt[], eps: number): Pt[] {
-  if (points.length < 4) return [...points]
-  let far = 0, best = -1
-  for (let i = 1; i < points.length; i++) { const d = (points[i].x - points[0].x) ** 2 + (points[i].y - points[0].y) ** 2; if (d > best) { best = d; far = i } }
-  const a = douglasPeucker([...points.slice(0, far + 1)], eps)
-  const b = douglasPeucker([...points.slice(far), points[0]], eps)
-  return [...a.slice(0, -1), ...b.slice(0, -1)]
-}
-
-function douglasPeucker(pts: Pt[], eps: number): Pt[] {
-  if (pts.length < 3) return pts
-  const a = pts[0], b = pts[pts.length - 1]
-  let idx = 0, best = 0
-  for (let i = 1; i < pts.length - 1; i++) { const d = segmentDistance(pts[i], a, b); if (d > best) { best = d; idx = i } }
-  if (best <= eps) return [a, b]
-  const left = douglasPeucker(pts.slice(0, idx + 1), eps)
-  return [...left.slice(0, -1), ...douglasPeucker(pts.slice(idx), eps)]
-}
-
-function segmentDistance(p: Pt, a: Pt, b: Pt): number {
-  const dx = b.x - a.x, dy = b.y - a.y
-  const len = dx * dx + dy * dy
-  const t = len ? Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len)) : 0
-  return Math.hypot(p.x - a.x - t * dx, p.y - a.y - t * dy)
-}
-
 /**
  * A map's grid square in pixels, from the period of its thin lines (a pixel darker, or lighter, than both pixels two
  * away across the line: grids are drawn dark on light floors and light on dark ones), counted per column and per row;
@@ -953,3 +1139,107 @@ function period(p: Float64Array): { lag: number; strength: number } | null {
   }
   return { lag, strength: ac[lag] }
 }
+
+/**
+ * A map's grid (@common/map-grid): its square measured (`estimateGrid`), where it is drawn found (`griddedAt`), the
+ * ruled panels (what is ruled, a square apart at most, is one panel) each fitted a lattice of their own (the size and
+ * offsets that put the most thin lines on the lattice's lines, within 3% of the measured square), panels whose lines
+ * fit one lattice joined. The panels of most lines are the main grid; each other lattice is a region, its panels' box.
+ * Null when no grid shows.
+ */
+export function fitGrid(img: RgbaImage, lum0: Float32Array = luminance(img)): MapGrid | null {
+  const { width: W, height: H } = img
+  const g0 = estimateGrid(lum0, W, H)
+  if (!g0) return null
+  // Where it is ruled, at ~8 pixels a square.
+  const k = Math.min(1, 8 / g0)
+  const w = Math.max(8, Math.round(W * k)), h = Math.max(8, Math.round(H * k))
+  const ruled = griddedAt(lum0, W, H, g0, w, h)
+  const near = edt(ruled, w, h)
+  const reach = (g0 * k) ** 2
+  const comps = components(w * h, w, h, i => near[i] <= reach)
+  const minRuled = 4 * (g0 * k) ** 2
+  const ruledIn = new Float64Array(comps.count)
+  for (let i = 0; i < w * h; i++) if (ruled[i] && comps.label[i] >= 0) ruledIn[comps.label[i]]++
+  type Panel = { hx: Float64Array; hy: Float64Array; box: [number, number, number, number]; weight: number }
+  const panelOf = new Int32Array(comps.count).fill(-1)
+  const panels: Panel[] = []
+  for (let c = 0; c < comps.count; c++) if (ruledIn[c] >= minRuled) {
+    panelOf[c] = panels.length
+    panels.push({ hx: new Float64Array(W), hy: new Float64Array(H), box: [W, H, 0, 0], weight: ruledIn[c] })
+  }
+  if (!panels.length) return { size: round2(g0), x: 0, y: 0 }
+  const { across, down } = thinLines(lum0, W, H)
+  for (let y = 0; y < H; y++) {
+    const ly = Math.min(h - 1, Math.floor(y * k))
+    for (let x = 0; x < W; x++) {
+      const li = ly * w + Math.min(w - 1, Math.floor(x * k))
+      if (!ruled[li]) continue
+      const c = comps.label[li], p = c >= 0 ? panelOf[c] : -1
+      if (p < 0) continue
+      const P = panels[p], i = y * W + x
+      if (across[i]) P.hx[x]++
+      if (down[i]) P.hy[y]++
+    }
+  }
+  // Each panel's box: what is ruled and a square around it (its floor's edge squares, a room whose grid is faint).
+  for (let i = 0; i < w * h; i++) {
+    const c = comps.label[i], pi = c >= 0 ? panelOf[c] : -1
+    if (pi < 0) continue
+    const P = panels[pi], x = (i % w) / k, y = Math.floor(i / w) / k
+    if (x < P.box[0]) P.box[0] = x
+    if (y < P.box[1]) P.box[1] = y
+    if (x + 1 / k > P.box[2]) P.box[2] = x + 1 / k
+    if (y + 1 / k > P.box[3]) P.box[3] = y + 1 / k
+  }
+  // The lines on a lattice of period p and offset t: the profile summed over each line, within a pixel and a half of
+  // it, nearer pixels counting more (so the fit lands on the lines, not anywhere a pixel off them).
+  const onLines = (hist: Float64Array, p: number, t: number) => {
+    let s = 0
+    for (let u = t; u < hist.length + 1; u += p) {
+      for (let i = Math.ceil(u - 1.5); i <= Math.floor(u + 1.5); i++) if (i >= 0 && i < hist.length) s += hist[i] * (1.5 - Math.abs(i - u))
+    }
+    return s
+  }
+  const bestOffset = (hist: Float64Array, p: number) => {
+    let best = 0, at = 0
+    for (let t = 0; t < p; t += 0.25) { const s = onLines(hist, p, t); if (s > best) { best = s; at = t } }
+    return { at, score: best }
+  }
+  const fit = (hx: Float64Array, hy: Float64Array): GridLattice & { score: number } => {
+    let best = { size: g0, x: 0, y: 0, score: -1 }
+    const step = Math.max(0.02, g0 / 2000)
+    for (let p = g0 * 0.97; p <= g0 * 1.03; p += step) {
+      const bx = bestOffset(hx, p), by = bestOffset(hy, p)
+      if (bx.score + by.score > best.score) best = { size: p, x: bx.at, y: by.at, score: bx.score + by.score }
+    }
+    return best
+  }
+  const score = (P: { hx: Float64Array; hy: Float64Array }, l: GridLattice) => onLines(P.hx, l.size, ((l.x % l.size) + l.size) % l.size) + onLines(P.hy, l.size, ((l.y % l.size) + l.size) % l.size)
+  // Panels of most lines first; each joins the first lattice its lines fit nearly as well as its own.
+  panels.sort((a, b) => b.weight - a.weight)
+  type Group = { hx: Float64Array; hy: Float64Array; box: [number, number, number, number]; weight: number; lattice: GridLattice }
+  const groups: Group[] = []
+  for (const P of panels) {
+    const own = fit(P.hx, P.hy)
+    const g = groups.find(gr => score(P, gr.lattice) >= JOIN * own.score)
+    if (!g) { groups.push({ hx: P.hx.slice(), hy: P.hy.slice(), box: [...P.box], weight: P.weight, lattice: own }); continue }
+    for (let i = 0; i < W; i++) g.hx[i] += P.hx[i]
+    for (let i = 0; i < H; i++) g.hy[i] += P.hy[i]
+    g.box = [Math.min(g.box[0], P.box[0]), Math.min(g.box[1], P.box[1]), Math.max(g.box[2], P.box[2]), Math.max(g.box[3], P.box[3])]
+    g.weight += P.weight
+    g.lattice = fit(g.hx, g.hy)
+  }
+  groups.sort((a, b) => b.weight - a.weight)
+  const lat = (l: GridLattice): GridLattice => ({ size: round2(l.size), x: round2(l.x), y: round2(l.y) })
+  const main = lat(groups[0].lattice)
+  const regions: GridRegion[] = groups.slice(1).map(gr => {
+    const box: [number, number, number, number] = [Math.max(0, Math.round(gr.box[0])), Math.max(0, Math.round(gr.box[1])), Math.min(W, Math.round(gr.box[2])), Math.min(H, Math.round(gr.box[3]))]
+    return { box, ...lat(gr.lattice) }
+  })
+  return regions.length ? { ...main, regions } : main
+}
+
+/** A panel joins a lattice whose lines its lines fit this well, against the lattice fitted to it alone. */
+const JOIN = 0.85
+const round2 = (n: number) => Math.round(n * 100) / 100

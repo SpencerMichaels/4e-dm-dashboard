@@ -196,6 +196,17 @@ export function toImage(screen: Point, img: Size, rotation: number | undefined, 
   return unrotatePoint({ x: (screen.x - view.x) / (s.w * view.scale), y: (screen.y - view.y) / (s.h * view.scale) }, rotation)
 }
 
+/**
+ * The affine map from the image's pixels (unrotated) to the box, as an SVG matrix (a b c d e f): drawings in image
+ * pixels (a room's squares, the grid) follow zoom, pan and rotation inside `<g transform="matrix(…)">`.
+ */
+export function imageMatrix(img: Size, rotation: number | undefined, view: MapView): string {
+  const o = toScreen({ x: 0, y: 0 }, img, rotation, view)
+  const ex = toScreen({ x: 1, y: 0 }, img, rotation, view), ey = toScreen({ x: 0, y: 1 }, img, rotation, view)
+  const f = (n: number) => Number(n.toFixed(6))
+  return `matrix(${f((ex.x - o.x) / img.w)} ${f((ex.y - o.y) / img.w)} ${f((ey.x - o.x) / img.h)} ${f((ey.y - o.y) / img.h)} ${f(o.x)} ${f(o.y)})`
+}
+
 /** The whole map in the box, centred. */
 export function fitView(box: Size, img: Size, rotation: number | undefined): MapView {
   const s = rotatedSize(img, rotation)

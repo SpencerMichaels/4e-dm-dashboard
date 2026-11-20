@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { estimateGrid, findRooms, luminance, simplifyClosed, traceOuter, type Pt, type RgbaImage } from './room-areas'
-import { pointInPolygon, polygonArea, withPlayerAreas } from './location-areas'
+import { estimateGrid, findRooms, fitGrid, luminance, type Pt, type RgbaImage, type RoomResult } from './room-areas'
+import { cellAt, cellKey, type Cell } from './map-grid'
+
 
 // Invented battle maps drawn in code: dark rock, light floor with a thin grid, rooms whose walls are the rock left
 // between floor rectangles, doorways a square wide, room labels drawn as small dark outlines.
@@ -44,57 +45,87 @@ function dungeon(scale = 1) {
   return { ...c, W, H, rooms }
 }
 
-const inside = (poly: Pt[] | null | undefined, p: Pt) => !!poly && pointInPolygon(p, poly)
+
+/** Whether the square under an image point (0-1) is among the squares, on the result's grid. */
+const inside = (res: RoomResult, W: number, H: number) => (cells: Cell[] | null | undefined, p: Pt) =>
+  !!cells && !!res.grid && cells.some(c => cellKey(c) === cellKey(cellAt(res.grid!, { x: p.x * W, y: p.y * H })))
+/** The squares of a rectangle of a 20px grid, [col0, row0, col1, row1] inclusive. */
+const block = (c0: number, r0: number, c1: number, r1: number): string[] => {
+  const out: string[] = []
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) out.push(cellKey([c, r, 0]))
+  return out
+}
+const keys = (cells: Cell[] | null | undefined) => new Set((cells ?? []).map(cellKey))
 
 describe('findRooms', () => {
-  it('measures the grid from its thin lines', () => {
+  it('measures the grid from its thin lines, and fits its lattice', () => {
     const { img } = dungeon()
     const g = estimateGrid(luminance(img), img.width, img.height)
     expect(g).not.toBeNull()
     expect(Math.abs(g! - 20)).toBeLessThan(1)
+    const grid = fitGrid(img)!
+    expect(Math.abs(grid.size - 20)).toBeLessThan(0.2)
+    // Lines at multiples of 20: the lattice's corner on one (offset 0, or a whole square).
+    for (const o of [grid.x, grid.y]) expect(Math.min(o % 20, 20 - (o % 20))).toBeLessThan(1)
+    expect(grid.regions).toBeUndefined()
   })
 
-  it('fills each pinned room up to its walls, across the grid lines, closing the doorways', () => {
+  it('gives each pinned room the squares of its floor, the doorways closed', () => {
     const { img, W, H } = dungeon()
     // A's pin is on its label (nudged to the floor); B's off centre.
     const res = findRooms(img, { seeds: [{ id: 'A', ...frac(140, 120, W, H) }, { id: 'B', ...frac(420, 80, W, H) }] })
-    const A = res.rooms.get('A'), B = res.rooms.get('B')
-    expect(A).toBeTruthy(); expect(B).toBeTruthy()
-    // The whole room, corners included, and nothing of the corridor beyond its doorway or of the other room.
-    for (const p of [[45, 45], [235, 45], [45, 195], [235, 195], [140, 60]]) expect(inside(A, frac(p[0], p[1], W, H))).toBe(true)
-    for (const p of [[300, 120], [460, 120], [460, 400]]) expect(inside(A, frac(p[0], p[1], W, H))).toBe(false)
-    for (const p of [[365, 45], [555, 195], [460, 120]]) expect(inside(B, frac(p[0], p[1], W, H))).toBe(true)
-    for (const p of [[140, 120], [300, 120], [460, 260], [460, 400]]) expect(inside(B, frac(p[0], p[1], W, H))).toBe(false)
-    // About the room's size: its floor and a little of its walls.
-    const areaA = polygonArea(A!) * W * H
-    expect(areaA).toBeGreaterThan(200 * 160)
-    expect(areaA).toBeLessThan(214 * 174)
-    // A rectangle needs few corners.
-    expect(A!.length).toBeLessThan(24)
+    // A is [40, 40, 200, 160]: columns 2-11, rows 2-9 of the 20px grid, exactly.
+    expect(keys(res.rooms.get('A'))).toEqual(new Set(block(2, 2, 11, 9)))
+    expect(keys(res.rooms.get('B'))).toEqual(new Set(block(18, 2, 27, 9)))
   })
 
-  it('makes unkeyed areas of the floor no pin reached: a room and the corridors', () => {
+  it('makes passages of the floor no pin reached; one through a doorway without a door is one', () => {
     const { img, W, H } = dungeon()
     const res = findRooms(img, { seeds: [{ id: 'A', ...frac(140, 120, W, H) }, { id: 'B', ...frac(460, 120, W, H) }], unkeyed: true })
-    const holding = (x: number, y: number) => res.unkeyed.filter(u => inside(u.points, frac(x, y, W, H)))
-    expect(holding(460, 410)).toHaveLength(1) // room C
-    expect(holding(300, 120)).toHaveLength(1) // corridor A-B
-    expect(holding(460, 270)).toHaveLength(1) // corridor B-C
+    const at = inside(res, W, H)
+    const holding = (x: number, y: number) => res.unkeyed.filter(u => at(u.cells, frac(x, y, W, H)))
+    // The corridor A-B; room C and the corridor down to it from B, open to each other (nothing drawn between them).
+    expect(holding(300, 120)).toHaveLength(1)
+    expect(holding(460, 410)).toHaveLength(1)
+    expect(holding(460, 270)[0]).toBe(holding(460, 410)[0])
     expect(holding(140, 120)).toHaveLength(0)
     expect(holding(460, 120)).toHaveLength(0)
-    expect(res.unkeyed).toHaveLength(3)
-    // Each one's point is inside it.
-    for (const u of res.unkeyed) expect(inside(u.points, u.at)).toBe(true)
+    expect(res.unkeyed).toHaveLength(2)
+    // Each one's point is on one of its squares.
+    for (const u of res.unkeyed) expect(at(u.cells, u.at)).toBe(true)
+    // No square is two places'.
+    const all = [...res.rooms.values(), ...res.unkeyed.map(u => u.cells)].flatMap(c => (c ?? []).map(cellKey))
+    expect(new Set(all).size).toBe(all.length)
   })
 
   it('works the same on a big map (downscaled for the fill)', () => {
     const { img, W, H } = dungeon(3)
     const res = findRooms(img, { seeds: [{ id: 'A', ...frac(420, 360, W, H) }, { id: 'B', ...frac(1380, 360, W, H) }], unkeyed: true })
-    expect(Math.abs(res.grid! - 60)).toBeLessThan(2)
-    expect(inside(res.rooms.get('A'), frac(130, 130, W, H))).toBe(true)
-    expect(inside(res.rooms.get('A'), frac(900, 360, W, H))).toBe(false)
-    expect(inside(res.rooms.get('B'), frac(1650, 580, W, H))).toBe(true)
-    expect(res.unkeyed).toHaveLength(3)
+    expect(Math.abs(res.grid!.size - 60)).toBeLessThan(1)
+    const at = inside(res, W, H)
+    expect(at(res.rooms.get('A'), frac(130, 130, W, H))).toBe(true)
+    expect(at(res.rooms.get('A'), frac(900, 360, W, H))).toBe(false)
+    expect(at(res.rooms.get('B'), frac(1650, 580, W, H))).toBe(true)
+    expect(res.rooms.get('A')).toHaveLength(80)
+    expect(res.unkeyed).toHaveLength(2)
+  })
+
+  it('uses the grid it is given', () => {
+    const { img, W, H } = dungeon()
+    // Half a square off the drawn grid: the squares follow the given one, those half on A's floor A's (not the
+    // corners, a quarter on it).
+    const res = findRooms(img, { seeds: [{ id: 'A', ...frac(140, 120, W, H) }], grid: { size: 20, x: 10, y: 10 } })
+    expect(res.grid).toEqual({ size: 20, x: 10, y: 10 })
+    const corners = ['0:1,1', '0:11,1', '0:1,9', '0:11,9']
+    expect(keys(res.rooms.get('A'))).toEqual(new Set(block(1, 1, 11, 9).filter(k => !corners.includes(k))))
+  })
+
+  it('finds nothing on a map without a grid', () => {
+    const c = canvas(300, 200)
+    c.fill([40, 40, 200, 120], FLOOR)
+    const res = findRooms(c.img, { seeds: [{ id: 'X', x: 0.5, y: 0.5 }], unkeyed: true })
+    expect(res.grid).toBeNull()
+    expect(res.rooms.get('X')).toBeNull()
   })
 
   it('rejects a fill that leaks to the edge of the map', () => {
@@ -125,9 +156,10 @@ describe('findRooms', () => {
     c.fill([240, 80, 40, 36], FLOOR) // double doors, nearly two squares
     c.grid(20)
     const res = findRooms(c.img, { seeds: [{ id: 'L', x: 0.2, y: 0.5 }, { id: 'R', x: 0.8, y: 0.5 }] })
-    expect(inside(res.rooms.get('L'), { x: 0.1, y: 0.2 })).toBe(true)
-    expect(inside(res.rooms.get('L'), { x: 0.9, y: 0.2 })).toBe(false)
-    expect(inside(res.rooms.get('R'), { x: 0.9, y: 0.8 })).toBe(true)
+    const at = inside(res, W, H)
+    expect(at(res.rooms.get('L'), { x: 0.1, y: 0.2 })).toBe(true)
+    expect(at(res.rooms.get('L'), { x: 0.9, y: 0.2 })).toBe(false)
+    expect(at(res.rooms.get('R'), { x: 0.9, y: 0.8 })).toBe(true)
   })
 
   it('splits a room holding two pins between them', () => {
@@ -136,17 +168,92 @@ describe('findRooms', () => {
     c.fill([20, 20, 360, 160], FLOOR)
     c.grid(20)
     const res = findRooms(c.img, { seeds: [{ id: 'L', ...frac(90, 100, W, H) }, { id: 'R', ...frac(310, 100, W, H) }] })
-    expect(inside(res.rooms.get('L'), frac(30, 30, W, H))).toBe(true)
-    expect(inside(res.rooms.get('L'), frac(370, 170, W, H))).toBe(false)
-    expect(inside(res.rooms.get('R'), frac(370, 170, W, H))).toBe(true)
+    const at = inside(res, W, H)
+    expect(at(res.rooms.get('L'), frac(30, 30, W, H))).toBe(true)
+    expect(at(res.rooms.get('L'), frac(370, 170, W, H))).toBe(false)
+    expect(at(res.rooms.get('R'), frac(370, 170, W, H))).toBe(true)
   })
 
-  it('leaves a fixed area alone and fills around it', () => {
+  it('leaves squares already decided alone and fills around them', () => {
     const { img, W, H } = dungeon()
-    const fixedA = [frac(40, 40, W, H), frac(240, 40, W, H), frac(240, 200, W, H), frac(40, 200, W, H)]
-    const res = findRooms(img, { seeds: [{ id: 'B', ...frac(460, 120, W, H) }], fixed: [fixedA], unkeyed: true })
-    expect(inside(res.rooms.get('B'), frac(460, 120, W, H))).toBe(true)
-    expect(res.unkeyed.some(u => inside(u.points, frac(140, 120, W, H)))).toBe(false)
+    const fixedA = block(2, 2, 11, 9).map(k => { const [c, r] = k.slice(2).split(',').map(Number); return [c, r, 0] as Cell })
+    const res = findRooms(img, { seeds: [{ id: 'B', ...frac(460, 120, W, H) }], fixed: fixedA, unkeyed: true })
+    const at = inside(res, W, H)
+    expect(at(res.rooms.get('B'), frac(460, 120, W, H))).toBe(true)
+    expect(res.unkeyed.some(u => at(u.cells, frac(140, 120, W, H)))).toBe(false)
+  })
+})
+
+// Invented reproductions of what the DM saw on real maps (2026-11-20): a hallway cut into pieces where it narrows, a
+// key printed in each of three closets, cells off a corridor through door bars.
+
+/** A white door bar across a gap in a wall: light, thin, about two thirds of a square. */
+const GREY_FLOOR = 180
+const doorBar = (c: ReturnType<typeof canvas>, [x, y, w, h]: Rect) => c.fill([x, y, w, h], 250)
+
+describe('findRooms: hallways, keys of several rooms, pockets', () => {
+  it('a hallway narrowing and widening around a room, no wall across it, is one passage', () => {
+    // A building's floor [40, 40, 320, 240] on rock; the keyed room R inside it, its walls rock 6px thick, a door bar
+    // in its south wall. Around R the hallway is a square wide on the west, a square and a half on the north, four
+    // squares on the east, three on the south (the manor's hallway around its courtyard came out as five pieces).
+    const W = 400, H = 320
+    const c = canvas(W, H)
+    c.fill([40, 40, 320, 240], FLOOR)
+    c.fill([60, 70, 220, 150], 40)
+    c.fill([66, 76, 208, 138], FLOOR)
+    c.grid(20)
+    c.fill([162, 214, 16, 6], FLOOR)
+    doorBar(c, [163, 214, 14, 6])
+    c.label(170, 145)
+    const res = findRooms(c.img, { seeds: [{ id: 'R', ...frac(170, 145, W, H) }], unkeyed: true })
+    const at = inside(res, W, H)
+    expect(res.unkeyed).toHaveLength(1)
+    const hall = res.unkeyed[0].cells
+    for (const p of [[150, 55], [50, 150], [320, 150], [170, 250], [50, 55], [340, 265]]) expect(at(hall, frac(p[0], p[1], W, H))).toBe(true)
+    expect(at(hall, frac(170, 145, W, H))).toBe(false)
+    expect(at(res.rooms.get('R'), frac(100, 100, W, H))).toBe(true)
+  })
+
+  it('a place with a pin in each of its rooms gets all of them', () => {
+    // Three closets along a hall, the same key printed in each (the manor's A13, the Chandlery's C5).
+    const W = 360, H = 220
+    const c = canvas(W, H)
+    for (const x of [40, 120, 200]) c.fill([x, 40, 60, 60], FLOOR)
+    c.fill([40, 120, 280, 60], FLOOR)
+    for (const x of [60, 140, 220]) c.fill([x, 100, 20, 20], FLOOR) // doorways
+    c.grid(20)
+    for (const x of [70, 150, 230]) c.label(x, 70)
+    const seeds = [70, 150, 230].map(x => ({ id: 'C', ...frac(x, 70, W, H) }))
+    const res = findRooms(c.img, { seeds, unkeyed: true })
+    const at = inside(res, W, H)
+    for (const x of [50, 130, 210, 90, 170, 250]) expect(at(res.rooms.get('C'), frac(x, 50, W, H))).toBe(true)
+    expect(at(res.rooms.get('C'), frac(180, 150, W, H))).toBe(false)
+    expect(res.unkeyed.filter(u => at(u.cells, frac(180, 150, W, H)))).toHaveLength(1)
+  })
+
+  it('small rooms opening onto one place alone are its; one opening onto two places stays out', () => {
+    // A corridor a square wide (the pin K on its label, which fills it), cells a square wide off it through door bars
+    // in its north and south walls (the manor's A15); a room L to the north, and one cell between L and the corridor
+    // with a door bar into each.
+    // A grey floor, as the books' (their white door bars are lighter than it).
+    const W = 440, H = 260
+    const c = canvas(W, H)
+    c.fill([40, 120, 320, 20], GREY_FLOOR) // the corridor, y 120-140
+    const cells: Rect[] = [[60, 80, 20, 34], [140, 146, 20, 34], [220, 146, 20, 34]]
+    for (const r of cells) c.fill(r, GREY_FLOOR)
+    c.fill([240, 20, 120, 40], GREY_FLOOR) // L, y 20-60
+    c.fill([300, 66, 20, 48], GREY_FLOOR) // the cell between L and the corridor, y 66-114
+    c.grid(20)
+    doorBar(c, [62, 114, 16, 6]); doorBar(c, [142, 140, 16, 6]); doorBar(c, [222, 140, 16, 6])
+    doorBar(c, [302, 60, 16, 6]); doorBar(c, [302, 114, 16, 6])
+    c.label(190, 130)
+    c.label(300, 40)
+    const res = findRooms(c.img, { seeds: [{ id: 'K', ...frac(190, 130, W, H) }, { id: 'L', ...frac(300, 40, W, H) }], unkeyed: true })
+    const at = inside(res, W, H)
+    const K = res.rooms.get('K')
+    for (const p of [[50, 130], [350, 130], [70, 95], [150, 165], [230, 165]]) expect(at(K, frac(p[0], p[1], W, H))).toBe(true)
+    expect(at(K, frac(310, 90, W, H))).toBe(false)
+    expect(at(res.rooms.get('L'), frac(310, 90, W, H))).toBe(false)
   })
 })
 
@@ -256,73 +363,45 @@ describe('findRooms on printed maps', () => {
   ]
   const res = findRooms(img, { seeds, unkeyed: true })
   const room = (id: string) => res.rooms.get(id)
+  const at = inside(res, W, H)
 
-  it('measures a grid drawn in light lines', () => {
+  it('measures a grid drawn in light lines, and the part printed off it as a region of its own', () => {
     expect(res.grid).not.toBeNull()
-    expect(Math.abs(res.grid! - 30)).toBeLessThan(1.5)
+    expect(Math.abs(res.grid!.size - 30)).toBeLessThan(0.3)
+    const regions = res.grid!.regions ?? []
+    expect(regions).toHaveLength(1)
+    // Building 2 ([560, 100]..[860, 460]), its lines 11px off building 1's.
+    const [x0, y0, x1, y1] = regions[0].box
+    expect(x0).toBeGreaterThan(500); expect(x0).toBeLessThan(575); expect(y0).toBeGreaterThan(20); expect(y0).toBeLessThan(115)
+    expect(x1).toBeGreaterThan(845); expect(y1).toBeGreaterThan(445)
+    expect(Math.min(Math.abs(regions[0].x % 30 - 11), Math.abs(regions[0].x % 30 - 11 - 30))).toBeLessThan(1.5)
   })
 
   it('never takes the paper around a building, light as its floor, as a room or a passage', () => {
     for (const id of ['west', 'east', 'planks', 'grey']) expect(room(id)).toBeTruthy()
     // The paper beside each building, and the compass.
     for (const p of [[30, 30], [520, 200], [875, 300], [151, 470], [100, 470], [700, 540]]) {
-      for (const id of ['west', 'east', 'planks', 'grey']) expect(inside(room(id), frac(p[0], p[1], W, H))).toBe(false)
-      expect(res.unkeyed.some(u => inside(u.points, frac(p[0], p[1], W, H)))).toBe(false)
+      for (const id of ['west', 'east', 'planks', 'grey']) expect(at(room(id), frac(p[0], p[1], W, H))).toBe(false)
+      expect(res.unkeyed.some(u => at(u.cells, frac(p[0], p[1], W, H)))).toBe(false)
     }
     expect(res.unkeyed).toHaveLength(0)
   })
 
   it('splits rooms at a thin wall drawn in a colour, its doorway closed', () => {
-    for (const p of [[80, 80], [255, 310], [120, 300]]) expect(inside(room('west'), frac(p[0], p[1], W, H))).toBe(true)
-    for (const p of [[300, 80], [460, 310], [420, 195]]) expect(inside(room('west'), frac(p[0], p[1], W, H))).toBe(false)
+    for (const p of [[80, 80], [255, 310], [120, 300]]) expect(at(room('west'), frac(p[0], p[1], W, H))).toBe(true)
+    for (const p of [[300, 80], [460, 310], [420, 195]]) expect(at(room('west'), frac(p[0], p[1], W, H))).toBe(false)
   })
 
   it('takes in the furniture a pin sits on and the label it stands on', () => {
-    for (const p of [[300, 80], [460, 310], [367, 130], [367, 260]]) expect(inside(room('east'), frac(p[0], p[1], W, H))).toBe(true)
-    expect(inside(room('west'), frac(170, 195, W, H))).toBe(true)
+    for (const p of [[300, 80], [460, 310], [367, 130], [367, 260]]) expect(at(room('east'), frac(p[0], p[1], W, H))).toBe(true)
+    expect(at(room('west'), frac(170, 195, W, H))).toBe(true)
   })
 
   it('fills a textured floor whole, on a part printed off the other\'s grid', () => {
-    for (const p of [[575, 115], [700, 445], [640, 200]]) expect(inside(room('planks'), frac(p[0], p[1], W, H))).toBe(true)
-    for (const p of [[730, 115], [845, 445]]) expect(inside(room('grey'), frac(p[0], p[1], W, H))).toBe(true)
-    expect(inside(room('planks'), frac(800, 280, W, H))).toBe(false)
-    expect(inside(room('grey'), frac(640, 280, W, H))).toBe(false)
-  })
-})
-
-describe('outlines', () => {
-  it('traces a shape\'s outer boundary along pixel edges, ignoring holes', () => {
-    // An L of 3x3 with a hole in the middle of its square part.
-    const w = 5, h = 5
-    const m = new Uint8Array(w * h)
-    for (const [x, y] of [[1, 1], [2, 1], [3, 1], [1, 2], [3, 2], [1, 3], [2, 3], [3, 3], [1, 4]]) m[y * w + x] = 1
-    const ring = traceOuter(m, w, h)
-    expect(ring).toEqual([{ x: 1, y: 1 }, { x: 4, y: 1 }, { x: 4, y: 4 }, { x: 2, y: 4 }, { x: 2, y: 5 }, { x: 1, y: 5 }])
-  })
-
-  it('simplifies a closed outline', () => {
-    const ring: Pt[] = [{ x: 0, y: 0 }, { x: 5, y: 0.2 }, { x: 10, y: 0 }, { x: 10, y: 10 }, { x: 0, y: 10 }]
-    expect(simplifyClosed(ring, 1)).toHaveLength(4)
-  })
-})
-
-describe('withPlayerAreas', () => {
-  const sq = (x: number) => [{ x, y: 0 }, { x: x + 0.1, y: 0 }, { x: x + 0.1, y: 0.1 }, { x, y: 0.1 }]
-  const map = { title: 'Crypt', imageId: 'crypt.png', pins: [
-    { id: 'a', name: 'A', x: 0.05, y: 0.05, pcs: [] },
-    { id: 'p', name: 'Passage', x: 0.35, y: 0.05, pcs: [] },
-  ] }
-  it('sends only the revealed areas, masks the map, and drops a passage\'s pin', () => {
-    const out = withPlayerAreas(map, [
-      { id: 'a', key: '1', revealed: true, area: { points: sq(0) } },
-      { id: 'b', key: '2', area: { points: sq(0.2) } },
-      { id: 'p', revealed: true, area: { points: sq(0.3) } },
-    ])
-    expect(out.masked).toBe(true)
-    expect(out.areas!.map(a => a.id)).toEqual(['a', 'p'])
-    expect(out.pins.map(p => p.id)).toEqual(['a'])
-  })
-  it('leaves a map without areas as it was', () => {
-    expect(withPlayerAreas(map, [{ id: 'a', key: '1', revealed: true }, { id: 'c', key: '3', area: { points: [], manual: true } }])).toBe(map)
+    // Squares half off its floor (its walls are not on its grid lines) are not its: points a little in from its corners.
+    for (const p of [[590, 130], [690, 430], [640, 200]]) expect(at(room('planks'), frac(p[0], p[1], W, H))).toBe(true)
+    for (const p of [[745, 130], [830, 430]]) expect(at(room('grey'), frac(p[0], p[1], W, H))).toBe(true)
+    expect(at(room('planks'), frac(800, 280, W, H))).toBe(false)
+    expect(at(room('grey'), frac(640, 280, W, H))).toBe(false)
   })
 })

@@ -1,3 +1,5 @@
+import type { MapGrid } from '../map-grid'
+
 export interface Adventure {
   id: string
   name: string
@@ -12,6 +14,8 @@ export interface Adventure {
   mapImageId?: string
   /** Its map turned clockwise in quarter turns, like a location's `mapRotation`. */
   mapRotation?: number
+  /** Its map's grid, like a location's `mapGrid`. */
+  mapGrid?: MapGrid
   /** Its first level, where the story starts unless a level mark says otherwise (@common/story-levels). */
   startLevel?: number
   /** The party size it's designed for (information only: the session's party is the active PCs). */
@@ -77,15 +81,22 @@ export interface Location {
   mapSketch?: boolean
   /** Its map turned clockwise in quarter turns (0, 90, 180, 270) as the DM reads it, here and on the Player window; `mapPos` stays in the unturned image's coordinates. */
   mapRotation?: number
+  /** Its map's grid (a battle map's squares): found by Find rooms, adjusted by the DM (Grid…); its places' areas are squares of it (@common/map-grid). */
+  mapGrid?: MapGrid
   /** Its pin on the map of the place holding it (the adventure's map at the top level), 0-1 of its width and height; none: not on it. */
   mapPos?: { x: number; y: number }
+  /**
+   * More points of its room on the map holding it, 0-1 like `mapPos`, when its key names several rooms (a label printed
+   * in each: three guest rooms, a hall and its tower): Find rooms fills from each into this place. No pin is drawn for them.
+   */
+  mapSeeds?: { x: number; y: number }[]
   /** The letter of its map's keys ("C"), on the place holding the map. */
   keyPrefix?: string
   /** Its key on the map holding it ("3", "3a"), shown after that map's letter ("C3"). Keys never nest: a keyed place with its own map gets a letter of its own. */
   key?: string
   /** Its pin is shown to players (on the Player window's map); hidden by default. Revealed, its area shows them its part of the map. */
   revealed?: boolean
-  /** Its room on the map holding it (a battle map), found from its pin by Find rooms (@common/room-areas). */
+  /** Its room on the map holding it (a battle map): squares of that map's grid, found from its pin by Find rooms (@common/room-areas) or painted by the DM. */
   area?: LocationArea
   // Its encounter (at most one) is the one whose `locationId` is this location.
   tags: string[]
@@ -94,13 +105,14 @@ export interface Location {
 }
 
 /**
- * A place's area on its parent's map image: its outline in fractions of the image (unrotated, like `mapPos`). An
- * unkeyed place with one is a passage Find rooms made for floor no pin reached (@common/location-areas).
+ * A place's area on its parent's map image: squares of that map's grid (`mapGrid`), a row to a string ("4: 3..9, 12";
+ * @common/map-grid `encodeSquares`). A square belongs to one place at most; a place's squares may be in several pieces.
+ * An unkeyed place with some is a passage Find rooms made for floor no pin reached (@common/location-areas).
  */
 export interface LocationArea {
-  /** Its outline; empty when the DM cleared it (`manual` keeps Find rooms again from finding it again). */
-  points: { x: number; y: number }[]
-  /** Set by the DM (Redo room from here, Clear room): Find rooms again leaves it as it is. */
+  /** Its squares; none when the DM cleared it (`manual` keeps Find rooms again from finding it again). */
+  squares: string[]
+  /** Set by the DM (painted, cleared): Find rooms again leaves it as it is. */
   manual?: boolean
 }
 

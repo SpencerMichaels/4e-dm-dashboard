@@ -28,6 +28,7 @@ import { migrateLevelFrames } from './legacy-level-frames'
 import { migrateLocationEvents, repointEventLinks } from './legacy-location-events'
 import { migrateStoryV2, STORY_V2 } from './legacy-story-v2'
 import { migrateStoryV3, STORY_VERSION } from './legacy-story-v3'
+import { migrateRoomOutlines } from './legacy-room-outlines'
 import { DEFAULT_PARTY_SIZE, firstStory } from '@common/story'
 import { RECORD_STORAGE, checkRecord, isLibrary, isRecordType } from '@common/adventure-records'
 import { monsterIndexRow } from '@common/compendium-index'
@@ -120,6 +121,8 @@ export async function openAdventure(adventureId: string): Promise<Adventure | nu
       await migrateStoryV3(getAdventureDir(adventureId))
       meta.storyVersion = STORY_VERSION
     }
+    // Rooms on battle maps became sets of grid squares; their outlines are dropped (2026-11-20).
+    await migrateRoomOutlines(getEntityDir(adventureId, 'location'))
     delete meta.partyLevel
   })
 
