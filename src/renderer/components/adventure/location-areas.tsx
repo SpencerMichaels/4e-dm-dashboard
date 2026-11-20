@@ -136,10 +136,11 @@ export interface PaintUndo { places: Location[]; blocks: MapBlock[] | null }
 
 /**
  * Paint squares onto a place or a block (`target`: a place's id, or @common/map-blocks `blockKey`, a new block when no
- * block has its id), taking them from the other rooms and blocks on the map (`add`), or take them off it. The place's
- * area or the block becomes the DM's (`manual`); a block left with no squares goes. What it was before, for Ctrl+Z.
+ * block has its id), taking them from the other rooms and blocks on the map (`add`), or take them off it; with no
+ * target, erase them (off whatever had them). The place's area or the block (every one erased from) becomes the DM's
+ * (`manual`); a block left with no squares goes. What it was before, for Ctrl+Z.
  */
-export async function paintOnMap(target: string, cells: readonly Cell[], add: boolean, places: readonly Location[], blocks: Blocks): Promise<PaintUndo> {
+export async function paintOnMap(target: string | null, cells: readonly Cell[], add: boolean, places: readonly Location[], blocks: Blocks): Promise<PaintUndo> {
   const now_ = places.map(latest)
   const out = paintMap(now_, blocks.list, target, cells, add)
   const before: Location[] = []
@@ -147,7 +148,7 @@ export async function paintOnMap(target: string, cells: readonly Cell[], add: bo
   for (const [id, next] of out.places) {
     const l = now_.find(p => p.id === id)!
     before.push(l)
-    work.push(save({ ...l, area: { squares: encodeSquares(next), ...((id === target || l.area?.manual || !next.length) && { manual: true }) } }))
+    work.push(save({ ...l, area: { squares: encodeSquares(next), ...((id === target || target === null || l.area?.manual || !next.length) && { manual: true }) } }))
   }
   if (out.blocks) blocks.save(out.blocks)
   await Promise.all(work)
@@ -211,8 +212,9 @@ export interface ImageFrame { w: number; h: number; matrix: string }
  * The areas of a map's places and its blocks, under its connections and pins: each the union of its squares, faint,
  * revealed ones solid, hidden ones dashed and grey (as hidden pins are), the selected one in the accent; `preview` shows
  * a stroke being painted. Click selects its place or block, double click opens a place, right click opens its menu.
+ * While the DM fixes squares (`colors`, @common/area-colors), each is filled in its colour instead, hidden ones dashed.
  */
-export function AreaLayer({ places, blocks, grid, frame, selectedId, selectedBlock, panned, passive, preview, onSelect, onOpen, onMenu, onSelectBlock, onBlockMenu }: {
+export function AreaLayer({ places, blocks, grid, frame, selectedId, selectedBlock, panned, passive, preview, colors, onSelect, onOpen, onMenu, onSelectBlock, onBlockMenu }: {
   places: readonly Location[]
   /** The map's blocks (floor no place has). */
   blocks: readonly MapBlock[]
@@ -225,6 +227,8 @@ export function AreaLayer({ places, blocks, grid, frame, selectedId, selectedBlo
   passive: boolean
   /** Squares as they will be once a stroke being painted is done, by place id or `blockKey` (a new block's too). */
   preview?: ReadonlyMap<string, readonly Cell[]> | null
+  /** Painting: each area's colour (an index of the palette, `--area-<n>`), by place id or `blockKey`. */
+  colors?: ReadonlyMap<string, number> | null
   onSelect: (id: string) => void
   onOpen: (id: string) => void
   onMenu: (id: string, x: number, y: number) => void
@@ -265,7 +269,8 @@ export function AreaLayer({ places, blocks, grid, frame, selectedId, selectedBlo
       <g transform={frame.matrix}>
         {shapes.map(s => (
           <path key={s.key} d={s.d} fillRule="evenodd" vectorEffect="non-scaling-stroke" {...handlers(s)}
-            className={`map-area${s.place ? '' : ' map-block'}${s.revealed ? '' : ' hidden-area'}${s.selected ? ' selected' : ''}`}>
+            className={`map-area${s.place ? '' : ' map-block'}${s.revealed ? '' : ' hidden-area'}${s.selected ? ' selected' : ''}${colors?.has(s.key) ? ` area-c${colors.get(s.key)}` : ''}`}
+            data-color={colors?.get(s.key)}>
             <title>{`${s.place ? s.place.name || 'Unnamed location' : 'Block'}${s.revealed ? '' : ' (hidden from players)'}`}</title>
           </path>
         ))}
@@ -316,7 +321,7 @@ export function SeedMarks({ place, frame }: { place: Location | undefined; frame
 
 /** The squares a paint stroke would leave each place and block (for the preview), or null. */
 export function paintPreview(places: readonly Location[], blocks: readonly MapBlock[], target: string | null, stroke: readonly Cell[], add: boolean): Map<string, Cell[]> | null {
-  if (!target || !stroke.length) return null
+  if ((!target && add) || !stroke.length) return null
   return paintSquares(mapAreas(places, blocks), target, stroke, add).changed
 }
 

@@ -81,6 +81,21 @@
   /* Dead: constant deep fill under white text */
   --cond-dead: color-mix(in srgb, var(--power-encounter) 35%, var(--brand-navy));
 
+  /* Rooms and blocks on a battle map while painting squares (location-map.css,
+     @common/area-colors: no two touching areas alike). Constant: they tint
+     the map image, which is the same in both themes. Ten distinct hues, the
+     fill about 40% over the map. */
+  --area-0: #e6194b;
+  --area-1: #3cb44b;
+  --area-2: #4363d8;
+  --area-3: #f58231;
+  --area-4: #911eb4;
+  --area-5: #22c3d6;
+  --area-6: #f032e6;
+  --area-7: #c8b400;
+  --area-8: #008080;
+  --area-9: #9a6324;
+
   /* Stat blocks and cards (statblock.css): the 4e books' warm brown/beige
      header bars, in both themes. Deliberately not 4ecb's navy card tone. */
   --sb-header-bg: #62584a;

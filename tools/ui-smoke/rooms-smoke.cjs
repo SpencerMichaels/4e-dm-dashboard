@@ -2,10 +2,11 @@
 // grid and gives each pinned room the squares of its floor, and makes a hidden block on the map (no place) for the
 // hall and each corridor, shown neither in the Locations table nor on Home; clicking an area selects its place, and a
 // block the block; revealing a room shows exactly its squares on the Player window (its pixels light, the rest of the
-// map dark), and revealing a block its squares; painting squares onto a room (a drag adds, taking them from a block, a
-// right drag takes away, Ctrl+Z puts back) marks it the DM's, and Find rooms again leaves it; painting a new block
-// with nothing selected; Find rooms again keeping a revealed block and a painted one; Make a place of the hall's
-// block; deleting a block (Del, Ctrl+Z); Clear room; Grid… moves the grid's
+// map dark), and revealing a block its squares; painting squares (every area filled in a colour, touching ones never
+// alike; the hint naming the square's owner, or Empty): a drag from inside a room extends it, taking a block's squares,
+// and marks it the DM's, a right drag erases (the squares empty), Ctrl+Z puts back, a click selects, a drag from an
+// empty square makes a new block, Esc ends; Find rooms again leaves the painted room, the painted block and a revealed
+// block; Make a place of the hall's block; deleting a block (Del, Ctrl+Z); Clear room; Grid… moves the grid's
 // overlay and the saved grid. Windows are hidden and render offscreen. Run with `npm run test:ui -- rooms` (or
 // `npm run build` and electron on this file).
 process.env.FOUR_E_HIDDEN_WINDOWS = '1'
@@ -209,11 +210,25 @@ app.whenReady().then(async () => {
     if (stillDark.some(l => l > 12)) fail('Revealing a block showed something else: ' + stillDark.map(Math.round).join())
     await shot(player, 'out/rooms-player-block.png')
 
-    // ── Paint squares: the ossuary takes two squares of the corridor block beside it, then gives one back ──
-    await mouseAt(corner('r2'), 'click')
-    await until(() => document.querySelector('.location-map .map-area.selected')?.dataset.id === 'r2', 'the ossuary selected')
+    // ── Paint squares (the brush): every room and block filled in a colour, touching ones never alike ──
     await js(() => document.querySelector('.location-paint').click())
-    await until(() => document.querySelector('.location-map').classList.contains('painting') && !!document.querySelector('.location-map .location-grid') && /Painting Ossuary/.test(document.querySelector('.location-map-painting')?.textContent ?? ''), 'painting with the grid shown')
+    await until(() => document.querySelector('.location-map').classList.contains('painting') && !!document.querySelector('.location-map .location-grid') && document.querySelectorAll('.location-map .map-area[data-color]').length === 7, 'painting: the grid and the areas in colours')
+    const fills = await js(() => Object.fromEntries([...document.querySelectorAll('.location-map .map-area')].map(el => [el.dataset.id ?? 'block:' + el.dataset.block, getComputedStyle(el).fill])))
+    const keyOf = b => 'block:' + b.id
+    const touching = [['r1', keyOf(corridors[0])], ['r2', keyOf(corridors[0])], ['r2', keyOf(corridors[1])], ['r3', keyOf(corridors[1])], ['r1', keyOf(corridors[2])], [keyOf(hall), keyOf(corridors[2])]]
+    for (const [a, b] of touching) if (!fills[a] || fills[a] === fills[b] || fills[a] === 'none') fail(`${a} and ${b} touch but share a fill: ${JSON.stringify(fills)}`)
+    if (new Set(Object.values(fills)).size < 2) fail('The areas are not coloured: ' + JSON.stringify(fills))
+    // The hint names whose the square under the pointer is.
+    const hoverAt = async p => { const s = await screenAt(p); await js(s => (document.elementFromPoint(s.x, s.y) ?? document.querySelector('.location-map')).dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: s.x, clientY: s.y, pointerId: 1 })), s) }
+    await hoverAt(corner('r2'))
+    await until(() => /^K2 Ossuary/.test(document.querySelector('.location-map-painting')?.textContent ?? ''), 'the hint naming the ossuary')
+    await hoverAt(square(8, 3))
+    await until(() => /^Block · 3 squares/.test(document.querySelector('.location-map-painting')?.textContent ?? ''), 'the hint naming the corridor block')
+    await hoverAt(square(0, 17))
+    await until(() => /^Empty/.test(document.querySelector('.location-map-painting')?.textContent ?? ''), 'the hint on an empty square')
+    await sleep(300)
+    await shot(win, 'out/rooms-painting.png')
+
     // A drag from the corridor's square (8, 3) to (9, 3), its pointer events as the DM's would land.
     const stroke = async (from, to, button, opts = {}) => {
       const a = await screenAt(from), b = await screenAt(to)
@@ -223,45 +238,49 @@ app.whenReady().then(async () => {
         ev('pointerdown', a, document.elementFromPoint(a.x, a.y) ?? map)
         for (let i = 1; i <= 4; i++) ev('pointermove', { x: a.x + (b.x - a.x) * i / 4, y: a.y + (b.y - a.y) * i / 4 }, window)
         ev('pointerup', b, window)
+        if (button === 2) (document.elementFromPoint(b.x, b.y) ?? map).dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.x, clientY: b.y, button: 2 }))
       }, a, b, button, opts)
     }
+    // ── A left drag from inside the ossuary out over the corridor: it takes the corridor's two squares (the DM's now) ──
     const corridorAB = corridors[0].id
-    await stroke(square(8, 3), square(9, 3), 0)
-    await waitFor(async () => { const r = await get('r2'); return r.area?.manual === true && has(r, square(8, 3)) && has(r, square(9, 3)) }, 'the corridor\'s squares painted onto the ossuary')
+    await stroke(square(10, 3), square(8, 3), 0)
+    await waitFor(async () => { const r = await get('r2'); return r.area?.manual === true && has(r, square(8, 3)) && has(r, square(9, 3)) }, 'the drag extending the ossuary over the corridor')
     let r2 = await get('r2')
-    if (!has(r2, square(8, 3)) || !has(r2, square(9, 3)) || !has(r2, corner('r2'))) fail('The painted squares are not the ossuary\'s: ' + r2.area.squares.join(' | '))
-    await waitFor(async () => { const b = (await blocksNow()).find(x => x.id === corridorAB); return !!b && !decode(b.squares).includes(cellOf(square(8, 3))) }, 'the corridor block giving up the painted squares')
-    await sleep(500)
-    await shot(win, 'out/rooms-painting.png')
-    // A right drag takes (9, 3) back off it; it is nobody's then.
-    await stroke(square(9, 3), square(9, 3), 2)
-    await waitFor(async () => !has(await get('r2'), square(9, 3)), 'a square taken off the ossuary')
-    r2 = await get('r2')
-    if (has(r2, square(9, 3)) || !has(r2, square(8, 3))) fail('The right drag took the wrong squares: ' + r2.area.squares.join(' | '))
-    // Ctrl+Z puts it back.
+    if (!has(r2, corner('r2')) || has(r2, square(7, 3))) fail('The ossuary\'s squares are wrong: ' + r2.area.squares.join(' | '))
+    await waitFor(async () => { const b = (await blocksNow()).find(x => x.id === corridorAB); return !!b && decode(b.squares).length === 1 }, 'the corridor block giving up the painted squares')
+    await until(() => document.querySelector('.location-map .map-area.selected')?.dataset.id === 'r2' && document.querySelector('.location-map').classList.contains('painting'), 'the ossuary selected, still painting')
+    await sleep(300)
+    await shot(win, 'out/rooms-painting-extended.png')
+    // ── A right drag erases: (9, 3) and (8, 3) are empty then; no menu opens ──
+    await stroke(square(9, 3), square(8, 3), 2)
+    await waitFor(async () => { const r = await get('r2'); return !has(r, square(9, 3)) && !has(r, square(8, 3)) }, 'the squares erased off the ossuary')
+    if ((await blocksNow()).some(b => decode(b.squares).includes(cellOf(square(8, 3))))) fail('An erased square is a block\'s')
+    if (await js(() => !!document.querySelector('.location-menu'))) fail('A right click while painting opened a menu')
+    await hoverAt(square(9, 3))
+    await until(() => /^Empty/.test(document.querySelector('.location-map-painting')?.textContent ?? ''), 'the hint on an erased square')
+    // Ctrl+Z puts them back.
     await js(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })))
-    await waitFor(async () => has(await get('r2'), square(9, 3)), 'Ctrl+Z giving the square back')
-    // Esc ends painting; the grid goes.
-    await js(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
-    await until(() => !document.querySelector('.location-map').classList.contains('painting') && !document.querySelector('.location-map .location-grid'), 'painting ended')
-    // The player window still shows the guard room and the corridor block alone.
-    if (await pjs(() => [...document.querySelectorAll('.player-map-mask .player-map-area')].map(g => g.dataset.id).sort().join()) !== ['block:' + corridors[1].id, 'r1'].sort().join()) fail('Painting a hidden room showed it to players')
+    await waitFor(async () => { const r = await get('r2'); return has(r, square(9, 3)) && has(r, square(8, 3)) }, 'Ctrl+Z giving the squares back')
+    // A click (no drag) on the guard room selects it, still painting, changing nothing.
+    const r1Before = JSON.stringify((await get('r1')).area)
+    await stroke(corner('r1'), corner('r1'), 0)
+    await until(() => document.querySelector('.location-map .map-area.selected')?.dataset.id === 'r1' && document.querySelector('.location-map').classList.contains('painting'), 'a click selecting the guard room while painting')
+    await sleep(200)
+    if (JSON.stringify((await get('r1')).area) !== r1Before) fail('A click while painting changed the guard room')
 
-    // ── Paint a new block (the brush with nothing selected) on the rock, then take a square off it ──
-    await js(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
-    await until(() => !document.querySelector('.location-map .map-area.selected'), 'nothing selected')
-    await js(() => document.querySelector('.location-paint').click())
-    await until(() => document.querySelector('.location-map').classList.contains('painting') && /Painting a new block/.test(document.querySelector('.location-map-painting')?.textContent ?? ''), 'painting a new block')
+    // ── A left drag from an empty square (the rock) makes a new block, the DM's, selected; a right click erases one ──
     await stroke(square(0, 17), square(2, 17), 0)
     let painted
     await waitFor(async () => { painted = (await blocksNow()).find(b => b.manual); return !!painted && decode(painted.squares).length === 3 }, 'a new block of three squares, the DM\'s')
-    await until(id => document.querySelector('.location-map .map-area.selected')?.dataset.block === id && /Painting the block/.test(document.querySelector('.location-map-painting')?.textContent ?? ''), 'the new block selected, still painting', painted.id)
+    await until(id => document.querySelector('.location-map .map-area.selected')?.dataset.block === id && document.querySelector(`.location-map .map-area[data-block="${id}"][data-color]`), 'the new block selected and coloured', painted.id)
     await stroke(square(2, 17), square(2, 17), 2)
-    await waitFor(async () => decode((await blocksNow()).find(b => b.id === painted.id)?.squares).length === 2, 'a square taken off the new block')
+    await waitFor(async () => decode((await blocksNow()).find(b => b.id === painted.id)?.squares).length === 2, 'a right click erasing a square of the new block')
     await sleep(300)
     await shot(win, 'out/rooms-new-block.png')
+    // Esc leaves the view: no colours, no grid; the Player window still shows the guard room and the corridor block alone.
     await js(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
-    await until(() => !document.querySelector('.location-map').classList.contains('painting'), 'painting ended')
+    await until(() => !document.querySelector('.location-map').classList.contains('painting') && !document.querySelector('.location-map .location-grid') && !document.querySelector('.location-map .map-area[data-color]'), 'painting ended')
+    if (await pjs(() => [...document.querySelectorAll('.player-map-mask .player-map-area')].map(g => g.dataset.id).sort().join()) !== ['block:' + corridors[1].id, 'r1'].sort().join()) fail('Painting a hidden room showed it to players')
     painted = (await blocksNow()).find(b => b.id === painted.id)
 
     // ── Clear room: the shrine loses its squares, kept cleared; Find rooms again leaves it, the painted ossuary and

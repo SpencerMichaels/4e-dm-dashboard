@@ -9,8 +9,9 @@
 // of this location shown in the pane.
 // Connections between places (location-connections.tsx) are drawn on the map, made by Shift+right drag or Connect to…,
 // and shown in the pane when selected.
-// Rooms on a battle map (location-areas.tsx), squares of the map's grid: Find rooms and Grid… in the ⋯; Paint squares,
-// Add a room part here… and Clear room in a place's menu (painting also from the brush in the map's corner tools).
+// Rooms on a battle map (location-areas.tsx), squares of the map's grid: Find rooms and Grid… in the ⋯; Paint squares
+// (the brush in the map's corner tools, or a place's or block's menu: every area in its colour, a drag extending the one
+// it starts in, a right drag erasing), Add a room part here… and Clear room in a place's menu.
 // The map's blocks (floor no place has, @common/map-blocks) are selected like places; the pane and their menu hold
 // Hidden, Make a place and Delete.
 
@@ -36,7 +37,7 @@ import { ConnectionActionsContext, connectPlaces, connectionMenu, type Connectio
 import { partMenuItem } from './location-part'
 import { markMenuItems } from '../story/level-mark'
 import { BlockPane, GridPanel, addRoomPart, blockToPlace, clearRoom, detectGrid, findRoomsOnMap, paintOnMap, undoPaint, type Blocks, type PaintUndo } from './location-areas'
-import { blockKey, newBlockId } from '@common/map-blocks'
+import { blockIdOf, isBlockKey } from '@common/map-blocks'
 import { hasSquares, type Cell, type MapGrid } from '@common/map-grid'
 import { useStory } from '../../hooks/use-story'
 import '../creature/statblock.css'
@@ -117,14 +118,12 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
     get list() { return blocksNow.current },
     save: list => { blocksNow.current = list; onSetMap({ mapBlocks: list.length ? list : undefined }) },
   }
-  // Painting with nothing selected makes a new block: its id, kept until its first stroke selects it.
-  const newBlock = useRef<string>('')
   const [mode, setMode] = useState<PaneMode>({ kind: 'here' })
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [placing, setPlacing] = useState<string | null>(null)
   // Add a room part here: the place whose room part is filled from the next click on the map.
   const [seeding, setSeeding] = useState<string | null>(null)
-  // Painting squares onto the selected place or block (or a new one); Grid… open (the lattice adjusted, and the grid as it was, for Cancel).
+  // Painting squares (the rooms and blocks in colours, a drag extending the one it starts in); Grid… open (the lattice adjusted, and the grid as it was, for Cancel).
   const [painting, setPainting] = useState(false)
   const [gridEdit, setGridEdit] = useState<{ region: number; before: MapGrid | undefined } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -140,7 +139,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   const table = !map || view === 'table'
 
   // Selecting (or deselecting: a click on the map or the table outside its places) closes a picker or a stat block in the pane.
-  const select = (id: string | null) => { setSelectedId(id); setSelectedBlock(null); setMode({ kind: 'here' }); if (!id) setPainting(false) }
+  const select = (id: string | null) => { setSelectedId(id); setSelectedBlock(null); setMode({ kind: 'here' }) }
   const selectBlock = (id: string) => { setSelectedId(null); setSelectedBlock(id); setMode({ kind: 'here' }) }
   const open = (id: string) => setView({ type: 'location', locationId: id })
   const back = () => here.up && setView({ type: 'location', locationId: here.up.id, selectId: here.id })
@@ -215,25 +214,22 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
     })
     return ok
   }
-  // Painting: onto the selected place or block, or with nothing selected a new block (selected after its first stroke).
+  // Painting (from a menu: with that place or block selected): a stroke extends the room or block it starts in (a new
+  // block from an empty square), selecting it, or erases.
   const startPainting = async (target?: { place: string } | { block: string }) => {
     if (target && 'place' in target) select(target.place)
     else if (target) selectBlock(target.block)
     setPlacing(null)
     setSeeding(null)
-    newBlock.current = newBlockId(blocks.list.map(b => b.id))
     if (await ensureGrid()) setPainting(true)
   }
   const togglePaint = () => { if (painting) setPainting(false); else void startPainting() }
-  const paintTarget = selected ? selected.id : blockKey(block ? block.id : newBlock.current || 'new')
-  const paintLabel = selected ? selected.name || 'Unnamed location' : block ? 'the block' : 'a new block'
-  const paint = (cells: Cell[], add: boolean) => {
-    const target = selected ? selected.id : blockKey(block ? block.id : newBlock.current)
-    if (!selected && !block && !add) return
+  const paint = (target: string | null, cells: Cell[], add: boolean) => {
     void paintOnMap(target, cells, add, currentPlaces(), blocks).then(before => {
       if (before.places.length || before.blocks) undo.current.push({ paint: before })
     })
-    if (!selected && !block) selectBlock(newBlock.current)
+    if (target && isBlockKey(target)) selectBlock(blockIdOf(target))
+    else if (target) select(target)
   }
   // A block: Hidden, Make a place (its squares become a new place's, named at once), Delete (Ctrl+Z puts it back).
   const blockHidden = (id: string) => blocks.save(blocks.list.map(b => b.id === id ? { ...b, revealed: b.revealed ? undefined : true } : b))
@@ -334,6 +330,13 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
       e.preventDefault()
       const r = focused.getBoundingClientRect()
       setMenu({ kind: 'place', id: focused.dataset.id, x: r.left + r.width / 2, y: r.bottom })
+    } else if ((e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey)) && painting && (selectedId || selectedBlock)) {
+      // Painting (a right click erases there): the selected place's or block's menu, at its pin or the map's middle.
+      e.preventDefault()
+      const pin = selectedId ? document.querySelector(`.location-map .map-pin[data-id="${CSS.escape(selectedId)}"]`) : null
+      const r = (pin ?? document.querySelector('.location-map'))?.getBoundingClientRect()
+      const x = r ? r.left + r.width / 2 : innerWidth / 2, y = r ? (pin ? r.bottom : r.top + r.height / 2) : innerHeight / 2
+      setMenu(selectedId ? { kind: 'place', id: selectedId, x, y } : { kind: 'block', id: selectedBlock!, x, y })
     }
   }
   useEffect(() => {
@@ -375,7 +378,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   const roomItems = (l: Location): MenuItem[] => {
     const items: MenuItem[] = [
       // Only on a battle map: one with a grid (Find rooms or Grid… gave it one).
-      ...(here.mapImageId && here.mapGrid && !table ? [{ label: 'Paint squares', icon: 'paintbrush', title: 'Click or drag on the map to give it squares, right drag or Alt+drag to take them away (Esc ends)', onSelect: () => void startPainting({ place: l.id }) }] : []),
+      ...(here.mapImageId && here.mapGrid && !table ? [{ label: 'Paint squares', icon: 'paintbrush', title: 'The rooms and blocks in colours: drag from one to extend it, right drag to erase (Esc ends)', onSelect: () => void startPainting({ place: l.id }) }] : []),
       ...(here.mapImageId && here.mapGrid && !table && l.mapPos ? [{ label: 'Add a room part here…', icon: 'paint-bucket', title: 'Another room of its key: fill it from where you click next on the map', onSelect: () => { select(l.id); setPlacing(null); setPainting(false); setSeeding(l.id) } }] : []),
       ...(hasSquares(l) ? [{ label: 'Clear room', icon: 'eraser', title: 'Remove its squares (Find rooms again leaves it so)', onSelect: () => void clearRoom(l) }] : []),
     ]
@@ -387,7 +390,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
     if (!b) return []
     return [
       { label: 'Hidden', icon: 'eye-off', checked: !b.revealed, title: 'Hidden from players', onSelect: () => blockHidden(id) },
-      ...(here.mapImageId && here.mapGrid && !table ? [{ label: 'Paint squares', icon: 'paintbrush', title: 'Click or drag on the map to give it squares, right drag or Alt+drag to take them away (Esc ends)', onSelect: () => void startPainting({ block: id }) }] : []),
+      ...(here.mapImageId && here.mapGrid && !table ? [{ label: 'Paint squares', icon: 'paintbrush', title: 'The rooms and blocks in colours: drag from one to extend it, right drag to erase (Esc ends)', onSelect: () => void startPainting({ block: id }) }] : []),
       { label: 'Make a place', icon: 'map-pin-plus', title: 'A place of its own, with these squares', onSelect: () => makePlace(id) },
       { label: 'Delete', icon: 'trash', hint: 'Del', danger: true, separated: true, onSelect: () => deleteBlock(id) },
     ]
@@ -430,7 +433,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
                   onMenu={(id, x, y) => { select(id); setMenu({ kind: 'place', id, x, y }) }} onMapMenu={(x, y) => setMenu({ kind: 'page', x, y, mapOnly: true })}
                   placing={placing} seeding={seeding} onSeed={seedRoom} busy={busy}
                   blocks={blockList} selectedBlock={selectedBlock} onSelectBlock={selectBlock} onBlockMenu={(id, x, y) => { selectBlock(id); setMenu({ kind: 'block', id, x, y }) }}
-                  painting={painting} paintTarget={paintTarget} paintLabel={paintLabel} onPaint={paint} onTogglePaint={togglePaint} gridShown={gridEdit ? { region: gridEdit.region } : painting ? {} : null}
+                  painting={painting} onPaint={paint} onTogglePaint={togglePaint} gridShown={gridEdit ? { region: gridEdit.region } : painting ? {} : null}
                   gridPanel={gridEdit && here.mapGrid ? <GridPanel grid={here.mapGrid} region={gridEdit.region} onRegion={region => setGridEdit({ ...gridEdit, region })}
                     onChange={saveGrid} onDone={() => setGridEdit(null)} onCancel={() => { onSetMap({ mapGrid: gridEdit.before }); setGridEdit(null) }} onDetect={redetectGrid} /> : undefined} renamingId={renamingAt === 'row' || renamingAt === 'pin' ? renamingId : null} onRenameEnd={() => setRenamingId(null)}
                   onSave={(l, patch) => void saveLocation(latest(l.id) ?? l, patch)} onMoved={moved} onNewAt={newAt} onNewPlace={newPlace}

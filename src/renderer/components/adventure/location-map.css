@@ -190,6 +190,21 @@
 .map-area.hidden-area:hover { fill: color-mix(in srgb, #808080 24%, transparent); }
 .map-area.selected { fill: color-mix(in srgb, var(--accent) 16%, transparent); stroke: var(--accent); stroke-width: 2.5; stroke-opacity: 1; }
 
+/* Painting squares: every room and block filled in its colour (`--area-<n>`, theme.css; no two touching alike) with a
+   thin outline in it, hidden ones dashed; the selected one outlined in the accent. */
+.location-map.painting .map-area[data-color] { fill: color-mix(in srgb, var(--area-color) 40%, transparent); stroke: var(--area-color); stroke-width: 1.5; stroke-opacity: 0.95; }
+.location-map.painting .map-area.selected[data-color] { stroke: var(--accent); stroke-width: 3; }
+.map-area.area-c0 { --area-color: var(--area-0); }
+.map-area.area-c1 { --area-color: var(--area-1); }
+.map-area.area-c2 { --area-color: var(--area-2); }
+.map-area.area-c3 { --area-color: var(--area-3); }
+.map-area.area-c4 { --area-color: var(--area-4); }
+.map-area.area-c5 { --area-color: var(--area-5); }
+.map-area.area-c6 { --area-color: var(--area-6); }
+.map-area.area-c7 { --area-color: var(--area-7); }
+.map-area.area-c8 { --area-color: var(--area-8); }
+.map-area.area-c9 { --area-color: var(--area-9); }
+
 /* The map's grid, faint, while painting squares or adjusting it (Grid…): the lattice being adjusted stronger; a part of
    the map with a grid of its own outlined. */
 .location-grid-lines { fill: none; stroke: var(--pin-paper, #f3ead6); stroke-width: 1; stroke-opacity: 0.55; }
