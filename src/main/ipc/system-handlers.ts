@@ -58,9 +58,10 @@ async function withMap(scene: SceneState): Promise<SceneState> {
   const place = id ? locations.find(l => l.id === id) : undefined
   if (id && !place) return { mode: scene.mode }
   const map = place ? { name: place.name, imageId: place.mapImageId, sketch: place.mapSketch, rotation: place.mapRotation } : { name: adventure?.name ?? '', imageId: adventure?.mapImageId, rotation: adventure?.mapRotation }
-  // A map whose places have areas shows only the revealed ones' squares (@common/location-areas).
+  // A map whose places or blocks have areas shows only the revealed ones' squares (@common/location-areas).
   const grid = place ? place.mapGrid : adventure?.mapGrid
-  return { ...scene, title: map.name, map: withPlayerAreas(playerMap(locations, pcs, id, map), placesIn(locations, id), map.imageId ? grid : undefined) }
+  const blocks = (place ? place.mapBlocks : adventure?.mapBlocks) ?? []
+  return { ...scene, title: map.name, map: withPlayerAreas(playerMap(locations, pcs, id, map), placesIn(locations, id), map.imageId ? grid : undefined, blocks) }
 }
 
 /** After a location, a PC or the adventure changed: a map shown to players follows (PCs moved, pins revealed or moved). */

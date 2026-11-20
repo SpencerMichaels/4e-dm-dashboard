@@ -70,22 +70,28 @@ describe('squares on a grid', () => {
 describe('withPlayerAreas', () => {
   const map = { title: 'Crypt', imageId: 'crypt.png', pins: [
     { id: 'a', name: 'A', x: 0.05, y: 0.05, pcs: [] },
-    { id: 'p', name: 'Passage', x: 0.35, y: 0.05, pcs: [] },
+    { id: 'p', name: 'Hall', x: 0.35, y: 0.05, pcs: [] },
   ] }
   const g: MapGrid = { size: 10, x: 0, y: 0 }
-  it('sends the grid and only the revealed areas\' squares, masks the map, and drops a passage\'s pin', () => {
+  it('sends the grid and only the revealed areas\' and blocks\' squares, and masks the map', () => {
     const out = withPlayerAreas(map, [
-      { id: 'a', key: '1', revealed: true, area: { squares: ['0: 0..1'] } },
-      { id: 'b', key: '2', area: { squares: ['0: 3'] } },
+      { id: 'a', revealed: true, area: { squares: ['0: 0..1'] } },
+      { id: 'b', area: { squares: ['0: 3'] } },
       { id: 'p', revealed: true, area: { squares: ['0: 5'] } },
-    ], g)
+    ], g, [{ id: 'x1', squares: ['1: 0..1'], revealed: true }, { id: 'x2', squares: ['2: 0'] }])
     expect(out.masked).toBe(true)
     expect(out.grid).toEqual(g)
-    expect(out.areas).toEqual([{ id: 'a', cells: [[0, 0, 0], [1, 0, 0]] }, { id: 'p', cells: [[5, 0, 0]] }])
-    expect(out.pins.map(p => p.id)).toEqual(['a'])
+    expect(out.areas).toEqual([{ id: 'a', cells: [[0, 0, 0], [1, 0, 0]] }, { id: 'p', cells: [[5, 0, 0]] }, { id: 'block:x1', cells: [[0, 1, 0], [1, 1, 0]] }])
+    // Every place keeps its pin (a block has none).
+    expect(out.pins.map(p => p.id)).toEqual(['a', 'p'])
+  })
+  it('masks a map whose only areas are blocks', () => {
+    const out = withPlayerAreas(map, [{ id: 'a', revealed: true }], g, [{ id: 'x2', squares: ['2: 0'] }])
+    expect(out.masked).toBe(true)
+    expect(out.areas).toEqual([])
   })
   it('leaves a map without areas, or without a grid, as it was', () => {
-    expect(withPlayerAreas(map, [{ id: 'a', key: '1', revealed: true }, { id: 'c', key: '3', area: { squares: [], manual: true } }], g)).toBe(map)
-    expect(withPlayerAreas(map, [{ id: 'a', key: '1', revealed: true, area: { squares: ['0: 0'] } }], undefined)).toBe(map)
+    expect(withPlayerAreas(map, [{ id: 'a', revealed: true }, { id: 'c', area: { squares: [], manual: true } }], g)).toBe(map)
+    expect(withPlayerAreas(map, [{ id: 'a', revealed: true, area: { squares: ['0: 0'] } }], undefined)).toBe(map)
   })
 })

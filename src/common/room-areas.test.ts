@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { estimateGrid, findRooms, fitGrid, luminance, type Pt, type RgbaImage, type RoomResult } from './room-areas'
-import { cellAt, cellKey, type Cell } from './map-grid'
+import { cellAt, cellKey, encodeSquares, type Cell } from './map-grid'
+import { blockCells, matchBlocks } from './map-blocks'
 
 
 // Invented battle maps drawn in code: dark rock, light floor with a thin grid, rooms whose walls are the rock left
@@ -98,6 +99,32 @@ describe('findRooms', () => {
     expect(new Set(all).size).toBe(all.length)
   })
 
+  it('gives the floor no pin reached to blocks, and again keeps their Hidden and the DM\'s painted ones', () => {
+    const { img, W, H } = dungeon()
+    const seeds = [{ id: 'A', ...frac(140, 120, W, H) }, { id: 'B', ...frac(460, 120, W, H) }]
+    const res = findRooms(img, { seeds, unkeyed: true })
+    const rooms = [...res.rooms.values()].flatMap(c => (c ?? []).map(cellKey))
+    const blocks = matchBlocks(undefined, res.unkeyed.map(u => u.cells), rooms)
+    expect(blocks).toHaveLength(2)
+    expect(blocks.every(b => !b.revealed && !b.manual)).toBe(true)
+    const owned = [...rooms, ...blocks.flatMap(b => blockCells(b).map(cellKey))]
+    expect(new Set(owned).size).toBe(owned.length)
+    // The DM reveals the corridor A-B and paints the other block's last square as a block of their own.
+    const at = inside(res, W, H)
+    const corridor = blocks.find(b => at(blockCells(b), frac(300, 120, W, H)))!
+    const other = blocks.find(b => b !== corridor)!
+    const painted = { id: 'mine', squares: encodeSquares(blockCells(other).slice(-1)), manual: true }
+    const before = [{ ...corridor, revealed: true }, { ...other, squares: encodeSquares(blockCells(other).slice(0, -1)) }, painted]
+    // Again: the painted block's squares are fixed in the fill, as LocationEditor passes them.
+    const res2 = findRooms(img, { seeds, unkeyed: true, fixed: blockCells(painted) })
+    const again = matchBlocks(before, res2.unkeyed.map(u => u.cells), [...res2.rooms.values()].flatMap(c => (c ?? []).map(cellKey)))
+    expect(again).toHaveLength(3)
+    expect(again.find(b => b.id === corridor.id)?.revealed).toBe(true)
+    expect(again.find(b => b.id === other.id)?.revealed).toBeUndefined()
+    expect(again.find(b => b.id === 'mine')).toEqual(painted)
+    const all = again.flatMap(b => blockCells(b).map(cellKey))
+    expect(new Set(all).size).toBe(all.length)
+  })
   it('works the same on a big map (downscaled for the fill)', () => {
     const { img, W, H } = dungeon(3)
     const res = findRooms(img, { seeds: [{ id: 'A', ...frac(420, 360, W, H) }, { id: 'B', ...frac(1380, 360, W, H) }], unkeyed: true })

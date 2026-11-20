@@ -1,16 +1,17 @@
 // Rooms on a battle map (the Location page's map), as squares of the map's grid (@common/map-grid). Find rooms gives
 // each pinned place the squares of its room (from its pin and its `mapSeeds`, one more for each room its key names) and
-// makes an unkeyed place ("Passage") for each stretch of floor no pin reached (@common/room-areas, run here on the map
-// image's pixels); the first run also finds the map's grid, saved on the place holding the map. The DM fixes what it
-// got wrong by painting squares onto the selected place (painted areas are `manual`: Find rooms again leaves them),
-// adds a room part from a click, or clears a room. Grid… nudges the grid when it was found off. Areas are drawn
-// faintly under the pins (hidden ones dashed, as hidden pins are) as the union of their squares; the grid itself shows
-// only while painting or adjusting it.
+// makes the floor no pin reached the map's blocks (@common/map-blocks: unnamed, not places, on this map alone;
+// @common/room-areas, run here on the map image's pixels); the first run also finds the map's grid, saved on the place
+// holding the map. The DM fixes what it got wrong by painting squares onto the selected place or block, or a new block
+// (painted areas and blocks are `manual`: Find rooms again leaves them), adds a room part from a click, or clears a
+// room; a block becomes a place by Make a place. Grid… nudges the grid when it was found off. Areas and blocks are
+// drawn faintly under the pins (hidden ones dashed, as hidden pins are) as the union of their squares; the grid itself
+// shows only while painting or adjusting it.
 
 import { useMemo, useState } from 'react'
-import type { Location } from '@common/types'
-import { isUnkeyedArea } from '@common/location-areas'
-import { areaCells, cellAt, cellKey, defaultGrid, encodeSquares, hasSquares, latticeOf, loopsPath, nudgeGrid, paintSquares, scaleGrid, squaresOutline, type Cell, type GridLattice, type MapGrid } from '@common/map-grid'
+import type { Location, MapBlock } from '@common/types'
+import { areaCells, cellKey, defaultGrid, encodeSquares, hasSquares, latticeOf, loopsPath, nudgeGrid, paintSquares, scaleGrid, squaresOutline, type Cell, type GridLattice, type MapGrid } from '@common/map-grid'
+import { blockCells, blockKey, mapAreas, matchBlocks, middlePoint, paintMap, placeFromBlock } from '@common/map-blocks'
 import { findRooms, fitGrid, type RgbaImage, type Seed } from '@common/room-areas'
 import { generateId } from '@common/utils/id'
 import { useAdventureStore } from '../../stores/adventure-store'
@@ -52,60 +53,49 @@ const sameSquares = (a: string[] | undefined, b: string[] | undefined) => JSON.s
 /** A place's seeds: its pin and its extra points. */
 const seedsOf = (p: Location): Seed[] => p.mapPos ? [p.mapPos, ...(p.mapSeeds ?? [])].map(s => ({ id: p.id, x: s.x, y: s.y })) : []
 
+/** The map's blocks and how to save them (on the place holding the map, or the adventure at the top level). */
+export interface Blocks { list: MapBlock[]; save: (blocks: MapBlock[]) => void }
+
 /**
  * Find rooms on a map: each pinned place not painted or cleared by the DM gets the squares of its room (or loses its
- * area when none is found), and each stretch of floor left becomes an unkeyed place, hidden from players: the passage
- * found there before when its point is on it (its name, notes and Hidden kept), else a new one. A passage found before
- * and not now keeps its squares. The map's grid is the one saved, else the one found (then saved by `saveGrid`).
- * The number of areas found; null when no grid shows (the DM sets one with Grid…).
+ * area when none is found), and the floor left becomes the map's blocks (@common/map-blocks `matchBlocks`: a block
+ * found again keeps its Hidden; the DM's painted blocks stay as they are, their squares fixed in the fill). The map's
+ * grid is the one saved, else the one found (then saved by `saveGrid`). The number of rooms and blocks found; null
+ * when no grid shows (the DM sets one with Grid…).
  */
-export async function findRoomsOnMap(parentId: string | undefined, mapImageId: string, places: readonly Location[], grid: MapGrid | undefined, saveGrid: (grid: MapGrid) => void): Promise<number | null> {
+export async function findRoomsOnMap(mapImageId: string, places: readonly Location[], grid: MapGrid | undefined, blocks: Blocks, saveGrid: (grid: MapGrid) => void): Promise<number | null> {
   const { img, k } = await mapPixels(mapImageId)
   const kept = places.filter(p => p.area?.manual)
-  // Passages found before are matched to the floor found now, not filled from (their points may sit by a doorway).
-  const passage = (p: Location) => isUnkeyedArea(p) && !p.area?.manual
   const res = findRooms(img, {
     // A cleared place's pin still holds its room against the others (its result is dropped).
-    seeds: places.filter(p => !passage(p) && !(p.area?.manual && hasSquares(p))).flatMap(seedsOf),
-    fixed: kept.flatMap(areaCells),
+    seeds: places.filter(p => !(p.area?.manual && hasSquares(p))).flatMap(seedsOf),
+    fixed: [...kept.flatMap(areaCells), ...blocks.list.filter(b => b.manual).flatMap(blockCells)],
     unkeyed: true,
     ...(grid && { grid: scaleGrid(grid, k) }),
   })
   if (!res.grid) return null
-  const mapGrid = grid ?? scaleGrid(res.grid, 1 / k)
-  if (!grid) saveGrid(mapGrid)
+  if (!grid) saveGrid(scaleGrid(res.grid, 1 / k))
   const saves: Promise<unknown>[] = []
-  let found = res.unkeyed.length
+  let found = 0
+  const rooms: string[] = kept.flatMap(p => areaCells(p).map(cellKey))
   for (const p of places) {
-    if (!p.mapPos || p.area?.manual || passage(p)) continue
+    if (!p.mapPos || p.area?.manual) continue
     const cells = res.rooms.get(p.id) ?? null
-    if (cells) found++
+    if (cells) { found++; rooms.push(...cells.map(cellKey)) }
     const squares = cells ? encodeSquares(cells) : undefined
     if (sameSquares(p.area?.squares, squares)) continue
     const { area: _, ...rest } = latest(p)
     saves.push(save(squares ? { ...rest, area: { squares } } : rest))
   }
-  const before = places.filter(passage)
-  const matched = new Set<string>()
-  const size = await imageSize(mapImageId)
-  for (const u of res.unkeyed) {
-    const at = new Set(u.cells.map(cellKey))
-    const old = before.find(p => !matched.has(p.id) && !!p.mapPos && !!size && at.has(cellKey(cellAt(mapGrid, { x: p.mapPos.x * size.w, y: p.mapPos.y * size.h }))))
-    const squares = encodeSquares(u.cells)
-    if (old) {
-      matched.add(old.id)
-      if (!sameSquares(old.area?.squares, squares)) saves.push(save({ ...latest(old), area: { squares } }))
-      continue
-    }
-    const t = now()
-    saves.push(save({ id: generateId(), name: 'Passage', description: '', tags: [], createdAt: t, updatedAt: t, ...(parentId && { parentId }), mapPos: u.at, area: { squares } }))
-  }
+  const next = matchBlocks(blocks.list, res.unkeyed.map(u => u.cells), rooms)
+  found += next.filter(b => !b.manual).length
+  if (JSON.stringify(next) !== JSON.stringify(blocks.list)) blocks.save(next)
   await Promise.all(saves)
   return found
 }
 
 /** A map image's own size (its pixels), as the page shows it. */
-async function imageSize(imageId: string): Promise<{ w: number; h: number } | null> {
+export async function imageSize(imageId: string): Promise<{ w: number; h: number } | null> {
   const url = await window.api.image.get(imageId)
   if (!url) return null
   const img = new Image()
@@ -116,14 +106,15 @@ async function imageSize(imageId: string): Promise<{ w: number; h: number } | nu
 
 /**
  * Add a room part from a point (a place whose key names another room): the point is kept as one of its seeds, and the
- * room there filled into its squares, the others' squares kept as they are. False when no room was found there.
+ * room there filled into its squares, the other places' squares and the DM's blocks kept as they are (a block Find
+ * rooms made gives up the squares the room takes). False when no room was found there.
  */
-export async function addRoomPart(mapImageId: string, place: Location, at: { x: number; y: number }, places: readonly Location[], grid: MapGrid | undefined, saveGrid: (grid: MapGrid) => void): Promise<boolean> {
+export async function addRoomPart(mapImageId: string, place: Location, at: { x: number; y: number }, places: readonly Location[], grid: MapGrid | undefined, blocks: Blocks, saveGrid: (grid: MapGrid) => void): Promise<boolean> {
   const { img, k } = await mapPixels(mapImageId)
   const others = places.filter(p => p.id !== place.id)
   const res = findRooms(img, {
     seeds: [{ id: place.id, ...at }, ...others.filter(p => !hasSquares(p)).flatMap(seedsOf)],
-    fixed: places.flatMap(areaCells),
+    fixed: [...places.flatMap(areaCells), ...blocks.list.filter(b => b.manual).flatMap(blockCells)],
     ...(grid && { grid: scaleGrid(grid, k) }),
   })
   const cells = res.rooms.get(place.id)
@@ -131,6 +122,8 @@ export async function addRoomPart(mapImageId: string, place: Location, at: { x: 
   if (!grid) saveGrid(scaleGrid(res.grid, 1 / k))
   const l = latest(place)
   const squares = encodeSquares([...areaCells(l), ...cells])
+  const taken = paintMap([], blocks.list, place.id, cells, true)
+  if (taken.blocks) blocks.save(taken.blocks)
   await save({ ...l, mapSeeds: [...(l.mapSeeds ?? []), at], area: { ...l.area, squares } })
   return true
 }
@@ -138,80 +131,142 @@ export async function addRoomPart(mapImageId: string, place: Location, at: { x: 
 /** Clear a place's room: kept cleared (Find rooms again leaves it so). */
 export const clearRoom = (place: Location) => save({ ...latest(place), area: { squares: [], manual: true } })
 
-/** A passage Find rooms made and the DM never touched: painted away entirely, it goes. */
-const untouchedPassage = (l: Location) => isUnkeyedArea(l) && l.name === 'Passage' && !l.description?.trim()
+/** What a paint (or a block's deletion) changed, as it was: for Ctrl+Z (`undoPaint`). */
+export interface PaintUndo { places: Location[]; blocks: MapBlock[] | null }
 
 /**
- * Paint squares onto a place (`add`), taking them from the other places on the map, or take them from it. The place's
- * area becomes the DM's (`manual`). A passage Find rooms made left with no squares goes. What it was before, for
- * Ctrl+Z (`undoPaint`).
+ * Paint squares onto a place or a block (`target`: a place's id, or @common/map-blocks `blockKey`, a new block when no
+ * block has its id), taking them from the other rooms and blocks on the map (`add`), or take them off it. The place's
+ * area or the block becomes the DM's (`manual`); a block left with no squares goes. What it was before, for Ctrl+Z.
  */
-export async function paintOnMap(place: Location, cells: readonly Cell[], add: boolean, places: readonly Location[]): Promise<Location[]> {
-  const areas = new Map(places.map(p => [p.id, areaCells(latest(p))]))
-  const { changed } = paintSquares(areas, place.id, cells, add)
+export async function paintOnMap(target: string, cells: readonly Cell[], add: boolean, places: readonly Location[], blocks: Blocks): Promise<PaintUndo> {
+  const now_ = places.map(latest)
+  const out = paintMap(now_, blocks.list, target, cells, add)
   const before: Location[] = []
   const work: Promise<unknown>[] = []
-  for (const [id, next] of changed) {
-    const l = latest(places.find(p => p.id === id)!)
+  for (const [id, next] of out.places) {
+    const l = now_.find(p => p.id === id)!
     before.push(l)
-    if (!next.length && id !== place.id && untouchedPassage(l)) { work.push(window.api.entity.delete('location', id)); continue }
-    work.push(save({ ...l, area: { squares: encodeSquares(next), ...((id === place.id || l.area?.manual || !next.length) && { manual: true }) } }))
+    work.push(save({ ...l, area: { squares: encodeSquares(next), ...((id === target || l.area?.manual || !next.length) && { manual: true }) } }))
   }
+  if (out.blocks) blocks.save(out.blocks)
   await Promise.all(work)
-  return before
+  return { places: before, blocks: out.blocks ? blocks.list : null }
 }
 
-/** Puts back the places as they were before a paint (a deleted passage is made again). */
-export async function undoPaint(before: readonly Location[]) {
+/** Puts back the places and blocks as they were before a paint. */
+export async function undoPaint(before: PaintUndo, blocks: Blocks) {
   const { locations } = useAdventureStore.getState()
-  await Promise.all(before.map(b => {
+  if (before.blocks) blocks.save(before.blocks)
+  await Promise.all(before.places.map(b => {
     const now_ = locations.find(l => l.id === b.id)
     const { area: _, ...rest } = now_ ?? b
     return save(b.area ? { ...rest, area: b.area } : rest)
   }))
 }
 
+/**
+ * Make a place of a block (the deliberate step when a hallway becomes interesting): an unkeyed place in `parentId`
+ * with the block's squares as its area and its Hidden, its pin at its middle square; the block goes. The new place.
+ */
+export async function blockToPlace(block: MapBlock, parentId: string | undefined, mapImageId: string, grid: MapGrid, blocks: Blocks): Promise<Location> {
+  const size = await imageSize(mapImageId)
+  const at = size ? middlePoint(grid, blockCells(block), size.w, size.h) : null
+  const t = now()
+  const l: Location = { id: generateId(), name: 'New Location', description: '', tags: [], createdAt: t, updatedAt: t, ...(parentId && { parentId }), ...(at && { mapPos: at }), ...placeFromBlock(block) }
+  await window.api.entity.save('location', l as unknown as Record<string, unknown>)
+  blocks.save(blocks.list.filter(b => b.id !== block.id))
+  return l
+}
+
+/**
+ * A block selected on the map, in the right pane: its size in squares, Hidden (the eye), Make a place, Delete block.
+ * It has no name or notes: it is floor no place has.
+ */
+export function BlockPane({ block, onHidden, onPlace, onDelete }: { block: MapBlock; onHidden: () => void; onPlace: () => void; onDelete: () => void }) {
+  const n = blockCells(block).length
+  const hiddenTitle = block.revealed ? 'Shown to players' : 'Hidden from players'
+  return (
+    <div className="stat-block-4e location-block-pane" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
+      <div className="sb-header" style={{ gap: 6 }}>
+        <span className="sb-name" title="Floor no place has, on this map alone">Block</span>
+        <span className="sb-header-actions" style={{ marginLeft: 2 }}>
+          <button className="sb-icon-btn location-block-hidden" aria-pressed={!block.revealed} aria-label={hiddenTitle} title={hiddenTitle} onClick={onHidden}>
+            <Icon name={block.revealed ? 'eye' : 'eye-off'} /></button>
+        </span>
+      </div>
+      <div className="location-block-size" style={{ padding: 'var(--space-2) var(--space-3)' }}>{n} {n === 1 ? 'square' : 'squares'}{block.manual ? ', painted' : ''}</div>
+      <div className="location-adds" style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)', padding: '0 var(--space-3) var(--space-3)' }}>
+        <button className="btn btn-sm location-block-place" onClick={onPlace} title="A place of its own, with these squares: name it, give it notes, an encounter…">Make a place</button>
+        <button className="btn btn-sm location-block-delete" onClick={onDelete} title="Remove the block from the map (Del)">Delete block</button>
+      </div>
+    </div>
+  )
+}
+
 /** The map drawn in image pixels: its natural size and the SVG transform onto the box (`imageMatrix`). */
 export interface ImageFrame { w: number; h: number; matrix: string }
 
 /**
- * The areas of a map's places, under its connections and pins: each the union of its squares, faint, revealed ones
- * solid, hidden ones dashed and grey (as hidden pins are), the selected one in the accent; `preview` shows a stroke
- * being painted. Click selects its place, double click opens it, right click opens its menu.
+ * The areas of a map's places and its blocks, under its connections and pins: each the union of its squares, faint,
+ * revealed ones solid, hidden ones dashed and grey (as hidden pins are), the selected one in the accent; `preview` shows
+ * a stroke being painted. Click selects its place or block, double click opens a place, right click opens its menu.
  */
-export function AreaLayer({ places, grid, frame, selectedId, panned, passive, preview, onSelect, onOpen, onMenu }: {
+export function AreaLayer({ places, blocks, grid, frame, selectedId, selectedBlock, panned, passive, preview, onSelect, onOpen, onMenu, onSelectBlock, onBlockMenu }: {
   places: readonly Location[]
+  /** The map's blocks (floor no place has). */
+  blocks: readonly MapBlock[]
   grid: MapGrid | undefined
   frame: ImageFrame
   selectedId: string | null
+  selectedBlock: string | null
   panned: { current: boolean }
   /** Move pin, painting or adding a room part: the map takes the clicks. */
   passive: boolean
-  /** Squares as they will be once a stroke being painted is done, by place. */
+  /** Squares as they will be once a stroke being painted is done, by place id or `blockKey` (a new block's too). */
   preview?: ReadonlyMap<string, readonly Cell[]> | null
   onSelect: (id: string) => void
   onOpen: (id: string) => void
   onMenu: (id: string, x: number, y: number) => void
+  onSelectBlock: (id: string) => void
+  onBlockMenu: (id: string, x: number, y: number) => void
 }) {
+  type Shape = { key: string; place?: Location; block?: MapBlock; revealed: boolean; selected: boolean; d: string }
   const shapes = useMemo(() => {
     if (!grid) return []
-    return places.flatMap(p => {
-      const cells = preview?.get(p.id) ?? areaCells(p)
-      if (!cells.length) return []
-      return [{ place: p, d: loopsPath(squaresOutline(grid, cells)) }]
-    }).sort((a, b) => Number(a.place.id === selectedId) - Number(b.place.id === selectedId))
-  }, [places, grid, preview, selectedId])
+    const out: Shape[] = []
+    const add = (key: string, cells: readonly Cell[], s: Omit<Shape, 'key' | 'd'>) => { if (cells.length) out.push({ key, d: loopsPath(squaresOutline(grid, cells)), ...s }) }
+    for (const p of places) add(p.id, preview?.get(p.id) ?? areaCells(p), { place: p, revealed: !!p.revealed, selected: selectedId === p.id })
+    const seen = new Set<string>()
+    for (const b of blocks) {
+      const key = blockKey(b.id)
+      seen.add(key)
+      add(key, preview?.get(key) ?? blockCells(b), { block: b, revealed: !!b.revealed, selected: selectedBlock === b.id })
+    }
+    // A new block being painted.
+    for (const [key, cells] of preview ?? []) if (key.startsWith('block:') && !seen.has(key)) add(key, cells, { revealed: false, selected: true })
+    return out.sort((a, b) => Number(a.selected) - Number(b.selected))
+  }, [places, blocks, grid, preview, selectedId, selectedBlock])
   if (!shapes.length) return null
+  const handlers = (s: Shape) => s.place ? {
+    'data-id': s.place.id,
+    onClick: (e: React.MouseEvent) => { if (passive) return; e.stopPropagation(); if (panned.current) { panned.current = false; return } onSelect(s.place!.id) },
+    onDoubleClick: (e: React.MouseEvent) => { if (passive) return; e.stopPropagation(); onOpen(s.place!.id) },
+    onContextMenu: (e: React.MouseEvent) => { if (passive) return; e.preventDefault(); e.stopPropagation(); onMenu(s.place!.id, e.clientX, e.clientY) },
+  } : s.block ? {
+    'data-block': s.block.id,
+    onClick: (e: React.MouseEvent) => { if (passive) return; e.stopPropagation(); if (panned.current) { panned.current = false; return } onSelectBlock(s.block!.id) },
+    // A block has no page: a double click does nothing (not a new place there either).
+    onDoubleClick: (e: React.MouseEvent) => { e.stopPropagation() },
+    onContextMenu: (e: React.MouseEvent) => { if (passive) return; e.preventDefault(); e.stopPropagation(); onBlockMenu(s.block!.id, e.clientX, e.clientY) },
+  } : {}
   return (
     <svg className="location-areas" aria-hidden style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }}>
       <g transform={frame.matrix}>
-        {shapes.map(({ place: p, d }) => (
-          <path key={p.id} data-id={p.id} d={d} fillRule="evenodd" vectorEffect="non-scaling-stroke"
-            className={`map-area${p.revealed ? '' : ' hidden-area'}${selectedId === p.id ? ' selected' : ''}`}
-            onClick={e => { if (passive) return; e.stopPropagation(); if (panned.current) { panned.current = false; return } onSelect(p.id) }}
-            onDoubleClick={e => { if (passive) return; e.stopPropagation(); onOpen(p.id) }}
-            onContextMenu={e => { if (passive) return; e.preventDefault(); e.stopPropagation(); onMenu(p.id, e.clientX, e.clientY) }}>
-            <title>{`${p.name || 'Unnamed location'}${p.revealed ? '' : ' (hidden from players)'}`}</title>
+        {shapes.map(s => (
+          <path key={s.key} d={s.d} fillRule="evenodd" vectorEffect="non-scaling-stroke" {...handlers(s)}
+            className={`map-area${s.place ? '' : ' map-block'}${s.revealed ? '' : ' hidden-area'}${s.selected ? ' selected' : ''}`}>
+            <title>{`${s.place ? s.place.name || 'Unnamed location' : 'Block'}${s.revealed ? '' : ' (hidden from players)'}`}</title>
           </path>
         ))}
       </g>
@@ -259,12 +314,10 @@ export function SeedMarks({ place, frame }: { place: Location | undefined; frame
   )
 }
 
-/** The squares a paint stroke would leave each place (for the preview), or null. */
-export function paintPreview(places: readonly Location[], target: string | null, stroke: readonly Cell[], add: boolean): Map<string, Cell[]> | null {
+/** The squares a paint stroke would leave each place and block (for the preview), or null. */
+export function paintPreview(places: readonly Location[], blocks: readonly MapBlock[], target: string | null, stroke: readonly Cell[], add: boolean): Map<string, Cell[]> | null {
   if (!target || !stroke.length) return null
-  const areas = new Map(places.map(p => [p.id, areaCells(p)]))
-  const { changed } = paintSquares(areas, target, stroke, add)
-  return changed
+  return paintSquares(mapAreas(places, blocks), target, stroke, add).changed
 }
 
 /**

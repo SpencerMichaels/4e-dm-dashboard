@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest'
+import { blockKey, matchBlocks, middlePoint, paintMap, placeFromBlock } from './map-blocks'
+import { cellKey, decodeSquares, encodeSquares, type Cell } from './map-grid'
+
+const row = (r: number, c0: number, c1: number): Cell[] => Array.from({ length: c1 - c0 + 1 }, (_, i) => [c0 + i, r, 0])
+const keys = (squares: string[] | undefined) => decodeSquares(squares).map(cellKey).sort()
+
+describe('matchBlocks', () => {
+  it('keeps a block\'s id and Hidden where the floor overlaps it most; new floor is a new hidden block; floor no longer found goes', () => {
+    const before = [
+      { id: 'hall', squares: encodeSquares(row(0, 0, 5)), revealed: true },
+      { id: 'gone', squares: encodeSquares(row(9, 0, 1)), revealed: true },
+    ]
+    const out = matchBlocks(before, [row(0, 1, 6), row(4, 0, 2)])
+    expect(out).toHaveLength(2)
+    expect(out[0]).toEqual({ id: 'hall', squares: encodeSquares(row(0, 1, 6)), revealed: true })
+    expect(out[1].id).not.toBe('gone')
+    expect(out[1].revealed).toBeUndefined()
+    expect(keys(out[1].squares)).toEqual(row(4, 0, 2).map(cellKey).sort())
+  })
+
+  it('one old block goes to the piece overlapping it most (a hall found split keeps its Hidden on its larger part)', () => {
+    const out = matchBlocks([{ id: 'hall', squares: encodeSquares(row(0, 0, 9)), revealed: true }], [row(0, 0, 1), row(0, 3, 9)])
+    expect(out.find(b => b.id === 'hall')?.squares).toEqual(encodeSquares(row(0, 3, 9)))
+    expect(out.filter(b => b.revealed)).toHaveLength(1)
+  })
+
+  it('leaves the DM\'s blocks as they are; no square is a room\'s and a block\'s, or two blocks\'', () => {
+    const mine = { id: 'mine', squares: encodeSquares(row(2, 0, 3)), manual: true }
+    const out = matchBlocks([mine], [row(2, 2, 6), row(3, 0, 2)], [cellKey([0, 3, 0])])
+    expect(out[0]).toBe(mine)
+    expect(keys(out[1].squares)).toEqual(row(2, 4, 6).map(cellKey).sort())
+    expect(keys(out[2].squares)).toEqual(row(3, 1, 2).map(cellKey).sort())
+  })
+})
+
+describe('paintMap', () => {
+  const places = [{ id: 'r1', area: { squares: encodeSquares(row(0, 0, 3)) } }]
+  const blocks = [{ id: 'b1', squares: encodeSquares(row(1, 0, 3)) }, { id: 'b2', squares: encodeSquares(row(2, 0, 0)), revealed: true }]
+
+  it('paints a block: it takes the squares from a room and becomes the DM\'s', () => {
+    const out = paintMap(places, blocks, blockKey('b1'), row(0, 2, 3), true)
+    expect(keys(out.places.get('r1')!.length ? encodeSquares(out.places.get('r1')!) : [])).toEqual(row(0, 0, 1).map(cellKey).sort())
+    expect(out.blocks).toHaveLength(2)
+    expect(out.blocks![0]).toMatchObject({ id: 'b1', manual: true })
+    expect(keys(out.blocks![0].squares)).toEqual([...row(0, 2, 3), ...row(1, 0, 3)].map(cellKey).sort())
+    expect(out.blocks![1]).toBe(blocks[1])
+  })
+
+  it('painting a room takes squares from blocks; a block left with none goes', () => {
+    const out = paintMap(places, blocks, 'r1', [[0, 2, 0], [0, 1, 0]], true)
+    expect(out.places.get('r1')).toHaveLength(6)
+    expect(out.blocks!.map(b => b.id)).toEqual(['b1'])
+    expect(out.blocks![0].manual).toBeUndefined()
+    expect(keys(out.blocks![0].squares)).toEqual(row(1, 1, 3).map(cellKey).sort())
+  })
+
+  it('a new block from a stroke (its id not yet on the map), the DM\'s; taking squares off a block', () => {
+    const out = paintMap(places, blocks, blockKey('new1'), [[5, 5, 0], [0, 1, 0]], true)
+    expect(out.blocks!.map(b => b.id)).toEqual(['b1', 'b2', 'new1'])
+    expect(out.blocks![2]).toMatchObject({ id: 'new1', manual: true })
+    expect(keys(out.blocks![2].squares)).toEqual([cellKey([0, 1, 0]), cellKey([5, 5, 0])].sort())
+    const off = paintMap(places, blocks, blockKey('b2'), [[0, 2, 0]], false)
+    expect(off.blocks!.map(b => b.id)).toEqual(['b1'])
+    expect(off.places.size).toBe(0)
+    // Nothing changes: null.
+    expect(paintMap(places, blocks, blockKey('new2'), [[9, 9, 0]], false).blocks).toBeNull()
+  })
+})
+
+describe('Make a place', () => {
+  it('gives the place the block\'s squares and Hidden, and a point at its middle square', () => {
+    expect(placeFromBlock({ id: 'b', squares: ['0: 1..3'], revealed: true, manual: true })).toEqual({ area: { squares: ['0: 1..3'], manual: true }, revealed: true })
+    expect(placeFromBlock({ id: 'b', squares: ['0: 1..3'] })).toEqual({ area: { squares: ['0: 1..3'] } })
+    expect(middlePoint({ size: 10, x: 0, y: 0 }, row(0, 1, 3), 100, 50)).toEqual({ x: 0.25, y: 0.1 })
+    expect(middlePoint({ size: 10, x: 0, y: 0 }, [], 100, 50)).toBeNull()
+  })
+})

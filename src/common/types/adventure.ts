@@ -16,6 +16,10 @@ export interface Adventure {
   mapRotation?: number
   /** Its map's grid, like a location's `mapGrid`. */
   mapGrid?: MapGrid
+  /** Its map's blocks, like a location's `mapBlocks`. */
+  mapBlocks?: MapBlock[]
+  /** 1 since the passages Find rooms made became map blocks (legacy-passages.ts, 2026-11-20). */
+  mapVersion?: number
   /** Its first level, where the story starts unless a level mark says otherwise (@common/story-levels). */
   startLevel?: number
   /** The party size it's designed for (information only: the session's party is the active PCs). */
@@ -83,6 +87,11 @@ export interface Location {
   mapRotation?: number
   /** Its map's grid (a battle map's squares): found by Find rooms, adjusted by the DM (Grid…); its places' areas are squares of it (@common/map-grid). */
   mapGrid?: MapGrid
+  /**
+   * Floor on its map that is no place's (a corridor, a hall no key names): blocks of its grid's squares, unnamed, shown
+   * on that map alone (@common/map-blocks). Find rooms makes them; the DM paints them, reveals them, or makes one a place.
+   */
+  mapBlocks?: MapBlock[]
   /** Its pin on the map of the place holding it (the adventure's map at the top level), 0-1 of its width and height; none: not on it. */
   mapPos?: { x: number; y: number }
   /**
@@ -107,12 +116,26 @@ export interface Location {
 /**
  * A place's area on its parent's map image: squares of that map's grid (`mapGrid`), a row to a string ("4: 3..9, 12";
  * @common/map-grid `encodeSquares`). A square belongs to one place at most; a place's squares may be in several pieces.
- * An unkeyed place with some is a passage Find rooms made for floor no pin reached (@common/location-areas).
  */
 export interface LocationArea {
   /** Its squares; none when the DM cleared it (`manual` keeps Find rooms again from finding it again). */
   squares: string[]
   /** Set by the DM (painted, cleared): Find rooms again leaves it as it is. */
+  manual?: boolean
+}
+
+/**
+ * A block of floor on a map (`Location.mapBlocks`, `Adventure.mapBlocks`): squares of that map's grid no place has, as
+ * Find rooms found them or the DM painted them. Not a place: no name, no notes; it shows on its map and nowhere else.
+ */
+export interface MapBlock {
+  /** Short, to tell it apart on its map (selection, Find rooms again); unique on its map. */
+  id: string
+  /** Its squares, encoded as a place's (`LocationArea.squares`). */
+  squares: string[]
+  /** Shown to players (the Player window's map shows its squares). */
+  revealed?: boolean
+  /** Set by the DM (painted): Find rooms again leaves it as it is. */
   manual?: boolean
 }
 
