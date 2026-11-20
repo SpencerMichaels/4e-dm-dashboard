@@ -68,8 +68,10 @@ export interface Quest {
   id: string
   name: string
   kind: QuestKind
-  /** Its Part, whose level is the quest's (and its level frame). */
-  partId: string
+  /** Its Part, whose entry level is the quest's when it is on no event (@common/story-levels). */
+  partId?: string
+  /** Its event (a story award): it takes the event's level. */
+  eventId?: string
   /** The party has completed it. */
   done?: boolean
   notes?: string

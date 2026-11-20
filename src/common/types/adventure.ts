@@ -27,6 +27,8 @@ export interface Arc {
   notes?: string
   /** Its place among the arcs (sorted; the values need not be contiguous). */
   order: number
+  /** The level-up that ends it (the next Arc starts there); none: open-ended, the next starts at the level in effect. */
+  endLevel?: number
   createdAt: string
   updatedAt: string
 }
@@ -44,6 +46,8 @@ export interface Part {
   notes?: string
   /** Its place in the order (sorted; the values need not be contiguous). */
   order: number
+  /** "Level N from here": its entry level (@common/story-levels). */
+  levelMark?: number
   /** How its level's treasure is budgeted (was a level plan, `levels/<n>.json`). */
   treasure?: PartTreasure
   createdAt: string
@@ -65,8 +69,10 @@ export interface Location {
   imageId?: string          // Reference to uploaded image
   sceneImageId?: string     // Background for the player screen and the location page's banner
   parentId?: string         // The place holding it (a town's building, a crypt's room); none at the top level
-  /** Its Part (the story's level it belongs to); the places inside it take the same one unless they name their own (`effectivePart`). */
+  /** Its Part; the places inside it take the same one unless they name their own (`effectivePart`). */
   partId?: string
+  /** "Level N from here": the level of it and the places inside it (@common/story-levels). */
+  levelMark?: number
   traps?: TrapRef[]         // Traps and hazards here, the location's own
   /** Its map, seen from above (apart from its banner `sceneImageId`): the places directly in it are pins on it. */
   mapImageId?: string
@@ -141,6 +147,8 @@ export interface StoryEvent {
   pos?: { x: number; y: number }
   /** Traps and hazards in it (as a location's); they join its encounter's combat hidden. */
   traps?: TrapRef[]
+  /** "Level N from here": the level of it and the events after it in its Part's storyline (@common/story-levels). */
+  levelMark?: number
   createdAt: string
   updatedAt: string
 }

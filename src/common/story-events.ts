@@ -7,18 +7,10 @@
 import type { EventLink, Location, PlayerCharacter, StoryEvent } from './types'
 import { orderedParts, type PartInfo, type Story } from './story'
 import { partyLocation } from './location-map'
-
-type Numbered = Pick<StoryEvent, 'number'>
-
-/** A number's leading integer ("2a" is 2; none: Infinity, after every numbered event). */
-const numberValue = (n: string | undefined) => { const v = parseInt(n ?? '', 10); return isNaN(v) ? Infinity : v }
+import { byNumber } from './story-levels'
 
 /** Storyline order within a Part: by number ("2" < "2a" < "10"), then by name. */
-export function byNumber<E extends Numbered & Pick<StoryEvent, 'name'>>(a: E, b: E): number {
-  return numberValue(a.number) - numberValue(b.number)
-    || (a.number ?? '').localeCompare(b.number ?? '', 'en', { numeric: true })
-    || a.name.localeCompare(b.name, 'en', { numeric: true })
-}
+export { byNumber }
 
 /** The number after the highest plain number among the Part's events ("1" for none). `partId` undefined: the "No part" events. */
 export function nextEventNumber(events: readonly Pick<StoryEvent, 'partId' | 'number'>[], partId: string | undefined): string {
