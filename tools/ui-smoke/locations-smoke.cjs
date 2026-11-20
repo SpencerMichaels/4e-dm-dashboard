@@ -684,7 +684,8 @@ app.whenReady().then(async () => {
     await js(t => window.api.entity.save('treasure', t), { id: 'chapel-cup', money: { text: 'a silver cup', gp: 75 }, locationId: 'chapel', createdAt: now, updatedAt: now })
     await js(c => window.api.entity.save('connection', c), { id: 'chapel-lane', a: 'chapel', b: 'market', label: 'Lane', createdAt: now, updatedAt: now })
     await js(() => document.querySelector('.location-map .map-pin[data-id="chapel"]').click())
-    await until(() => ['encounter', 'treasure', 'pcs', 'connected', 'inside'].every(k => document.querySelector('.location-summary .location-fact-' + k)), 'every fact of the chapel')
+    // The encounter's line fills in from main (its contents): wait for its creatures too.
+    await until(() => ['encounter', 'treasure', 'pcs', 'connected', 'inside'].every(k => document.querySelector('.location-summary .location-fact-' + k)) && document.querySelector('.location-summary .location-fact-encounter .location-fact-text')?.textContent.includes('×'), 'every fact of the chapel')
     const chapelFacts = await js(() => ({
       lines: [...document.querySelectorAll('.location-summary .location-fact')].map(l => `${l.querySelector('.location-fact-icon svg').getAttribute('aria-label')}: ${l.querySelector('.location-fact-text').textContent}`).join(' | '),
       level: document.querySelector('.location-summary .sb-header .location-encounter-level')?.textContent,
