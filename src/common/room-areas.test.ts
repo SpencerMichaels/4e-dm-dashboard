@@ -707,3 +707,46 @@ describe('findRooms: a room inside a hallway', () => {
     expect(bad).toEqual([])
   }, 30_000)
 })
+
+// After the maps of two other books (2026-11-20): rock between a cellar's corridors near the floor's colour behind faint
+// walls, and two pins in one open room where one pin's part came out a piece of its own.
+
+describe('findRooms: rock on the grid, two pins in one room', () => {
+  it('never takes the rock a corridor goes round, its colour near the floor\'s and its walls faint', () => {
+    // A corridor a square wide round a block of rock 4 squares across (the Plague House cellar): brown rock a little
+    // darker than the grey floor, walls a faint outline 2px wide the floor's tolerance takes for floor, the grid on the
+    // floor only.
+    const S = 40, W = 14 * S, H = 12 * S
+    const c = colorCanvas(W, H, 3)
+    c.floor([0, 0, W, H], [95, 72, 55])
+    const loop = ([[4, 3, 6, 1], [4, 8, 6, 1], [4, 3, 1, 6], [9, 3, 1, 6]] as Rect[]).map(r => r.map(n => n * S) as Rect)
+    for (const [x, y, w, h] of loop) c.fill([x - 2, y - 2, w + 4, h + 4], [62, 56, 50])
+    for (const r of loop) { c.floor(r, [132, 126, 118]); c.grid(r, S, [100, 96, 92]) }
+    const res = findRooms(c.img, { seeds: [{ id: 'A', ...frac(4.5 * S, 5.5 * S, W, H) }], unkeyed: true, grid: { size: S, x: 0, y: 0 } })
+    const A = keys(res.rooms.get('A'))
+    for (const k of [...block(4, 3, 9, 3), ...block(4, 8, 9, 8), ...block(4, 4, 4, 7), ...block(9, 4, 9, 7)]) expect(A.has(k), k).toBe(true)
+    // Of the rock inside, its corners at most (two walls drawn on their edges read as the grid).
+    const rock = block(5, 4, 8, 7).filter(k => A.has(k))
+    expect(rock.length).toBeLessThanOrEqual(4)
+    for (const k of block(6, 4, 7, 7)) expect(A.has(k), k).toBe(false)
+  })
+
+  it('splits a room between two pins when one pin\'s part came out as a piece the other\'s room took', () => {
+    // Hall A (5 x 4 squares) open to a bay B (4 x 1.4) east of it; a slit from the bay to a room too big for an area
+    // (`maxFraction`), so the bay's own fill is refused, and the bay, cut off at the slit, is a dead end open to A
+    // alone, which takes it (Harrowstone's guard post and mess hall).
+    const S = 40, W = 16 * S, H = 10 * S
+    const c = colorCanvas(W, H, 5)
+    c.fill([0, 0, W, H], [40, 40, 40])
+    const rects: Rect[] = [[2 * S, 2 * S, 5 * S, 4 * S], [7 * S, Math.round(3.3 * S), 4 * S, Math.round(1.4 * S)], [11 * S, Math.round(3.8 * S), S, Math.round(0.4 * S)], [12 * S, Math.round(0.5 * S), 3 * S, 9 * S]]
+    for (const r of rects) { c.floor(r, [228, 228, 228]); c.grid(r, S, [160, 160, 160]) }
+    const a = frac(4.5 * S, 4 * S, W, H), b = frac(9 * S, 4 * S, W, H)
+    const res = findRooms(c.img, { seeds: [{ id: 'A', ...a }, { id: 'B', ...b }], unkeyed: true, maxFraction: 0.15, grid: { size: S, x: 0, y: 0 } })
+    const at = inside(res, W, H)
+    expect(at(res.rooms.get('A'), a)).toBe(true)
+    expect(at(res.rooms.get('B'), b)).toBe(true)
+    const A = keys(res.rooms.get('A'))
+    for (const k of keys(res.rooms.get('B'))) expect(A.has(k), k).toBe(false)
+    for (const k of block(2, 2, 6, 5)) expect(A.has(k), k).toBe(true)
+  })
+})

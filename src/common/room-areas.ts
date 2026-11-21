@@ -91,6 +91,8 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
   const ruled = grid ? griddedAt(lum0, W0, H0, grid, W, H) : null
   const offGrid = ruled ? edt(ruled, W, H) : null
   const workLines = thinLines(px.l, W, H)
+  // The squares with no grid drawn on them: rock or ground between a building's walls (`unlinedSquares`).
+  const unlined = grid ? unlinedSquares(workLines, W, H, mapGrid, W / W0, H / H0) : null
   // The ground's colours: the commonest well off the grid (paper, rock, void), each a tenth of it or more.
   const grounds: Color[] = []
   if (offGrid) {
@@ -233,6 +235,45 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
           if (near.border[k] || (x > 0 && isGround[i - 1]) || (x < W - 1 && isGround[i + 1]) || (i >= W && isGround[i - W]) || (i + W < N && isGround[i + W])) joins[k] = 1
         }
         for (let i = 0; i < N; i++) if (near.label[i] >= 0 && joins[near.label[i]]) wall[i] = 1
+        // On the grid too, a square with no grid drawn on it is no floor where its colour is nearer the ground's: the
+        // rock between a cellar's corridors, the ground in a courtyard between a building's wings, both inside lines
+        // the window of `griddedAt` takes for the grid (Plague House cellar, Harrowstone dungeon, 2026-11-20).
+        // Square by square: most of it the ground's colour (a cave floor's speckles and shadows are not), unless it
+        // joins a pin's square through squares mostly of that colour: a floor the ground's colour (a courtyard's
+        // cobbles hiding its grid, the House of Night's G12; its paper-coloured G11). The rock beside a corridor is
+        // not the corridor's colour. A few squares of it away from the ground with no walls drawn round them are a
+        // shadow on a cave's floor (Uskroth's tomb); rock between a cellar's corridors has its walls.
+        const { square, bare, cells, find, lined } = unlined!
+        const likeIn = new Float64Array(bare.length), all = new Float64Array(bare.length)
+        for (let i = 0; i < N; i++) { const k = square[i]; all[k]++; if (!wall[i] && like(i)) likeIn[k]++ }
+        const groundLike = (k: number) => likeIn[k] > PIN_GROUND_SHARE * all[k]
+        // The squares beside one, with the edge between them (left, right, top, bottom) on each side.
+        const beside = (k: number) => {
+          const r = cells[3 * k], c = cells[3 * k + 1], row = cells[3 * k + 2]
+          return ([[-1, 0, 0, 1], [1, 0, 1, 0], [0, -1, 2, 3], [0, 1, 3, 2]] as const).flatMap(([dc, dr, e, f]) => {
+            const m = find(r, c + dc, row + dr)
+            return m === undefined ? [] : [{ m, drawn: !!(lined[4 * k + e] || lined[4 * m + f]) }]
+          })
+        }
+        const neighbours = (k: number) => beside(k).map(b => b.m)
+        const kept = new Uint8Array(bare.length)
+        const stack: number[] = []
+        for (const sd of seeds) { const k = square[sd.py * W + sd.px]; if (!kept[k] && groundLike(k)) { kept[k] = 1; stack.push(k) } }
+        while (stack.length) for (const m of neighbours(stack.pop()!)) if (!kept[m] && groundLike(m)) { kept[m] = 1; stack.push(m) }
+        const rock = new Uint8Array(bare.length), nearGround = new Uint8Array(bare.length)
+        for (let k = 0; k < bare.length; k++) if (bare[k] && !kept[k] && likeIn[k] > GROUND_SHARE * all[k]) rock[k] = 1
+        for (let i = 0; i < N; i++) if (isGround[i]) nearGround[square[i]] = 1
+        const seen = new Uint8Array(bare.length)
+        for (let k = 0; k < bare.length; k++) {
+          if (!rock[k] || seen[k]) continue
+          const piece = [k]
+          seen[k] = 1
+          for (let j = 0; j < piece.length; j++) for (const m of neighbours(piece[j])) if (rock[m] && !seen[m]) { seen[m] = 1; piece.push(m) }
+          if (piece.length >= MIN_ROCK || piece.some(m => nearGround[m] || neighbours(m).some(q => nearGround[q]))) continue
+          const rim = piece.flatMap(m => beside(m).filter(b => !rock[b.m]))
+          if (rim.filter(b => b.drawn).length < 0.5 * rim.length) for (const m of piece) rock[m] = 0
+        }
+        for (let i = 0; i < N; i++) if (rock[square[i]] && !wall[i] && like(i)) wall[i] = 1
       }
     }
     // What an earlier group or the DM has is not this group's to fill.
@@ -385,6 +426,34 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
   if (unkeyedRegions.length > 1) joinPassages()
   if (opts.unkeyed) joinPockets()
   fillCorners()
+  shareRooms()
+
+  /**
+   * A pin with no room of its own standing in another place's room (two pins in one open room: the closing found a core
+   * for one, and it took the other's floor, Harrowstone's guard post and mess hall): that room split between them,
+   * each pixel to the nearest pin through it.
+   */
+  function shareRooms() {
+    for (const sd of seeds) {
+      if (regionOf[sd.k] >= 0) continue
+      const at = sd.py * W + sd.px, r = owner[at]
+      if (r < 0 || unkeyedRegions.includes(r)) continue
+      const holders = seeds.filter(o => regionOf[o.k] === r)
+      if (!holders.length || holders.some(o => o.id === sd.id)) continue
+      const starts = holders.map(o => bfs.nearest(o.py * W + o.px, () => true, j => owner[j] === r, Math.ceil(g)))
+      if (starts.some(i => i < 0 || i === at)) continue
+      const was = new Uint8Array(N)
+      for (let i = 0; i < N; i++) if (owner[i] === r) { was[i] = 1; owner[i] = -1 }
+      const a = regions++, b = regions++
+      budget[a] = budget[r]; budget[b] = 0
+      groupOf[a] = groupOf[b] = groupOf[r]
+      for (const o of holders) regionOf[o.k] = a
+      for (const i of starts) owner[i] = a
+      regionOf[sd.k] = b
+      owner[at] = b
+      bfs.grow(owner, j => was[j] === 1, a, b + 1)
+    }
+  }
 
   /**
    * Slivers of floor no one has that touch one region alone are its: the tip of an acute corner (a diagonal wall
@@ -1063,6 +1132,54 @@ const OFF_GRID = 0.75
 
 /** How much of a window's grid must show (0-1) for it to count as ruled. */
 const GRID_EVIDENCE = 0.3
+
+/** The least share of a square's edge on a thin line for that edge to show the grid. */
+const EDGE_LINED = 0.4
+
+/** The least share of a square with no grid drawn that must be the ground's colour for it to be ground. */
+const GROUND_SHARE = 0.75
+
+/** The fewest squares of rock found by colour (`unlinedSquares`) that stand apart from the ground. */
+const MIN_ROCK = 5
+
+/** A pin's square, and the squares it joins, at least this much of the ground's colour are a floor of that colour. */
+const PIN_GROUND_SHARE = 0.5
+
+/**
+ * Each work pixel's square (`cells`: region, col, row each; `find` the index of one), its edges drawn (`lined`: left, right, top, bottom), and which
+ * squares have at most one edge drawn (a thin line along `EDGE_LINED` of it or more): a floor's
+ * square shows the grid or a wall on its edges; rock or ground shows one edge at most (a wall beside it).
+ */
+function unlinedSquares(lines: { across: Uint8Array; down: Uint8Array }, W: number, H: number, grid: MapGrid, sx: number, sy: number): { square: Int32Array; bare: Uint8Array; cells: Int32Array; find: (region: number, col: number, row: number) => number | undefined; lined: Uint8Array } {
+  const N = W * H
+  const keyOf = new Int32Array(N)
+  const keys = new Map<number, number>()
+  const key = (r: number, c: number, row: number) => (r * 8192 + c + 4096) * 8192 + row + 4096
+  const on: number[] = [], hit: number[] = [], at: number[] = []
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const p = { x: (x + 0.5) / sx, y: (y + 0.5) / sy }
+      const r = regionAt(grid, p), l = latticeOf(grid, r)
+      const u = (p.x - l.x) / l.size, v = (p.y - l.y) / l.size
+      const c = Math.floor(u), row = Math.floor(v), fu = u - c, fv = v - row
+      let k = keys.get(key(r, c, row))
+      if (k === undefined) { k = keys.size; keys.set(key(r, c, row), k); at.push(r, c, row); for (let e = 0; e < 4; e++) { on.push(0); hit.push(0) } }
+      const i = y * W + x
+      keyOf[i] = k
+      // Within a work pixel of an edge: left and right (lines running down, `across`), top and bottom (`down`).
+      const near = [fu * l.size * sx <= 1, (1 - fu) * l.size * sx <= 1, fv * l.size * sy <= 1, (1 - fv) * l.size * sy <= 1]
+      const lit = [lines.across[i], lines.across[i], lines.down[i], lines.down[i]]
+      for (let e = 0; e < 4; e++) if (near[e]) { on[4 * k + e]++; if (lit[e]) hit[4 * k + e]++ }
+    }
+  }
+  const bare = new Uint8Array(keys.size), lined = new Uint8Array(4 * keys.size)
+  for (let k = 0; k < keys.size; k++) {
+    let n = 0
+    for (let e = 0; e < 4; e++) if (on[4 * k + e] && hit[4 * k + e] >= EDGE_LINED * on[4 * k + e]) { lined[4 * k + e] = 1; n++ }
+    bare[k] = n <= 1 ? 1 : 0
+  }
+  return { square: keyOf, bare, cells: Int32Array.from(at), find: (r, c, row) => keys.get(key(r, c, row)), lined }
+}
 
 /**
  * The thin lines of a luminance image: pixels darker, or lighter, by more than a little than both pixels two away,
