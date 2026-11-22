@@ -750,3 +750,39 @@ describe('findRooms: rock on the grid, two pins in one room', () => {
     for (const k of block(2, 2, 6, 5)) expect(A.has(k), k).toBe(true)
   })
 })
+
+describe('fitGrid: the grid, not a texture finer than it or a multiple of it', () => {
+  /** A 640x560 map, its floor [40, 40, 560, 480] of the given colour on dark rock. */
+  const floorMap = (floor: number) => { const c = canvas(640, 560); c.fill([40, 40, 560, 480], floor); return c }
+
+  it('a fine texture of short flecks over the whole map is no grid: the ruled lines are', () => {
+    // Grid lines a square (40px) apart on the floor, and light flecks (3px strokes) every 11px everywhere, rock and floor:
+    // their period shows across and down as clearly as the grid's (a cracked stone wall's, a dashed border's).
+    const c = floorMap(200)
+    c.grid(40, 150)
+    const get = (x: number, y: number) => c.img.data[4 * (y * 640 + x)]
+    const lighter = (x: number, y: number) => { if (x < 640 && y < 560) { const i = 4 * (y * 640 + x); c.img.data[i] = c.img.data[i + 1] = c.img.data[i + 2] = get(x, y) + 40 } }
+    for (let y = 2; y < 560; y += 11) for (let x = 2; x < 640; x += 11) for (let k = 0; k < 3; k++) { lighter(x + k, y); lighter(x, y + k) }
+    const grid = fitGrid(c.img)!
+    expect(Math.abs(grid.size - 40)).toBeLessThan(0.3)
+    for (const o of [grid.x, grid.y]) expect(Math.min(o % 40, 40 - (o % 40))).toBeLessThan(1)
+  })
+
+  it('tiles two squares wide, their seams heavier than the grid lines between them: the grid is the finer lattice', () => {
+    // Seams 3px wide every 80px, and thin faint lines halfway between them: the squares are 40px.
+    const c = floorMap(180)
+    for (let y = 40; y < 520; y++) {
+      for (let x = 40; x < 600; x++) {
+        const i = 4 * (y * 640 + x)
+        const v = x % 80 < 3 || y % 80 < 3 ? 120 : x % 80 === 40 || y % 80 === 40 ? 168 : 180
+        c.img.data[i] = c.img.data[i + 1] = c.img.data[i + 2] = v
+      }
+    }
+    const lum = luminance(c.img)
+    expect(Math.abs(estimateGrid(lum, 640, 560)! - 40)).toBeLessThan(0.5)
+    const grid = fitGrid(c.img)!
+    expect(Math.abs(grid.size - 40)).toBeLessThan(0.3)
+    // A seam's middle (1px into it) or a thin line: every 40px from 1, give or take a pixel.
+    for (const o of [grid.x, grid.y]) expect(Math.min((o - 1 + 40) % 40, 40 - ((o - 1 + 40) % 40))).toBeLessThan(1.5)
+  })
+})

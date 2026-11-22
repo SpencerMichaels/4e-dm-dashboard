@@ -2,10 +2,11 @@
 // and its size in, sets of grid squares out, @common/map-grid), so it runs anywhere and is tested on drawn images.
 //
 // 1. The grid (`fitGrid`, unless the DM's is given): its square measured from the period of the map's thin lines,
-//    dark or light (`estimateGrid`); where it is drawn (`griddedAt`: printed maps rule their floors only, never the
-//    paper, rock or void around a building, its title or its compass); and each ruled panel's lattice fitted to its
-//    lines (size and offset), panels on one lattice joined, the others kept as regions (a house's floors printed off
-//    each other's grid). The work is then done at a scale where a square is ~32 pixels.
+//    dark or light (`estimateGrid`), checked against the lattice its straight lines make (`checkedPeriod`: a texture
+//    finer than the grid, or tiles two squares wide, is no grid); where it is drawn (`griddedAt`: printed maps rule
+//    their floors only, never the paper, rock or void around a building, its title or its compass); and each ruled
+//    panel's lattice fitted to its lines (size and offset), panels on one lattice joined, the others kept as regions (a
+//    house's floors printed off each other's grid). The work is then done at a scale where a square is ~32 pixels.
 // 2. Floor is told from wall by colour, not brightness: each pin's floor colour is the commonest colour around it
 //    (its label's white and black, a table it sits on, don't count; `floorColors`), and pins sharing a floor colour
 //    form a group. For a group, a wall is any pixel far from its floor colour (`colorDistance`: hue counts in full,
@@ -1424,8 +1425,167 @@ export function estimateGrid(lum: Float32Array, w: number, h: number): number | 
   }
   const found = [both(darkCols, darkRows), both(lightCols, lightRows)].filter(f => !!f)
   found.sort((p, q) => Number(q.agree) - Number(p.agree) || q.strength - p.strength)
-  return found[0]?.lag ?? null
+  const first = found[0]?.lag ?? null
+  return checkedPeriod(first, lum, w, h)
 }
+
+/**
+ * The period of the lines (`estimateGrid`'s, by autocorrelation) checked against the lattice the map's straight lines
+ * make (`straightLines`): that period may be a texture's, finer than the grid (a cracked stone wall's, a dashed
+ * border's: Harrowstone's False Crypt) or a multiple of the grid's (tiles two squares wide whose seams are drawn heavier
+ * than the grid lines between them: Mantis's Prey's meeting chamber). Each candidate (that period, and the local peaks
+ * of the straight lines' autocorrelation, across and down) is scored by how much of the lines' weight lies on its
+ * lattice against an even spread (`combScore`), the lesser of across and down (a grid is ruled both ways), up to an
+ * eighth of the map's shorter side (`MIN_SQUARES`). A texture's lattice scores little; a multiple of the grid's
+ * about as well as the grid's or a little better, so the best is then divided into the most equal parts whose every
+ * division has lines drawn on it, across and down (`dividedBy`). A period within 3% of the first is that one, as it
+ * was measured (so a map whose grid was found before is found the same).
+ */
+function checkedPeriod(first: number | null, lum: Float32Array, w: number, h: number): number | null {
+  const maxLag = Math.min(600, Math.floor(Math.min(w, h) / MIN_SQUARES))
+  if (maxLag < MIN_LAG) return first
+  const { cols, rows } = straightLines(lum, w, h)
+  const cand: number[] = []
+  const add = (p: number) => { if (p >= MIN_LAG && p <= maxLag && !cand.some(q => Math.abs(q - p) / q < 0.01)) cand.push(p) }
+  if (first) add(first)
+  for (const prof of [cols, rows]) for (const lag of acPeaks(prof, maxLag)) add(lag)
+  const scoreOf = (p: number) => Math.min(combScore(cols, p), combScore(rows, p))
+  // A candidate at its best size within 1% (an autocorrelation's lag is whole pixels).
+  const refined = (p: number) => {
+    let at = p, s = scoreOf(p)
+    for (let q = p * 0.99; q <= p * 1.01; q += Math.max(0.05, p / 500)) { const v = scoreOf(q); if (v > s) { s = v; at = q } }
+    return { p: at, s }
+  }
+  const scored = cand.map(refined)
+  if (!scored.length) return first
+  let base = scored.reduce((a, b) => (b.s > a.s ? b : a))
+  if (base.s < MIN_COMB) return first
+  // The finest lattice it divides into evenly, with lines drawn at every division, across and down.
+  let parts = 1
+  for (let k = 2; base.p / k >= MIN_LAG; k++) if (dividedBy(cols, base.p, k) && dividedBy(rows, base.p, k)) parts = k
+  if (parts > 1) base = refined(base.p / parts)
+  if (first && Math.abs(base.p - first) / first < 0.03) return first
+  return base.p
+}
+
+/** A grid shows at least this many squares across the map (a lattice of fewer is a border's or a frame's). */
+const MIN_SQUARES = 8
+/** A lattice holds this many times the lines' weight an even spread would (`combScore`), or it is no grid. */
+const MIN_COMB = 2
+
+/**
+ * The straight lines of a map, as profiles: per column, the pixels of thin lines (darker or lighter than both pixels
+ * two or three away, so lines up to about four pixels wide count) running down in straight runs of `MIN_RUN` pixels or
+ * more (a gap of a pixel bridged); per row, those running across. Texture, cracks, hatching and lettering seldom run
+ * straight that far; grid lines run across every square.
+ */
+function straightLines(lum: Float32Array, w: number, h: number): { cols: Float64Array; rows: Float64Array } {
+  const DELTA = 10
+  const out = (v: number, a: number, b: number) => (v < a - DELTA && v < b - DELTA) || (v > a + DELTA && v > b + DELTA)
+  const down = new Uint8Array(w * h), across = new Uint8Array(w * h)
+  for (let y = 3; y < h - 3; y++) {
+    for (let x = 3; x < w - 3; x++) {
+      const i = y * w + x, v = lum[i]
+      if (out(v, lum[i - 2], lum[i + 2]) || out(v, lum[i - 3], lum[i + 3])) down[i] = 1
+      if (out(v, lum[i - 2 * w], lum[i + 2 * w]) || out(v, lum[i - 3 * w], lum[i + 3 * w])) across[i] = 1
+    }
+  }
+  const cols = new Float64Array(w), rows = new Float64Array(h)
+  const runs = (n: number, at: (k: number) => number, add: (len: number) => void) => {
+    let run = 0, gap = 0
+    for (let k = 0; k <= n; k++) {
+      if (k < n && at(k)) { run += 1 + gap; gap = 0 } else if (run && !gap && k < n) gap = 1
+      else { if (run >= MIN_RUN) add(run); run = 0; gap = 0 }
+    }
+  }
+  for (let x = 0; x < w; x++) runs(h, y => down[y * w + x], len => { cols[x] += len })
+  for (let y = 0; y < h; y++) runs(w, x => across[y * w + x], len => { rows[y] += len })
+  return { cols, rows }
+}
+
+/** The shortest straight run of a line counted (`straightLines`), in pixels. */
+const MIN_RUN = 12
+
+/** The local peaks of a profile's autocorrelation from `MIN_LAG` to `maxLag`, strongest first (at most 8). */
+function acPeaks(p: Float64Array, maxLag: number): number[] {
+  const n = p.length
+  let mean = 0
+  for (let i = 0; i < n; i++) mean += p[i]
+  mean /= n
+  const q = new Float64Array(n)
+  let var0 = 0
+  for (let i = 0; i < n; i++) { q[i] = p[i] - mean; var0 += q[i] * q[i] }
+  if (var0 <= 0) return []
+  var0 /= n
+  const top = Math.min(maxLag, n - 2)
+  const ac = new Float64Array(top + 2)
+  for (let lag = MIN_LAG - 1; lag <= top + 1; lag++) {
+    let s = 0
+    for (let i = 0; i + lag < n; i++) s += q[i] * q[i + lag]
+    ac[lag] = s / (n - lag) / var0
+  }
+  const peaks: { lag: number; v: number }[] = []
+  for (let lag = MIN_LAG; lag <= top; lag++) if (ac[lag] > 0.1 && ac[lag] >= ac[lag - 1] && ac[lag] >= ac[lag + 1]) peaks.push({ lag, v: ac[lag] })
+  return peaks.sort((a, b) => b.v - a.v).slice(0, 8).map(x => x.lag)
+}
+
+/** A profile folded onto one period p, in quarter pixels, and the offset (in pixels) and weight of its best line. */
+function folded(hist: Float64Array, p: number): { at: number; weight: number; total: number } {
+  const bins = Math.max(4, Math.round(p * 4))
+  const fold = new Float64Array(bins)
+  let total = 0
+  for (let i = 0; i < hist.length; i++) if (hist[i]) { fold[Math.floor(((i % p) / p) * bins) % bins] += hist[i]; total += hist[i] }
+  let best = -1, at = 0
+  for (let t = 0; t < bins; t++) {
+    // Within a pixel and a half of the line, nearer pixels counting more.
+    let s = 0
+    for (let d = -6; d <= 6; d++) s += fold[(t + d + bins) % bins] * (1.5 - Math.abs(d) / 4)
+    if (s > best) { best = s; at = t }
+  }
+  return { at: (at / bins) * p, weight: best, total }
+}
+
+/**
+ * How much of a profile's weight lies on a lattice of period p at its best offset (within a pixel and a half of each
+ * line), against an even spread: 1 for no lattice, more the more the lines keep to it.
+ */
+function combScore(hist: Float64Array, p: number): number {
+  if (p < 2) return 0
+  const { weight, total } = folded(hist, p)
+  // An even spread puts total / p per pixel; the window weighs 1.5 - |d| over 3 pixels: 2.25 pixels' worth.
+  return total > 0 ? weight / (total * 2.25 / p) : 0
+}
+
+/**
+ * Whether a lattice of period p divides into k: on average over its lines (where the profile has any), the profile
+ * peaks (within a pixel and a half) at each of the k - 1 divisions at least `BETWEEN_SHARE` as high as on the lattice's
+ * lines, and `BETWEEN_CONTRAST` times as high as halfway between divisions (where a square's middle is).
+ */
+function dividedBy(hist: Float64Array, p: number, k: number): boolean {
+  const n = hist.length, t = folded(hist, p).at
+  const peak = (u: number) => {
+    let v = 0
+    for (let i = Math.ceil(u - 1.5); i <= Math.floor(u + 1.5); i++) if (i >= 0 && i < n) v = Math.max(v, hist[i])
+    return v
+  }
+  const at = new Float64Array(k)
+  let bg = 0, lines = 0
+  for (let u = t; u + p <= n; u += p) {
+    const here = peak(u)
+    if (!here) continue
+    lines++
+    for (let i = 0; i < k; i++) { at[i] += peak(u + (i * p) / k); bg += peak(u + ((i + 0.5) * p) / k) / k }
+  }
+  if (lines < 2) return false
+  let least = Infinity
+  for (let i = 1; i < k; i++) least = Math.min(least, at[i])
+  return least >= BETWEEN_SHARE * at[0] && least >= BETWEEN_CONTRAST * bg
+}
+
+/** Lines at a lattice's divisions this high, against its own lines (`dividedBy`), divide it. */
+const BETWEEN_SHARE = 0.25
+/** And this many times as high as the squares' middles. */
+const BETWEEN_CONTRAST = 1.5
 
 /** The shortest grid square looked for, in pixels (finer periods are a texture's: planks, hatching, paper). */
 const MIN_LAG = 10
