@@ -39,7 +39,7 @@ import type { Placement } from '@common/label-placement'
 import { MapTools, useMapView, type Pos } from './use-map-view'
 import { EncounterCell, PcChips, draggedPc, pinPcs, useActivePcs, useEncounterFacts, useUnfoundWorth, worthText } from './location-places'
 import { ConnectedTo, ConnectionActionsContext, ConnectionLayer } from './location-connections'
-import { AreaLayer, GridLines, SeedMarks, blockText, paintPreview } from './location-areas'
+import { AreaLayer, GridLines, MeasureLayer, SeedMarks, blockText, paintPreview, type MeasureState } from './location-areas'
 
 export type { Pos }
 
@@ -113,6 +113,8 @@ export interface PlacesProps {
   gridShown: { region?: number } | null
   /** Grid… (over the map's bottom left corner). */
   gridPanel?: ReactNode
+  /** Grid… › Measure: on, a drag on the map (left button) across squares of the drawn grid measures it. */
+  measure?: MeasureState | null
   /** Finding rooms (the map waits). */
   busy: boolean
   /** The place whose name is being typed (a new one). */
@@ -350,6 +352,43 @@ function PlaceMap(props: PlacesProps) {
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
   }
+  // Grid… › Measure: a left drag draws a box (the screen's), measured on release (a drag of a few pixels is none).
+  const measure = props.measure
+  const [measuring, setMeasuring] = useState<{ x0: number; y0: number; x1: number; y1: number } | null>(null)
+  const startMeasure = (e: React.PointerEvent) => {
+    if (!measure || !shown || !size || e.button !== 0) return
+    if ((e.target as HTMLElement).closest('.location-map-tools, .location-map-strip, .location-map-corner, .location-map-up, .grid-panel, .grid-measure-label')) return
+    e.preventDefault()
+    e.stopPropagation()
+    const s = local(e.clientX, e.clientY), from = { x: e.clientX, y: e.clientY }
+    let to = from
+    const move = (ev: PointerEvent) => {
+      to = { x: ev.clientX, y: ev.clientY }
+      const p = local(ev.clientX, ev.clientY)
+      setMeasuring({ x0: Math.min(s.x, p.x), y0: Math.min(s.y, p.y), x1: Math.max(s.x, p.x), y1: Math.max(s.y, p.y) })
+    }
+    const up = (ev: PointerEvent) => {
+      if (ev.button !== 0) return
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      setMeasuring(null)
+      if (Math.hypot(to.x - from.x, to.y - from.y) < 6) return
+      // Snapped within about ten screen pixels of where the pointer went down and up.
+      measure.onDrag(imagePx(from.x, from.y), imagePx(to.x, to.y), 10 / shown.scale)
+    }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+  }
+  // The measured box's bottom left corner on the screen (for its count), whichever way the map is turned.
+  const measureCorner = (() => {
+    const b = measure?.box
+    if (!b || !shown || !size) return null
+    const pts = [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]].map(([x, y]) => toScreen({ x: x / size.w, y: y / size.h }, size, rotation, shown))
+    // Kept inside the map's box (the count's field is about 180 by 30 pixels).
+    const r = box.current?.getBoundingClientRect()
+    const x = Math.min(...pts.map(p => p.x)), y = Math.max(...pts.map(p => p.y))
+    return r ? { x: Math.max(4, Math.min(x, r.width - 184)), y: Math.max(4, Math.min(y, r.height - 34)) } : { x, y }
+  })()
   const preview = stroke ? paintPreview(places, props.blocks, stroke.target, stroke.cells, stroke.add) : null
   // Each area's colour while painting, kept from one edit to the next while it stays apart from its neighbours'.
   const lastColors = useRef<Map<string, number>>(new Map())
@@ -381,11 +420,11 @@ function PlaceMap(props: PlacesProps) {
   })()
   const selectedPlace = selectedId ? places.find(p => p.id === selectedId) : undefined
   return (
-    <div ref={box} tabIndex={0} aria-label="Map" className={`location-map${placing || seeding ? ' placing' : ''}${painting ? ' painting' : ''}${props.busy ? ' busy' : ''}${dragOver ? ' dragover' : ''}${shift ? ' shift' : ''}${linking ? ' linking' : ''}${mapView.panClass}`}
+    <div ref={box} tabIndex={0} aria-label="Map" className={`location-map${placing || seeding ? ' placing' : ''}${painting ? ' painting' : ''}${measure?.on ? ' measuring' : ''}${props.busy ? ' busy' : ''}${dragOver ? ' dragover' : ''}${shift ? ' shift' : ''}${linking ? ' linking' : ''}${mapView.panClass}`}
       style={{ position: 'absolute', inset: 0 }}
       data-scale={shown?.scale} data-x={shown?.x} data-y={shown?.y} data-rotation={rotation}
       // A middle-button drag or Space+drag pans before anything else takes the press (painting, a pin).
-      onPointerDownCapture={e => { startPan(e); if (!e.isPropagationStopped()) startPaint(e) }}
+      onPointerDownCapture={e => { startPan(e); if (!e.isPropagationStopped()) { if (measure?.on) startMeasure(e); else startPaint(e) } }}
       onClickCapture={mapView.onClickCapture}
       onPointerMove={painting ? trackHover : undefined}
       onPointerLeave={painting ? () => setHover(null) : undefined}
@@ -426,6 +465,8 @@ function PlaceMap(props: PlacesProps) {
         onSelect={onSelect} onOpen={onOpen} onMenu={onMenu} />}
       {frame && grid && props.gridShown && <GridLines grid={grid} frame={frame} region={props.gridShown.region} />}
       {frame && painting && <SeedMarks place={selectedPlace} frame={frame} />}
+      {frame && measure && measureCorner && <MeasureLayer measure={measure} frame={frame} corner={measureCorner} />}
+      {measuring && <div className="grid-measure-drag" style={{ left: measuring.x0, top: measuring.y0, width: measuring.x1 - measuring.x0, height: measuring.y1 - measuring.y0 }} />}
       {shown && size && <ConnectionLayer parentId={here.id} selectedId={props.selectedConnectionId} panned={panned} img={size} taken={labels.taken}
         posOf={p => p.mapPos ? (moving?.id === p.id ? moving.pos : p.mapPos) : null}
         project={pos => toScreen(pos, size, rotation, shown)} unproject={at => toImage(at, size, rotation, shown)}
@@ -444,7 +485,7 @@ function PlaceMap(props: PlacesProps) {
         {places.find(p => p.id === seeding)?.name}: click inside the room (Esc cancels)</span>}
       {painting && <span className="location-map-placing location-map-painting" title={PAINT_HELP[0].toUpperCase() + PAINT_HELP.slice(1)}
         style={{ position: 'absolute', left: '50%', bottom: 8, transform: 'translateX(-50%)', zIndex: 3, background: 'var(--surface)', border: '1px solid var(--border)', padding: '2px 8px', fontSize: 12 }}>
-        {hintText} (Esc ends)</span>}
+        {measure?.on ? 'Measure: drag corner to corner' : hintText} (Esc ends)</span>}
       {props.gridPanel}
       <MapTools view={mapView} onRotate={props.onRotate}>
         {/* The rooms view's own tools, above its brush (which stays put). */}

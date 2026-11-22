@@ -9,7 +9,8 @@
 // erases (the squares empty), Ctrl+Z puts back, a click selects, a middle drag pans and paints nothing, a drag from an
 // empty square makes a new block with nothing selected and adds to the selected block otherwise, Esc ends; Find rooms
 // again leaves the painted room, the painted block and a revealed block; Make a place of the hall's block (its menu);
-// deleting a block (Del, Ctrl+Z); Clear room; Grid… moves the grid's overlay and the saved grid. Windows are hidden and render offscreen. Run with `npm run test:ui -- rooms` (or
+// deleting a block (Del, Ctrl+Z); Clear room; Grid… moves the grid's overlay and the saved grid, and its Measure sets
+// the grid from a drag across 3 x 2 squares of the drawn grid. Windows are hidden and render offscreen. Run with `npm run test:ui -- rooms` (or
 // `npm run build` and electron on this file).
 process.env.FOUR_E_HIDDEN_WINDOWS = '1'
 const { app, BrowserWindow } = require('electron')
@@ -394,6 +395,46 @@ app.whenReady().then(async () => {
     await js(() => [...document.querySelectorAll('.grid-panel button')].find(b => b.textContent === 'Cancel').click())
     await until(x => window.api.entity.get('location', 'crypt').then(l => l.mapGrid.x === x), 'Cancel putting the grid back', gridBefore.x)
     await until(() => !document.querySelector('.grid-panel') && document.querySelector('.location-map').classList.contains('painting'), 'the panel gone, the rooms view still open')
+
+    // ── Grid… › Measure: the grid put off (Size + twice), then a drag across 3 x 2 squares of the shrine's drawn grid,
+    // a few pixels off its corners, sets it back on the drawn lines (50px squares, lines at 0.5 + 50k), the count asked
+    // nothing; Esc steps back Measure, then the panel ──
+    await js(() => document.querySelector('.location-grid-item').click())
+    await until(() => !!document.querySelector('.grid-panel-measure'), 'the grid panel and its Measure')
+    for (let i = 0; i < 2; i++) await js(() => document.querySelector('.grid-panel [aria-label="Size +"]').click())
+    await until(s => window.api.entity.get('location', 'crypt').then(l => Math.abs(l.mapGrid.size - s - 2) < 0.01), 'the grid put off', gridBefore.size)
+    await js(() => document.querySelector('.grid-panel-measure').click())
+    await until(() => document.querySelector('.grid-panel-measure').getAttribute('aria-pressed') === 'true' && document.querySelector('.location-map').classList.contains('measuring') && /^Measure/.test(document.querySelector('.location-map-painting')?.textContent ?? ''), 'Measure on, its hint')
+    const areasBefore = JSON.stringify((await list()).map(l => l.area))
+    await stroke({ x: 903 / W, y: 497 / H }, { x: 1046 / W, y: 604 / H }, 0)
+    await waitFor(async () => { const g = (await get('crypt')).mapGrid; return Math.abs(g.size - SQUARE) < 0.5 }, 'the measure setting the square')
+    const measuredGrid = (await get('crypt')).mapGrid
+    const offBy = o => { const r = ((o - 0.5) % SQUARE + SQUARE) % SQUARE; return Math.min(r, SQUARE - r) }
+    if (offBy(measuredGrid.x) > 1 || offBy(measuredGrid.y) > 1) fail('The measured grid is off the drawn lines: ' + JSON.stringify(measuredGrid))
+    await until(() => document.querySelector('.grid-measure-label')?.textContent === '3 × 2' && !!document.querySelector('.location-measure .grid-measure-box') && !document.querySelector('.grid-measure-count') && document.querySelector('.grid-panel-measure').getAttribute('aria-pressed') === 'false', 'the box measured, 3 × 2, Measure ended')
+    if (JSON.stringify((await list()).map(l => l.area)) !== areasBefore) fail('Measuring changed an area')
+    await sleep(300)
+    await shot(win, 'out/rooms-measure.png')
+    // A drag across one square tells no count (any two lines fit it): the field under the box asks it; 1 and Enter.
+    await js(() => document.querySelector('.grid-panel [aria-label="Size +"]').click())
+    await js(() => document.querySelector('.grid-panel-measure').click())
+    await until(() => document.querySelector('.location-map').classList.contains('measuring'), 'Measure on again')
+    await stroke({ x: 954 / W, y: 546 / H }, { x: 997 / W, y: 603 / H }, 0)
+    await until(() => document.activeElement?.classList.contains('grid-measure-count'), 'the count asked, typed in place')
+    await sleep(200)
+    await shot(win, 'out/rooms-measure-ask.png')
+    await js(() => { const el = document.activeElement; Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(el, '1'); el.dispatchEvent(new Event('input', { bubbles: true })) })
+    await js(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
+    await waitFor(async () => { const g = (await get('crypt')).mapGrid; return Math.abs(g.size - SQUARE) < 1 && offBy(g.x) <= 1 && offBy(g.y) <= 1 }, 'the typed count setting the grid')
+    await until(() => document.querySelector('.grid-measure-label')?.textContent === '1 × 1', 'the box measured, 1 × 1')
+    // Measure again, then Esc: Measure ends, the panel stays; Esc again: the grid as it was before Grid… opened.
+    await js(() => document.querySelector('.grid-panel-measure').click())
+    await until(() => document.querySelector('.location-map').classList.contains('measuring'), 'Measure on again')
+    await js(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    await until(() => !document.querySelector('.location-map').classList.contains('measuring') && !!document.querySelector('.grid-panel'), 'Esc ending Measure, the panel open')
+    await js(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    await until(() => !document.querySelector('.grid-panel'), 'Esc closing the panel')
+    await waitFor(async () => JSON.stringify((await get('crypt')).mapGrid) === JSON.stringify(gridBefore), 'Esc putting the grid back')
     await js(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
     await until(() => !document.querySelector('.location-map').classList.contains('painting') && !document.querySelector('.location-map .location-grid'), 'the rooms view and grid gone')
 

@@ -40,7 +40,8 @@ import { Menu, type MenuItem } from './location-menus'
 import { ConnectionActionsContext, connectPlaces, connectionMenu, type ConnectionActions } from './location-connections'
 import { partMenuItem } from './location-part'
 import { markMenuItems } from '../story/level-mark'
-import { GridPanel, addRoomPart, blockToPlace, clearRoom, detectGrid, findRoomsOnMap, paintOnMap, undoPaint, type Blocks, type PaintUndo } from './location-areas'
+import { GridPanel, addRoomPart, blockToPlace, clearRoom, detectGrid, findRoomsOnMap, measureOnMap, paintOnMap, undoPaint, type Blocks, type MeasureState, type PaintUndo } from './location-areas'
+import { applyMeasure, otherCount, type Measure } from '@common/grid-measure'
 import { blockIdOf, isBlockKey } from '@common/map-blocks'
 import { hasSquares, type Cell, type MapGrid } from '@common/map-grid'
 import { useStory } from '../../hooks/use-story'
@@ -127,9 +128,10 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   const [placing, setPlacing] = useState<string | null>(null)
   // Add a room part here: the place whose room part is filled from the next click on the map.
   const [seeding, setSeeding] = useState<string | null>(null)
-  // Painting squares (the rooms and blocks in colours, a drag extending the one it starts in); Grid… open (the lattice adjusted, and the grid as it was, for Cancel).
+  // Painting squares (the rooms and blocks in colours, a drag extending the one it starts in); Grid… open (the lattice
+  // adjusted, and the grid as it was, for Cancel; Measure on, the box it last measured and whether its count is asked).
   const [painting, setPainting] = useState(false)
-  const [gridEdit, setGridEdit] = useState<{ region: number; before: MapGrid | undefined } | null>(null)
+  const [gridEdit, setGridEdit] = useState<{ region: number; before: MapGrid | undefined; measuring?: boolean; box?: Measure | null; ask?: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
   // What went wrong (Find rooms found nothing, a room not found), in a dialog.
   const [notice, setNotice] = useState<string | null>(null)
@@ -273,6 +275,35 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
     if (!before) { if (await ensureGrid()) setGridEdit({ region: 0, before: undefined }); return }
     setGridEdit({ region: 0, before })
   }
+  // Grid… › Measure: a drag across squares of the drawn grid sets the lattice under it (its count from the lines, else
+  // typed in the field under the box); Measure then ends, the box and its count shown until the next one.
+  const setMeasured = (m: Measure, across: number, down: number) => {
+    const grid = here.mapGrid
+    if (!grid) return
+    const out = applyMeasure(grid, m, across, down)
+    saveGrid(out.grid)
+    setGridEdit(g => g && { ...g, region: out.region, measuring: false, box: { ...m, across, down }, ask: false })
+  }
+  const measure: MeasureState | null = gridEdit && here.mapImageId ? {
+    on: !!gridEdit.measuring,
+    box: gridEdit.box ?? null,
+    ask: !!gridEdit.ask,
+    onDrag: (a, b, reach) => {
+      const id = here.mapImageId!
+      void run(async () => {
+        const m = await measureOnMap(id, a, b, reach)
+        if (m.across && m.down) setMeasured(m, m.across, m.down)
+        else setGridEdit(g => g && { ...g, box: m, ask: true })
+      })
+    },
+    onCount: n => {
+      const m = gridEdit.box
+      if (!m) return
+      const across = m.x1 - m.x0 >= m.y1 - m.y0
+      setMeasured(m, across ? n : otherCount(m, n, false), across ? otherCount(m, n, true) : n)
+    },
+    onCancelAsk: () => setGridEdit(g => g && { ...g, box: null, ask: false }),
+  } : null
   const redetectGrid = () => { if (here.mapImageId) void run(async () => { const { grid, found } = await detectGrid(here.mapImageId!); if (found) saveGrid(grid); else setNotice('No grid found on this map.') }) }
 
   // Where a new place's name is typed: its row in the table, its pin on the map, else its summary.
@@ -309,7 +340,14 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   onKey.current = e => {
     if (e.key === 'Shift') setShift(true)
     if (menu || renumbering || deleting || notice) return
-    if (e.key === 'Escape' && gridEdit) { e.preventDefault(); onSetMap({ mapGrid: gridEdit.before }); setGridEdit(null); return }
+    if (e.key === 'Escape' && gridEdit) {
+      e.preventDefault()
+      // One thing per press: the count asked, Measure, then Grid… itself (the grid put back).
+      if (gridEdit.ask) setGridEdit({ ...gridEdit, box: null, ask: false })
+      else if (gridEdit.measuring) setGridEdit({ ...gridEdit, measuring: false })
+      else { onSetMap({ mapGrid: gridEdit.before }); setGridEdit(null) }
+      return
+    }
     const t = e.target as HTMLElement
     const typing = t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable
     if (e.key === 'Escape') {
@@ -445,7 +483,8 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
                   blocks={blockList} selectedBlock={selectedBlock} onSelectBlock={selectBlock} onBlockMenu={(id, x, y) => { selectBlock(id); setMenu({ kind: 'block', id, x, y }) }}
                   painting={painting} onPaint={paint} onTogglePaint={togglePaint} onFindRooms={findRoomsHere} onGrid={() => void openGrid()} anyArea={anyArea} gridShown={gridEdit ? { region: gridEdit.region } : painting ? {} : null}
                   gridPanel={gridEdit && here.mapGrid ? <GridPanel grid={here.mapGrid} region={gridEdit.region} onRegion={region => setGridEdit({ ...gridEdit, region })}
-                    onChange={saveGrid} onDone={() => setGridEdit(null)} onCancel={() => { onSetMap({ mapGrid: gridEdit.before }); setGridEdit(null) }} onDetect={redetectGrid} /> : undefined} renamingId={renamingAt === 'row' || renamingAt === 'pin' ? renamingId : null} onRenameEnd={() => setRenamingId(null)}
+                    onChange={saveGrid} onDone={() => setGridEdit(null)} onCancel={() => { onSetMap({ mapGrid: gridEdit.before }); setGridEdit(null) }} onDetect={redetectGrid}
+                    measuring={!!gridEdit.measuring} onMeasure={() => setGridEdit({ ...gridEdit, measuring: !gridEdit.measuring, box: null, ask: false })} /> : undefined} measure={measure} renamingId={renamingAt === 'row' || renamingAt === 'pin' ? renamingId : null} onRenameEnd={() => setRenamingId(null)}
                   onSave={(l, patch) => void saveLocation(latest(l.id) ?? l, patch)} onMoved={moved} onNewAt={newAt} onNewPlace={newPlace}
                   onSetMap={onSetMap} onRotate={rotate} canSketch={!!here.location} shift={shift} onBack={here.up ? back : undefined}
                   selectedConnectionId={mode.kind === 'connection' ? mode.id : null} onConnect={(a, b) => void connect(a, b)}

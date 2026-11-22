@@ -4,15 +4,17 @@
 // @common/room-areas, run here on the map image's pixels); the first run also finds the map's grid, saved on the place
 // holding the map. The DM fixes what it got wrong by painting squares onto the selected place or block, or a new block
 // (painted areas and blocks are `manual`: Find rooms again leaves them), adds a room part from a click, or clears a
-// room; a block becomes a place by Make a place. Grid… nudges the grid when it was found off. Areas and blocks are
+// room; a block becomes a place by Make a place. Grid… nudges the grid when it was found off, or sets it from a drag
+// across squares of the drawn grid (Measure, @common/grid-measure). Areas and blocks are
 // drawn faintly under the pins (hidden ones dashed, as hidden pins are) as the union of their squares; the grid itself
 // shows only while painting or adjusting it.
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Location, MapBlock } from '@common/types'
 import { areaCells, cellKey, defaultGrid, encodeSquares, hasSquares, latticeOf, loopsPath, nudgeGrid, paintSquares, scaleGrid, squaresOutline, type Cell, type GridLattice, type MapGrid } from '@common/map-grid'
 import { blockCells, blockKey, mapAreas, matchBlocks, middlePoint, paintMap, placeFromBlock } from '@common/map-blocks'
-import { findRooms, fitGrid, type RgbaImage, type Seed } from '@common/room-areas'
+import { findRooms, fitGrid, luminance, type RgbaImage, type Seed } from '@common/room-areas'
+import { measureGrid, type Measure } from '@common/grid-measure'
 import { generateId } from '@common/utils/id'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { Icon } from '../shared/Icon'
@@ -44,6 +46,23 @@ export async function detectGrid(imageId: string): Promise<{ grid: MapGrid; foun
   const { img, k, w, h } = await mapPixels(imageId)
   const found = fitGrid(img)
   return found ? { grid: scaleGrid(found, 1 / k), found: true } : { grid: defaultGrid(w, h), found: false }
+}
+
+/** The last map read for Measure: its luminance at the read scale (one drag after another reads it once). */
+let measured: { id: string; lum: Float32Array; w: number; h: number; k: number } | null = null
+
+/**
+ * Grid… › Measure: a drag from `a` to `b` (the image's pixels) across squares of the grid drawn on the map, its
+ * corners snapped to the drawn lines within `reach` pixels and the squares counted (@common/grid-measure).
+ */
+export async function measureOnMap(imageId: string, a: { x: number; y: number }, b: { x: number; y: number }, reach: number): Promise<Measure> {
+  if (measured?.id !== imageId) {
+    const { img, k } = await mapPixels(imageId)
+    measured = { id: imageId, lum: luminance(img), w: img.width, h: img.height, k }
+  }
+  const { lum, w, h, k } = measured
+  const m = measureGrid(lum, w, h, { x: a.x * k, y: a.y * k }, { x: b.x * k, y: b.y * k }, reach * k)
+  return { ...m, x0: m.x0 / k, y0: m.y0 / k, x1: m.x1 / k, y1: m.y1 / k }
 }
 
 const now = () => new Date().toISOString()
@@ -305,9 +324,10 @@ export function paintPreview(places: readonly Location[], blocks: readonly MapBl
 
 /**
  * Grid…: the map's grid nudged by hand when Find rooms found it off. Size and offsets step by a pixel (Shift: a tenth),
- * the lines shown over the map as they move; each change is saved at once. Done keeps it, Cancel (or Esc) puts it back.
+ * the lines shown over the map as they move; each change is saved at once. Measure (the ruler) sets it from a drag
+ * across squares of the drawn grid. Done keeps it, Cancel (or Esc) puts it back.
  */
-export function GridPanel({ grid, region, onRegion, onChange, onDone, onCancel, onDetect }: {
+export function GridPanel({ grid, region, onRegion, onChange, onDone, onCancel, onDetect, measuring, onMeasure }: {
   grid: MapGrid
   region: number
   onRegion: (region: number) => void
@@ -315,6 +335,9 @@ export function GridPanel({ grid, region, onRegion, onChange, onDone, onCancel, 
   onDone: () => void
   onCancel: () => void
   onDetect: () => void
+  /** Measure is on: a drag on the map across squares of the drawn grid sets it (`MeasureLayer`). */
+  measuring: boolean
+  onMeasure: () => void
 }) {
   const l = latticeOf(grid, region)
   const [fine, setFine] = useState(false)
@@ -333,6 +356,10 @@ export function GridPanel({ grid, region, onRegion, onChange, onDone, onCancel, 
     <div className="grid-panel" role="dialog" aria-label="Grid" onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
       <div className="grid-panel-head">
         <b>Grid</b>
+        <button className={`btn btn-sm grid-panel-measure${measuring ? ' pressed' : ''}`} aria-pressed={measuring} aria-label="Measure" onClick={onMeasure}
+          title="Measure: drag across squares of the drawn grid, corner to corner">
+          <Icon name="ruler" /></button>
+        <span style={{ flex: 1 }} />
         {!!grid.regions?.length && (
           <select className="grid-panel-region" value={region} onChange={e => onRegion(Number(e.target.value))} aria-label="Which grid" title="Parts of the map printed off the main grid have grids of their own">
             <option value={0}>Main</option>
@@ -354,3 +381,52 @@ export function GridPanel({ grid, region, onRegion, onChange, onDone, onCancel, 
   )
 }
 
+
+/** Grid… › Measure on the map: whether it is on, the box last measured (the image's pixels) and whether its count is asked. */
+export interface MeasureState {
+  on: boolean
+  box: Measure | null
+  /** The lines didn't tell the count: the DM types it, along the box's longer side. */
+  ask: boolean
+  onDrag: (a: { x: number; y: number }, b: { x: number; y: number }, reach: number) => void
+  onCount: (n: number) => void
+  onCancelAsk: () => void
+}
+
+/**
+ * The box measured, over the map (its corners on the grid's lines): drawn in the image's pixels, its count under it
+ * ("3 × 2"), or a number field asking the squares along its longer side when the lines didn't tell (Enter sets it,
+ * Esc drops it).
+ */
+export function MeasureLayer({ measure, frame, corner }: { measure: MeasureState; frame: ImageFrame; /** The box's bottom left corner on the screen (the map's box). */ corner: { x: number; y: number } }) {
+  const b = measure.box
+  const [text, setText] = useState('')
+  // Focused without scrolling the map's box (which hides its overflow, but a focus would scroll it).
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => { if (measure.ask) input.current?.focus({ preventScroll: true }) }, [measure.ask, b])
+  if (!b) return null
+  const across = b.x1 - b.x0 >= b.y1 - b.y0
+  return (
+    <>
+      <svg className="location-measure" aria-hidden style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }}>
+        <g transform={frame.matrix}>
+          <rect className="grid-measure-box" x={b.x0} y={b.y0} width={b.x1 - b.x0} height={b.y1 - b.y0} vectorEffect="non-scaling-stroke" />
+        </g>
+      </svg>
+      {measure.ask ? (
+        <label className="grid-measure-label" style={{ left: corner.x, top: corner.y }} title={`How many squares the box spans ${across ? 'across' : 'down'} (Enter sets the grid, Esc drops it)`}
+          onPointerDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()} onDoubleClick={e => e.stopPropagation()}>
+          {across ? 'Squares across' : 'Squares down'}
+          <input ref={input} className="grid-measure-count" type="number" min={1} step={1} aria-label={across ? 'Squares across' : 'Squares down'} value={text}
+            onChange={e => setText(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter') { e.preventDefault(); const n = Math.round(Number(text)); if (n >= 1) { measure.onCount(n); setText('') } }
+              else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setText(''); measure.onCancelAsk() }
+            }} />
+        </label>
+      ) : b.across && b.down ? (
+        <span className="grid-measure-label" style={{ left: corner.x, top: corner.y, pointerEvents: 'none' }}>{b.across} × {b.down}</span>
+      ) : null}
+    </>
+  )
+}

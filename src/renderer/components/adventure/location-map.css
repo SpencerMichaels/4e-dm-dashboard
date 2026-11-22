@@ -227,3 +227,12 @@
 .grid-panel-value { width: 72px; height: 24px; min-width: 0; padding: 0 4px; text-align: right; font-size: var(--font-size-sm); }
 .grid-panel-fine { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
 .grid-panel-actions { display: flex; gap: 6px; margin-top: 2px; }
+.grid-panel-measure { display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 24px; padding: 0; }
+.grid-panel-measure.pressed { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); border-color: var(--accent); color: var(--accent); }
+/* Grid… › Measure: the drag being made, the box measured (on the grid's lines) and its count, or the count asked. */
+.location-map.measuring { cursor: crosshair; }
+.grid-measure-drag { position: absolute; z-index: 3; pointer-events: none; border: 1px dashed var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.grid-measure-box { fill: color-mix(in srgb, var(--accent) 12%, transparent); stroke: var(--accent); stroke-width: 2px; }
+.grid-measure-label { position: absolute; z-index: 3; transform: translateY(4px); display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px;
+  background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius-sm); font-size: var(--font-size-sm); white-space: nowrap; }
+.grid-measure-count { width: 4em; height: 22px; padding: 0 4px; text-align: right; font-size: var(--font-size-sm); }
