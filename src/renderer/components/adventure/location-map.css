@@ -18,9 +18,9 @@
 /* Painting squares: the map takes every click (pins and areas let it through); the cell cursor says so. */
 .location-map.painting { cursor: cell; }
 .location-map.painting .map-pin, .location-map.painting .map-area, .location-map.painting .map-connection, .location-map.painting .map-connection-label { pointer-events: none; }
-/* Panning (use-map-view.tsx): the grab cursor while Space is held over the box, grabbing while it pans (a middle-button
+/* Panning (use-map-view.tsx): the grab cursor while Ctrl is held over the box, grabbing while it pans (a middle-button
    drag too), over everything on it. */
-.location-map.space-pan, .location-map.space-pan * { cursor: grab !important; }
+.location-map.grab-pan, .location-map.grab-pan * { cursor: grab !important; }
 .location-map.panning, .location-map.panning * { cursor: grabbing !important; }
 .location-map.dragover { outline: 2px dashed var(--accent); outline-offset: -4px; }
 .location-map.shift .map-pin .map-pin-marker { cursor: move; }

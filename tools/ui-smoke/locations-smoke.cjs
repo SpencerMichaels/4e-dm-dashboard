@@ -1,6 +1,6 @@
 // Locations as places on maps, end to end: the adventure's top level (its map, the top-level places as pins), a town's
 // page with its map and pins placed from `mapPos`, the table in the same box, selection and the right pane, opening a
-// place, the back arrow, Shift+drag and plain drag, panning (middle drag, Space+drag; never a plain drag), Move PCs from a pin's menu, hidden pins and what the Player window
+// place, the back arrow, Shift+drag and plain drag, panning (middle drag, Ctrl+drag; never a plain drag or Space+drag), Move PCs from a pin's menu, hidden pins and what the Player window
 // shows, keys edited in place with the duplicate warning, Renumber, the + pickers in the pane, and connections (Shift+right
 // drag, lines and stubs, labels, Secret and One-way, Connect to…, Connected to, none on the Player window), the map's key letter, "Events here"
 // (the story events whose notes link a place, a link each to the Story page), and table rows dragged to renumber. Windows are hidden and
@@ -316,7 +316,7 @@ app.whenReady().then(async () => {
     await until(() => window.api.entity.get('location', 'market').then(l => l.mapPos.x === 0.45 && l.mapPos.y === 0.4), 'the move undone')
 
     // ── Zoom and pan: the wheel zooms around the pointer (the image point under it stays put), a middle-button
-    // drag or Space+drag pans (a plain left drag does not), + - 0 and the corner buttons zoom and fit; pins keep their screen size ──
+    // drag or Ctrl+drag pans (a plain left drag does not), + - 0 and the corner buttons zoom and fit; pins keep their screen size ──
     const townImg = { w: 900, h: 600 }
     const v1 = await mapView()
     const under = { x: 0.3, y: 0.6 }
@@ -332,13 +332,13 @@ app.whenReady().then(async () => {
     const v2 = await mapView()
     const from = await screenAt({ x: 0.92, y: 0.92 }, townImg)
     // A drag on the empty map with `button` (0 left, 1 middle), from p by (dx, dy), on `on` (default the map).
-    const dragOn = (p, dx, dy, button, on = '.location-map') => js((p, dx, dy, button, on) => {
-      const ev = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button, buttons: button === 1 ? 4 : 1, pointerId: 1, isPrimary: true })
+    const dragOn = (p, dx, dy, button, on = '.location-map', ctrlKey = false) => js((p, dx, dy, button, on, ctrlKey) => {
+      const ev = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button, buttons: button === 1 ? 4 : 1, pointerId: 1, isPrimary: true, ctrlKey })
       ;(document.elementFromPoint(p.x, p.y)?.closest(on) ? document.elementFromPoint(p.x, p.y) : document.querySelector(on)).dispatchEvent(ev('pointerdown', p.x, p.y))
       window.dispatchEvent(ev('pointermove', p.x + dx / 2, p.y + dy / 2))
       window.dispatchEvent(ev('pointermove', p.x + dx, p.y + dy))
       window.dispatchEvent(ev('pointerup', p.x + dx, p.y + dy))
-    }, p, dx, dy, button, on)
+    }, p, dx, dy, button, on, ctrlKey)
     const viewNow = () => js(() => { const m = document.querySelector('.location-map'); return { x: +m.dataset.x, y: +m.dataset.y } })
     // A plain left drag on the empty map doesn't pan (the left button is the page's own drags').
     await dragOn(from, 60, 40, 0)
@@ -354,22 +354,39 @@ app.whenReady().then(async () => {
       await until(v => Math.abs(+document.querySelector('.location-map').dataset.x - v.x + 20) < 0.5, 'a middle drag from a pin panning', v)
       if (await js(() => window.api.entity.get('location', 'market').then(l => JSON.stringify(l.mapPos))) !== before) fail('A middle drag from a pin moved it')
     }
-    // Space+left drag pans, the grab cursor showing while Space is held over the map (not while typing).
+    // Ctrl+left drag pans (from a pin too, which stays put), the grab cursor showing while Ctrl is held over the map
+    // (not while typing); Space no longer pans.
     {
       const v = await viewNow()
       await js(p => document.querySelector('.location-map').dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: p.x, clientY: p.y, pointerId: 1 })), from)
       await js(() => document.querySelector('.location-map').focus())
-      await key(' ')
-      await until(() => document.querySelector('.location-map').classList.contains('space-pan') && getComputedStyle(document.querySelector('.location-map')).cursor === 'grab', 'the grab cursor while Space is held')
-      await dragOn(from, -30, 25, 0)
-      await until(v => { const m = document.querySelector('.location-map'); return Math.abs(+m.dataset.x - v.x + 30) < 0.5 && Math.abs(+m.dataset.y - v.y - 25) < 0.5 }, 'the map panned by Space+drag', v)
-      await js(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true })))
-      await until(() => !document.querySelector('.location-map').classList.contains('space-pan'), 'the grab cursor gone with Space')
-      // Space in a field types a space: no grab.
-      await js(() => { const i = document.createElement('input'); i.id = 'space-probe'; document.body.appendChild(i); i.focus(); i.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })) })
+      await key('Control', { ctrlKey: true })
+      await until(() => document.querySelector('.location-map').classList.contains('grab-pan') && getComputedStyle(document.querySelector('.location-map')).cursor === 'grab' && getComputedStyle(document.querySelector('.location-map .map-pin-marker')).cursor === 'grab', 'the grab cursor while Ctrl is held')
+      await dragOn(from, -30, 25, 0, '.location-map', true)
+      await until(v => { const m = document.querySelector('.location-map'); return Math.abs(+m.dataset.x - v.x + 30) < 0.5 && Math.abs(+m.dataset.y - v.y - 25) < 0.5 }, 'the map panned by Ctrl+drag', v)
+      const v3 = await viewNow(), at = await js(s => { const r = document.querySelector(s + ' .map-pin-marker').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } }, pin('market'))
+      const before = await js(() => window.api.entity.get('location', 'market').then(l => JSON.stringify(l.mapPos)))
+      await dragOn(at, 25, -15, 0, '.map-pin', true)
+      await until(v => { const m = document.querySelector('.location-map'); return Math.abs(+m.dataset.x - v.x - 25) < 0.5 && Math.abs(+m.dataset.y - v.y + 15) < 0.5 }, 'a Ctrl+drag from a pin panning', v3)
+      await sleep(200)
+      if (await js(() => window.api.entity.get('location', 'market').then(l => JSON.stringify(l.mapPos))) !== before) fail('A Ctrl+drag from a pin moved it')
+      await js(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Control', bubbles: true })))
+      await until(() => !document.querySelector('.location-map').classList.contains('grab-pan'), 'the grab cursor gone with Ctrl')
+      // Ctrl in a field is the field's: no grab.
+      await js(() => { const i = document.createElement('input'); i.id = 'ctrl-probe'; document.body.appendChild(i); i.focus(); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Control', ctrlKey: true, bubbles: true, cancelable: true })) })
       await sleep(150)
-      if (await js(() => document.querySelector('.location-map').classList.contains('space-pan'))) fail('Space while typing armed the pan')
-      await js(() => document.getElementById('space-probe').remove())
+      if (await js(() => document.querySelector('.location-map').classList.contains('grab-pan'))) fail('Ctrl while typing armed the pan')
+      await js(() => { document.getElementById('ctrl-probe').remove(); window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Control', bubbles: true })) })
+      // Space no longer pans: no grab, and a left drag with it held does nothing.
+      const v4 = await viewNow()
+      await js(() => document.querySelector('.location-map').focus())
+      await key(' ')
+      await sleep(150)
+      if (await js(() => document.querySelector('.location-map').classList.contains('grab-pan'))) fail('Space armed the pan')
+      await dragOn(from, -30, 25, 0)
+      await sleep(200)
+      await js(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true })))
+      { const v = await viewNow(); if (Math.abs(v.x - v4.x) > 0.5 || Math.abs(v.y - v4.y) > 0.5) fail('Space+drag panned the map') }
     }
     await js(() => document.querySelector('.location-map').focus())
     await key('0')

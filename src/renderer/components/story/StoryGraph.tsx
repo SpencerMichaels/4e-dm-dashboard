@@ -1,6 +1,6 @@
 // A Part's storyline as a graph (docs/story-and-npcs-plan.md, step 7), the Story page's box in graph mode: an unbounded
 // canvas (2026-11-20) with the Location map's view (use-map-view.tsx: the wheel zooms around the pointer, a middle-button
-// drag or Space+drag pans as far as the DM likes, the corner icons and + - 0 zoom and fit) and its blank sketch's grid, which
+// drag or Ctrl+drag pans as far as the DM likes, the corner icons and + - 0 zoom and fit) and its blank sketch's grid, which
 // fills the whole box at any pan and zoom (a background sized and placed by the view, no sheet and no edges). Its events
 // are cards at `StoryEvent.pos`, in canvas units, any real numbers (@common/story-graph: those without one stand in a
 // grid near the origin until moved). Unlike the map's pins, everything on it is part of the picture: cards are 150
@@ -271,7 +271,7 @@ export function StoryGraph(props: StoryGraphProps) {
   return (
     <div ref={box} tabIndex={0} aria-label="Storyline" className={`location-map story-graph${shift ? ' shift' : ''}${linking ? ' linking' : ''}${mapView.panClass}`}
       style={{ position: 'absolute', inset: 0, '--k': k } as React.CSSProperties} data-scale={shown?.scale} data-x={shown?.x} data-y={shown?.y}
-      // A middle-button drag or Space+drag pans before a card or a line takes the press.
+      // A middle-button drag or Ctrl+drag pans before a card or a line takes the press.
       onPointerDownCapture={e => { if (!(e.target as HTMLElement).closest('.location-map-tools')) mapView.hold(); mapView.startPan(e) }}
       onClickCapture={mapView.onClickCapture}
       onClick={e => {

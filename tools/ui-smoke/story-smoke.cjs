@@ -896,32 +896,43 @@ app.whenReady().then(async () => {
       await until(s => Math.abs(+document.querySelector('.story-graph').dataset.scale - s) < 1e-6, 'Fit again', fitted.scale)
       await sleep(150)
     }
-    // A plain left drag on the empty canvas doesn't pan; Space+drag does, from a card too, which stays where it is.
+    // A plain left drag on the empty canvas doesn't pan; Ctrl+drag does, from a card too, which stays where it is; Space+drag doesn't.
     {
       const viewNow = () => js(() => { const g = document.querySelector('.story-graph'); return { x: +g.dataset.x, y: +g.dataset.y } })
-      const dragFrom = (sel, dx, dy) => js((sel, dx, dy) => {
+      const dragFrom = (sel, dx, dy, ctrlKey = false) => js((sel, dx, dy, ctrlKey) => {
         const g = document.querySelector('.story-graph'), el = document.querySelector(sel), r = el.getBoundingClientRect()
         const x = sel === '.story-graph' ? r.left + 6 : r.left + r.width / 2, y = sel === '.story-graph' ? r.bottom - 6 : r.top + r.height / 2
-        const ev = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 1, pointerId: 1, isPrimary: true })
+        const ev = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 1, pointerId: 1, isPrimary: true, ctrlKey })
         ;(sel === '.story-graph' ? g : el).dispatchEvent(ev('pointerdown', x, y))
         window.dispatchEvent(ev('pointermove', x + dx / 2, y + dy / 2))
         window.dispatchEvent(ev('pointermove', x + dx, y + dy))
         window.dispatchEvent(ev('pointerup', x + dx, y + dy))
-      }, sel, dx, dy)
+      }, sel, dx, dy, ctrlKey)
       const v0 = await viewNow()
       await dragFrom('.story-graph', 50, 30)
       await sleep(200)
       { const v = await viewNow(); if (Math.abs(v.x - v0.x) > 0.5 || Math.abs(v.y - v0.y) > 0.5) fail('A plain left drag panned the graph') }
       const card = await js(() => document.querySelector('.story-graph .story-node').dataset.id)
       const posBefore = await js(id => window.api.entity.get('event', id).then(e => JSON.stringify(e.pos ?? null)), card)
-      await js(() => { const g = document.querySelector('.story-graph'), r = g.getBoundingClientRect(); g.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: r.left + 10, clientY: r.top + 10, pointerId: 1 })); g.focus(); g.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })) })
-      await until(() => getComputedStyle(document.querySelector('.story-graph')).cursor === 'grab' && getComputedStyle(document.querySelector('.story-graph .story-node')).cursor === 'grab', 'the grab cursor over the graph while Space is held')
-      await dragFrom(`.story-graph .story-node[data-id="${card}"]`, -40, 20)
-      await until(v => { const g = document.querySelector('.story-graph'); return Math.abs(+g.dataset.x - v.x + 40) < 0.5 && Math.abs(+g.dataset.y - v.y - 20) < 0.5 }, 'Space+drag from a card panning the graph', v0)
-      await js(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true })))
+      await js(() => { const g = document.querySelector('.story-graph'), r = g.getBoundingClientRect(); g.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: r.left + 10, clientY: r.top + 10, pointerId: 1 })); g.focus(); g.dispatchEvent(new KeyboardEvent('keydown', { key: 'Control', ctrlKey: true, bubbles: true, cancelable: true })) })
+      await until(() => getComputedStyle(document.querySelector('.story-graph')).cursor === 'grab' && getComputedStyle(document.querySelector('.story-graph .story-node')).cursor === 'grab', 'the grab cursor over the graph while Ctrl is held')
+      await dragFrom(`.story-graph .story-node[data-id="${card}"]`, -40, 20, true)
+      await until(v => { const g = document.querySelector('.story-graph'); return Math.abs(+g.dataset.x - v.x + 40) < 0.5 && Math.abs(+g.dataset.y - v.y - 20) < 0.5 }, 'Ctrl+drag from a card panning the graph', v0)
+      await js(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Control', bubbles: true })))
       await sleep(200)
-      if (await js(id => window.api.entity.get('event', id).then(e => JSON.stringify(e.pos ?? null)), card) !== posBefore) fail('Space+drag moved the card')
-      if (await js(() => document.querySelector('.story-graph').classList.contains('space-pan'))) fail('The grab cursor stayed after Space')
+      if (await js(id => window.api.entity.get('event', id).then(e => JSON.stringify(e.pos ?? null)), card) !== posBefore) fail('Ctrl+drag moved the card')
+      if (await js(() => document.querySelector('.story-graph').classList.contains('grab-pan'))) fail('The grab cursor stayed after Ctrl')
+      // Space no longer pans.
+      {
+        const v1 = await viewNow()
+        await js(() => { const g = document.querySelector('.story-graph'); g.focus(); g.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })) })
+        await sleep(150)
+        if (await js(() => document.querySelector('.story-graph').classList.contains('grab-pan'))) fail('Space armed the pan on the graph')
+        await dragFrom('.story-graph', 50, 30)
+        await sleep(200)
+        await js(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true })))
+        const v = await viewNow(); if (Math.abs(v.x - v1.x) > 0.5 || Math.abs(v.y - v1.y) > 0.5) fail('Space+drag panned the graph')
+      }
       await js(() => document.querySelector('.story-graph [aria-label="Fit"]').click())
       await sleep(150)
     }

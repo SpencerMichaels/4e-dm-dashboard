@@ -1,7 +1,7 @@
 // The location page's left column: the places directly in this one, as pins on its map or as a table (one choice for
 // every location, remembered in this window), in one box filling the column under the banner either way, so switching
 // moves nothing and the page never scrolls. The map zooms (wheel, around the pointer; + - and 0 to fit while it has
-// focus; the icons in its bottom right corner) and pans (a middle-button drag, or Space+drag), opening fitted; it turns in quarter turns
+// focus; the icons in its bottom right corner) and pans (a middle-button drag, or Ctrl+drag), opening fitted; it turns in quarter turns
 // (stored, `mapRotation`). Click selects (the right pane shows it), double click (or Enter) opens its page, right click
 // opens its menu (location-menus.tsx). Pins: Shift+drag moves one (a plain drag never does), as does Move pin in its
 // menu; Ctrl+Z puts the last move back; double click on the map's background makes a place there, its name typed at
@@ -17,7 +17,7 @@
 // Grid… above the brush, and painting, every room and block filled in its colour (@common/area-colors: no two
 // touching ones alike) over the grid; a drag starting in a room or block extends it (each square crossed is its), one
 // starting on an empty square adds to the room or block selected (a new block with none), a right drag (or Alt+drag,
-// or a right click) erases (each square crossed is left empty); a click selects; the middle button (or Space+drag)
+// or a right click) erases (each square crossed is left empty); a click selects; the middle button (or Ctrl+drag)
 // pans; the hint names the square under the pointer's owner, else what is selected.
 
 import { useContext, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -419,7 +419,7 @@ function PlaceMap(props: PlacesProps) {
     <div ref={box} tabIndex={0} aria-label="Map" className={`location-map${placing || seeding ? ' placing' : ''}${painting ? ' painting' : ''}${measure?.on ? ' measuring' : ''}${props.busy ? ' busy' : ''}${dragOver ? ' dragover' : ''}${shift ? ' shift' : ''}${linking ? ' linking' : ''}${mapView.panClass}`}
       style={{ position: 'absolute', inset: 0 }}
       data-scale={shown?.scale} data-x={shown?.x} data-y={shown?.y} data-rotation={rotation}
-      // A middle-button drag or Space+drag pans before anything else takes the press (painting, a pin).
+      // A middle-button drag or Ctrl+drag pans before anything else takes the press (painting, a pin).
       onPointerDownCapture={e => { startPan(e); if (!e.isPropagationStopped()) { if (measure?.on) startMeasure(e); else startPaint(e) } }}
       onClickCapture={mapView.onClickCapture}
       onPointerMove={painting ? trackHover : undefined}
@@ -503,7 +503,7 @@ function PlaceMap(props: PlacesProps) {
 }
 
 /** What painting does, in its tooltips. */
-export const PAINT_HELP = 'drag from a room or block to extend it, from an empty square into the one selected (a new block with none); right drag to erase; click to select; middle drag or Space+drag pans; Ctrl+Z undoes (Esc ends)'
+export const PAINT_HELP = 'drag from a room or block to extend it, from an empty square into the one selected (a new block with none); right drag to erase; click to select; middle drag or Ctrl+drag pans; Ctrl+Z undoes (Esc ends)'
 const clamp = (n: number) => Math.max(0, Math.min(1, n))
 const round = (n: number) => Math.round(n * 10000) / 10000
 
