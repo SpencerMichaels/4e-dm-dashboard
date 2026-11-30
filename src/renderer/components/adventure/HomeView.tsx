@@ -2,6 +2,7 @@ import { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useAdventureStore, type AdventureState } from '../../stores/adventure-store'
 import { useCombatStore } from '../../stores/combat-store'
 import { useUiStore, type ViewMode } from '../../stores/ui-store'
+import { openPlace, placeView } from './open-place'
 import { ConfirmDialog } from '../shared/ConfirmDialog'
 import { Icon } from '../shared/Icon'
 import { useDisease } from '../disease/disease-refs'
@@ -423,7 +424,7 @@ function PartyWhere() {
   const { shown, more } = shortList(now)
   if (!at.length && !now.length) return null
   const link = (id: string, key?: string) => (
-    <a key={key ?? id} href="#" className="home-party-place" onClick={e => { e.preventDefault(); setView({ type: 'location', locationId: id }) }}
+    <a key={key ?? id} href="#" className="home-party-place" onClick={e => { e.preventDefault(); openPlace(id) }}
       style={{ color: 'inherit' }}>{locations.find(l => l.id === id)?.name || 'Unnamed location'}</a>
   )
   const parts = at.length === 1
@@ -489,7 +490,7 @@ function RecentlyChanged() {
   const columns = useMemo(() => {
     const all: RecentColumn[] = [
       { label: 'Encounters', rows: state.encounters.map(e => ({ key: e.id, name: encounterName(e, [...state.locations, ...state.events]), updatedAt: e.updatedAt, view: { type: 'encounter', encounterId: e.id } })) },
-      { label: 'Locations', rows: state.locations.map(l => ({ key: l.id, name: l.name, updatedAt: l.updatedAt, view: { type: 'location', locationId: l.id } })) },
+      { label: 'Locations', rows: state.locations.map(l => ({ key: l.id, name: l.name, updatedAt: l.updatedAt, view: placeView(l.id) })) },
       ...RECORD_TYPES.map((type): RecentColumn => ({
         label: RECORD_LABELS[type],
         // (An NPC's own creature is its NPC's, not listed.)

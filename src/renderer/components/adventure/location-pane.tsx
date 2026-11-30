@@ -2,7 +2,8 @@
 // description (double click to edit in place), then only the sections it has (its encounter or skill challenge, traps,
 // treasure), quiet + buttons for the kinds it has none of and a + in the header of those it has. With a place
 // selected, its summary (key, name, open and Hidden in its header with its encounter's level; its banner, description,
-// then one icon-led line per fact it has: encounter, treasure, PCs, NPCs here, events here, connections, what is inside). A connection selected shows its own pane,
+// then one icon-led line per fact it has: encounter, treasure, PCs, NPCs here, events here, connections, what is inside;
+// a room, with no page of its own (open-place.ts), its quiet + Map image, Sketch layout and + Place inside, which give it one). A connection selected shows its own pane,
 // and Connect to… its picker (location-connections.tsx). A + opens a picker in the pane (the compendium
 // lists; click previews, double click adds), and a row of this location's encounter, traps or treasure shows its stat
 // block here too; Esc, or a click on the map or the table outside its places, goes back to this location. A click on an
@@ -39,6 +40,8 @@ import { DifficultyPill, EncounterPickPreview, EncounterSection, EncounterSelect
 import { useActivePcs, useEncounterFacts, useUnfoundWorth, worthText } from './location-places'
 import { PcChip } from './location-pin'
 import { connectionsOf } from '@common/location-connections'
+import { hasPage } from '@common/location-tree'
+import { addMapImage, newPlaceInside, sketchLayout } from './open-place'
 import type { Here } from './location-map'
 import { ConnectPicker, ConnectedTo, ConnectionPane, useConnections } from './location-connections'
 import { EntityOpenContext } from '../entities/entity-open'
@@ -394,6 +397,8 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: 
   const inside = placesIn(locations, place.id)
   const there = pcsWithin(locations, pcs, place.id)
   const hasMap = !!(place.mapImageId || place.mapSketch)
+  // A room (no map, nothing inside) has no page: it is shown here, with the ways to give it one.
+  const container = hasPage(locations, place)
   const treasure = worthText(worth.get(place.id))
   const connected = connectionsOf(connections, place.id).length > 0
   const hasNpcs = useAdventureStore(s => s.npcs.some(n => n.locationId === place.id))
@@ -401,6 +406,7 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: 
   const name = (id: string) => { const l = locations.find(x => x.id === id); return l ? placeLabel(l, locations) : '?' }
   const hiddenTitle = place.revealed ? 'Shown to players' : `Hidden from players${there.length ? ' (shown while PCs are there)' : ''}`
   return (
+    <>
     <div className="stat-block-4e location-summary" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
       <div className="sb-header" style={{ gap: 6 }}>
         <InPlaceText className="sb-name location-summary-key" value={place.key ?? ''} shown={place.key || '·'} ghost="·" prefix={place.key ? here.keyPrefix : undefined} label="Key" title="Double click to change the key" style={{ flex: 'none', minWidth: 0 }}
@@ -410,8 +416,8 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: 
           onCommit={name => { if (name) save({ name }) }} />
         {/* Right after the name, as an entry's controls are (key, name, icons; nothing centred). */}
         <span className="sb-header-actions" style={{ marginLeft: 2 }}>
-          <button className="sb-icon-btn location-summary-open" onClick={() => onOpen(place.id)} aria-label="Open its page" title="Open its page (Enter, or double click)">
-            <Icon name="arrow-right" /></button>
+          {container && <button className="sb-icon-btn location-summary-open" onClick={() => onOpen(place.id)} aria-label="Open its page" title="Open its page (Enter, or double click)">
+            <Icon name="arrow-right" /></button>}
           <button className="sb-icon-btn location-summary-hidden" aria-pressed={!place.revealed} aria-label={hiddenTitle} title={hiddenTitle}
             onClick={() => save({ revealed: place.revealed ? undefined : true })}><Icon name={place.revealed ? 'eye' : 'eye-off'} /></button>
         </span>
@@ -447,5 +453,14 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: 
         </Fact>}
       </div>
     </div>
+    {/* A room: the ways to give it a page of its own (each opens it), as the pane's other quiet + buttons. */}
+    {!container && (
+      <div className="location-summary-adds" style={{ flexShrink: 0, display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
+        <button className="btn btn-sm location-summary-add-map" title="A map image of it, seen from above: it gets a page of its own" onClick={() => void addMapImage(place)}>+ Map image</button>
+        <button className="btn btn-sm location-summary-sketch" title="A blank canvas for places inside it: it gets a page of its own" onClick={() => void sketchLayout(place)}>Sketch layout</button>
+        <button className="btn btn-sm location-summary-add-place" title="A place inside it (a room in a building): it gets a page of its own" onClick={() => void newPlaceInside(place)}>+ Place inside</button>
+      </div>
+    )}
+    </>
   )
 }

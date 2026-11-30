@@ -4,6 +4,7 @@ import { listedCreatures } from '@common/npcs'
 import { eventLabel } from '@common/story-events'
 import { placeLabel } from '@common/location-map'
 import { useUiStore } from '../../stores/ui-store'
+import { placeView } from '../adventure/open-place'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { encounterName } from '../adventure/encounter-name'
 import { useLibraryStore } from '../../stores/library-store'
@@ -43,7 +44,7 @@ export function CommandPalette() {
       // Create
       { id: 'new-creature', icon: '👹', label: 'New Creature', hint: 'Create', action: async () => { const c = await createCreature('New Creature'); nav({ type: 'compendium', kind: 'creature', id: c.id }) } },
       { id: 'new-encounter', icon: '⚔️', label: 'New Encounter', hint: 'Create', action: async () => { const e = await createEncounter('New Encounter'); nav({ type: 'encounter', encounterId: e.id }) } },
-      { id: 'new-location', icon: '📍', label: 'New Location', hint: 'Create', action: async () => { const l = await createLocation('New Location'); nav({ type: 'location', locationId: l.id }) } },
+      { id: 'new-location', icon: '📍', label: 'New Location', hint: 'Create', action: async () => { const l = await createLocation('New Location'); nav(placeView(l.id, { rename: true })) } },
       { id: 'new-item', icon: '🎒', label: 'New Item', hint: 'Create', action: async () => { const i = await createItem('New Item'); nav({ type: 'compendium', kind: 'item', id: i.id }) } },
 
       // Settings
@@ -54,7 +55,7 @@ export function CommandPalette() {
       // Entity jump-to
       ...listedCreatures(creatures).map(c => ({ id: `creature-${c.id}`, icon: '👹', label: c.content.name, hint: 'Creature', action: () => nav({ type: 'compendium', kind: 'creature', id: c.id }) })),
       ...encounters.map(e => ({ id: `encounter-${e.id}`, icon: '⚔️', label: encounterName(e, [...locations, ...events]), hint: 'Encounter', action: () => nav({ type: 'encounter', encounterId: e.id }) })),
-      ...locations.map(l => ({ id: `location-${l.id}`, icon: '📍', label: placeLabel(l, locations), hint: 'Location', action: () => nav({ type: 'location', locationId: l.id }) })),
+      ...locations.map(l => ({ id: `location-${l.id}`, icon: '📍', label: placeLabel(l, locations), hint: 'Location', action: () => nav(placeView(l.id)) })),
       ...items.map(i => ({ id: `item-${i.id}`, icon: '🎒', label: i.content.name, hint: 'Item', action: () => nav({ type: 'compendium', kind: 'item', id: i.id }) })),
       // The Library's entries, shared by every adventure
       ...library.creatures.map(c => ({ id: `library-creature-${c.id}`, icon: '👹', label: c.content.name, hint: 'Shared creature', action: () => nav({ type: 'compendium', kind: 'creature', id: c.id }) })),

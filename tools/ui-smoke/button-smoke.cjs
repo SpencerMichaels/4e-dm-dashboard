@@ -105,7 +105,10 @@ app.whenReady().then(async () => {
     await until(() => !!document.querySelector('.location-menu'), "a place's menu")
     await audit("locations (a place's menu)")
     await escape()
-    await js(() => document.querySelector('.location-table .location-row[data-id="vault"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
+    // The vault is a room (no map, nothing inside: no page of its own); Sketch layout gives it one and opens it.
+    await js(() => document.querySelector('.location-table .location-row[data-id="vault"]').click())
+    await until(() => !!document.querySelector('.location-summary-adds .location-summary-sketch'), "the room's Sketch layout")
+    await js(() => document.querySelector('.location-summary-adds .location-summary-sketch').click())
     await until(() => !!document.querySelector('.location-trap-row'), 'the location page')
     await audit('location page')
     await js(() => document.querySelector('.location-traps-section .location-section-add').click())

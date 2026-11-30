@@ -491,7 +491,8 @@ app.whenReady().then(async () => {
     await puntil(popWin, () => document.querySelector('.npc-pane .npc-pane-name')?.textContent === 'Corvin Hale', 'Esc back to Corvin')
     // A place's link opens it on the main window's Locations page; the window keeps its NPC (without Delete, off the page).
     await wjs(popWin, () => document.querySelector('.npc-pane .npc-background .entity-link').click())
-    await until(() => document.querySelector('.location-banner .location-name')?.textContent === 'Old Chapel', 'the Old Chapel on the main window')
+    // The chapel is a room now (its Nave deleted): it opens selected on the town's page.
+    await until(() => document.querySelector('.location-banner .location-name')?.textContent === 'Harrowmere' && document.querySelector('.location-summary .location-summary-name')?.textContent === 'Old Chapel', 'the Old Chapel selected on the town\'s page in the main window')
     await puntil(popWin, () => document.querySelector('.npc-pane .npc-pane-name')?.textContent === 'Corvin Hale' && !document.querySelector('.npc-pane .npc-pane-delete'), 'Corvin kept, without Delete off the NPCs page')
     // Closing the window brings the pane back into the NPCs page.
     await nav('NPCs')

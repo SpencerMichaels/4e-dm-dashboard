@@ -186,7 +186,8 @@ export function frontierPlace(events: readonly StoryEvent[], links: readonly Pic
 
 /**
  * Where the sidebar's Locations opens: the party's place (`partyLocation`), else the first place a frontier event
- * happens at (`frontierPlace`), else undefined: the adventure's root (its top level).
+ * happens at (`frontierPlace`), else undefined: the adventure's root (its top level). A room among them opens on the
+ * page holding it, selected (`pageFor` in location-tree.ts, the renderer's placeView).
  */
 export function locationsStart(locations: readonly Location[], pcs: readonly PlayerCharacter[], events: readonly StoryEvent[],
   links: readonly Pick<EventLink, 'a' | 'b'>[], parts: readonly PartOrder[], arcs: readonly ArcOrder[] = []): string | undefined {

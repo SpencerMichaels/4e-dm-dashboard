@@ -19,6 +19,7 @@ import { levelsText } from '../story/StoryPanes'
 import { eventLabel, frontier, storyOrder } from '@common/story-events'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
+import { openPlace } from '../adventure/open-place'
 import { useFrames } from '../../hooks/use-story'
 import { Icon } from '../shared/Icon'
 import { missingName } from '../shared/missing'
@@ -271,7 +272,7 @@ function EncounterRow({ encounter: e, xp, partySize }: { encounter: Encounter; x
       {event && <a href="#" className="level-encounter-event" title={`Its event: ${eventLabel(event)} (open it on the Story page)`}
         onClick={ev => { ev.preventDefault(); setView({ type: 'story', eventId: event.id }) }}>{eventLabel(event)}</a>}
       {place && <a href="#" className="level-encounter-place" title={`Its place: ${placeLabel(place, locations)} (open its page)`}
-        onClick={ev => { ev.preventDefault(); setView({ type: 'location', locationId: place.id }) }}><PlaceName place={place} /></a>}
+        onClick={ev => { ev.preventDefault(); openPlace(place.id) }}><PlaceName place={place} /></a>}
       {!event && !place && <span style={muted} title="In neither an event nor a place">–</span>}
     </div>
   )

@@ -92,6 +92,30 @@ export function treeRows<T extends Node>(locations: readonly T[], collapsed: Rea
   return rows
 }
 
+type PageNode = Node & Pick<Location, 'mapImageId' | 'mapSketch'>
+
+/**
+ * Whether a place has a page of its own (2026-11-29, the DM's rule): it is a container, with a map (an image or a
+ * sketch) or places inside it; the root (no parent) always is. Any other place (a room) is shown selected on the page
+ * of the place holding it, its summary in the pane.
+ */
+export function hasPage<T extends PageNode>(locations: readonly T[], place: T): boolean {
+  if (!parentOf(locations, place) || place.mapImageId || place.mapSketch) return true
+  return locations.some(l => l.id !== place.id && parentOf(locations, l) === place.id)
+}
+
+/**
+ * Where opening `id` goes: its own page when it has one (`hasPage`), else the page of the nearest place holding it
+ * that has one, with it selected there. Undefined for a place that does not exist.
+ */
+export function pageFor<T extends PageNode>(locations: readonly T[], id: string): { pageId: string; selectId?: string } | undefined {
+  const place = locations.find(l => l.id === id)
+  if (!place) return undefined
+  if (hasPage(locations, place)) return { pageId: id }
+  const holder = [...ancestorsOf(locations, id)].reverse().find(a => hasPage(locations, a))
+  return holder ? { pageId: holder.id, selectId: id } : { pageId: id }
+}
+
 /** What deleting `id` leaves: the places directly in it move up into its parent (the root is never deleted). */
 export function reparentOnDelete<T extends Node>(locations: readonly T[], id: string): T[] {
   const gone = locations.find(l => l.id === id)

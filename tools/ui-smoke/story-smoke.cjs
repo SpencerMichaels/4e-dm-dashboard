@@ -744,10 +744,8 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.story-event-pane .story-event-name')?.textContent === 'The flooded nave' && !document.querySelector('.story-event-pane [contenteditable="true"]'), 'the nave again')
     // Events here: the chapel lists the events happening there (the door, the nave), not the wreckers who only mention
     // it; the abbey holding it lists them "in Old Chapel (A8)".
+    // The chapel is a room (no map, nothing inside): its link opens the abbey holding it, the chapel selected.
     await js(() => document.querySelector('.story-event-pane .story-fact-where .entity-link').click())
-    await until(() => document.querySelector('.location-banner .location-name')?.textContent === 'Old Chapel', "the chapel's page")
-    await until(() => document.querySelector('.location-here-facts .location-fact-events .location-fact-text')?.textContent === 'At the chapel door,The flooded nave', "the chapel's Events here")
-    await js(() => document.querySelector('.location-map-up').click())
     await until(() => document.querySelector('.location-banner .location-name')?.textContent === 'Saltmarsh Abbey' && document.querySelector('.location-summary .location-summary-name')?.textContent === 'Old Chapel', 'the abbey, the chapel selected')
     await until(() => document.querySelector('.location-summary .location-fact-events .location-fact-text')?.textContent === 'At the chapel door,The flooded nave', "the chapel's summary")
     await js(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
@@ -817,9 +815,10 @@ app.whenReady().then(async () => {
     // event links; Home names the current Part; Story opens on it; the graph's cards, a labelled link, the
     // ≈ XP pill, Shift+drag moving a card (Ctrl+Z puts it back), a new
     // event by double click, Shift+right drag connecting two cards, a stub to another Part going there ──
-    // No PC has a place: Locations opens at the Old Chapel, which the nave (on the frontier) links.
+    // No PC has a place: Locations opens at the Old Chapel, where the nave (on the frontier) happens: a room, so on the
+    // abbey's page with it selected.
     await nav('Locations')
-    await until(() => document.querySelector('.location-banner .location-name')?.textContent === 'Old Chapel', 'Locations at the frontier event\'s place')
+    await until(() => document.querySelector('.location-banner .location-name')?.textContent === 'Saltmarsh Abbey' && document.querySelector('.location-summary .location-summary-name')?.textContent === 'Old Chapel', 'Locations at the frontier event\'s place')
     // Home: the current Part in the Party panel's "where" line, a link to it.
     await nav('Home')
     // Two Parts are under way (the nave in Part 1, the ossuary, with nothing before it, in Part 2): Home names both, each a link.
@@ -1101,7 +1100,7 @@ app.whenReady().then(async () => {
     await puntil(popWin, () => document.querySelector('.story-event-pane .story-event-name')?.textContent === 'The flooded nave', 'the window on the nave')
     // A place's link opens it on the main window's Locations page; the window keeps its event.
     await pjs(popWin, () => document.querySelector('.story-event-pane .story-fact-where .entity-link').click())
-    await until(() => document.querySelector('.location-banner .location-name')?.textContent === 'Old Chapel', 'the Old Chapel on the main window')
+    await until(() => document.querySelector('.location-banner .location-name')?.textContent === 'Saltmarsh Abbey' && document.querySelector('.location-summary .location-summary-name')?.textContent === 'Old Chapel', 'the Old Chapel on the main window')
     await sleep(300)
     if (await pjs(popWin, () => document.querySelector('.story-event-pane .story-event-name')?.textContent) !== 'The flooded nave') fail('The popped pane changed when a place opened')
     // Closing the window brings the pane back into the page.

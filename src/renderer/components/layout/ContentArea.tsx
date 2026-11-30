@@ -29,7 +29,7 @@ export function ContentArea() {
     case 'encounter':
       return <EncounterEditor encounterId={view.encounterId} key={view.encounterId} />
     case 'location':
-      return <LocationEditor locationId={view.locationId} selectId={view.selectId} key={view.locationId ?? ':top'} />
+      return <LocationEditor locationId={view.locationId} selectId={view.selectId} rename={view.rename} n={view.n} key={view.locationId ?? ':top'} />
     case 'rewards':
       return <RewardsView initialLevel={view.level} key={view.level ?? ''} />
     case 'story':

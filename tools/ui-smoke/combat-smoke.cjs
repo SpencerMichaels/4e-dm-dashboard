@@ -261,7 +261,7 @@ app.whenReady().then(async () => {
     await js(() => window.api.entity.delete('location', 'smoke-hall'))
     const moved = await js(() => window.api.entity.get('location', 'smoke-cell'))
     if (moved?.parentId !== 'vault') throw new Error('Deleting a place did not move the places inside it up: ' + JSON.stringify(moved))
-    await js(() => window.api.entity.delete('location', 'smoke-cell'))
+    // The cell stays in the vault: a place with places inside it has a page (a room has none: it opens selected on the page holding it).
     await toLocations()
     await pageName('Combat smoke')
     await dbl('.location-table .location-row[data-id="vault"]')
@@ -471,7 +471,8 @@ app.whenReady().then(async () => {
     // location), run on the page; renaming the location renames it ──
     // It has a banner image (the name over the image's foot, the icons after the name).
     const bridgeImage = await js(async () => { const c = document.createElement('canvas'); c.width = 600; c.height = 200; const g = c.getContext('2d'); const grad = g.createLinearGradient(0, 0, 600, 200); grad.addColorStop(0, '#4a6b8a'); grad.addColorStop(1, '#c9a46b'); g.fillStyle = grad; g.fillRect(0, 0, 600, 200); return window.api.image.saveData(c.toDataURL('image/png').split(',')[1], 'png') })
-    await js(l => window.api.entity.save('location', l), { id: 'bridge', name: 'Smoke Bridge', description: '', tags: [], createdAt: now, updatedAt: now, partId, sceneImageId: bridgeImage })
+    // A sketch gives it a page of its own (a room, with no map and nothing inside, has none).
+    await js(l => window.api.entity.save('location', l), { id: 'bridge', name: 'Smoke Bridge', description: '', tags: [], createdAt: now, updatedAt: now, partId, sceneImageId: bridgeImage, mapSketch: true })
     await toLocations()
     await until(() => !!document.querySelector('.location-table .location-row[data-id="bridge"]'), 'the second location')
     await dbl('.location-table .location-row[data-id="bridge"]')

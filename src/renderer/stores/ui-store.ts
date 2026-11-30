@@ -7,8 +7,11 @@ import { DEFAULT_THEME_PREFERENCE, nextThemePreference, type ResolvedTheme, type
 export type ViewMode =
   | { type: 'home' }
   | { type: 'encounter'; encounterId?: string }
-  /** A location's page, or the adventure's root (its top level) without `locationId`; `selectId` selects a place in it (coming back from that place). */
-  | { type: 'location'; locationId?: string; selectId?: string }
+  /**
+   * A location's page (a container: open-place.ts), or the adventure's root without `locationId`; `selectId` selects a
+   * place in it (a room opened, or coming back from that place), `rename` starts typing its name; `n` makes each view new.
+   */
+  | { type: 'location'; locationId?: string; selectId?: string; rename?: boolean; n?: number }
   | { type: 'combat' }
   /** Rewards (experience and treasure) by level frame; `level` selects a level. */
   | { type: 'rewards'; level?: number }

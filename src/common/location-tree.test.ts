@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ancestorsOf, canMoveInto, childrenOf, parentOf, reparentOnDelete, rootOf, treeRows } from './location-tree'
+import { ancestorsOf, canMoveInto, childrenOf, hasPage, pageFor, parentOf, reparentOnDelete, rootOf, treeRows } from './location-tree'
 
 const loc = (id: string, name: string, parentId?: string) => ({ id, name, parentId })
 const town = [
@@ -68,5 +68,29 @@ describe('location tree', () => {
     expect(ancestorsOf(world, 'karpad')).toEqual([])
     expect(names(treeRows(world))).toEqual(['Karpad', '-Abbey ruins', '-Saltmarsh', '--Crypt', '---Room 2', '---Room 10', '--Old mill'])
     expect(reparentOnDelete(world, 'saltmarsh').map(l => [l.id, l.parentId])).toEqual([['crypt', 'karpad'], ['mill', 'karpad']])
+  })
+
+  it('gives a page only to containers: the root, a place with a map or with places inside it', () => {
+    const world = [
+      loc('karpad', 'Karpad'),
+      { ...loc('manor', 'Boroi Manor', 'karpad'), mapImageId: 'img' },
+      loc('shrine', 'Shrine', 'manor'),
+      loc('cellar', 'Cellar', 'manor'),
+      loc('vault', 'Vault', 'cellar'),
+      { ...loc('chapel', 'Chapel', 'karpad'), mapSketch: true },
+      loc('well', 'Well', 'karpad'),
+    ]
+    const page = (id: string) => world.find(l => l.id === id)!
+    expect(world.filter(l => hasPage(world, l)).map(l => l.id)).toEqual(['karpad', 'manor', 'cellar', 'chapel'])
+    expect(pageFor(world, 'karpad')).toEqual({ pageId: 'karpad' })
+    expect(pageFor(world, 'manor')).toEqual({ pageId: 'manor' })
+    expect(pageFor(world, 'chapel')).toEqual({ pageId: 'chapel' })
+    expect(pageFor(world, 'shrine')).toEqual({ pageId: 'manor', selectId: 'shrine' })
+    expect(pageFor(world, 'vault')).toEqual({ pageId: 'cellar', selectId: 'vault' })
+    expect(pageFor(world, 'well')).toEqual({ pageId: 'karpad', selectId: 'well' })
+    expect(pageFor(world, 'gone')).toBeUndefined()
+    // A root with nothing in it, or an orphan, still has its page.
+    expect(hasPage([loc('only', 'Only')], loc('only', 'Only'))).toBe(true)
+    expect(hasPage(world, page('well'))).toBe(false)
   })
 })

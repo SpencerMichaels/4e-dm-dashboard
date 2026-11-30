@@ -10,7 +10,7 @@ import { isSkillChallenge } from '@common/rules/rewards'
 import { useFrames } from '../../hooks/use-story'
 import { treasureShare } from '@common/rules/treasure'
 import { useAdventureStore } from '../../stores/adventure-store'
-import { useUiStore } from '../../stores/ui-store'
+import { openPlace } from './open-place'
 import { gp, usePlaces } from '../treasure/treasure-data'
 import { useItemFacts } from '../treasure/item-refs'
 import { encounterDifficulty, encounterLevel } from '../creature/dnd4e-utils'
@@ -56,14 +56,13 @@ export function EncounterCell({ locationId, eventId, xp, party }: { locationId?:
 /** The places that hold this one, outermost first (the adventure's root, its top level, first), each a link to its page. */
 export function LocationPath({ location, style }: { location: Location; style?: React.CSSProperties }) {
   const locations = useAdventureStore(s => s.locations)
-  const setView = useUiStore(s => s.setView)
   const path = ancestorsOf(locations, location.id)
   if (!path.length) return null
   return (
     <nav className="location-path" aria-label="Where this location is" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4, fontFamily: 'var(--font-ui)', fontSize: 'var(--font-size-sm)', fontWeight: 400, ...style }}>
       {path.map(l => (
         <span key={l.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-          <a href="#" className="location-path-link" onClick={e => { e.preventDefault(); setView({ type: 'location', locationId: l.id }) }}
+          <a href="#" className="location-path-link" onClick={e => { e.preventDefault(); openPlace(l.id) }}
             style={{ color: 'inherit', textDecoration: 'none' }}>{l.name || 'Unnamed location'}</a>
           <Icon name="chevron-right" />
         </span>

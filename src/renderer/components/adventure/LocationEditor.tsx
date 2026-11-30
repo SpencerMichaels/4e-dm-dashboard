@@ -4,6 +4,8 @@
 // path of places holding it, its name; icons after the name: Show on Player window, Show map on Player window, map or
 // table, The party is here, ⋯), then at the left the places in it, as pins on its map or as a table
 // (location-map.tsx), and at the right one location at a time (location-pane.tsx): this one, or the place selected.
+// Only a container (a map, or places inside it; the root) has a page: a room opened is selected on its container's
+// (open-place.ts), and its menu offers the ways to give it one (Add map image…, Sketch layout, New place inside).
 // No edit mode: text is edited in place by double click, pins move by Shift+drag, a menu (right click, or ⋯)
 // holds the rest. Esc steps back one thing at a time: a field, a menu or dialog, a picker, Move pin, the selection.
 // Delete removes what is selected: a connection at once, a place after the menu's confirm, a trap or treasure
@@ -23,7 +25,8 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Location, MapBlock } from '@common/types'
-import { parentOf } from '@common/location-tree'
+import { hasPage, pageFor, parentOf } from '@common/location-tree'
+import { addMapImage, newPlaceInside, openPlace, sketchLayout } from './open-place'
 import { keysAfterDrop, nextKey, nextKeyPrefix, nextRotation, partyPlaces, placesIn, readingOrder, renumberChanges, keyLabel } from '@common/location-map'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
@@ -64,15 +67,23 @@ const now = () => new Date().toISOString()
 const countText = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
 const saveLocation = (l: Location, patch: Partial<Location>) => window.api.entity.save('location', { ...l, ...patch, updatedAt: now() })
 
-/** A location's page; without `locationId`, the adventure's root (its top level). */
-export function LocationEditor({ locationId, selectId }: { locationId?: string; selectId?: string }) {
+/**
+ * A location's page; without `locationId`, the adventure's root (its top level). Only a container has one
+ * (`pageFor`): a view still naming a room (an old view, or a place whose map or places just went) shows the page
+ * holding it with it selected.
+ */
+export function LocationEditor({ locationId, selectId, rename, n }: { locationId?: string; selectId?: string; rename?: boolean; n?: number }) {
   const id = useAdventureStore(s => locationId ?? s.adventure?.rootLocationId)
-  const stored = useAdventureStore(s => id ? s.locations.find(l => l.id === id) : undefined)
-  if (!stored) return <div style={{ color: 'var(--muted)', padding: 'var(--space-6)' }}>This location no longer exists.</div>
-  return <PlacePage stored={stored} selectId={selectId} />
+  const locations = useAdventureStore(s => s.locations)
+  const page = id ? pageFor(locations, id) : undefined
+  const stored = page && locations.find(l => l.id === page.pageId)
+  if (!page || !stored) return <div style={{ color: 'var(--muted)', padding: 'var(--space-6)' }}>This location no longer exists.</div>
+  return page.selectId
+    ? <PlacePage key={stored.id} stored={stored} selectId={page.selectId} />
+    : <PlacePage key={stored.id} stored={stored} selectId={selectId} rename={rename} n={n} />
 }
 
-function PlacePage({ stored, selectId }: { stored: Location; selectId?: string }) {
+function PlacePage({ stored, selectId, rename, n }: { stored: Location; selectId?: string; rename?: boolean; n?: number }) {
   // Edits go on the latest version at once (a broadcast older than the last edit is ignored), so typing never jumps back.
   const [location, save] = useLiveRecord(stored, 'location')
   const locations = useAdventureStore(s => s.locations)
@@ -86,15 +97,17 @@ function PlacePage({ stored, selectId }: { stored: Location; selectId?: string }
   // root's map often has none: its places' keys show alone, as the top level's always did).
   const setMap = (patch: MapPatch) =>
     save({ ...patch, ...(!location.keyPrefix && !hasMap(location) && (patch.mapImageId || patch.mapSketch) && { keyPrefix: nextKeyPrefix(locations, location.id, location.name) }) })
-  return <LocationPage here={here} bannerImageId={location.sceneImageId} selectId={selectId} onSaveHere={save} onSetMap={setMap} />
+  return <LocationPage here={here} bannerImageId={location.sceneImageId} selectId={selectId} rename={rename} n={n} onSaveHere={save} onSetMap={setMap} />
 }
 
 type MenuState = { kind: 'place'; id: string; x: number; y: number } | { kind: 'block'; id: string; x: number; y: number } | { kind: 'page'; x: number; y: number; mapOnly?: boolean } | { kind: 'connection'; id: string; x: number; y: number }
 
-function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
+function LocationPage({ here, bannerImageId, selectId, rename, n, onSaveHere, onSetMap }: {
   here: Here
   bannerImageId?: string
   selectId?: string
+  rename?: boolean
+  n?: number
   onSaveHere: (patch: Partial<Location>) => void
   onSetMap: (patch: MapPatch) => void
 }) {
@@ -132,7 +145,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   const [replacing, setReplacing] = useState<{ rooms: number; blocks: number } | null>(null)
   // What went wrong (Find rooms found nothing, a room not found), in a dialog.
   const [notice, setNotice] = useState<string | null>(null)
-  const [renamingId, setRenamingId] = useState<string | null>(null)
+  const [renamingId, setRenamingId] = useState<string | null>(rename && selectId ? selectId : null)
   const [renumbering, setRenumbering] = useState(false)
   const [deleting, setDeleting] = useState<Location | null>(null)
   const [shift, setShift] = useState(false)
@@ -144,7 +157,15 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   // Selecting (or deselecting: a click on the map or the table outside its places) closes a picker or a stat block in the pane.
   const select = (id: string | null) => { setSelectedId(id); setSelectedBlock(null); setMode({ kind: 'here' }) }
   const selectBlock = (id: string) => { setSelectedId(null); setSelectedBlock(id); setMode({ kind: 'here' }) }
-  const open = (id: string) => setView({ type: 'location', locationId: id })
+  // This page opened again (a link to a room here, or to the page itself): that room selected, or none.
+  const firstView = useRef(true)
+  useEffect(() => {
+    if (firstView.current) { firstView.current = false; return }
+    select(selectId ?? null)
+    if (rename && selectId) setRenamingId(selectId)
+  }, [selectId, n])
+  // Opening a place (double click, Enter, Open): a container's page; a room (no page: pageFor) is selected here.
+  const open = (id: string) => { const l = latest(id); if (l && !hasPage(useAdventureStore.getState().locations, l)) select(id); else openPlace(id) }
   const back = () => here.up && setView({ type: 'location', locationId: here.up.id, selectId: here.id })
   // Connections: an end on this map is selected; any other is shown selected on the map holding it.
   const connectionActions: ConnectionActions = {
@@ -405,8 +426,11 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
     if (!l) return []
     const away = pcs.filter(pc => pc.locationId !== id)
     const where = (pc: typeof pcs[number]) => locations.find(x => x.id === pc.locationId)?.name
+    // A room has no page: in its place, the three ways to make it a container (each opening the page it then has).
+    const container = hasPage(locations, l)
     return [
-      { label: `Open ${l.name || 'it'}`, icon: 'arrow-right', hint: 'Enter', onSelect: () => open(id) },
+      ...(container ? [{ label: `Open ${l.name || 'it'}`, icon: 'arrow-right', hint: 'Enter', onSelect: () => open(id) } as MenuItem] : []),
+      ...(!container ? leafItems(l) : []),
       ...(away.length ? [{
         label: 'Move PCs', icon: 'users', title: 'Double click: all PCs', onDoubleClick: () => void movePcs(pcs.map(pc => pc.id), id),
         submenu: [
@@ -425,6 +449,11 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
       { label: 'Delete', icon: 'trash', hint: 'Del', danger: true, separated: true, onSelect: () => setDeleting(l) },
     ]
   }
+  const leafItems = (l: Location): MenuItem[] => [
+    { label: 'Add map image…', icon: 'image', title: 'A map of it, seen from above: it gets a page of its own', onSelect: () => void addMapImage(l) },
+    { label: 'Sketch layout', icon: 'square-dashed', title: 'A blank canvas for places inside it: it gets a page of its own', onSelect: () => void sketchLayout(l) },
+    { label: 'New place inside', icon: 'map-pin-plus-inside', title: 'A place inside it (a room in a building): it gets a page of its own', onSelect: () => void newPlaceInside(l) },
+  ]
   // A place's room on the map image: Paint squares, Add a room part here… (a click on the map).
   const roomItems = (l: Location): MenuItem[] => {
     const items: MenuItem[] = [

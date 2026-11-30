@@ -5,6 +5,7 @@ import { useAdventureStore } from '../../stores/adventure-store'
 import { useCombatStore } from '../../stores/combat-store'
 import { locationsStart, storyPart } from '@common/story-events'
 import { storyOf } from '@common/story'
+import { placeView } from '../adventure/open-place'
 import styles from './Sidebar.module.css'
 
 interface NavItem {
@@ -14,12 +15,16 @@ interface NavItem {
 }
 
 /**
- * Where an entry opens: Locations at the party's place, else the first place a frontier event links, else the top
- * level (locationsStart); Story on the Part where the story is (storyPart), else the Parts table.
+ * Where an entry opens: Locations at the party's place, else the first place a frontier event links, else the root
+ * (locationsStart), on the page holding it with it selected when it is a room (placeView: never a room's page); Story
+ * on the Part where the story is (storyPart), else the Parts table.
  */
 function entryView(view: ViewMode): ViewMode {
   const s = useAdventureStore.getState()
-  if (view.type === 'location') return { type: 'location', locationId: locationsStart(s.locations, s.playerCharacters, s.events, s.eventLinks, s.parts, s.arcs) }
+  if (view.type === 'location') {
+    const start = locationsStart(s.locations, s.playerCharacters, s.events, s.eventLinks, s.parts, s.arcs)
+    return start ? placeView(start) : view
+  }
   if (view.type === 'story') {
     const now = storyPart(storyOf(s.adventure, s.parts, { arcs: s.arcs, events: s.events, locations: s.locations }), s.events, s.eventLinks)
     return now ? { type: 'story', partId: now.part.id } : view

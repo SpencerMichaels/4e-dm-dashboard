@@ -119,17 +119,25 @@ app.whenReady().then(async () => {
     // Types into the field being edited in place (all of it selected), then Enter.
     const typeInPlace = text => js(t => { const el = document.activeElement; document.execCommand('insertText', false, t); el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) }, text)
 
-    // ── Locations opens where the party is: both PCs are in the Nave ──
+    // ── Locations opens on the page holding where the party is: both PCs are in the Nave, a room (no map, nothing
+    // inside: no page of its own), so the chapel's page (its map a sketch) with the Nave selected ──
     await nav('Locations')
-    await onPage('Nave')
-    if (!/The party is here/.test(await js(() => document.querySelector('.location-party-mark')?.textContent))) fail('The banner does not say the party is here')
-    // The back arrow goes up a level at a time, selecting the place it came from: the chapel's map is a sketch.
-    await js(() => document.querySelector('.location-map-up').click())
     await onPage('Old Chapel')
-    await until(() => !!document.querySelector('.location-map .location-map-layer.sketch') && document.querySelector('.location-map .map-pin.selected')?.dataset.id === 'nave', 'the Nave selected on the chapel\'s sketch')
+    await until(() => !!document.querySelector('.location-map .location-map-layer.sketch') && document.querySelector('.location-map .map-pin.selected')?.dataset.id === 'nave' && document.querySelector('.location-summary .location-summary-name')?.textContent === 'Nave', 'the Nave selected on the chapel\'s sketch')
+    if (await js(() => document.querySelector('.location-party-mark')?.textContent) !== 'Party: Nave') fail('The banner does not say the party is in the Nave')
+    // A room's summary has no open icon, but the three ways to give it a page; double click on its pin keeps it selected.
+    if (await js(() => !!document.querySelector('.location-summary .location-summary-open'))) fail('A room\'s summary has an open icon')
+    if (await js(() => [...document.querySelectorAll('.location-summary-adds button')].map(b => b.textContent).join()) !== '+ Map image,Sketch layout,+ Place inside') fail('A room\'s summary lacks its + buttons: ' + await js(() => [...document.querySelectorAll('.location-summary-adds button')].map(b => b.textContent).join()))
+    await sleep(200)
+    await screenshot('out/locations-room-selected.png')
+    await mouse(pin('nave'), 'dblclick')
+    await sleep(300)
+    if (await pageName() !== 'Old Chapel' || await js(() => document.querySelector('.location-summary .location-summary-name')?.textContent) !== 'Nave') fail('Double click on a room\'s pin left its container\'s page')
+    // The back arrow goes up a level at a time, selecting the place it came from.
     if (await js(() => document.querySelector('.location-map-up').getAttribute('aria-label')) !== 'Back to Harrowmere') fail('The back arrow is not labelled with the place holding it')
     await js(() => document.querySelector('.location-map-up').click())
     await onPage('Harrowmere')
+    await until(() => document.querySelector('.location-map .map-pin.selected')?.dataset.id === 'chapel', 'the chapel selected on the town\'s map')
     await js(() => document.querySelector('.location-map-up').click())
     await onPage('Drowned Bell')
 
@@ -787,7 +795,8 @@ app.whenReady().then(async () => {
     await mouse(pin('inn'), 'contextmenu')
     await until(() => !!document.querySelector('.location-menu'), 'the pin\'s menu')
     const items = await js(() => [...document.querySelectorAll('.location-menu > button, .location-menu > .location-menu-sub > button')].map(b => b.textContent).join('|'))
-    if (items !== 'Open Tidewatch InnEnter|Move PCs|Hidden|Connect to…|Part|Level from here…|Move pinShift+drag|Remove from map|DeleteDel') fail('The pin\'s menu is wrong: ' + items)
+    // The inn is a room: no Open, but the three ways to give it a page.
+    if (items !== 'Add map image…|Sketch layout|New place inside|Move PCs|Hidden|Connect to…|Part|Level from here…|Move pinShift+drag|Remove from map|DeleteDel') fail('The pin\'s menu is wrong: ' + items)
     await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Move PCs').click())
     await until(() => document.querySelectorAll('.location-menu .location-menu-sub .record-menu button').length === 3, 'the Move PCs submenu')
     if (await js(() => [...document.querySelectorAll('.location-menu-sub .record-menu button')].map(b => b.textContent).join('|')) !== 'All PCs|Brannocin Nave|Ilsain Nave') fail('The Move PCs submenu is wrong')
@@ -949,10 +958,30 @@ app.whenReady().then(async () => {
     await sleep(300)
     await screenshot('out/locations-home.png')
     await js(() => [...document.querySelectorAll('.home-party-where .home-party-place')].find(a => a.textContent === 'Nave').click())
-    await onPage('Nave')
+    // The Nave is a room: its link opens the chapel's page with it selected.
+    await onPage('Old Chapel')
+    await until(() => document.querySelector('.location-summary .location-summary-name')?.textContent === 'Nave' && document.querySelector('.location-map .map-pin.selected')?.dataset.id === 'nave', 'the Nave selected on the chapel\'s map')
     // A split party: Locations opens the closest place holding both (the town holds the chapel's nave).
     await nav('Locations')
     await onPage('Harrowmere')
+
+    // ── + Place inside on a room: it gets a page (opened), the new place's name typed in its row there ──
+    await js(l => window.api.entity.save('location', l), loc('boathouse', 'Boathouse', { parentId: 'town', key: '9', mapPos: { x: 0.15, y: 0.2 } }))
+    await until(p => !!document.querySelector(p), 'the boathouse\'s pin', pin('boathouse'))
+    await mouse(pin('boathouse'), 'click')
+    await until(() => document.querySelector('.location-summary .location-summary-name')?.textContent === 'Boathouse' && !!document.querySelector('.location-summary-add-place'), 'the boathouse\'s summary')
+    await js(() => document.querySelector('.location-summary-add-place').click())
+    await onPage('Boathouse')
+    await until(() => document.activeElement?.getAttribute('aria-label') === 'Name' && !!document.activeElement.closest('.location-row'), 'the new place\'s name being typed in its row')
+    await typeInPlace('Slipway')
+    await until(() => window.api.entity.list('location').then(ls => ls.some(l => l.name === 'Slipway' && l.parentId === 'boathouse' && l.key === '1')), 'the new place inside the boathouse')
+    await sleep(300)
+    await screenshot('out/locations-place-inside.png')
+    await js(() => document.querySelector('.location-map-up').click())
+    await onPage('Harrowmere')
+    await until(() => document.querySelector('.location-summary .location-summary-name')?.textContent === 'Boathouse' && !!document.querySelector('.location-summary .location-summary-open') && !document.querySelector('.location-summary-adds'), 'the boathouse selected, a container now (its open icon, no + buttons)')
+    await js(async () => { for (const l of (await window.api.entity.list('location')).filter(l => l.parentId === 'boathouse')) await window.api.entity.delete('location', l.id); await window.api.entity.delete('location', 'boathouse') })
+    await until(() => !document.querySelector('.location-map .map-pin[data-id="boathouse"]'), 'the boathouse gone')
 
     // ── Events here on a place's summary (the town, from the top level); a click opens the event on the Story page ──
     await js(() => document.querySelector('.location-map-up').click())

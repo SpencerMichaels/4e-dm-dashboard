@@ -14,6 +14,7 @@ import { useAdventureStore } from '../../stores/adventure-store'
 import { useLibraryStore } from '../../stores/library-store'
 import { cachedPerVersion, useContentStore } from '../../stores/content-store'
 import { useUiStore } from '../../stores/ui-store'
+import { openPlace } from '../adventure/open-place'
 import { RECORD_KINDS } from '../compendium/record-kinds'
 import type { RecordRow } from '../compendium/RecordCompendium'
 import { useImage } from '../../hooks/use-image'
@@ -76,7 +77,8 @@ function locationKind(): EntityKind {
   const all = () => useAdventureStore.getState().locations
   return {
     key: 'location', label: 'location', Card: LocationCard,
-    open: id => setView({ type: 'location', locationId: id }),
+    // A room opens selected on the page holding it (open-place.ts).
+    open: id => openPlace(id),
     search: async q => {
       const locations = all()
       return locations.filter(l => matches(placeLabel(l, locations, l.name), q))
