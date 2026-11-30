@@ -114,6 +114,8 @@ const api = {
     removeCombatant: (combatantId: string) => ipcRenderer.invoke(CMD.COMBAT_REMOVE_COMBATANT, combatantId),
     updateCombatant: (combatantId: string, updates: Partial<CombatantState>) =>
       ipcRenderer.invoke(CMD.COMBAT_UPDATE_COMBATANT, combatantId, updates),
+    /** Reveals a known-as name to players, or hides it again: its kind's combatants, or (for an NPC's) its NPC everywhere. */
+    setNameRevealed: (combatantId: string, revealed: boolean) => ipcRenderer.invoke(CMD.COMBAT_SET_NAME_REVEALED, combatantId, revealed),
     usePower: (combatantId: string, powerIndex: number) =>
       ipcRenderer.invoke(CMD.COMBAT_USE_POWER, combatantId, powerIndex),
     unusePower: (combatantId: string, powerIndex: number) =>

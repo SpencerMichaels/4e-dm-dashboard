@@ -45,7 +45,7 @@ function byRef<T extends { ref: string }>(list: T[], ref: string, name: (t: T) =
   return list.find(t => t.ref === ref) ?? list.find(t => name(t) === ref)
 }
 
-type RowBase = { monster: Monster; entityId?: string; imageId?: string; tokenImageId?: string; npcId?: string; npcName?: string }
+type RowBase = { monster: Monster; entityId?: string; imageId?: string; tokenImageId?: string; npcId?: string; npcName?: string; knownAs?: string; nameRevealed?: boolean }
 
 /**
  * The row's creature before adjustments, with the images combat shows for it. A row naming an NPC is its creature (linked
@@ -102,6 +102,8 @@ function creatureCombatants(encounter: Encounter, s: EncounterSources): Combatan
       id: generateId(), name, baseName: name, isPC: false, hp, maxHp: hp, tempHp: 0,
       kind: 'creature' as const, content: row.monster, attribution: row.attribution,
       imageId: row.imageId, tokenImageId: row.tokenImageId, entityId: row.entityId, npcId: row.npcId, initiativeGroupId,
+      // What players call it until the reveal: its NPC's (revealed with the NPC), else the row's.
+      ...rowKnownAs(ec, row),
       conditions: [], effects: [], usedPowers: {}, usedActionPoints: 0,
     }))
   })
@@ -210,4 +212,11 @@ export async function adventureSources(home?: Pick<Encounter, 'locationId' | 'ev
     frameOf: e => levels.encounter(e).level,
     npcs,
   }
+}
+
+/** A row's known-as name for its combatants: its NPC's (and whether the NPC's name is revealed), else its own. */
+export function rowKnownAs(ec: Pick<EncounterCreature, 'knownAs'>, row: Pick<RowBase, 'npcId' | 'knownAs' | 'nameRevealed'>): { knownAs?: string; nameRevealed?: boolean } {
+  if (row.npcId) return row.knownAs ? { knownAs: row.knownAs, ...(row.nameRevealed ? { nameRevealed: true } : {}) } : {}
+  const k = ec.knownAs?.trim()
+  return k ? { knownAs: k } : {}
 }

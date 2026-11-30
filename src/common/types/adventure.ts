@@ -244,6 +244,10 @@ export interface Npc {
   /** Its stat block: linked or its own (docs/story-and-npcs-plan.md, step 3). */
   creature?: NpcCreature
   dead?: boolean
+  /** What players call them until they learn more ("the hooded stranger"): the Player window says it until `nameRevealed` (@common/known-as). */
+  knownAs?: string
+  /** The party has learned the name: everywhere at once (every combat too). */
+  nameRevealed?: boolean
   createdAt: string
   updatedAt: string
 }

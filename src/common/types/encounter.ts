@@ -8,6 +8,8 @@ export interface EncounterCreature {
   npcId?: string
   count: number
   overrideName?: string       // optional rename for this encounter only
+  /** What players call it until they identify it ("a shadowy figure"); its combatants carry it. An NPC row uses its NPC's. */
+  knownAs?: string
   miniIndicators?: string[]   // One per instance
   overrideHp?: number         // optional HP override (e.g. 1 for minions)
   isMinion?: boolean          // mark as minion: HP=1, XP = standard / 4
@@ -85,6 +87,9 @@ export interface EncounterRowPreview {
   /** A row naming an NPC: the NPC, and its name (the row's name before a rename). */
   npcId?: string
   npcName?: string
+  /** A row naming an NPC: the NPC's known-as name and whether it is revealed. */
+  knownAs?: string
+  nameRevealed?: boolean
   /** Rank before the row's adjustments (a printed minion can't take templates). */
   baseRank: import('@kit').Rank
   /** Refs of the templates whose prerequisites the adjusted monster meets. */

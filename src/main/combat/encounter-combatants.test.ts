@@ -126,6 +126,19 @@ describe('NPC rows', () => {
     expect(a.hp).toBe((a.content as Monster).hp)
   })
 
+  it('carry the NPC\'s known-as name and reveal, never the row\'s own', () => {
+    const s: EncounterSources = { ...sources, npcs: [npc({ creature: { creatureId: 'c1' }, knownAs: 'the hooded stranger' })] }
+    const [a] = encounterCombatants(encounter([{ npcId: 'n1', count: 1, knownAs: 'ignored' }]), s)
+    expect(a).toMatchObject({ knownAs: 'the hooded stranger' })
+    expect(a.nameRevealed).toBeUndefined()
+    const [b] = encounterCombatants(encounter([{ npcId: 'n1', count: 1 }]), { ...s, npcs: [npc({ creature: { creatureId: 'c1' }, knownAs: 'the hooded stranger', nameRevealed: true })] })
+    expect(b).toMatchObject({ knownAs: 'the hooded stranger', nameRevealed: true })
+    // A creature row's own, unrevealed in a new combat.
+    const [c] = encounterCombatants(encounter([{ creatureId: 'c1', count: 1, knownAs: ' a shadowy figure ' }]), sources)
+    expect(c).toMatchObject({ knownAs: 'a shadowy figure' })
+    expect(c.nameRevealed).toBeUndefined()
+  })
+
   it('fall back to the creature\'s name, description, portrait and token for each the NPC lacks', () => {
     const s: EncounterSources = { ...sources, npcs: [npc({ name: ' ', creature: { compendiumId: 'monster1' } })] }
     const goblin = sources.published('monster1')!

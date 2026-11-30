@@ -1,14 +1,14 @@
 import { ipcMain } from 'electron'
 import { CMD, SYNC } from '@common/ipc-channels'
-import type { AppliedCondition, AppliedEffect, AdventureRecord, DiseaseRef, Encounter, EncounterCreature, Location, PlayerCharacter, StoryEvent } from '@common/types'
+import type { AppliedCondition, AppliedEffect, AdventureRecord, DiseaseRef, Encounter, EncounterCreature, Location, Npc, PlayerCharacter, StoryEvent } from '@common/types'
 import type { Disease } from '@kit'
 import { carriedConditions, diseaseKey, pcDiseases } from '@common/rules/pc-conditions'
 import { getLibraryRecord } from '../data/library-store'
 import { getKitEntry } from '../compendium/kit'
 import * as engine from '../combat/combat-engine'
 import { getActiveAdventureId, getEntity, listEntities, saveEntity } from '../data/adventure-store'
-import { broadcastToAll, broadcastToPlayer, getPlayerWindow, createPlayerWindow } from '../windows'
-import { setCurrentScene } from './system-handlers'
+import { broadcastToAll, broadcastToDm, broadcastToPlayer, getPlayerWindow, createPlayerWindow } from '../windows'
+import { refreshScenePortrait, setCurrentScene } from './system-handlers'
 import { fightBackground } from '@common/location-map'
 import { broadcastEntityUpdate } from './adventure-handlers'
 import { adventureSources, encounterCombatants, encounterContents, encounterXp, resolveRow, type RowTheme } from '../combat/encounter-combatants'
@@ -31,16 +31,23 @@ function handlePostResolve(): void {
 function broadcastCombatState(): void {
   const state = engine.getCombatState()
   if (!state) {
-    broadcastToAll(SYNC.COMBAT_STATE, null)
+    broadcastToDm(SYNC.COMBAT_STATE, null)
     broadcastToPlayer(SYNC.PLAYER_STATE, null)
     return
   }
 
-  broadcastToAll(SYNC.COMBAT_STATE, state)
+  // The full state (real names, hit points, stat blocks) is the DM window's alone.
+  broadcastToDm(SYNC.COMBAT_STATE, state)
 
   // Player gets stripped version
   const playerState = engine.toPlayerCombatState(state)
   broadcastToPlayer(SYNC.PLAYER_STATE, playerState)
+}
+
+/** An NPC was saved: its known-as name and reveal reach its combatants and the portrait players see, at once. */
+export async function npcChanged(npc: Npc): Promise<void> {
+  if (engine.syncNpcName(npc)) broadcastCombatState()
+  refreshScenePortrait(npc)
 }
 
 /** Register an IPC handler that calls an engine function, broadcasts combat state, and returns the result. */
@@ -141,6 +148,24 @@ export function registerCombatHandlers(): void {
       await saveEntity('encounter', { ...encounter, done: true, updatedAt: new Date().toISOString() })
       await broadcastEntityUpdate('encounter')
     }
+  })
+
+  // A known-as name revealed to players, or hidden again (@common/known-as): an NPC's everywhere at once (its record,
+  // then every combatant and the Player window's portrait follow, `npcChanged`); a creature's for its kind in this combat.
+  ipcMain.handle(CMD.COMBAT_SET_NAME_REVEALED, async (_e, combatantId: string, revealed: boolean) => {
+    const c = engine.getCombatState()?.combatants[combatantId]
+    if (!c) return
+    const npc = c.npcId ? await getEntity<Npc>('npc', c.npcId) : null
+    if (npc) {
+      const next: Npc = { ...npc, updatedAt: new Date().toISOString() }
+      if (revealed) next.nameRevealed = true; else delete next.nameRevealed
+      await saveEntity('npc', next)
+      broadcastEntityUpdate('npc')
+      await npcChanged(next)
+      return
+    }
+    engine.setNameRevealed(combatantId, revealed)
+    broadcastCombatState()
   })
 
   ipcMain.handle(CMD.COMBAT_SET_SURPRISE, async (_e, enabled: boolean, actorIds?: string[]) => {

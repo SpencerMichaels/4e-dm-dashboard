@@ -19,11 +19,6 @@ const api = {
       ipcRenderer.on(SYNC.PLAYER_STATE, handler)
       return () => ipcRenderer.removeListener(SYNC.PLAYER_STATE, handler)
     },
-    combatState: (callback: (state: any) => void) => {
-      const handler = (_event: any, state: any) => callback(state)
-      ipcRenderer.on(SYNC.COMBAT_STATE, handler)
-      return () => ipcRenderer.removeListener(SYNC.COMBAT_STATE, handler)
-    },
     sceneState: (callback: (state: any) => void) => {
       const handler = (_event: any, state: any) => callback(state)
       ipcRenderer.on(SYNC.SCENE_STATE, handler)

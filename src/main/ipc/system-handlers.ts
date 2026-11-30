@@ -6,7 +6,8 @@ import { placesIn, playerMap } from '@common/location-map'
 import { withPlayerAreas } from '@common/location-areas'
 import { broadcastToAll, getDmWindow, getPlayerWindow, createPlayerWindow } from '../windows'
 import * as store from '../data/adventure-store'
-import type { Location, PlayerCharacter, SceneState } from '@common/types'
+import type { Location, Npc, PlayerCharacter, SceneState } from '@common/types'
+import { playerName } from '@common/known-as'
 
 let currentScene: SceneState = { mode: 'story' }
 
@@ -36,7 +37,7 @@ export function registerSystemHandlers(): void {
   })
 
   ipcMain.handle(CMD.SCENE_SET, async (_e, scene: SceneState) => {
-    currentScene = scene.mapOf ? await withMap(scene) : scene.portrait ? withPortrait(scene.portrait) : scene
+    currentScene = scene.mapOf ? await withMap(scene) : scene.portrait ? withPortrait(await playerPortrait(scene.portrait)) : scene
     // Open the player window if it isn't already
     if (!getPlayerWindow()) createPlayerWindow()
     broadcastToAll(SYNC.SCENE_STATE, currentScene)
@@ -46,7 +47,27 @@ export function registerSystemHandlers(): void {
 
 /** An NPC's portrait over the background shown now (a map's scene has none: the plain background). */
 export function withPortrait(portrait: NonNullable<SceneState['portrait']>, current: SceneState = currentScene): SceneState {
-  return { mode: 'story', locationId: current.locationId, backgroundImageId: current.backgroundImageId, portrait: { name: portrait.name, imageId: portrait.imageId } }
+  return { mode: 'story', locationId: current.locationId, backgroundImageId: current.backgroundImageId, portrait: { name: portrait.name, imageId: portrait.imageId, ...(portrait.npcId ? { npcId: portrait.npcId } : {}) } }
+}
+
+/** A portrait named as players know its NPC (its known-as name until the reveal), never the real name before it. */
+export function portraitFor(portrait: NonNullable<SceneState['portrait']>, npc: Npc | null | undefined): NonNullable<SceneState['portrait']> {
+  if (!portrait.npcId) return portrait
+  return { ...portrait, name: npc ? playerName(npc) : '' }
+}
+
+async function playerPortrait(portrait: NonNullable<SceneState['portrait']>): Promise<NonNullable<SceneState['portrait']>> {
+  return portraitFor(portrait, portrait.npcId ? await store.getEntity<Npc>('npc', portrait.npcId) : null)
+}
+
+/** An NPC changed: a portrait of it on the Player window follows (its name revealed or hidden, its known-as name edited). */
+export function refreshScenePortrait(npc: Npc): void {
+  const p = currentScene.portrait
+  if (!p || p.npcId !== npc.id) return
+  const next = portraitFor(p, npc)
+  if (next.name === p.name) return
+  currentScene = { ...currentScene, portrait: next }
+  broadcastToAll(SYNC.SCENE_STATE, currentScene)
 }
 
 /** A map scene with what players may see of its map now (location-map.ts `playerMap`). */

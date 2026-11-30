@@ -15,6 +15,7 @@ import * as store from '../data/adventure-store'
 import * as library from '../data/library-store'
 import { broadcastToDm } from '../windows'
 import { refreshSceneMap } from './system-handlers'
+import { npcChanged } from './combat-handlers'
 import { invalidateCreatureIndex } from './compendium-handlers'
 
 export function registerAdventureHandlers(): void {
@@ -65,6 +66,8 @@ export function registerAdventureHandlers(): void {
     if (entityType === 'creature') invalidateCreatureIndex()
     broadcastEntityUpdate(entityType)
     if (entityType === 'location' || entityType === 'player-character') void refreshSceneMap()
+    // Its known-as name or reveal: every combatant and the Player window's portrait follow at once.
+    if (entityType === 'npc') await npcChanged(entity as Npc)
     return entity
   })
 

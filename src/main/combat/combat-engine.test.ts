@@ -469,3 +469,50 @@ describe('traps', () => {
     expect(currentId()).toBe('a')
   })
 })
+
+describe('known-as names (@common/known-as)', () => {
+  const raider = (id: string, n: number, extra: Partial<CombatantInput> = {}) =>
+    monster(id, { name: `Red Orc Raider ${n}`, baseName: 'Orc Raider', miniNumber: n, knownAs: 'a shadowy figure', ...extra })
+
+  it('never sends a hidden real name to the Player window, in any string', () => {
+    start(raider('r1', 1), raider('r2', 2), pc('Brannoc'))
+    // Its name in a condition's source and duration, a notification, a turn item, an effect.
+    E.addCondition('Brannoc', cond('marked', { sourceId: 'r1', customDescription: 'by Red Orc Raider 1', duration: { type: 'eont', expiresOnId: 'r1' } }))
+    E.damageCombatant('Brannoc', 5, true, { sourceId: 'r2' })
+    E.updateCombatant('r2', { readiedAction: 'Orc Raider shoots when the door opens' })
+    const view = E.toPlayerCombatState(E.getCombatState()!)
+    const text = JSON.stringify(view)
+    expect(text).not.toContain('Orc Raider')
+    expect(view.combatants.r1.name).toBe('a shadowy figure 1')
+    expect(view.combatants.r2.baseName).toBe('a shadowy figure')
+    expect(text).toContain('by a shadowy figure 1')
+    // The DM's own state keeps the real names.
+    expect(get('r1').name).toBe('Red Orc Raider 1')
+  })
+
+  it('reveals a creature for its kind in this combat, and hides it again', () => {
+    start(raider('r1', 1), raider('r2', 2), monster('other', { knownAs: 'a hulking shape', name: 'Ogre' }))
+    E.setNameRevealed('r1', true)
+    let view = E.toPlayerCombatState(E.getCombatState()!)
+    expect(view.combatants.r1.name).toBe('Red Orc Raider 1')
+    expect(view.combatants.r2.name).toBe('Red Orc Raider 2')
+    expect(view.combatants.other.name).toBe('a hulking shape')
+    E.setNameRevealed('r2', false)
+    view = E.toPlayerCombatState(E.getCombatState()!)
+    expect(view.combatants.r1.name).toBe('a shadowy figure 1')
+    expect(get('r1').nameRevealed).toBeUndefined()
+  })
+
+  it('an NPC\'s reveal and known-as name reach every combatant of it', () => {
+    start(monster('n1', { name: 'Mirela Vane', npcId: 'mirela', knownAs: 'the hooded stranger' }), monster('n2', { name: 'Mirela Vane', npcId: 'mirela', knownAs: 'the hooded stranger' }))
+    expect(E.toPlayerCombatState(E.getCombatState()!).combatants.n1.name).toBe('the hooded stranger')
+    expect(E.syncNpcName({ id: 'mirela', knownAs: 'the hooded stranger', nameRevealed: true })).toBe(true)
+    let view = E.toPlayerCombatState(E.getCombatState()!)
+    expect([view.combatants.n1.name, view.combatants.n2.name]).toEqual(['Mirela Vane', 'Mirela Vane'])
+    expect(E.syncNpcName({ id: 'mirela', knownAs: 'the hooded stranger', nameRevealed: true })).toBe(false)
+    E.syncNpcName({ id: 'mirela', knownAs: 'the widow in grey' })
+    view = E.toPlayerCombatState(E.getCombatState()!)
+    expect(view.combatants.n2.name).toBe('the widow in grey')
+    expect(JSON.stringify(view)).not.toContain('Mirela')
+  })
+})

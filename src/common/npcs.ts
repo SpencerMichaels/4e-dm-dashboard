@@ -84,7 +84,7 @@ export function npcCreatureRef(c: NpcCreature): Pick<EncounterCreature, 'creatur
  * An NPC row's creature as the NPC: its name, its background (as the creature's description, plain text), its portrait
  * and its token, each one it lacks falling back to the creature's, never a blank. The stat block stays the creature's.
  */
-export function asNpc<T extends { monster: Monster; imageId?: string; tokenImageId?: string }>(base: T, npc: Npc): T & { npcId: string; npcName: string } {
+export function asNpc<T extends { monster: Monster; imageId?: string; tokenImageId?: string }>(base: T, npc: Npc): T & { npcId: string; npcName: string; knownAs?: string; nameRevealed?: boolean } {
   const background = markdownText(npc.background)
   return {
     ...base,
@@ -93,6 +93,8 @@ export function asNpc<T extends { monster: Monster; imageId?: string; tokenImage
     tokenImageId: npc.tokenImageId ?? base.tokenImageId,
     npcId: npc.id,
     npcName: npc.name.trim() || base.monster.name,
+    knownAs: npc.knownAs?.trim() || undefined,
+    nameRevealed: npc.nameRevealed || undefined,
   }
 }
 

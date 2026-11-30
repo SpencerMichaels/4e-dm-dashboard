@@ -57,6 +57,7 @@ export const CMD = {
   COMBAT_REMOVE_COMBATANT: 'combat:remove-combatant',
   COMBAT_END: 'combat:end',
   COMBAT_UPDATE_COMBATANT: 'combat:update-combatant',
+  COMBAT_SET_NAME_REVEALED: 'combat:set-name-revealed',
   COMBAT_USE_POWER: 'combat:use-power',
   COMBAT_UNUSE_POWER: 'combat:unuse-power',
   COMBAT_SET_SURPRISE: 'combat:set-surprise',

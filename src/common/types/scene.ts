@@ -13,9 +13,10 @@ export interface SceneState {
   /**
    * An NPC's portrait (the NPC pane's Show on Player window): its full-body portrait (else its token) and its name,
    * nothing else, centered over the scene's background. Main keeps the background shown before; showing a location or
-   * a map replaces it.
+   * a map replaces it. With `npcId`, main names it as players know the NPC (@common/known-as: its known-as name until
+   * the reveal), whatever name the DM window sent, and renames it when the NPC changes.
    */
-  portrait?: { name: string; imageId?: string }
+  portrait?: { name: string; imageId?: string; npcId?: string }
 }
 
 /** A map as players see it (location-map.ts `playerMap`): its image, and only the pins revealed or with PCs there. */

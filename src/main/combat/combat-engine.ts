@@ -6,6 +6,7 @@ import { rollD6, rollD20 } from '@common/utils/dice'
 import dnd4e from '../../common/rules/dnd4e'
 import { withConditionText } from '@common/rules/condition-text'
 import * as facts from '@common/combat/facts'
+import { combatNameMasks, maskNames } from '@common/known-as'
 
 // ──────────────────────────────────────────────────
 // Helpers — extracted to reduce duplication
@@ -1349,6 +1350,38 @@ export function updateCombatant(combatantId: string, updates: Partial<CombatantS
   return combatState
 }
 
+/**
+ * Reveals a creature's name to players, or hides it again (@common/known-as): every combatant of its kind (the same
+ * creature and known-as name, its row's) together. An NPC's combatants follow their NPC instead (`syncNpcName`).
+ */
+export function setNameRevealed(combatantId: string, revealed: boolean): CombatState {
+  if (!combatState) throw new Error('No active combat')
+  const c = combatState.combatants[combatantId]
+  if (!c) throw new Error(`Combatant ${combatantId} not found`)
+  for (const o of Object.values(combatState.combatants)) {
+    if (o === c || (!o.npcId && !c.npcId && o.knownAs === c.knownAs && (o.baseName ?? o.name) === (c.baseName ?? c.name))) {
+      if (revealed) o.nameRevealed = true
+      else delete o.nameRevealed
+    }
+  }
+  return combatState
+}
+
+/** An NPC's known-as name and reveal onto its combatants (an NPC is revealed everywhere at once). Whether any changed. */
+export function syncNpcName(npc: { id: string; knownAs?: string; nameRevealed?: boolean }): boolean {
+  if (!combatState) return false
+  const knownAs = npc.knownAs?.trim() || undefined
+  const revealed = npc.nameRevealed || undefined
+  let changed = false
+  for (const c of Object.values(combatState.combatants)) {
+    if (c.npcId !== npc.id || (c.knownAs === knownAs && c.nameRevealed === revealed)) continue
+    changed = true
+    if (knownAs) c.knownAs = knownAs; else delete c.knownAs
+    if (revealed) c.nameRevealed = true; else delete c.nameRevealed
+  }
+  return changed
+}
+
 export function endCombat(): void {
   combatState = null
 }
@@ -1437,7 +1470,9 @@ export function toPlayerCombatState(state: CombatState): PlayerCombatState {
   const currentId = state.initiativeOrder[state.turnIndex]
   const filteredTurnIndex = currentId ? filteredOrder.indexOf(currentId) : 0
 
-  return {
+  // Names players don't know yet are sent as they know them, in every string (names, conditions, notifications, turn
+  // items): the real name never reaches the Player window before the reveal (@common/known-as).
+  return maskNames<PlayerCombatState>({
     round: state.round,
     phase: state.phase,
     turnIndex: Math.max(0, filteredTurnIndex),
@@ -1452,5 +1487,5 @@ export function toPlayerCombatState(state: CombatState): PlayerCombatState {
     stepperIndex: state.stepperIndex ?? -1,
     playerExpandConditions: state.playerExpandConditions ?? true,
     surpriseRound: state.surpriseRound,
-  }
+  }, combatNameMasks(Object.values(state.combatants)))
 }

@@ -79,6 +79,12 @@ export interface CombatantState {
   entityId?: string
   /** From an encounter row naming an NPC: that NPC (End Combat asks whether a defeated one died). */
   npcId?: string
+  /**
+   * What players call it until the reveal (@common/known-as): its row's, or its NPC's. The Player window never gets its
+   * real name before `nameRevealed`: per combat for a creature (its row's combatants together), its NPC's for an NPC.
+   */
+  knownAs?: string
+  nameRevealed?: boolean
   initiativeGroupId?: string  // Shared by creatures that roll initiative as a unit
 }
 
