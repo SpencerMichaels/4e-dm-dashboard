@@ -54,7 +54,8 @@ app.whenReady().then(async () => {
     const until = async (fn, what, ...args) => { for (let i = 0; i < 100; i++) { if (await js(fn, ...args)) return; await sleep(100) } await shot(win, 'out/rooms-smoke-failure.png'); throw new Error('Timed out waiting for ' + what + '\n' + (await js(() => document.body.innerText)).slice(0, 1500)) }
     const fail = message => { throw new Error(message) }
     const get = id => js(id => window.api.entity.get('location', id), id)
-    const list = () => js(() => window.api.entity.list('location'))
+    // The places, without the adventure's root (its top level, holding the crypt).
+    const list = () => js(() => window.api.entity.list('location').then(ls => ls.filter(l => l.parentId)))
     const nav = label => js(l => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith(l)).click(), label)
     const menuItem = label => js(l => { const b = [...document.querySelectorAll('.location-menu button')].find(b => b.textContent.startsWith(l)); if (b) b.click(); return !!b }, label)
     // Where an image point (0-1) is on the screen: the map image's layer is the image's box (no turn here).

@@ -48,7 +48,7 @@ export function useConnections(): Connection[] {
 }
 
 /** What a map draws: lines between its pins, stubs to places off it. */
-export function useMapConnections(parentId: string | undefined) {
+export function useMapConnections(parentId: string) {
   const connections = useAdventureStore(s => s.connections)
   const locations = useAdventureStore(s => s.locations)
   return useMemo(() => mapConnections(connections, locations, parentId), [connections, locations, parentId])
@@ -241,7 +241,7 @@ export const SNAP = 6
  * the arc's point to the pointer (the curve passes through it), and released nearly straight it is straight again.
  */
 export function ConnectionLayer({ parentId, posOf, project, unproject, img, selectedId, draft, panned, onSelect, onMenu, onFollow, taken = [] }: {
-  parentId: string | undefined
+  parentId: string
   /** What its labels keep clear of: the pins' markers and their labels, placed first (usePinLabels). */
   taken?: Obstacle[]
   /** A pin's place on the image (0-1; where a moving pin shows), or null for none. */

@@ -10,20 +10,25 @@ const loc = (id: string, name: string, more: Partial<Location> = {}): Location =
 const pc = (id: string, locationId?: string, more: Partial<PlayerCharacter> = {}): PlayerCharacter =>
   ({ id, name: id, playerName: '', createdAt: '', updatedAt: '', locationId, ...more })
 
+// The adventure's root (its top level, the setting) holds the town and the fen; its map has no key letter.
 const town = [
-  loc('town', 'Harrowmere', { keyPrefix: 'T', mapImageId: 'town.png' }),
+  loc('root', 'Karpad', { mapImageId: 'world.png' }),
+  loc('town', 'Harrowmere', { parentId: 'root', keyPrefix: 'T', mapImageId: 'town.png' }),
   loc('market', 'Market', { parentId: 'town', key: '1', mapPos: { x: 0.5, y: 0.5 }, revealed: true }),
   loc('inn', 'Inn', { parentId: 'town', key: '2', mapPos: { x: 0.3, y: 0.6 } }),
   loc('chapel', 'Chapel', { parentId: 'town', key: '10', mapPos: { x: 0.7, y: 0.3 }, keyPrefix: 'C' }),
   loc('nave', 'Nave', { parentId: 'chapel', key: '1' }),
   loc('vestry', 'Vestry', { parentId: 'chapel', key: '2' }),
-  loc('fen', 'Fen'),
+  loc('fen', 'Fen', { parentId: 'root', key: '2' }),
 ]
 
 describe('keys', () => {
   it('sorts the places on a map by key, numbers by value', () => {
     expect(placesIn(town, 'town').map(l => l.id)).toEqual(['market', 'inn', 'chapel'])
-    expect(placesIn(town, undefined).map(l => l.id)).toEqual(['fen', 'town'])
+    expect(placesIn(town, 'root').map(l => l.id)).toEqual(['fen', 'town'])
+    // A key on the root's map shows without a letter, as the top level's always did.
+    expect(placeKey(town.find(l => l.id === 'fen')!, town)).toBe('2')
+    expect(placeLabel(town.find(l => l.id === 'root')!, town)).toBe('Karpad')
   })
 
   it('shows a key after its map\'s letter and strips the letter typed', () => {
@@ -97,8 +102,9 @@ describe('where the party is', () => {
     expect(partyLocation(town, [pc('a', 'nave'), pc('b', 'chapel')])).toBe('chapel')
   })
 
-  it('is the top level when the places share none, or no PC has one', () => {
-    expect(partyLocation(town, [pc('a', 'nave'), pc('b', 'fen')])).toBeUndefined()
+  it('is the root when only it holds their places, none when no PC has one', () => {
+    expect(partyLocation(town, [pc('a', 'nave'), pc('b', 'fen')])).toBe('root')
+    expect(partyLocation(town, [pc('a', 'root'), pc('b', 'fen')])).toBe('root')
     expect(partyLocation(town, [pc('a'), pc('b', 'gone')])).toBeUndefined()
     expect(partyPlaces(town, [pc('a', 'nave'), pc('b', 'nave'), pc('c', 'fen')])).toEqual(['nave', 'fen'])
   })
@@ -110,7 +116,7 @@ describe('where the party is', () => {
 
 describe('the players\' map', () => {
   it('shows revealed pins and pins with PCs there, with names and PCs only', () => {
-    const map = playerMap(town, [pc('a', 'nave', { color: 'red' }), pc('b', 'chapel'), pc('z', 'inn', { active: false })], 'town', { name: 'Harrowmere', imageId: 'town.png' })
+    const map = playerMap(town, [pc('a', 'nave', { color: 'red' }), pc('b', 'chapel'), pc('z', 'inn', { active: false })], town[1])
     expect(map.title).toBe('Harrowmere')
     expect(map.imageId).toBe('town.png')
     expect(map.pins.map(p => p.id)).toEqual(['market', 'chapel'])
@@ -121,7 +127,8 @@ describe('the players\' map', () => {
   })
 
   it('leaves out places not on the map', () => {
-    const map = playerMap([...town, loc('cellar', 'Cellar', { parentId: 'town', revealed: true })], [pc('a', 'gone')], 'town', { name: 'T', sketch: true })
+    const all = [...town, loc('cellar', 'Cellar', { parentId: 'town', revealed: true })]
+    const map = playerMap(all, [pc('a', 'gone')], { ...town[1], mapImageId: undefined, mapSketch: true })
     expect(map.pins.map(p => p.id)).toEqual(['market'])
     expect(map.sketch).toBe(true)
   })

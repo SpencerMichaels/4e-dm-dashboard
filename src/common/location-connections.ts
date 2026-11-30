@@ -71,10 +71,10 @@ export interface MapConnections<C> {
 }
 
 /**
- * What `parentId`'s map (the top level for undefined) draws of the connections: lines between its pins, stubs from a
+ * What `parentId`'s map draws of the connections: lines between its pins, stubs from a
  * pin to a place elsewhere. A connection between places inside its pins belongs to their maps, not this one.
  */
-export function mapConnections<C extends Connection, P extends Place>(connections: readonly C[], locations: readonly P[], parentId: string | undefined): MapConnections<C> {
+export function mapConnections<C extends Connection, P extends Place>(connections: readonly C[], locations: readonly P[], parentId: string): MapConnections<C> {
   const pins = new Map(placesIn(locations, parentId).filter(l => l.mapPos).map(l => [l.id, l]))
   const byId = new Map(locations.map(l => [l.id, l]))
   const out: MapConnections<C> = { lines: [], stubs: [] }

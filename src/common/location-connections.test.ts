@@ -7,7 +7,7 @@ const loc = (id: string, more: { parentId?: string; mapPos?: { x: number; y: num
 const at = { x: 0.5, y: 0.5 }
 // A town with a map: the market and the inn are pins, the gallows not placed; the chapel holds the nave.
 const places = [
-  loc('town'), loc('abbey'),
+  loc('root'), loc('town', { parentId: 'root' }), loc('abbey', { parentId: 'root' }),
   loc('market', { parentId: 'town', mapPos: at }), loc('inn', { parentId: 'town', mapPos: at }), loc('gallows', { parentId: 'town' }),
   loc('chapel', { parentId: 'town', mapPos: at }), loc('nave', { parentId: 'chapel', mapPos: at }), loc('vestry', { parentId: 'chapel', mapPos: at }),
 ]
@@ -35,8 +35,8 @@ describe('location connections', () => {
     const chapel = mapConnections(all, places, 'chapel')
     expect(ids(chapel.lines.map(l => l.connection))).toEqual(['aisle'])
     expect(chapel.stubs.map(s => `${s.near.id}>${s.far.id}`)).toEqual(['nave>market'])
-    // The top level has no pins: nothing.
-    expect(mapConnections(all, places, undefined)).toEqual({ lines: [], stubs: [] })
+    // The root's map has no pins placed: nothing.
+    expect(mapConnections(all, places, 'root')).toEqual({ lines: [], stubs: [] })
   })
 
   it('refuses duplicates (either way round), a place to itself, and a missing place', () => {

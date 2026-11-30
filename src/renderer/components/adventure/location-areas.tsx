@@ -70,7 +70,7 @@ const now = () => new Date().toISOString()
 const save = (l: Location) => window.api.entity.save('location', { ...l, updatedAt: now() } as unknown as Record<string, unknown>)
 const latest = (l: Location) => useAdventureStore.getState().locations.find(x => x.id === l.id) ?? l
 
-/** The map's blocks and how to save them (on the place holding the map, or the adventure at the top level). */
+/** The map's blocks and how to save them (on the place holding the map). */
 export interface Blocks { list: MapBlock[]; save: (blocks: MapBlock[]) => void }
 
 /**
@@ -169,11 +169,11 @@ export async function undoPaint(before: PaintUndo, blocks: Blocks) {
  * Make a place of a block (the deliberate step when a hallway becomes interesting): an unkeyed place in `parentId`
  * with the block's squares as its area and its Hidden, its pin at its middle square; the block goes. The new place.
  */
-export async function blockToPlace(block: MapBlock, parentId: string | undefined, mapImageId: string, grid: MapGrid, blocks: Blocks): Promise<Location> {
+export async function blockToPlace(block: MapBlock, parentId: string, mapImageId: string, grid: MapGrid, blocks: Blocks): Promise<Location> {
   const size = await imageSize(mapImageId)
   const at = size ? middlePoint(grid, blockCells(block), size.w, size.h) : null
   const t = now()
-  const l: Location = { id: generateId(), name: 'New Location', description: '', tags: [], createdAt: t, updatedAt: t, ...(parentId && { parentId }), ...(at && { mapPos: at }), ...placeFromBlock(block) }
+  const l: Location = { id: generateId(), name: 'New Location', description: '', tags: [], createdAt: t, updatedAt: t, parentId, ...(at && { mapPos: at }), ...placeFromBlock(block) }
   await window.api.entity.save('location', l as unknown as Record<string, unknown>)
   blocks.save(blocks.list.filter(b => b.id !== block.id))
   return l

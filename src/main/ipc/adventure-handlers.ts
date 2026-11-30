@@ -58,6 +58,7 @@ export function registerAdventureHandlers(): void {
       await broadcastLibraryUpdate(entityType)
       return entity
     }
+    if (entityType === 'location') entity = await store.placeInTree(entity as Location)
     await store.saveEntity(entityType, entity)
     const adventureId = store.getActiveAdventureId()
     if (adventureId && isRecordType(entityType)) authoringEntryChanged(adventureId, entity.id)
@@ -76,7 +77,8 @@ export function registerAdventureHandlers(): void {
       await broadcastLibraryUpdate(entityType)
       return
     }
-    // The places inside a deleted location move up into its parent.
+    // The adventure's root (its top level) is never deleted. The places inside a deleted location move up into its parent.
+    if (entityType === 'location' && entityId === (await store.getActiveAdventure())?.rootLocationId) throw new Error('The top level can\'t be deleted')
     if (entityType === 'location') {
       const locations = await store.listEntities('location') as Location[]
       for (const l of reparentOnDelete(locations, entityId)) await store.saveEntity('location', { ...l, updatedAt: new Date().toISOString() })

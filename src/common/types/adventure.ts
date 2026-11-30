@@ -10,14 +10,12 @@ export interface Adventure {
   bannerImageId?: string
   /** The adventure's description on the Home board: a note (Markdown, with entity links), like a location's. */
   description?: string
-  /** The adventure's widest map, holding the top-level places as pins (the Locations page's top level). */
-  mapImageId?: string
-  /** Its map turned clockwise in quarter turns, like a location's `mapRotation`. */
-  mapRotation?: number
-  /** Its map's grid, like a location's `mapGrid`. */
-  mapGrid?: MapGrid
-  /** Its map's blocks, like a location's `mapBlocks`. */
-  mapBlocks?: MapBlock[]
+  /**
+   * Its top level: a place in its own right (the setting: a world, a region, a town), the one place with no parent;
+   * every other place is inside it. Made with the adventure, or by legacy-root-location.ts when an older one opens
+   * (which moves the adventure's old map fields onto it).
+   */
+  rootLocationId?: string
   /** 1 since the passages Find rooms made became map blocks, 2 once those left without squares went too (legacy-passages.ts, 2026-11-20). */
   mapVersion?: number
   /** Its first level, where the story starts unless a level mark says otherwise (@common/story-levels). */
@@ -73,7 +71,7 @@ export interface Location {
   description: string      // What the place is and notes about what is there (plain text)
   imageId?: string          // Reference to uploaded image
   sceneImageId?: string     // Background for the player screen and the location page's banner
-  parentId?: string         // The place holding it (a town's building, a crypt's room); none at the top level
+  parentId?: string         // The place holding it (a town's building, a crypt's room); none only on the adventure's root (`Adventure.rootLocationId`)
   /** Its Part; the places inside it take the same one unless they name their own (`effectivePart`). */
   partId?: string
   /** "Level N from here": the level of it and the places inside it (@common/story-levels). */
@@ -92,7 +90,7 @@ export interface Location {
    * on that map alone (@common/map-blocks). Find rooms makes them; the DM paints them, reveals them, or makes one a place.
    */
   mapBlocks?: MapBlock[]
-  /** Its pin on the map of the place holding it (the adventure's map at the top level), 0-1 of its width and height; none: not on it. */
+  /** Its pin on the map of the place holding it (none on the root), 0-1 of its width and height; none: not on it. */
   mapPos?: { x: number; y: number }
   /**
    * More points of its room on the map holding it, 0-1 like `mapPos`, when its key names several rooms (a label printed
@@ -125,7 +123,7 @@ export interface LocationArea {
 }
 
 /**
- * A block of floor on a map (`Location.mapBlocks`, `Adventure.mapBlocks`): squares of that map's grid no place has, as
+ * A block of floor on a map (`Location.mapBlocks`): squares of that map's grid no place has, as
  * Find rooms found them or the DM painted them. Not a place: no name, no notes; it shows on its map and nowhere else.
  */
 export interface MapBlock {

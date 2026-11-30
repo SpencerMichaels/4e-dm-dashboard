@@ -1,6 +1,7 @@
-// Locations form a tree by `Location.parentId` (a room in a crypt in a town): each has at most one parent, and a
-// location without one (or whose parent is gone) is at the top level (events left the tree for the story on
-// 2026-11-19: @common/story-events). These helpers are shared by main (deleting a
+// Locations form a tree by `Location.parentId` (a room in a crypt in a town): each has at most one parent. The tree's
+// root is the adventure's top level, a place like any other (`Adventure.rootLocationId`, 2026-11-29: the setting, a
+// world or a town), the one place without a parent; main gives every other place one (legacy-root-location.ts on open,
+// and on save). Events left the tree for the story on 2026-11-19 (@common/story-events). These helpers are shared by main (deleting a
 // location) and the renderer (the Locations page, the location page's path and its places).
 
 import type { Location } from './types'
@@ -10,18 +11,23 @@ type Node = Pick<Location, 'id' | 'name' | 'parentId'>
 /** By name in reading order, numbers by value ("Room 2" before "Room 10"). */
 export const byName = (a: Node, b: Node) => a.name.localeCompare(b.name, 'en', { numeric: true, sensitivity: 'base' })
 
-/** The parent's id, or undefined at the top level (no parent, or one that no longer exists). */
+/** The parent's id, or undefined for the root (no parent, or one that no longer exists). */
 export function parentOf<T extends Node>(locations: readonly T[], location: T): string | undefined {
   const p = location.parentId
   return p && p !== location.id && locations.some(l => l.id === p) ? p : undefined
 }
 
-/** The places directly in `parentId` (the top level for undefined), by name. */
+/** The places directly in `parentId` (those without a parent for undefined: the root), by name. */
 export function childrenOf<T extends Node>(locations: readonly T[], parentId: string | undefined): T[] {
   return locations.filter(l => parentOf(locations, l) === parentId).sort(byName)
 }
 
-/** The places that hold `id`, outermost first (Saltmarsh, Crypt for the Ossuary). Stops at a loop in bad data. */
+/** The places that hold `id`, outermost first (the root, Saltmarsh, Crypt for the Ossuary). Stops at a loop in bad data. */
+
+/** The adventure's root: the place `rootId` names (`Adventure.rootLocationId`), if it exists. */
+export function rootOf<T extends Pick<Location, 'id'>>(locations: readonly T[], rootId: string | undefined): T | undefined {
+  return rootId ? locations.find(l => l.id === rootId) : undefined
+}
 export function ancestorsOf<T extends Node>(locations: readonly T[], id: string): T[] {
   const byId = new Map(locations.map(l => [l.id, l]))
   const path: T[] = []
@@ -36,7 +42,7 @@ export function ancestorsOf<T extends Node>(locations: readonly T[], id: string)
   return path
 }
 
-/** Whether `id` may move into `parentId` (undefined: the top level): never into itself or a place inside it. */
+/** Whether `id` may move into `parentId` (undefined: out of the tree, as only the root is): never into itself or a place inside it. */
 export function canMoveInto(locations: readonly Node[], id: string, parentId: string | undefined): boolean {
   if (parentId === undefined) return true
   if (parentId === id) return false
@@ -86,7 +92,7 @@ export function treeRows<T extends Node>(locations: readonly T[], collapsed: Rea
   return rows
 }
 
-/** What deleting `id` leaves: the places directly in it move up into its parent (or the top level). */
+/** What deleting `id` leaves: the places directly in it move up into its parent (the root is never deleted). */
 export function reparentOnDelete<T extends Node>(locations: readonly T[], id: string): T[] {
   const gone = locations.find(l => l.id === id)
   if (!gone) return []

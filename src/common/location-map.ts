@@ -1,6 +1,6 @@
 // Places on maps (location-tree.ts gives the tree): each location may hold a map (`Location.mapImageId`, or a blank
-// sketch), and the places directly in it are pins on it at `mapPos` (0-1 of its width and height); the top-level places
-// are pins on the adventure's map. Keys: the place holding the map has one letter (`keyPrefix`, "C"), each place on it a
+// sketch), and the places directly in it are pins on it at `mapPos` (0-1 of its width and height); the adventure's root
+// (its top level, a place like any other) holds the widest map. Keys: the place holding the map has one letter (`keyPrefix`, "C"), each place on it a
 // number (`key`, "3" or "3a"), shown together ("C3"); never nested (a keyed place with its own map gets its own letter).
 // Where the PCs are (`PlayerCharacter.locationId`) and what the Player window may see of a map. Shared by main (the
 // Player window's map) and the renderer (the location page).
@@ -20,15 +20,15 @@ export function byKey(a: Place, b: Place): number {
   return keyNumber(a.key) - keyNumber(b.key) || (a.key ?? '').localeCompare(b.key ?? '', 'en', { numeric: true }) || byName(a, b)
 }
 
-/** The places directly in `parentId` (the top level for undefined): the pins of its map and the rows of its table. */
-export function placesIn<T extends Place>(locations: readonly T[], parentId: string | undefined): T[] {
+/** The places directly in `parentId`: the pins of its map and the rows of its table. */
+export function placesIn<T extends Place>(locations: readonly T[], parentId: string): T[] {
   return childrenOf(locations, parentId).sort(byKey)
 }
 
 /** A key as shown: the map's letter and the place's number ("C3"); empty without a key. */
 export const keyLabel = (key: string | undefined, prefix: string | undefined) => key ? `${prefix ?? ''}${key}` : ''
 
-/** A place's key as shown ("C3": its parent's map letter and its key; a top-level place's has no letter); empty without a key. */
+/** A place's key as shown ("C3": its parent's map letter and its key; none when that map has no letter, as the root's often hasn't); empty without a key. */
 export function placeKey(place: Pick<Location, 'parentId' | 'key'>, locations: readonly Pick<Location, 'id' | 'keyPrefix'>[]): string {
   if (!place.key) return ''
   return keyLabel(place.key, place.parentId ? locations.find(l => l.id === place.parentId)?.keyPrefix : undefined)
@@ -118,7 +118,7 @@ export function partyPlaces(locations: readonly Place[], pcs: readonly PlayerCha
 
 /**
  * Where the party is, for the Locations page to open: the active PCs' place, or for a split party the closest place
- * holding all of theirs; undefined (the top level) when none has a place or their places share none.
+ * holding all of theirs (the root, for places only it holds); undefined when none has a place.
  */
 export function partyLocation(locations: readonly Place[], pcs: readonly PlayerCharacter[]): string | undefined {
   const places = partyPlaces(locations, pcs)
@@ -130,14 +130,14 @@ export function partyLocation(locations: readonly Place[], pcs: readonly PlayerC
 }
 
 /**
- * What the Player window shows of `parentId`'s map (the top level for undefined): its image (or a blank sketch) and
- * only the pins revealed or with PCs in them (a hidden place shows while PCs are there), each with its name and the
- * PCs in it; no keys, encounters or treasure.
+ * What the Player window shows of `place`'s map: its image (or a blank sketch) and only the pins revealed or with PCs
+ * in them (a hidden place shows while PCs are there), each with its name and the PCs in it; no keys, encounters or
+ * treasure.
  */
-export function playerMap(locations: readonly Location[], pcs: readonly PlayerCharacter[], parentId: string | undefined,
-  map: { name: string; imageId?: string; sketch?: boolean; rotation?: number }): PlayerMap {
+export function playerMap(locations: readonly Location[], pcs: readonly PlayerCharacter[], place: Location): PlayerMap {
   const active = pcs.filter(isActivePc)
-  const pins = placesIn(locations, parentId).flatMap(l => {
+  const map = { name: place.name, imageId: place.mapImageId, sketch: place.mapSketch, rotation: place.mapRotation }
+  const pins = placesIn(locations, place.id).flatMap(l => {
     const here = pcsWithin(locations, active, l.id)
     if (!l.mapPos || (!l.revealed && !here.length)) return []
     return [{

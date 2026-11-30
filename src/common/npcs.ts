@@ -27,7 +27,7 @@ export const byName = (a: Pick<Npc, 'name'>, b: Pick<Npc, 'name'>) => a.name.loc
 
 /**
  * The NPCs to save when location `id` is deleted: those there move to the place holding it (`up`), as PCs do, or to
- * no place at the top level.
+ * no place when there is none (only the root, never deleted, has no parent).
  */
 export function npcsMovedOnDelete<T extends Pick<Npc, 'locationId'>>(npcs: readonly T[], id: string, up: string | undefined): T[] {
   return npcs.filter(n => n.locationId === id).map(n => {

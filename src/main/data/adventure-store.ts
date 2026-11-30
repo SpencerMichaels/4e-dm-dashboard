@@ -1,4 +1,4 @@
-import type { Adventure, EntityType } from '@common/types'
+import type { Adventure, EntityType, Location } from '@common/types'
 import type { CompendiumAnnotation, CompendiumEntry, CreatureRecord } from '@common/types'
 import {
   getAdventuresRoot,
@@ -30,6 +30,7 @@ import { migrateStoryV2, STORY_V2 } from './legacy-story-v2'
 import { migrateStoryV3, STORY_VERSION } from './legacy-story-v3'
 import { migrateRoomOutlines } from './legacy-room-outlines'
 import { migratePassages } from './legacy-passages'
+import { migrateRootLocation, newRoot, type LegacyAdventureMap } from './legacy-root-location'
 import { DEFAULT_PARTY_SIZE, firstStory } from '@common/story'
 import { RECORD_STORAGE, checkRecord, isLibrary, isRecordType } from '@common/adventure-records'
 import { monsterIndexRow } from '@common/compendium-index'
@@ -63,7 +64,9 @@ export async function createAdventure(name: string): Promise<Adventure> {
   // systemId is kept in adventure.json for compatibility; the app is 4e-only.
   // One Arc and one Part, no marks, starting at level 1 (a new adventure has no PCs yet).
   const story = firstStory({ arc: generateId(), part: generateId() }, now)
-  const adventure: Adventure = { id, name, systemId: 'dnd-4e', createdAt: now, lastOpenedAt: now, startLevel: 1, partySize: DEFAULT_PARTY_SIZE, storyVersion: STORY_VERSION }
+  // Its top level, a place of its own named after it to start with (the DM renames it after the setting).
+  const root = newRoot(generateId(), name, now)
+  const adventure: Adventure = { id, name, systemId: 'dnd-4e', createdAt: now, lastOpenedAt: now, startLevel: 1, partySize: DEFAULT_PARTY_SIZE, storyVersion: STORY_VERSION, rootLocationId: root.id }
 
   const dir = getAdventureDir(id)
   await ensureDir(dir)
@@ -77,6 +80,7 @@ export async function createAdventure(name: string): Promise<Adventure> {
 
   await atomicWriteJson(join(getEntityDir(id, 'arc'), `${story.arc.id}.json`), story.arc)
   await atomicWriteJson(join(getEntityDir(id, 'part'), `${story.part.id}.json`), story.part)
+  await atomicWriteJson(getEntityPath(id, 'location', root.id), root)
   await atomicWriteJson(getAdventureMetaPath(id), adventure)
 
   activeAdventureId = id
@@ -84,7 +88,7 @@ export async function createAdventure(name: string): Promise<Adventure> {
 }
 
 export async function openAdventure(adventureId: string): Promise<Adventure | null> {
-  const meta = await readJson<Adventure & { partyLevel?: number }>(getAdventureMetaPath(adventureId))
+  const meta = await readJson<LegacyAdventureMap & { partyLevel?: number }>(getAdventureMetaPath(adventureId))
   if (!meta) return null
   // Items and creatures became kit records (2026-11-13); convert any legacy files once.
   // The adventure-wide party level became each PC's own level (2026-11-14).
@@ -124,11 +128,14 @@ export async function openAdventure(adventureId: string): Promise<Adventure | nu
     }
     // Rooms on battle maps became sets of grid squares; their outlines are dropped (2026-11-20).
     await migrateRoomOutlines(getEntityDir(adventureId, 'location'))
+    // The top level became a place of its own, the root, holding every place without a parent (2026-11-29). Runs on
+    // every open (it changes nothing once done), before the passages: theirs at the top level go onto the root's map.
+    const root = await migrateRootLocation(getAdventureDir(adventureId), meta)
+    if (root.made || root.reparented) console.log(`Root location: ${root.made ? 'made, ' : ''}${root.reparented} places put in it`)
     // The passages Find rooms made became blocks on their maps, but those the DM renamed or used (2026-11-20); version 2
     // also deletes the untouched ones whose outlines were dropped, which version 1 left as places.
     if ((meta.mapVersion ?? 0) < 2) {
       const passages = await migratePassages(getAdventureDir(adventureId), getEntityDir(adventureId, 'location'), meta)
-      if (passages.top.length) meta.mapBlocks = [...(meta.mapBlocks ?? []), ...passages.top]
       if (passages.blocks || passages.dropped || passages.kept) console.log(`Passages: ${passages.blocks} made map blocks, ${passages.dropped} without squares deleted, ${passages.kept} untouched but in use, kept as places`)
       meta.mapVersion = 2
     }
@@ -171,6 +178,21 @@ export async function saveEntity<T extends { id: string }>(entityType: EntityTyp
     if (!await readJson(getAdventureMetaPath(adventureId))) throw new Error('Adventure no longer exists')
     await withWriteLock(path, () => atomicWriteJson(path, entity))
   })
+}
+
+/**
+ * A place as it is saved: the root keeps no parent, pin, key or area (it is on no map); any other place without a parent
+ * (a new one) goes into the root. A parent not saved yet is left alone (places saved together, in any order); one that
+ * is gone for good is the root's on the next open (legacy-root-location.ts).
+ */
+export async function placeInTree<T extends Location>(place: T): Promise<T> {
+  const rootId = (await getActiveAdventure())?.rootLocationId
+  if (!rootId) return place
+  if (place.id === rootId) {
+    const { parentId: _p, mapPos: _m, mapSeeds: _s, key: _k, area: _a, ...rest } = place
+    return rest as T
+  }
+  return place.parentId && place.parentId !== place.id ? place : { ...place, parentId: rootId }
 }
 
 export async function deleteEntity(entityType: EntityType, entityId: string): Promise<void> {

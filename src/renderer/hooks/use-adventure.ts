@@ -1,3 +1,4 @@
+import { useAdventureStore } from '../stores/adventure-store'
 import { useCallback } from 'react'
 import type { EntityType, CreatureRecord, Encounter, Location, ItemRecord, PlayerCharacter } from '@common/types'
 import type { Item as KitItem, Monster } from '@kit'
@@ -40,7 +41,9 @@ export function useAdventureActions() {
     return encounter
   }, [])
 
+  // Without `parentId`, in the adventure's root (its top level).
   const createLocation = useCallback(async (name: string, parentId?: string): Promise<Location> => {
+    const into = parentId ?? useAdventureStore.getState().adventure?.rootLocationId
     const now = new Date().toISOString()
     const location: Location = {
       id: generateId(),
@@ -49,7 +52,7 @@ export function useAdventureActions() {
       tags: [],
       createdAt: now,
       updatedAt: now,
-      ...(parentId && { parentId }),
+      ...(into && { parentId: into }),
     }
     await window.api.entity.save('location', location)
     return location

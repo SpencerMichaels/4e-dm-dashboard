@@ -43,11 +43,11 @@ import { AreaLayer, GridLines, MeasureLayer, SeedMarks, blockText, paintPreview,
 
 export type { Pos }
 
-/** The place a page shows: a location, or the adventure's top level (`id` undefined). */
+/** The place a page shows (the adventure's root at its top level), and its map. */
 export interface Here {
-  id: string | undefined
+  id: string
   name: string
-  location?: Location
+  location: Location
   mapImageId?: string
   mapSketch?: boolean
   mapRotation?: number
@@ -56,11 +56,11 @@ export interface Here {
   /** Its map's blocks (floor no place has, @common/map-blocks). */
   mapBlocks?: MapBlock[]
   keyPrefix?: string
-  /** Its parent's id and name (none at the top level; the adventure's for a top-level place). */
-  up?: { id: string | undefined; name: string }
+  /** Its parent's id and name (none for the root). */
+  up?: { id: string; name: string }
 }
 
-/** A change to a page's map (the place holding it, or the adventure's). */
+/** A change to a page's map (on the place holding it). */
 export type MapPatch = { mapImageId?: string; mapSketch?: boolean; mapRotation?: number; mapGrid?: MapGrid; mapBlocks?: MapBlock[] }
 
 export const hasMap = (here: Pick<Here, 'mapImageId' | 'mapSketch'>) => !!here.mapImageId || !!here.mapSketch
@@ -126,8 +126,6 @@ export interface PlacesProps {
   onSetMap: (patch: MapPatch) => void
   /** Turn the map a quarter turn clockwise. */
   onRotate: () => void
-  /** A blank sketch for its places (not at the adventure's top level, which takes a map image). */
-  canSketch: boolean
   shift: boolean
   onBack?: () => void
   /** The connection shown in the pane (highlighted on the map). */
@@ -136,8 +134,8 @@ export interface PlacesProps {
   onConnect: (a: string, b: string) => void
   /** A row of the table dragged by its grip from `from` to `to`: the keys renumber (keysAfterDrop). */
   onReorder?: (from: number, to: number) => void
-  /** A new letter for this map's keys (a place's map; the top level has none). */
-  onKeyPrefix?: (letter: string) => void
+  /** A new letter for this map's keys. */
+  onKeyPrefix: (letter: string) => void
 }
 
 /**
@@ -164,7 +162,7 @@ export function PlacesBox(props: PlacesProps) {
       )}
       <div className="location-map-strip" style={{ left: here.up ? 44 : 8 }} onDoubleClick={e => e.stopPropagation()}>
         {!map && <>
-          {props.canSketch && <button className="btn btn-sm location-map-sketch" onClick={() => props.onSetMap({ mapSketch: true })} title="Lay out its places on a blank canvas">Sketch layout</button>}
+          <button className="btn btn-sm location-map-sketch" onClick={() => props.onSetMap({ mapSketch: true })} title="Lay out its places on a blank canvas">Sketch layout</button>
           <button className="btn btn-sm location-map-add" onClick={async () => { const id = await window.api.image.importDialog(); if (id) props.onSetMap({ mapImageId: id }) }}
             title="A map image of this place, seen from above: its places are pins on it">+ Map image</button>
         </>}
@@ -182,7 +180,7 @@ export function PlacesBox(props: PlacesProps) {
         </span>}
       </div>
       <span className="location-map-corner" onDoubleClick={e => e.stopPropagation()}>
-        {map && props.onKeyPrefix && <KeyLetter here={here} onChange={props.onKeyPrefix} />}
+        {map && <KeyLetter here={here} onChange={props.onKeyPrefix} />}
         <button className="btn btn-sm location-new-place" onClick={props.onNewPlace}
           title={map ? 'A new place in this one (or double click the map where it is)' : 'A new place in this one'}>+ Place</button>
       </span>

@@ -51,17 +51,11 @@ export function withPortrait(portrait: NonNullable<SceneState['portrait']>, curr
 
 /** A map scene with what players may see of its map now (location-map.ts `playerMap`). */
 async function withMap(scene: SceneState): Promise<SceneState> {
-  const [locations, pcs, adventure] = await Promise.all([
-    store.listEntities<Location>('location'), store.listEntities<PlayerCharacter>('player-character'), store.getActiveAdventure(),
-  ])
-  const id = scene.mapOf?.locationId ?? undefined
-  const place = id ? locations.find(l => l.id === id) : undefined
-  if (id && !place) return { mode: scene.mode }
-  const map = place ? { name: place.name, imageId: place.mapImageId, sketch: place.mapSketch, rotation: place.mapRotation } : { name: adventure?.name ?? '', imageId: adventure?.mapImageId, rotation: adventure?.mapRotation }
+  const [locations, pcs] = await Promise.all([store.listEntities<Location>('location'), store.listEntities<PlayerCharacter>('player-character')])
+  const place = locations.find(l => l.id === scene.mapOf?.locationId)
+  if (!place) return { mode: scene.mode }
   // A map whose places or blocks have areas shows only the revealed ones' squares (@common/location-areas).
-  const grid = place ? place.mapGrid : adventure?.mapGrid
-  const blocks = (place ? place.mapBlocks : adventure?.mapBlocks) ?? []
-  return { ...scene, title: map.name, map: withPlayerAreas(playerMap(locations, pcs, id, map), placesIn(locations, id), map.imageId ? grid : undefined, blocks) }
+  return { ...scene, title: place.name, map: withPlayerAreas(playerMap(locations, pcs, place), placesIn(locations, place.id), place.mapImageId ? place.mapGrid : undefined, place.mapBlocks ?? []) }
 }
 
 /** After a location, a PC or the adventure changed: a map shown to players follows (PCs moved, pins revealed or moved). */

@@ -120,7 +120,7 @@ app.whenReady().then(async () => {
 
     // ── Place: a picker of places with their paths; double click picks ──
     await js(() => document.querySelector('.npc-pane .npc-pane-place-pick').click())
-    await until(() => document.querySelectorAll('.npc-place-picker .npc-place-row').length === 4, 'the place picker')
+    await until(() => document.querySelectorAll('.npc-place-picker .npc-place-row').length === 5, 'the place picker (the root, the setting, among them)')
     await sleep(200)
     await screenshot('out/npcs-place-picker.png')
     await mouse('.npc-place-picker .npc-place-row[data-id="nave"]', 'dblclick')
@@ -462,7 +462,7 @@ app.whenReady().then(async () => {
     // So does a map.
     await js(() => document.querySelector('.npc-pane .npc-pane-show').click())
     await untilPlayer(() => !!document.querySelector('.player-portrait'), 'the portrait again')
-    await js(() => window.api.scene.set({ mode: 'story', mapOf: { locationId: null } }))
+    await js(async () => window.api.scene.set({ mode: 'story', mapOf: { locationId: (await window.api.adventure.list()).find(a => a.lastOpenedAt).rootLocationId } }))
     await untilPlayer(() => !document.querySelector('.player-portrait') && !!document.querySelector('.player-map'), 'the map in place of the portrait')
 
     // ── Pop-out (step 9 of the Story and NPCs plan): the NPC pane into an OS window of its own; the page's pane a

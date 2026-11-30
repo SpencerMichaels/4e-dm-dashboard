@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ancestorsOf, canMoveInto, childrenOf, reparentOnDelete, treeRows } from './location-tree'
+import { ancestorsOf, canMoveInto, childrenOf, parentOf, reparentOnDelete, rootOf, treeRows } from './location-tree'
 
 const loc = (id: string, name: string, parentId?: string) => ({ id, name, parentId })
 const town = [
@@ -53,5 +53,20 @@ describe('location tree', () => {
   it('moves a deleted place\'s contents up into its parent', () => {
     expect(reparentOnDelete(town, 'crypt').map(l => [l.id, l.parentId])).toEqual([['room10', 'saltmarsh'], ['room2', 'saltmarsh']])
     expect(reparentOnDelete(town, 'saltmarsh').map(l => [l.id, l.parentId])).toEqual([['crypt', undefined], ['mill', undefined]])
+  })
+
+  it('has the adventure\'s root at the top: every path starts at it, and deleting a place in it moves its contents into it', () => {
+    // The root (the setting) holds the town and the ruins.
+    const world = [loc('karpad', 'Karpad'), ...town.map(l => l.parentId ? l : { ...l, parentId: 'karpad' })]
+    expect(rootOf(world, 'karpad')?.name).toBe('Karpad')
+    expect(rootOf(world, 'gone')).toBeUndefined()
+    expect(rootOf(world, undefined)).toBeUndefined()
+    expect(parentOf(world, world[0])).toBeUndefined()
+    expect(childrenOf(world, undefined).map(l => l.id)).toEqual(['karpad'])
+    expect(childrenOf(world, 'karpad').map(l => l.id)).toEqual(['wilds', 'saltmarsh'])
+    expect(ancestorsOf(world, 'room2').map(l => l.id)).toEqual(['karpad', 'saltmarsh', 'crypt'])
+    expect(ancestorsOf(world, 'karpad')).toEqual([])
+    expect(names(treeRows(world))).toEqual(['Karpad', '-Abbey ruins', '-Saltmarsh', '--Crypt', '---Room 2', '---Room 10', '--Old mill'])
+    expect(reparentOnDelete(world, 'saltmarsh').map(l => [l.id, l.parentId])).toEqual([['crypt', 'karpad'], ['mill', 'karpad']])
   })
 })

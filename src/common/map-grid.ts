@@ -1,6 +1,6 @@
 // A battle map's grid and the rooms on it as sets of its squares (2026-11-20, replacing outlines).
 //
-// The grid (`MapGrid`, on the place holding the map: `Location.mapGrid`, `Adventure.mapGrid`) is a square size and an
+// The grid (`MapGrid`, on the place holding the map, `Location.mapGrid`) is a square size and an
 // offset in the image's pixels; a map printed as several panels off each other's grid (a house's floors side by side)
 // has `regions`, each a box of the image with a lattice of its own. A square is `[col, row, region]`: region 0 is the
 // main grid, k > 0 its `regions[k - 1]`. A place's area is a set of squares (`Location.area.squares`), stored a row to

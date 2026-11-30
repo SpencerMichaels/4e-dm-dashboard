@@ -5,10 +5,10 @@ export interface SceneState {
   backgroundImageId?: string    // From location's sceneImageId
   title?: string
   /**
-   * Show a place's map (the location page's Show map): the location whose map it is, null for the adventure's top
-   * level. Main fills `map` from the adventure and refreshes it as PCs move and pins are revealed.
+   * Show a place's map (the location page's Show map): the location whose map it is (the adventure's root for its top
+   * level). Main fills `map` from the adventure and refreshes it as PCs move and pins are revealed.
    */
-  mapOf?: { locationId: string | null }
+  mapOf?: { locationId: string }
   map?: PlayerMap
   /**
    * An NPC's portrait (the NPC pane's Show on Player window): its full-body portrait (else its token) and its name,

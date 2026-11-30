@@ -1,7 +1,8 @@
 // A location's page, one level of the adventure's places at a time (location-tree.ts, location-map.ts): the place to
-// read and run at the table. The adventure's top level is the same page (its name, the adventure's map, the top-level
-// places). A banner (its image, the path of places holding it, its name; icons after the name: Show on Player window, Show map
-// on Player window, map or table, The party is here, ⋯), then at the left the places in it, as pins on its map or as a table
+// read and run at the table. The adventure's top level is its root, a place like any other (`Adventure.rootLocationId`:
+// the setting, with its own name, description and map), shown when no location is named. A banner (its image, the
+// path of places holding it, its name; icons after the name: Show on Player window, Show map on Player window, map or
+// table, The party is here, ⋯), then at the left the places in it, as pins on its map or as a table
 // (location-map.tsx), and at the right one location at a time (location-pane.tsx): this one, or the place selected.
 // No edit mode: text is edited in place by double click, pins move by Shift+drag, a menu (right click, or ⋯)
 // holds the rest. Esc steps back one thing at a time: a field, a menu or dialog, a picker, Move pin, the selection.
@@ -54,8 +55,8 @@ export function showLocation(location: Location) {
   void window.api.scene.set({ mode: 'story', locationId: location.id, backgroundImageId: location.sceneImageId, title: location.name })
 }
 
-/** Sends a map to the Player window (the adventure's for null): main shows only what players may see, and keeps it current. */
-export function showMap(locationId: string | null) {
+/** Sends a place's map to the Player window: main shows only what players may see, and keeps it current. */
+export function showMap(locationId: string) {
   void window.api.scene.set({ mode: 'story', mapOf: { locationId } })
 }
 
@@ -63,36 +64,28 @@ const now = () => new Date().toISOString()
 const countText = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
 const saveLocation = (l: Location, patch: Partial<Location>) => window.api.entity.save('location', { ...l, ...patch, updatedAt: now() })
 
+/** A location's page; without `locationId`, the adventure's root (its top level). */
 export function LocationEditor({ locationId, selectId }: { locationId?: string; selectId?: string }) {
-  const stored = useAdventureStore(s => locationId ? s.locations.find(l => l.id === locationId) : undefined)
-  if (locationId && !stored) return <div style={{ color: 'var(--muted)', padding: 'var(--space-6)' }}>This location no longer exists.</div>
-  return stored ? <PlacePage stored={stored} selectId={selectId} /> : <TopPage selectId={selectId} />
-}
-
-/** The adventure's top level: its name and map, the top-level places. */
-function TopPage({ selectId }: { selectId?: string }) {
-  const adventure = useAdventureStore(s => s.adventure)
-  const here: Here = { id: undefined, name: adventure?.name ?? 'Adventure', mapImageId: adventure?.mapImageId, mapRotation: adventure?.mapRotation, mapGrid: adventure?.mapGrid, mapBlocks: adventure?.mapBlocks }
-  return <LocationPage here={here} bannerImageId={adventure?.bannerImageId} selectId={selectId}
-    onSaveHere={() => {}} onSetMap={patch => void window.api.adventure.update({
-      ...('mapImageId' in patch && { mapImageId: patch.mapImageId }), ...('mapRotation' in patch && { mapRotation: patch.mapRotation }), ...('mapGrid' in patch && { mapGrid: patch.mapGrid }), ...('mapBlocks' in patch && { mapBlocks: patch.mapBlocks }),
-    })} />
+  const id = useAdventureStore(s => locationId ?? s.adventure?.rootLocationId)
+  const stored = useAdventureStore(s => id ? s.locations.find(l => l.id === id) : undefined)
+  if (!stored) return <div style={{ color: 'var(--muted)', padding: 'var(--space-6)' }}>This location no longer exists.</div>
+  return <PlacePage stored={stored} selectId={selectId} />
 }
 
 function PlacePage({ stored, selectId }: { stored: Location; selectId?: string }) {
   // Edits go on the latest version at once (a broadcast older than the last edit is ignored), so typing never jumps back.
   const [location, save] = useLiveRecord(stored, 'location')
   const locations = useAdventureStore(s => s.locations)
-  const adventureName = useAdventureStore(s => s.adventure?.name)
   const parentId = parentOf(locations, location)
   const parent = parentId ? locations.find(l => l.id === parentId) : undefined
   const here: Here = {
     id: location.id, name: location.name, location, mapImageId: location.mapImageId, mapSketch: location.mapSketch, mapRotation: location.mapRotation, mapGrid: location.mapGrid, mapBlocks: location.mapBlocks, keyPrefix: location.keyPrefix,
-    up: { id: parentId, name: parent?.name ?? adventureName ?? 'Adventure' },
+    ...(parent && { up: { id: parent.id, name: parent.name } }),
   }
-  // A new map gets a letter for its keys.
+  // A new map (where there was none) gets a letter for its keys; a map replaced keeps the letter it had, or none (the
+  // root's map often has none: its places' keys show alone, as the top level's always did).
   const setMap = (patch: MapPatch) =>
-    save({ ...patch, ...(!location.keyPrefix && (patch.mapImageId || patch.mapSketch) && { keyPrefix: nextKeyPrefix(locations, location.id, location.name) }) })
+    save({ ...patch, ...(!location.keyPrefix && !hasMap(location) && (patch.mapImageId || patch.mapSketch) && { keyPrefix: nextKeyPrefix(locations, location.id, location.name) }) })
   return <LocationPage here={here} bannerImageId={location.sceneImageId} selectId={selectId} onSaveHere={save} onSetMap={setMap} />
 }
 
@@ -158,7 +151,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
     follow: id => {
       if (places.some(p => p.id === id)) { select(id); return }
       const l = latest(id)
-      if (l) setView({ type: 'location', locationId: parentOf(useAdventureStore.getState().locations, l), selectId: id })
+      if (l) setView({ type: 'location', locationId: parentOf(useAdventureStore.getState().locations, l) ?? id, selectId: id })
     },
     select: (id, note) => { setSelectedId(null); setSelectedBlock(null); setMode({ kind: 'connection', id, ...(note && { note: Date.now() }) }) },
     menu: (id, x, y) => setMenu({ kind: 'connection', id, x, y }),
@@ -167,7 +160,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   const connectFrom = (id: string) => { setSelectedId(id === here.id ? null : id); setSelectedBlock(null); setMode({ kind: 'connect', from: id }) }
   const latest = (id: string) => useAdventureStore.getState().locations.find(l => l.id === id)
   const create = async (patch: Partial<Location>) => {
-    const l: Location = { id: generateId(), name: 'New Location', description: '', tags: [], createdAt: now(), updatedAt: now(), ...(here.id && { parentId: here.id }), ...patch }
+    const l: Location = { id: generateId(), name: 'New Location', description: '', tags: [], createdAt: now(), updatedAt: now(), parentId: here.id, ...patch }
     await window.api.entity.save('location', l as unknown as Record<string, unknown>)
     setSelectedId(l.id)
     setSelectedBlock(null)
@@ -184,7 +177,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
     undo.current.push({ keys: changes.map(c => ({ id: c.place.id, key: c.from })) })
     for (const c of changes) void saveLocation(latest(c.place.id) ?? c.place, { key: c.to })
   }
-  const partyHere = () => here.id && void movePcs(pcs.map(pc => pc.id), here.id)
+  const partyHere = () => void movePcs(pcs.map(pc => pc.id), here.id)
   const pickImage = async (field: 'sceneImageId') => { const id = await window.api.image.importDialog(); if (id) onSaveHere({ [field]: id }) }
   const rotate = () => onSetMap({ mapRotation: nextRotation(here.mapRotation) || undefined })
   const pickMap = async () => { const id = await window.api.image.importDialog(); if (id) onSetMap({ mapImageId: id, mapSketch: undefined, mapGrid: undefined, mapBlocks: undefined }) }
@@ -325,7 +318,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   // treasure shown in the pane.
   const deleteSelected = (): boolean => {
     if (mode.kind === 'connection') { void window.api.entity.delete('connection', mode.id); setMode({ kind: 'here' }); return true }
-    if (mode.kind === 'detail' && here.location) {
+    if (mode.kind === 'detail') {
       const { detail } = mode
       if (detail.kind === 'trap' && detail.key.startsWith('here:trap:')) {
         const rest = (here.location.traps ?? []).filter(t => trapKey(t) !== trapKey(detail.ref))
@@ -453,14 +446,14 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
     ]
   }
   const pageMenu = (mapOnly?: boolean): MenuItem[] => [
-    ...(!mapOnly && here.location ? [
+    ...(!mapOnly ? [
       { label: bannerImageId ? 'Replace banner' : 'Add banner', icon: 'image', title: 'Its banner, also the Player window\'s background', onSelect: () => void pickImage('sceneImageId') },
       ...(bannerImageId ? [{ label: 'Remove banner', icon: 'image-off', onSelect: () => onSaveHere({ sceneImageId: undefined }) }] : []),
     ] : []),
-    ...(!mapOnly && here.location ? [{ label: 'Connect to…', icon: 'link', title: 'A way from here to another place', onSelect: () => connectFrom(here.location!.id) } as MenuItem] : []),
-    ...(!mapOnly && here.location ? [partMenuItem(here.location, locations, story, onSaveHere), ...markMenuItems('place', here.location.id, here.location.levelMark, 'pane', () => select(null))] : []),
+    ...(!mapOnly ? [{ label: 'Connect to…', icon: 'link', title: 'A way from here to another place', onSelect: () => connectFrom(here.location.id) } as MenuItem] : []),
+    ...(!mapOnly ? [partMenuItem(here.location, locations, story, onSaveHere), ...markMenuItems('place', here.location.id, here.location.levelMark, 'pane', () => select(null))] : []),
     ...[
-      { label: here.mapImageId ? 'Replace map' : 'Add map', icon: 'image', title: 'A map of this place, seen from above: its places are pins on it', separated: !mapOnly && !!here.location, onSelect: () => void pickMap() },
+      { label: here.mapImageId ? 'Replace map' : 'Add map', icon: 'image', title: 'A map of this place, seen from above: its places are pins on it', separated: !mapOnly, onSelect: () => void pickMap() },
       ...(map ? [{ label: 'Remove map', icon: 'image-off', onSelect: () => onSetMap({ mapImageId: undefined, mapSketch: undefined, mapRotation: undefined, mapGrid: undefined, mapBlocks: undefined }) }] : []),
       ...(map ? [{ label: 'Rotate', icon: 'rotate-cw', title: 'Turn the map a quarter turn clockwise', onSelect: rotate }] : []),
       ...(map ? [{ label: 'Renumber', icon: 'hash', title: 'Number the places on the map in reading order', onSelect: () => setRenumbering(true) }] : []),
@@ -492,9 +485,9 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
                     onChange={saveGrid} onDone={() => setGridEdit(null)} onCancel={() => { onSetMap({ mapGrid: gridEdit.before }); setGridEdit(null) }} onDetect={redetectGrid}
                     measuring={!!gridEdit.measuring} onMeasure={() => setGridEdit({ ...gridEdit, measuring: !gridEdit.measuring, box: null, ask: false })} /> : undefined} measure={measure} renamingId={renamingAt === 'row' || renamingAt === 'pin' ? renamingId : null} onRenameEnd={() => setRenamingId(null)}
                   onSave={(l, patch) => void saveLocation(latest(l.id) ?? l, patch)} onMoved={moved} onNewAt={newAt} onNewPlace={newPlace}
-                  onSetMap={onSetMap} onRotate={rotate} canSketch={!!here.location} shift={shift} onBack={here.up ? back : undefined}
+                  onSetMap={onSetMap} onRotate={rotate} shift={shift} onBack={here.up ? back : undefined}
                   selectedConnectionId={mode.kind === 'connection' ? mode.id : null} onConnect={(a, b) => void connect(a, b)}
-                  onKeyPrefix={here.location ? keyPrefix => onSaveHere({ keyPrefix }) : undefined} onReorder={reorder} />
+                  onKeyPrefix={keyPrefix => onSaveHere({ keyPrefix })} onReorder={reorder} />
               </div>
               <div className="location-side" style={{ flex: '0 1 520px', minWidth: 360, overflowY: 'auto', overflowX: 'hidden', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
                 <LocationPane {...paneProps} />
@@ -580,20 +573,18 @@ function LocationBanner({ here, imageId, onRename, table, onToggleView, onPartyH
   const url = useImage(imageId)
   const location = here.location
   const map = hasMap(here)
-  const name = location
-    ? <InPlaceText className="sb-name location-name" value={location.name} label="Location name" title="Double click to rename" placeholder="Unnamed location"
-        onCommit={n => { if (n) onRename(n) }} style={url ? { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' } : undefined} />
-    : <span className="sb-name location-name">{here.name}</span>
+  const name = <InPlaceText className="sb-name location-name" value={location.name} label="Location name" title="Double click to rename" placeholder="Unnamed location"
+    onCommit={n => { if (n) onRename(n) }} style={url ? { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' } : undefined} />
   const icons = (
     <span className="sb-header-actions location-banner-icons" style={url ? { margin: 0, flexShrink: 0, fontFamily: 'var(--font-ui)', textShadow: 'none', filter: 'drop-shadow(0 1px 2px var(--overlay))' } : undefined}>
-      {location && <button className="sb-icon-btn location-show" onClick={() => showLocation(location)} aria-label="Show on Player window"
-        title="Show on Player window (its banner and name)"><Icon name="monitor" /></button>}
-      {map && <button className="sb-icon-btn location-show-map" onClick={() => showMap(here.id ?? null)} aria-label="Show map on Player window"
+      <button className="sb-icon-btn location-show" onClick={() => showLocation(location)} aria-label="Show on Player window"
+        title="Show on Player window (its banner and name)"><Icon name="monitor" /></button>
+      {map && <button className="sb-icon-btn location-show-map" onClick={() => showMap(here.id)} aria-label="Show map on Player window"
         title="Show map on Player window (revealed places and the PCs only)"><Icon name="monitor-play" /></button>}
       {map && <button className="sb-icon-btn location-view-toggle" onClick={onToggleView} aria-label={table ? 'Show the map' : 'Show as a table'}
         title={table ? 'Show the map' : 'Show the places as a table'}><Icon name={table ? 'map' : 'table'} /></button>}
-      {location && <button className="sb-icon-btn location-party-here" onClick={onPartyHere} aria-label="The party is here"
-        title={`The party is here: move every active PC to ${location.name}`}><Icon name="users" /></button>}
+      <button className="sb-icon-btn location-party-here" onClick={onPartyHere} aria-label="The party is here"
+        title={`The party is here: move every active PC to ${location.name}`}><Icon name="users" /></button>
       <button className="sb-icon-btn location-more" aria-label="More" aria-haspopup="menu" title="Images, the map, keys"
         onMouseDown={e => e.stopPropagation()} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.left, r.bottom + 4) }}><Icon name="ellipsis" /></button>
     </span>
@@ -601,7 +592,7 @@ function LocationBanner({ here, imageId, onRename, table, onToggleView, onPartyH
   const contextMenu = (e: React.MouseEvent) => { if ((e.target as HTMLElement).closest('a, button, [contenteditable]')) return; e.preventDefault(); onMenu(e.clientX, e.clientY) }
   if (!url) return (
     <div className="stat-block-4e location-banner" style={{ flexShrink: 0 }} onContextMenu={contextMenu}>
-      <div className="sb-header" style={{ gap: 6 }}>{location && <LocationPath location={location} style={{ opacity: 0.75 }} />}{name}{icons}<PartyMark here={here} /></div>
+      <div className="sb-header" style={{ gap: 6 }}><LocationPath location={location} style={{ opacity: 0.75 }} />{name}{icons}<PartyMark here={here} /></div>
     </div>
   )
   const bleed = 'var(--space-6)'
@@ -609,7 +600,7 @@ function LocationBanner({ here, imageId, onRename, table, onToggleView, onPartyH
     <div className="stat-block-4e location-banner" onContextMenu={contextMenu} style={{ position: 'relative', flexShrink: 0, height: BANNER_HEIGHT, overflow: 'hidden', margin: `calc(-1 * ${bleed}) calc(-1 * ${bleed}) 0`, border: 'none', borderRadius: 0, background: `center / cover no-repeat url("${url}")` }}>
       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, transparent 40%, var(--overlay))', pointerEvents: 'none' }} />
       <div style={{ position: 'absolute', left: 12, right: 12, bottom: 8, display: 'flex', alignItems: 'flex-start', color: 'var(--on-dark)', fontFamily: 'var(--font-display)', fontSize: 'var(--font-size-2xl)', fontWeight: 600, textShadow: '0 1px 3px var(--overlay)', whiteSpace: 'nowrap', overflow: 'hidden', flexDirection: 'column', justifyContent: 'flex-end' }}>
-        {location && <LocationPath location={location} style={{ flexWrap: 'nowrap' }} />}
+        <LocationPath location={location} style={{ flexWrap: 'nowrap' }} />
         <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, width: '100%' }}>{name}{icons}<PartyMark here={here} /></span>
       </div>
     </div>

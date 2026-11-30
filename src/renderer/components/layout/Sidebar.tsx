@@ -34,7 +34,7 @@ const navSections: { title: string; adventure?: true; items: NavItem[] }[] = [
     adventure: true,
     items: [
       { icon: '🏠', label: 'Home', view: { type: 'home' } },
-      // Where the party is, else where the story is, else the top level (entryView).
+      // Where the party is, else where the story is, else the adventure's root (entryView).
       { icon: '📍', label: 'Locations', view: { type: 'location' } },
       // The Part where the story is, else the Parts table (entryView).
       { icon: '📜', label: 'Story', view: { type: 'story' } },

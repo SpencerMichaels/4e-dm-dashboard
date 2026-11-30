@@ -4,6 +4,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 import type { Adventure } from '@common/types'
 import { migratePassages } from './legacy-passages'
+import { migrateRootLocation } from './legacy-root-location'
 
 const root = mkdtempSync(join(tmpdir(), 'legacy-passages-'))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
@@ -48,7 +49,10 @@ describe('passages migration', () => {
     write(locs, 'bareUsed', passage({ area: undefined }))
     write(pcs, 'oren', { name: 'Oren', locationId: 'bareUsed' })
 
-    const res = await migratePassages(adv, locs, meta)
+    // As on open: the root first, so the top-level passage and the one whose parent is gone are in it.
+    const m = { ...meta }
+    await migrateRootLocation(adv, m)
+    const res = await migratePassages(adv, locs, m)
     expect(res.blocks).toBe(4)
     expect(res.dropped).toBe(1)
     expect(res.kept).toBe(7)
@@ -63,9 +67,9 @@ describe('passages migration', () => {
     ])
     const ids = crypt.mapBlocks.map((b: { id: string }) => b.id)
     expect(new Set(ids).size).toBe(3)
-    // The top-level passage and the one whose parent is gone go on the adventure's map (the caller's).
-    expect(res.top.map(b => b.squares)).toEqual([['3: 1..4'], ['3: 1..4']])
+    // The top-level passage and the one whose parent is gone go on the root's map (their backups no use of them).
+    expect(read(locs, m.rootLocationId!).mapBlocks.map((b: { squares: string[] }) => b.squares)).toEqual([['3: 1..4'], ['3: 1..4']])
     // Nothing left to do.
-    expect(await migratePassages(adv, locs, meta)).toEqual({ blocks: 0, dropped: 0, kept: 7, top: [] })
+    expect(await migratePassages(adv, locs, m)).toEqual({ blocks: 0, dropped: 0, kept: 7 })
   })
 })

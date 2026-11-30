@@ -143,12 +143,6 @@ function PaneContent(props: PaneProps) {
   if (mode.kind === 'connection') return <PaneConnection id={mode.id} note={mode.note} onGone={back} />
   if (mode.kind === 'connect') return <PaneConnect from={mode.from} onDone={back} />
   if (selected) return <PlaceSummary {...props} place={selected} />
-  if (!here.location) return (
-    <div className="stat-block-4e location-here">
-      <div className="sb-header"><span className="sb-name">{here.name}</span></div>
-      <div className="location-detail-empty" style={{ padding: 'var(--space-6) var(--space-4)', textAlign: 'center', color: 'var(--muted)', fontStyle: 'italic' }}>Select a place to see it here</div>
-    </div>
-  )
   if (mode.kind === 'picker') return <PanePicker location={here.location} what={mode.what} onClose={back} onSaveHere={props.onSaveHere} />
   if (mode.kind === 'detail') return (
     <div className="stat-block-4e location-detail" style={{ fontSize: 12 }}><DetailView detail={mode.detail} /></div>

@@ -232,6 +232,22 @@ app.whenReady().then(async () => {
     await toLocations()
     await pageName('Combat smoke')
     await until(() => !!document.querySelector('.location-table .location-row[data-id="vault"]'), 'the top level\'s table')
+    // The top level is the adventure's root, a place like any other (named after the adventure to start with): its own
+    // description in the pane, Show on Player window and The party is here, no back arrow, and a Sketch layout.
+    if (await js(() => document.querySelector('.location-here .location-description-empty')?.textContent) !== 'No description') throw new Error('The top level has no description of its own')
+    if (!await js(() => !!document.querySelector('.location-banner .location-show') && !!document.querySelector('.location-banner .location-party-here'))) throw new Error('The top level has no Show on Player window or The party is here')
+    if (await js(() => !!document.querySelector('.location-map-up'))) throw new Error('The top level has a back arrow')
+    if (await js(() => document.querySelectorAll('.location-page .location-path-link').length)) throw new Error('The top level shows a path')
+    await js(() => document.querySelector('.location-map-sketch').click())
+    await until(() => !!document.querySelector('.location-map .location-map-layer.sketch') && !!document.querySelector('.location-tray-place[data-id="vault"]'), 'the top level sketched, the vault waiting to be placed on it')
+    await sleep(300)
+    await screenshot('out/location-root-sketch.png')
+    const rootPlace = await js(async () => { const a = (await window.api.adventure.list()).find(a => a.name === 'Combat smoke'); return window.api.entity.get('location', a.rootLocationId) })
+    if (!rootPlace?.mapSketch || rootPlace.parentId) throw new Error('The sketch is not on the root: ' + JSON.stringify(rootPlace))
+    // The root can't be deleted.
+    if (!await js(id => window.api.entity.delete('location', id).then(() => false, () => true), rootPlace.id)) throw new Error('The root was deleted')
+    await js(r => window.api.entity.save('location', { ...r, mapSketch: undefined, keyPrefix: undefined, updatedAt: new Date().toISOString() }), rootPlace)
+    await until(() => !!document.querySelector('.location-table .location-row[data-id="vault"]'), 'the top level\'s table again')
     await dbl('.location-table .location-row[data-id="vault"]')
     await pageName('Smoke Vault')
     await until(() => !!document.querySelector('.location-table .location-row[data-id="smoke-hall"]'), 'the vault\'s places')

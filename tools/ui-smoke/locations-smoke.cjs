@@ -73,7 +73,11 @@ app.whenReady().then(async () => {
       g.fillStyle = '#f2d36b'; g.fillRect(294, 80, 12, 16)
       return window.api.image.saveData(c.toDataURL('image/png').split(',')[1], 'png')
     })
-    await js(id => window.api.adventure.update({ mapImageId: id, startLevel: 4, partySize: 2 }), regionMap)
+    await js(() => window.api.adventure.update({ startLevel: 4, partySize: 2 }))
+    // The top level is the adventure's root, a place like any other: the region's map is its map.
+    const rootId = await js(async () => (await window.api.adventure.list()).find(a => a.name === 'Drowned Bell').rootLocationId)
+    if (!rootId) fail('The adventure has no root location')
+    await js(async (id, map) => { const r = await window.api.entity.get('location', id); await window.api.entity.save('location', { ...r, mapImageId: map, description: 'A drowned coast of fens and wrecks.' }) }, rootId, regionMap)
     // The town is in the adventure's one Part (level 4): the places inside it take it, so the chapel's fight is planned at level 4.
     const partId = (await js(() => window.api.entity.list('part')))[0].id
     await js(ls => Promise.all(ls.map(l => window.api.entity.save('location', l))), [
@@ -129,10 +133,28 @@ app.whenReady().then(async () => {
     await js(() => document.querySelector('.location-map-up').click())
     await onPage('Drowned Bell')
 
-    // ── The top level: the adventure's map with the top-level places as pins, placed from mapPos; one not placed waits in the tray ──
-    await until(() => !!document.querySelector('.location-map .location-map-image') && document.querySelectorAll('.location-map .map-pin').length === 2, 'the adventure map and its pins')
+    // ── The top level: the adventure's root, a place like any other (named after the adventure to start with): its map
+    // with the top-level places as pins, placed from mapPos; one not placed waits in the tray; its own description ──
+    await until(() => !!document.querySelector('.location-map .location-map-image') && document.querySelectorAll('.location-map .map-pin').length === 2, 'the root\'s map and its pins')
     if (await js(() => !!document.querySelector('.location-map-up'))) fail('The top level has a back arrow')
-    if (await js(() => !!document.querySelector('.location-banner .location-party-here, .location-banner .location-show'))) fail('The top level has Show on Player window or The party is here')
+    if (await js(() => !document.querySelector('.location-banner .location-party-here') || !document.querySelector('.location-banner .location-show'))) fail('The top level has no Show on Player window or The party is here')
+    if (await js(() => document.querySelectorAll('.location-banner .location-path-link').length)) fail('The top level shows a path')
+    await key('Escape')
+    await until(() => document.querySelector('.location-here .location-notes')?.textContent.includes('A drowned coast of fens and wrecks.'), 'the root\'s own description in the pane')
+    // Renamed by double click as any place (the setting's name, not the adventure's): the paths under it follow.
+    await mouse('.location-banner .location-name', 'dblclick')
+    await until(() => document.activeElement?.closest('.location-banner .location-name'), 'the root\'s name being edited')
+    await typeInPlace('Drowned Coast')
+    await onPage('Drowned Coast')
+    if (!await js(async () => (await window.api.adventure.list()).some(a => a.name === 'Drowned Bell'))) fail('Renaming the root renamed the adventure')
+    await sleep(300)
+    await screenshot('out/locations-root.png')
+    await js(() => document.querySelector('.location-map .map-pin[data-id="town"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
+    await onPage('Harrowmere')
+    if (await js(() => [...document.querySelectorAll('.location-banner .location-path-link')].map(a => a.textContent).join(' > ')) !== 'Drowned Coast') fail('The town\'s path does not start at the root')
+    await js(async id => { const r = await window.api.entity.get('location', id); await window.api.entity.save('location', { ...r, name: 'Drowned Bell', updatedAt: new Date().toISOString() }) }, rootId)
+    await js(() => document.querySelector('.location-map-up').click())
+    await onPage('Drowned Bell')
     // The map box fits the window under the banner (the page never scrolls), the whole map fitted and centred in it.
     const fit = await js(() => {
       const main = document.querySelector('.location-page').parentElement, m = document.querySelector('.location-map').getBoundingClientRect(), l = document.querySelector('.location-map-layer').getBoundingClientRect()
@@ -161,7 +183,7 @@ app.whenReady().then(async () => {
     await screenshot('out/locations-summary-empty.png')
     await until(() => document.querySelector('.location-summary .location-summary-name')?.textContent === 'Blackfen Marsh' && document.querySelector('.map-pin[data-id="fen"]').classList.contains('selected'), 'the marsh in the right pane')
     await key('Escape')
-    await until(() => !document.querySelector('.location-summary') && !!document.querySelector('.location-here .location-detail-empty'), 'nothing selected')
+    await until(() => !document.querySelector('.location-summary') && !!document.querySelector('.location-here .location-notes'), 'nothing selected: the root\'s own pane')
     await js(() => document.querySelector('.location-map .map-pin[data-id="town"]').click())
     await until(() => document.querySelector('.location-summary .location-summary-name')?.textContent === 'Harrowmere', 'the town in the right pane')
     // Its facts, a line each led by an icon: the PCs inside it as chips (in the Nave), its places (it has a map); no
@@ -208,7 +230,10 @@ app.whenReady().then(async () => {
     await js(() => document.querySelector('.location-view-toggle').click())
     await until(() => document.querySelectorAll('.location-table .location-row').length === 4, 'the table')
     if (await layout() !== before) fail('The table moved the page: ' + before + ' -> ' + await layout())
-    const rows = await js(() => [...document.querySelectorAll('.location-table .location-row')].map(r => [...r.children].map(c => c.textContent.trim()).join('|')).join('\n'))
+    const tableRows = () => js(() => [...document.querySelectorAll('.location-table .location-row')].map(r => [...r.children].map(c => c.textContent.trim()).join('|')).join('\n'))
+    // The chapel's encounter shows its level once main has resolved its rows (a moment under load).
+    for (let i = 0; i < 50 && !/T3\|Old Chapel · 2 inside\|Level \d+/.test(await tableRows()); i++) await sleep(100)
+    const rows = await tableRows()
     if (!rows.includes('T1|Market Square|–|120 gp|') || !/T3\|Old Chapel · 2 inside\|Level \d+\w+\|–\|BI/.test(rows)) fail('The table rows are wrong:\n' + rows)
     await sleep(300)
     await screenshot('out/locations-town-table.png')
@@ -500,7 +525,8 @@ app.whenReady().then(async () => {
     await until(() => document.activeElement?.getAttribute('aria-label') === 'Label', 'the label being edited')
     await typeInPlace('Harbour Road')
     await until(() => window.api.entity.list('connection').then(cs => cs[0].label === 'Harbour Road') && document.querySelector('.location-map .map-connection-label')?.textContent === 'Harbour Road', 'the label changed')
-    if (await js(() => window.api.entity.list('location').then(ls => ls.length)) !== 9) fail('Double clicks on a line or its label made a place')
+    // Nine places and the root.
+    if (await js(() => window.api.entity.list('location').then(ls => ls.length)) !== 10) fail('Double clicks on a line or its label made a place')
     // ── Arcs: Shift+drag on a line bends it (the arc passes through where it is dropped), a middle drag pans, a plain one nothing; the label sits at the
     // arc's middle; the shape keeps through a turn and a pin moved; released nearly straight it is straight; Straighten ──
     const arc = () => js(() => {
@@ -601,7 +627,7 @@ app.whenReady().then(async () => {
     await until(() => !!document.querySelector('.location-menu'), 'the market\'s menu')
     await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Connect to…').click())
     await until(() => !!document.querySelector('.location-picker-connect .location-connect-row'), 'the Connect to… picker')
-    if (await js(() => document.querySelector('.location-connect-row[data-id="nave"] .record-cell').textContent) !== 'Harrowmere › Old Chapel') fail('The picker does not show a place\'s path')
+    if (await js(() => document.querySelector('.location-connect-row[data-id="nave"] .record-cell').textContent) !== 'Drowned Bell › Harrowmere › Old Chapel') fail('The picker does not show a place\'s path')
     if (await js(() => !!document.querySelector('.location-connect-row[data-id="market"]'))) fail('The picker offers the place itself')
     await js(() => { const i = document.querySelector('.location-picker-connect input'); i.focus(); document.execCommand('insertText', false, 'abb') })
     await until(() => document.querySelectorAll('.location-connect-row').length === 1, 'the picker searched')
@@ -916,7 +942,7 @@ app.whenReady().then(async () => {
 
     // ── Home shows where the party is, the path of places a link each; split, each PC's place ──
     await nav('Home')
-    await until(() => document.querySelector('.home-party-where .home-party-places')?.textContent === 'Harrowmere', 'where the party is on Home')
+    await until(() => document.querySelector('.home-party-where .home-party-places')?.textContent === 'Drowned Bell › Harrowmere', 'where the party is on Home (the path from the root)')
     await js(() => window.api.entity.get('player-character', 'ilsa').then(p => window.api.entity.save('player-character', { ...p, locationId: 'nave' })))
     await until(() => document.querySelector('.home-party-where .home-party-places')?.textContent === 'Brannoc: Harrowmere · Ilsa: Nave', 'each PC\'s place on Home when the party is split')
     if (await js(() => { const main = document.querySelector('.home-board').parentElement; return main.scrollHeight > main.clientHeight })) fail('The session board scrolls with where the party is')
