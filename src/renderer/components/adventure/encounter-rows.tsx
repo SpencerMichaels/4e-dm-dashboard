@@ -43,15 +43,17 @@ export function ListHeader({ labels }: { labels: string[] }) {
 }
 
 /** A row: its `RowCells`, then anything under them (a creature's template chips). */
-export function ListRow({ selected, onSelect, className, children, title }: {
+export function ListRow({ selected, onSelect, onContextMenu, className, children, title }: {
   selected: boolean
   onSelect: () => void
+  /** Its menu (a creature row's Known as…). */
+  onContextMenu?: (e: React.MouseEvent) => void
   className?: string
   children: ReactNode
   title?: string
 }) {
   return (
-    <div className={className} onClick={onSelect} title={title} style={{ background: selected ? 'var(--active)' : undefined, cursor: 'pointer', userSelect: 'none' }}>
+    <div className={className} onClick={onSelect} onContextMenu={onContextMenu} title={title} style={{ background: selected ? 'var(--active)' : undefined, cursor: 'pointer', userSelect: 'none' }}>
       {children}
     </div>
   )
@@ -67,7 +69,7 @@ export function RowCells({ children }: { children: ReactNode }) {
  * clicking away keeps it, Escape puts it back; an empty name goes back to the original). Its suffix and warning stay
  * where they are while it is edited. `onRename` absent: not renameable.
  */
-export function RowName({ name, original, renamed, warning, onRename, placeholder, suffix }: {
+export function RowName({ name, original, renamed, warning, onRename, placeholder, suffix, knownAs }: {
   name: string
   /** What the rename starts from (default `name`). */
   original?: string
@@ -78,6 +80,8 @@ export function RowName({ name, original, renamed, warning, onRename, placeholde
   suffix?: ReactNode
   /** Shown muted when `name` is empty. */
   placeholder?: string
+  /** After the name and its suffix, before the warning (its known-as name, shared/known-as.tsx). */
+  knownAs?: ReactNode
 }) {
   const textStyle: CSSProperties = { overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0, color: renamed ? 'var(--accent)' : name ? undefined : 'var(--muted)' }
   const after = suffix ? <span style={{ color: 'var(--muted)' }}> {suffix}</span> : undefined
@@ -88,6 +92,7 @@ export function RowName({ name, original, renamed, warning, onRename, placeholde
         ? <InPlaceText className="row-name-text" value={original ?? name} shown={name || placeholder} ghost={placeholder} suffix={after} label="Name"
             title="Double click to rename" style={textStyle} onCommit={text => onRename(text || undefined)} />
         : <span style={textStyle}>{name || placeholder}{after}</span>}
+      {knownAs}
       {warning}
     </span>
   )

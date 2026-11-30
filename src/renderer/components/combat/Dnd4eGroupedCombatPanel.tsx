@@ -11,6 +11,7 @@ import { capitalize } from '@common/utils/format'
 import { normalizeStringArray } from '@common/utils/arrays'
 import { hpPercentage, hpColor, formatConditionName } from '@renderer/utils/combat-utils'
 import styles from './Dnd4eGroupedCombatPanel.module.css'
+import { KnownAsName, RevealButton } from '../shared/known-as'
 import '../creature/statblock.css'
 
 
@@ -97,6 +98,9 @@ export function Dnd4eGroupedCombatPanel({
       <div className="sb-header">
         <span className="sb-name" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           {pluralize(baseName)} ({'\u00D7'}{combatants.length})
+          {/* Revealing one reveals its kind (main's setNameRevealed); last, so it moves nothing. */}
+          <RevealButton of={ref} className="combat-reveal-name" onToggle={revealed => void window.api.combat.setNameRevealed(ref.id, revealed)} />
+          <KnownAsName of={ref} />
         </span>
         <span>Level {sb.level} {(() => {
           const mod = sb.monsterModifier as string | undefined

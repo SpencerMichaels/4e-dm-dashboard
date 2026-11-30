@@ -3,7 +3,8 @@
 // click; the portrait and token through the PC's image editor; the attitude from a small menu; the place from a picker
 // in the pane; its creature as a line among the facts, its stat block under them (NpcCreature.tsx). The monitor in its
 // header shows its portrait and name on the Player window (nothing else). Dead is the skull in its
-// header (a toggle), Delete the trash (only on the NPCs page).
+// header (a toggle), Delete the trash (only on the NPCs page). Known as (@common/known-as) is a line among the facts,
+// edited in place; while it hides the name, the header shows it after the name and the eye-off reveals it.
 
 import { useEffect, useRef, useState } from 'react'
 import type { Npc } from '@common/types'
@@ -11,6 +12,8 @@ import { useAdventureStore } from '../../stores/adventure-store'
 import { useLiveRecord } from '../treasure/treasure-data'
 import { CreatureImageEditor } from '../shared/CreatureImageEditor'
 import { InPlaceText } from '../shared/InPlaceText'
+import { KnownAsName, RevealButton } from '../shared/known-as'
+import { hiddenAs } from '@common/known-as'
 import { Icon } from '../shared/Icon'
 import { PopoutButton } from '../shared/popped-pane'
 import { Menu } from '../adventure/location-menus'
@@ -23,6 +26,8 @@ import { ATTITUDE_TITLE, AttitudePill, attitudeMenu } from './npc-attitude'
 import { CreatureBlock, CreatureFact, useCreatureControls } from './NpcCreature'
 import '../creature/statblock.css'
 import './npc.css'
+
+const KNOWN_AS_TITLE = 'Known as: what players call them until the name is revealed'
 
 export function NpcPane({ id, onDelete, autoRename, onRenameEnd, onGone, onPopout }: {
   id: string
@@ -60,15 +65,19 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
       <div className="sb-header" style={{ gap: 6 }}>
         <InPlaceText className="sb-name npc-pane-name" value={npc.name} label="Name" title="Double click to rename" placeholder="Unnamed" style={{ flex: '0 1 auto', minWidth: 0 }}
           autoEdit={autoRename} onEditEnd={onRenameEnd} onCommit={name => { if (name) save({ name }) }} />
-        <span className="sb-header-actions" style={{ marginLeft: 2 }}>
+        <span className="sb-header-actions" style={{ marginLeft: 2, marginRight: hiddenAs(npc) ? 0 : undefined }}>
           {onPopout && <PopoutButton onClick={onPopout} />}
-          {/* Its portrait (else its token) and name, nothing else, over the Player window's background. */}
+          {/* Its portrait (else its token) and name as players know it (main names it by `npcId`), over the Player window's background. */}
           <button className="sb-icon-btn npc-pane-show" aria-label="Show on Player window" title="Show on Player window"
-            onClick={() => void window.api.scene.set({ mode: 'story', portrait: { name: npc.name, imageId: npc.imageId ?? npc.tokenImageId } })}><Icon name="monitor" /></button>
+            onClick={() => void window.api.scene.set({ mode: 'story', portrait: { name: npc.name, imageId: npc.imageId ?? npc.tokenImageId, npcId: npc.id } })}><Icon name="monitor" /></button>
           <button className="sb-icon-btn npc-pane-dead" aria-pressed={!!npc.dead} aria-label="Dead" title={deadTitle}
             onClick={() => save({ dead: npc.dead ? undefined : true })}><Icon name="skull" /></button>
           {onDelete && <button className="sb-icon-btn npc-pane-delete" aria-label="Delete NPC" title="Delete NPC (Del)" onClick={onDelete}><Icon name="trash" /></button>}
+          {/* Last, so having a known-as name moves no other icon. Revealed everywhere at once (every combat too: main follows the record). */}
+          <RevealButton of={npc} className="sb-icon-btn npc-pane-reveal" onToggle={revealed => save({ nameRevealed: revealed || undefined })} />
         </span>
+        {/* After the icons, so revealing (it goes) moves no button. */}
+        <KnownAsName of={npc} className="npc-pane-known-as" style={{ flex: '0 1 auto', marginRight: 'auto' }} />
       </div>
       <div className="npc-pane-top">
         <div className="npc-pane-images">
@@ -76,6 +85,13 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
             onImageChange={imageId => save({ imageId })} onTokenChange={(tokenImageId, tokenCrop) => save({ tokenImageId, tokenCrop })} />
         </div>
         <div className="npc-pane-facts">
+          <div className="npc-pane-fact">
+            <span className="npc-pane-fact-icon" title={KNOWN_AS_TITLE}><Icon name="venetian-mask" label="Known as" /></span>
+            {/* Muted once revealed: kept for reference. */}
+            <InPlaceText className={`npc-pane-known-as-text${npc.knownAs && npc.nameRevealed ? ' revealed' : ''}`} value={npc.knownAs ?? ''} label="Known as"
+              title={`${KNOWN_AS_TITLE} (double click to change)`} placeholder="Not set"
+              onCommit={knownAs => save({ knownAs: knownAs || undefined })} />
+          </div>
           <div className="npc-pane-fact">
             <span className="npc-pane-fact-icon" title={ATTITUDE_TITLE}><Icon name="handshake" label="Attitude" /></span>
             <button className={`ghost npc-attitude-btn${npc.attitude ? '' : ' unset'}`} aria-haspopup="menu" title={ATTITUDE_TITLE}

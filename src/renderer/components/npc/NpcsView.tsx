@@ -21,6 +21,7 @@ import { EntityOpenContext } from '../entities/entity-open'
 import { NpcPane } from './NpcPane'
 import { AttitudePill } from './npc-attitude'
 import { createNpc } from './npc-data'
+import { KnownAsName } from '../shared/known-as'
 import '../creature/statblock.css'
 import './npc.css'
 
@@ -137,7 +138,7 @@ export function NpcsView({ initialId }: { initialId?: string }) {
                     onClick={() => setSelectedId(n.id)} title={n.dead ? 'Dead' : undefined}
                     style={{ ...SUBGRID, alignItems: 'center', padding: '2px var(--space-2)', cursor: 'pointer', ...(n.id === selected?.id ? { background: 'var(--active)' } : {}) }}>
                     <CombatToken name={n.name || '?'} imageId={n.imageId} tokenImageId={n.tokenImageId} hp={1} maxHp={1} size={30} hideHpRing isDead={n.dead} />
-                    <span className="npc-row-name" title={n.name || undefined}>{n.name || <span style={{ color: 'var(--muted)' }}>Unnamed</span>}</span>
+                    <span className="npc-row-name" title={n.name || undefined}>{n.name || <span style={{ color: 'var(--muted)' }}>Unnamed</span>}{n.knownAs?.trim() && <> <KnownAsName of={n} reserve /></>}</span>
                     <span className="npc-row-attitude">{n.attitude ? <AttitudePill attitude={n.attitude} /> : <span style={{ color: 'var(--muted)' }}>–</span>}</span>
                     <span className="npc-row-place" title={place}>{place ?? <span style={{ color: 'var(--muted)' }}>–</span>}</span>
                   </div>

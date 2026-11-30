@@ -40,6 +40,9 @@ import { WarningIcon } from './level-warnings'
 import { ownName, useEncounterHolders } from './encounter-name'
 import type { Npc } from '@common/types'
 import { encounterRowName, npcCreatureRef } from '@common/npcs'
+import { KnownAsName } from '../shared/known-as'
+import { knownAsTitle } from '@common/known-as'
+import { Menu } from './location-menus'
 import { NpcSelector } from '../npc/NpcSelector'
 import { NpcRowPreview } from '../npc/npc-row-preview'
 
@@ -115,6 +118,9 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
   const [poppedOut, setPoppedOut] = useState<{ id: string; creature: Creature }[]>([])
   // Template-application mode state
   const [templateModeKey, setTemplateModeKey] = useState<string | null>(null)
+  // A creature row's known-as name being typed (its menu's Known as…), and the row menu open.
+  const [knownAsEdit, setKnownAsEdit] = useState<string | null>(null)
+  const [rowMenu, setRowMenu] = useState<{ key: string; x: number; y: number } | null>(null)
   const [previewTemplateName, setPreviewTemplateName] = useState<string | null>(null)
   const [templateInfoPopup, setTemplateInfoPopup] = useState<MonsterTemplate | null>(null)
   // Theme-application mode state
@@ -423,6 +429,15 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
     })
   }
 
+  /** What players call the row's creature until it is identified (@common/known-as); empty clears it. */
+  const setKnownAs = (key: string, knownAs: string) => {
+    save({
+      creatures: encounter.creatures.map(c =>
+        ecMatches(c, key) ? { ...c, knownAs: knownAs || undefined } : c
+      ),
+    })
+  }
+
   const renameCreature = (key: string, name: string | undefined) => {
     save({
       creatures: encounter.creatures.map(c =>
@@ -569,6 +584,10 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
 
         {/* What the encounter holds, in one scrolling body: creatures, traps, its skill challenges, diseases. */}
         <div className="encounter-body" style={{ flex: 1, minHeight: 0, overflowX: 'hidden', overflowY: 'auto' }}>
+        {/* A creature row's menu: Known as… types what players call it until it is identified, in its row. */}
+        {rowMenu && <Menu x={rowMenu.x} y={rowMenu.y} label="Creature" onClose={() => setRowMenu(null)} items={[
+          { label: 'Known as…', icon: 'venetian-mask', title: 'What players call it until they identify it', onSelect: () => { const k = rowMenu.key; setRowMenu(null); setKnownAsEdit(k) } },
+        ]} />}
         {/* The encounter's list (creatures, then traps, then skill challenges) — column headers */}
         {hasRows && <ListHeader labels={['Name', 'Lvl', 'Role', 'XP', '×', 'Total']} />}
 
@@ -627,10 +646,17 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
               const xsStyle = { fontSize: 'var(--font-size-xs)' }
               const adjust = ec.levelAdjust ?? 0
               return (
-                <ListRow key={key} className={ec.npcId ? 'encounter-npc-row' : undefined} selected={isRowSelected} onSelect={() => selectRow(key)}>
+                <ListRow key={key} className={ec.npcId ? 'encounter-npc-row' : undefined} selected={isRowSelected} onSelect={() => selectRow(key)}
+                  onContextMenu={ec.npcId ? undefined : e => { e.preventDefault(); setRowMenu({ key, x: e.clientX, y: e.clientY }) }}>
                   <RowCells>
                     <RowName name={info.name} original={ec.overrideName || info.name} renamed={!!ec.overrideName}
                       onRename={name => renameCreature(key, name)}
+                      knownAs={ec.npcId
+                        // An NPC's own (edited in its pane), while players don't know its name.
+                        ? <KnownAsName of={npcs.find(n => n.id === ec.npcId) ?? {}} />
+                        : (ec.knownAs || knownAsEdit === key) && <InPlaceText key={knownAsEdit === key ? 'typing' : 'shown'} className="known-as row-known-as" value={ec.knownAs ?? ''}
+                            label="Known as" ghost="Known as" autoEdit={knownAsEdit === key} onEditEnd={() => setKnownAsEdit(null)}
+                            title={ec.knownAs ? `${knownAsTitle(ec.knownAs)} (double click to change)` : undefined} onCommit={text => setKnownAs(key, text)} />}
                       warning={outOfRange && <WarningIcon icon="triangle-exclamation-point"
                         text={`${Math.abs(levelDelta)} levels ${levelDelta > 0 ? 'above' : 'below'} the party: the DMG recommends monsters within 4 levels of it. Step its level toward the party's, or pick another monster`} />} />
                     <LevelStepper level={level} adjusted={adjust !== 0} canDown={adjust > -5} canUp={adjust < 5}

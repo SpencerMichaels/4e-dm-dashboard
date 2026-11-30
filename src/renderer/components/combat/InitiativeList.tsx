@@ -14,6 +14,8 @@ import { getCreatureReactions, triggerMatchesNotification, toggleReaction, type 
 import { hpColor, hpPercentage, formatConditionName } from '../../utils/combat-utils'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { defenseLine } from '../adventure/PcSheet'
+import { KnownAsName } from '../shared/known-as'
+import { hiddenAs } from '@common/known-as'
 
 interface Props {
   combat: CombatState
@@ -337,6 +339,8 @@ export function InitiativeList({ combat, currentId, selectedIds, onSelect, onCon
               <div style={{ display: 'flex', alignItems: 'center', gap: 4, overflow: 'hidden' }}>
                 <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', textDecoration: isDead ? 'line-through' : 'none' }}>
                   {c.name}
+                  {/* What players see while its name is hidden from them (the reveal is in its panel's title bar). */}
+                  {hiddenAs(c) && <> <KnownAsName of={c} style={{ color: 'inherit', opacity: 0.75 }} /></>}
                   {isDelayed && <span style={{ fontSize: 'var(--font-size-xs)', marginLeft: 'var(--space-1)' }}>[D]</span>}
                   {isReadied && <span style={{ fontSize: 'var(--font-size-xs)', marginLeft: 'var(--space-1)', color: 'var(--readied)' }}>[R]</span>}
                   {isHidden && <span style={{ fontSize: 'var(--font-size-xs)', marginLeft: 'var(--space-1)', opacity: 0.6, display: 'inline-flex', verticalAlign: 'middle' }} title="Hidden from players"><Icon name="eye-off" label="Hidden from players" /></span>}

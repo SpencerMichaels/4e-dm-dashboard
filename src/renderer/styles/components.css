@@ -185,3 +185,12 @@
   font-weight: 700; white-space: nowrap; flex-shrink: 0; outline: none; cursor: default; vertical-align: baseline; }
 .level-mark svg { width: 0.95em; height: 0.95em; }
 .level-mark:focus-visible, .level-mark:focus { box-shadow: 0 0 0 2px var(--focus); }
+
+/* A known-as name (shared/known-as.tsx): what players call someone until the reveal, after the real name, muted and
+   italic, so the DM always sees what players see. In a stat block's header band it takes the band's text color. */
+.known-as { color: var(--muted); font-style: italic; font-weight: normal; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.sb-header .known-as { color: inherit; opacity: 0.75; align-self: center; }
+/* The reveal toggle in a combat panel's title bar, drawn as the pop-out icon beside it; pressed while the name is hidden. */
+.combat-reveal-name { display: inline-flex; align-items: center; padding: 2px; border: 1px solid transparent; border-radius: var(--radius-sm); background: transparent; color: inherit; font-size: 12px; line-height: 1; cursor: pointer; }
+.combat-reveal-name:hover { background: color-mix(in srgb, currentColor 18%, transparent); box-shadow: none; }
+.combat-reveal-name[aria-pressed="true"] { background: color-mix(in srgb, currentColor 28%, transparent); border-color: currentColor; }

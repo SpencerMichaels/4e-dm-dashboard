@@ -8,6 +8,8 @@ import { CombatToken } from './CombatToken'
 import { Icon } from '../shared/Icon'
 import { withAlpha } from '../../utils/color'
 import { CombatTitle } from './combat-title'
+import { KnownAsName } from '../shared/known-as'
+import { hiddenAs } from '@common/known-as'
 
 interface Props {
   combat: CombatState
@@ -351,6 +353,7 @@ export function InitiativeEntry({ combat }: Props) {
                       hideHpRing={!!firstC.color} solidRingColor={firstC.color} />
                     <span style={{ flex: 1, fontWeight: 400, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                       {group.baseName}
+                      {hiddenAs(firstC) && <> <KnownAsName of={firstC} /></>}
                       {isMulti && <span style={{ color: 'var(--muted)', marginLeft: 4 }}>×{group.memberIds.length}</span>}
                       {allHidden && <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--muted)', marginLeft: 4 }}>(hidden)</span>}
                     </span>
@@ -393,7 +396,7 @@ export function InitiativeEntry({ combat }: Props) {
                             hp={c.hp} maxHp={c.maxHp} size={20}
                             hideHpRing={!!c.color} solidRingColor={c.color} miniNumber={c.miniNumber} />
                           <span style={{ flex: 1, fontSize: 'var(--font-size-xs)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                            {c.name}
+                            {c.name}{hiddenAs(c) && <> <KnownAsName of={c} /></>}
                           </span>
                           <button onClick={() => window.api.combat.updateCombatant(id, { hidden: !c.hidden })}
                             title={c.hidden ? 'Hidden from players — click to reveal' : 'Visible to players — click to hide'}
@@ -507,7 +510,7 @@ function CombatantRow({ c, isCurrent, isDone, isStaging, isHidden, leading, chil
         overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
         textDecoration: isHidden ? 'line-through' : undefined,
       }}>
-        {c.name}
+        {c.name}{hiddenAs(c) && <> <KnownAsName of={c} /></>}
         {isHidden && <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--muted)', marginLeft: 4 }}>(hidden)</span>}
       </span>
       {children}

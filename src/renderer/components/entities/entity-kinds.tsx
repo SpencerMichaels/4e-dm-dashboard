@@ -20,6 +20,8 @@ import type { RecordRow } from '../compendium/RecordCompendium'
 import { useImage } from '../../hooks/use-image'
 import { encounterName, holdersNow } from '../adventure/encounter-name'
 import { AttitudePill } from '../npc/npc-attitude'
+import { KnownAsName } from '../shared/known-as'
+import { hiddenAs } from '@common/known-as'
 
 /** An entry the @ picker offers. */
 export interface EntityHit {
@@ -32,6 +34,8 @@ export interface EntityHit {
 /** What an entry is now. */
 export interface EntityInfo {
   name: string; imageId?: string; excerpt?: string; attitude?: NpcAttitude; /** A line under the name on its card (an event's Part). */ detail?: string
+  /** An NPC's known-as name while players don't know the real one (@common/known-as). */
+  knownAs?: string
   /** A place's key as shown ("A8"), after its name wherever it is referred to: "Sitting Room (A8)". */
   refKey?: string
 }
@@ -155,7 +159,8 @@ function NpcCard({ info }: { info: EntityInfo }) {
     <div className="entity-card-npc" style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
       {url && <div className="entity-card-portrait" style={{ width: 64, height: 86, flexShrink: 0, background: `center top / cover no-repeat url("${url}")` }} />}
       <div style={{ minWidth: 0, flex: 1 }}>
-        {info.attitude && <div style={{ padding: 'var(--space-2) var(--space-2) 0' }}><AttitudePill attitude={info.attitude} /></div>}
+        {(info.attitude || info.knownAs) && <div style={{ padding: 'var(--space-2) var(--space-2) 0', display: 'flex', gap: 6, alignItems: 'baseline', minWidth: 0 }}>
+          {info.attitude && <AttitudePill attitude={info.attitude} />}<KnownAsName of={{ knownAs: info.knownAs }} className="entity-card-known-as" /></div>}
         {info.excerpt && <div className="entity-card-excerpt">{info.excerpt}</div>}
       </div>
     </div>
@@ -174,7 +179,7 @@ export const ENTITY_KINDS: EntityKind[] = [
   // The PCs page has no per-PC address yet: a PC link opens the page.
   adventureKind('pc', 'PC', 'playerCharacters', p => ({ name: p.name }), () => setView({ type: 'entity-list', entityType: 'player-character' })),
   adventureKind<Npc>('npc', 'NPC', 'npcs',
-    n => ({ name: n.name, imageId: n.imageId ?? n.tokenImageId, excerpt: markdownExcerpt(n.background ?? ''), attitude: n.attitude }),
+    n => ({ name: n.name, imageId: n.imageId ?? n.tokenImageId, excerpt: markdownExcerpt(n.background ?? ''), attitude: n.attitude, knownAs: hiddenAs(n) }),
     id => setView({ type: 'npcs', id }), NpcCard),
   recordKind('creature', 'creature'),
   recordKind('item', 'item'),

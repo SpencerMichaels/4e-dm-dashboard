@@ -16,6 +16,7 @@ import { normalizeStringArray } from '@common/utils/arrays'
 import { hpPercentage, hpColor, formatConditionName } from '@renderer/utils/combat-utils'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { PcSheetRows, sheetSubtitle } from '../adventure/PcSheet'
+import { KnownAsName, RevealButton } from '../shared/known-as'
 import '../creature/statblock.css'
 
 
@@ -89,6 +90,9 @@ export function Dnd4eCombatPanel({
                 display: 'inline-flex', alignItems: 'center',
               }}><Icon name="square-arrow-up-right-exit" /></button>
           )}
+          {/* Its name revealed to players, or hidden again (an NPC's everywhere); last, so it moves no other icon. */}
+          <RevealButton of={c} className="combat-reveal-name" onToggle={revealed => void window.api.combat.setNameRevealed(c.id, revealed)} />
+          <KnownAsName of={c} />
         </span>
         {c.isPC ? <span>{sheet ? sheetSubtitle(sheet) : c.playerName}</span> : <span>Level {sb.level} {(() => {
           const mod = sb.monsterModifier as string | undefined

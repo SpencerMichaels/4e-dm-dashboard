@@ -8,7 +8,8 @@
 // combatant's name, portrait and background with the creature's token as fallback, the Player window, End Combat's Dead
 // or Knocked out), the NPC pane's portrait on the Player window, and the NPC pane popped out into its own window (the
 // placeholder, following the list, another NPC in place with Esc back, a place link opening Locations in the main
-// window, closing it). Invented content only. Windows are hidden and render
+// window, closing it), and a known-as name (typed in place, shown after the real name, the Player window's portrait saying
+// it until the reveal, revealed and hidden again). Invented content only. Windows are hidden and render
 // offscreen. Run with `npm run test:ui -- npcs` (or `npm run build` and electron on this file).
 process.env.FOUR_E_HIDDEN_WINDOWS = '1'
 const { app, BrowserWindow } = require('electron')
@@ -464,6 +465,45 @@ app.whenReady().then(async () => {
     await untilPlayer(() => !!document.querySelector('.player-portrait'), 'the portrait again')
     await js(async () => window.api.scene.set({ mode: 'story', mapOf: { locationId: (await window.api.adventure.list()).find(a => a.lastOpenedAt).rootLocationId } }))
     await untilPlayer(() => !document.querySelector('.player-portrait') && !!document.querySelector('.player-map'), 'the map in place of the portrait')
+
+    // ── Known as (@common/known-as): typed in place in the pane; the DM sees the real name, then the known-as name muted
+    //    (header and list); the Player window's portrait says the known-as name, never the real one, until the eye-off
+    //    reveals it, everywhere at once; clicking it again hides the name ──
+    if (await js(() => !!document.querySelector('.npc-pane .npc-pane-reveal'))) fail('An NPC without a known-as name has a reveal toggle')
+    await mouse('.npc-pane .npc-pane-known-as-text', 'dblclick')
+    await until(() => document.activeElement?.getAttribute('aria-label') === 'Known as' && document.activeElement.isContentEditable, 'the known-as name editable on double click')
+    await typeInPlace('the hooded stranger')
+    await waitNpc('Corvin Hale', n => n.knownAs === 'the hooded stranger' && !n.nameRevealed, 'the known-as name saved')
+    await until(() => document.querySelector('.npc-pane .sb-header .known-as')?.textContent === 'the hooded stranger'
+      && document.querySelector('.npc-row[data-id="corvin"] .known-as')?.textContent === 'the hooded stranger'
+      && document.querySelector('.npc-pane .npc-pane-reveal')?.getAttribute('aria-pressed') === 'true', 'the known-as name after the real one, and the reveal pressed')
+    { const look = await js(() => { const s = getComputedStyle(document.querySelector('.npc-row[data-id="corvin"] .known-as')); return s.fontStyle + ' ' + document.querySelector('.npc-row[data-id="corvin"] .known-as').title })
+      if (look !== 'italic Players know them as the hooded stranger') fail('The known-as name is not muted italic with its tooltip: ' + look) }
+    const revealAt = await js(() => JSON.stringify(document.querySelector('.npc-pane .npc-pane-reveal').getBoundingClientRect()))
+    await js(() => document.querySelector('.npc-pane .npc-pane-show').click())
+    await untilPlayer(() => document.querySelector('.player-portrait figcaption')?.textContent === 'the hooded stranger', 'the known-as name on the portrait')
+    if (await pjs(() => document.documentElement.outerHTML.includes('Corvin'))) fail('The real name reached the Player window before the reveal')
+    await sleep(300)
+    await screenshot('out/npcs-known-as.png')
+    await js(() => document.querySelector('.npc-pane .npc-pane-reveal').click())
+    await waitNpc('Corvin Hale', n => n.nameRevealed === true, 'the name revealed')
+    await untilPlayer(() => document.querySelector('.player-portrait figcaption')?.textContent === 'Corvin Hale', 'the real name once revealed')
+    await until(() => !document.querySelector('.npc-pane .sb-header .known-as') && !!document.querySelector('.npc-row[data-id="corvin"] .known-as.reserved')
+      && document.querySelector('.npc-pane .npc-pane-reveal')?.getAttribute('aria-pressed') === 'false'
+      && document.querySelector('.npc-pane .npc-pane-known-as-text.revealed')?.textContent === 'the hooded stranger', 'only the real name once revealed, the known-as name kept muted in its line')
+    if (await js(() => JSON.stringify(document.querySelector('.npc-pane .npc-pane-reveal').getBoundingClientRect())) !== revealAt) fail('Revealing moved the reveal toggle: ' + revealAt + ' -> ' + await js(() => JSON.stringify(document.querySelector('.npc-pane .npc-pane-reveal').getBoundingClientRect())))
+    await sleep(300)
+    await screenshot('out/npcs-known-as-revealed.png')
+    await js(() => document.querySelector('.npc-pane .npc-pane-reveal').click())
+    await waitNpc('Corvin Hale', n => !n.nameRevealed, 'the name hidden again')
+    await untilPlayer(() => document.querySelector('.player-portrait figcaption')?.textContent === 'the hooded stranger', 'the known-as name again')
+    // Cleared: no known-as name, no toggle.
+    await mouse('.npc-pane .npc-pane-known-as-text', 'dblclick')
+    await until(() => document.activeElement?.getAttribute('aria-label') === 'Known as', 'the known-as name editable again')
+    await js(() => { document.execCommand('delete'); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
+    await waitNpc('Corvin Hale', n => n.knownAs === undefined, 'the known-as name cleared')
+    await until(() => !document.querySelector('.npc-pane .npc-pane-reveal'), 'no reveal toggle without a known-as name')
+    await untilPlayer(() => document.querySelector('.player-portrait figcaption')?.textContent === 'Corvin Hale', 'the real name without a known-as name')
 
     // ── Pop-out (step 9 of the Story and NPCs plan): the NPC pane into an OS window of its own; the page's pane a
     // placeholder; the window following the list's selection; its links (another NPC in place with Esc back, a place
