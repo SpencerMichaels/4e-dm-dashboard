@@ -12,7 +12,7 @@ import { InitiativeEntry } from './InitiativeEntry'
 import { InitiativeList } from './InitiativeList'
 import { DamageHealDialog } from './DamageHealDialog'
 import { ConditionDialog } from './ConditionDialog'
-import { PinnedCardsPanel, type PinnedCard } from './PinnedCardsPanel'
+import { PinnedCardsPanel } from './PinnedCardsPanel'
 import { QuickConditionMenu } from './QuickConditionMenu'
 import { CombatLogPanel } from './CombatLogPanel'
 import { Modal } from '../shared/Modal'
@@ -58,7 +58,10 @@ export function CombatView() {
   const [notifications, setNotifications] = useState<CombatNotification[]>([])
   const [combatEvents, setCombatEvents] = useState<import('@common/types').CombatEvent[]>([])
   const [showLog, setShowLog] = useState(false)
-  const [pinnedCards, setPinnedCards] = useState<PinnedCard[]>([])
+  // Pinned cards outlive this page: the combat store keeps them for the rest of the combat.
+  const pinnedCards = useCombatStore((s) => s.pins)
+  const handlePinCard = useCombatStore((s) => s.togglePin)
+  const unpinCard = useCombatStore((s) => s.unpin)
   const [poppedOutStatblockIds, setPoppedOutStatblockIds] = useState<string[]>([])
   const [showSettings, setShowSettings] = useState(false)
   const [contextMenu, setContextMenu] = useState<{ combatantId: string; x: number; y: number } | null>(null)
@@ -313,13 +316,6 @@ export function CombatView() {
     }
     setDialog(null)
   }, [combat, addEvent, addNotificationsToLog])
-
-  const handlePinCard = useCallback((card: PinnedCard) => {
-    setPinnedCards(prev => {
-      const exists = prev.some(p => p.key === card.key)
-      return exists ? prev.filter(p => p.key !== card.key) : [...prev, card]
-    })
-  }, [])
 
   const pinnedKeys = new Set(pinnedCards.map(p => p.key))
 
@@ -887,7 +883,7 @@ export function CombatView() {
       )}
 
       {/* Floating pinned cards */}
-      <PinnedCardsPanel cards={pinnedCards} onUnpin={(key) => setPinnedCards(prev => prev.filter(p => p.key !== key))}
+      <PinnedCardsPanel cards={pinnedCards} onUnpin={unpinCard}
         combat={combat} handlers={{ onApplyConditionToTargets: handleApplyConditionToTargets, onApplyDiseaseToTargets: handleApplyDiseaseToTargets }} />
 
       {/* Combat log */}

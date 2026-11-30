@@ -136,6 +136,8 @@ export interface PlayerTurnItem {
 }
 
 export interface CombatState {
+  /** This combat's own id, new on every COMBAT_INIT: the DM window's pinned cards belong to it (stores/combat-store.ts). */
+  id: string
   encounterId?: string
   round: number
   phase: CombatPhase
