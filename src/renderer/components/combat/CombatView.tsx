@@ -527,6 +527,10 @@ export function CombatView() {
       if (attackMode?.phase === 'select') attackModeConfirmSelection()
       else if (!inAttackMode && combat?.turnPhase === 'active') handleEndTurn()
     }},
+    // j: end the turn (Vim's "next"), only here and only when nothing else is under way (not an attack, a stepper).
+    { key: 'j', handler: () => {
+      if (!hasModal && !inStepper && !inAttackMode && combat?.phase === 'active' && combat?.turnPhase === 'active') handleEndTurn()
+    }},
     { key: 'm', handler: () => { if (attackMode?.phase === 'resolve') attackModeResolve('miss') } },
     { key: 'Backspace', handler: () => { if (attackMode?.phase === 'resolve') attackModeUndo() } },
     // Escape cancels attack mode or closes dialog

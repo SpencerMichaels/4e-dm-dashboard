@@ -3,9 +3,7 @@
 
 import { useState } from 'react'
 
-export const typingIn = (t: HTMLElement) => t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable
-/** A dialog or menu is open over the page (its own keys come first). */
-export const overlayOpen = () => !!document.querySelector('[role="dialog"], [role="menu"]')
+export { typingIn, overlayOpen } from '../../hooks/hotkey-guards'
 
 /** The page: the name bar, the box at the left, the pane at the right (as the Location page). */
 export function StoryPage({ bar, box, pane, className }: { bar: React.ReactNode; box: React.ReactNode; pane: React.ReactNode; className?: string }) {

@@ -1,36 +1,18 @@
 import { useEffect } from 'react'
+import { hotkeyFor, overlayOpen, typingIn, type HotkeyDef } from './hotkey-guards'
 
-type KeyHandler = (e: KeyboardEvent) => void
+export type { HotkeyDef }
 
-interface HotkeyDef {
-  key: string           // e.g. 'k', 'Enter', 'Escape'
-  ctrl?: boolean
-  shift?: boolean
-  alt?: boolean
-  handler: KeyHandler
-}
-
+/** Keys for the page or the app. They don't fire while typing in a text field or select box, or while a dialog or
+ *  menu is open, unless the hotkey says so (`inText`, `overDialog`); Escape always reaches its handler. */
 export function useHotkeys(hotkeys: HotkeyDef[]): void {
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
-      // Don't intercept when typing in inputs
-      const target = e.target as HTMLElement
-      if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable) {
-        // Only allow Escape to pass through
-        if (e.key !== 'Escape') return
-      }
-
-      for (const hk of hotkeys) {
-        const ctrlMatch = hk.ctrl ? (e.ctrlKey || e.metaKey) : !(e.ctrlKey || e.metaKey)
-        const shiftMatch = hk.shift ? e.shiftKey : !e.shiftKey
-        const altMatch = hk.alt ? e.altKey : !e.altKey
-
-        if (e.key === hk.key && ctrlMatch && shiftMatch && altMatch) {
-          e.preventDefault()
-          hk.handler(e)
-          return
-        }
-      }
+      if (e.defaultPrevented) return   // a page's own listener took it
+      const hk = hotkeyFor(e, hotkeys, { typing: typingIn(e.target as HTMLElement), overlay: overlayOpen() })
+      if (!hk) return
+      e.preventDefault()
+      hk.handler(e)
     }
 
     window.addEventListener('keydown', handler)

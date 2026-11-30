@@ -37,51 +37,190 @@ export function HotkeysModal({ sections, onClose }: Props) {
   )
 }
 
-/** Hotkey definitions for each page */
+/** Hotkey definitions: Global, then the page's own (`pageHotkeys`). Terse: the key and a few words. */
 export const GLOBAL_HOTKEYS: HotkeySection[] = [
   {
-    title: 'Navigation',
+    title: 'Global',
     keys: [
       { key: 'G', desc: 'Go home' },
       { key: 'C', desc: 'Go to combat' },
-      { key: '/', desc: 'Open command palette' },
-      { key: 'Ctrl+P', desc: 'Open command palette' },
-      { key: 'Ctrl+K', desc: 'In a note being edited: add or change a web link' },
+      { key: '/', desc: 'Command palette' },
+      { key: 'Ctrl+P', desc: 'Command palette (toggle)' },
       { key: 'Ctrl+B', desc: 'Toggle sidebar' },
+      { key: 'Ctrl+K', desc: 'Web link (in a note being edited)' },
+      { key: '?', desc: 'This help' },
+      { key: 'Esc', desc: 'Close / step back' },
+    ],
+  },
+]
+
+// The map's and the storyline graph's view (useMapView).
+const VIEW_KEYS = [
+  { key: '+ / - / 0', desc: 'Zoom in / out / fit' },
+  { key: 'Wheel', desc: 'Zoom' },
+  { key: 'Middle drag', desc: 'Pan' },
+  { key: 'Ctrl+drag', desc: 'Pan' },
+]
+
+export const LOCATION_HOTKEYS: HotkeySection[] = [
+  {
+    title: 'Location page',
+    keys: [
+      { key: 'Click', desc: 'Select' },
+      { key: 'Double click', desc: 'Open a place / edit text' },
+      { key: 'Enter', desc: 'Open the selected place' },
+      { key: 'Right click', desc: 'Menu' },
+      { key: 'Shift+F10', desc: 'Menu of the focused place' },
+      { key: 'Delete', desc: 'Delete the selected' },
+      { key: 'Ctrl+Z', desc: 'Undo a move' },
+      { key: 'Double click map', desc: 'New place there' },
+      { key: 'Shift+drag', desc: 'Move a pin or bend a line' },
+      { key: 'Shift+right drag', desc: 'Connect two places' },
+      ...VIEW_KEYS,
+    ],
+  },
+  {
+    title: 'Painting rooms',
+    keys: [
+      { key: 'Drag', desc: 'Paint squares' },
+      { key: 'Right / Alt+drag', desc: 'Erase squares' },
+      { key: 'Ctrl+Z', desc: 'Undo a stroke' },
+      { key: 'Esc', desc: 'Stop painting' },
+    ],
+  },
+]
+
+export const STORY_HOTKEYS: HotkeySection[] = [
+  {
+    title: 'Parts',
+    keys: [
+      { key: 'j / k', desc: 'Next / previous' },
+      { key: 'Click', desc: 'Select' },
+      { key: 'Double click', desc: 'Open / edit text' },
+      { key: 'Enter', desc: 'Open the selected Part' },
+      { key: 'Right click', desc: 'Menu' },
+      { key: 'Delete', desc: 'Delete the selected Part' },
+      { key: 'Shift+drag', desc: 'Move a Part' },
+    ],
+  },
+  {
+    title: 'Storyline',
+    keys: [
+      { key: 'j / k', desc: 'Next / previous (table)' },
+      { key: 'Click', desc: 'Select' },
+      { key: 'Double click', desc: 'Edit text' },
+      { key: 'Double click canvas', desc: 'New event there' },
+      { key: 'Right click', desc: 'Menu' },
+      { key: 'Delete', desc: 'Delete the selected' },
+      { key: 'Shift+drag', desc: 'Move a card or bend a link' },
+      { key: 'Shift+right drag', desc: 'Link two events' },
+      { key: 'Ctrl+Z', desc: 'Undo a move' },
+      ...VIEW_KEYS,
+    ],
+  },
+]
+
+export const NPC_HOTKEYS: HotkeySection[] = [
+  {
+    title: 'NPCs',
+    keys: [
+      { key: 'N', desc: 'New NPC' },
+      { key: 'j / k', desc: 'Next / previous' },
+      { key: 'Delete', desc: 'Delete the selected NPC' },
+      { key: 'Double click', desc: 'Edit text' },
+    ],
+  },
+]
+
+export const PC_HOTKEYS: HotkeySection[] = [
+  {
+    title: 'PCs',
+    keys: [
+      { key: 'N', desc: 'New character' },
+      { key: 'I', desc: 'Import characters' },
+    ],
+  },
+]
+
+export const COMPENDIUM_HOTKEYS: HotkeySection[] = [
+  {
+    title: 'Compendium',
+    keys: [
+      { key: 'Click', desc: 'Preview' },
+      { key: 'Double click', desc: 'Edit' },
+      { key: 'E', desc: 'Edit / done' },
+      { key: 'Right click', desc: 'Menu (custom entries)' },
+    ],
+  },
+]
+
+export const ENCOUNTER_HOTKEYS: HotkeySection[] = [
+  {
+    title: 'Encounter builder',
+    keys: [
+      { key: 'Click', desc: 'Select and preview' },
+      { key: 'Double click', desc: 'Add / rename' },
+      { key: 'Delete', desc: 'Remove the selected row' },
     ],
   },
 ]
 
 export const COMBAT_HOTKEYS: HotkeySection[] = [
   {
-    title: 'Turn Management',
+    title: 'Turns',
     keys: [
-      { key: 'Space', desc: 'Next turn' },
-      { key: 'Y', desc: 'Delay (yield) current creature' },
+      { key: 'Space / Enter', desc: 'End turn' },
+      { key: 'j', desc: 'End turn' },
+      { key: 'Y', desc: 'Delay' },
+      { key: 'R', desc: 'Ready an action' },
     ],
   },
   {
     title: 'Targeting',
     keys: [
-      { key: 'd / D', desc: 'Damage — single / multi target' },
-      { key: 'h / H', desc: 'Heal — single / multi target' },
-      { key: 'a / A', desc: 'Attack — single / multi target' },
+      { key: 'd / D', desc: 'Damage: one / several' },
+      { key: 'h / H', desc: 'Heal: one / several' },
+      { key: 'a / A', desc: 'Attack: one / several' },
+      { key: 'Space / Enter', desc: 'Confirm targets' },
+      { key: 'Shift+click', desc: 'Inspect several' },
     ],
   },
   {
-    title: 'Attack Resolution',
+    title: 'Attack',
     keys: [
-      { key: 'h', desc: 'Mark target as hit' },
-      { key: 'm', desc: 'Mark target as miss' },
+      { key: 'h / m', desc: 'Hit / miss' },
       { key: 'Backspace', desc: 'Undo last hit/miss' },
-      { key: 'Space', desc: 'Confirm / apply' },
+      { key: 'Shift+Enter', desc: 'Apply with the resistance (damage)' },
     ],
   },
   {
-    title: 'General',
+    title: 'Start / end of turn',
     keys: [
-      { key: 'Right-click', desc: 'Quick condition menu' },
-      { key: 'Escape', desc: 'Cancel / close' },
+      { key: 's / f', desc: 'Save succeeds / fails' },
+      { key: 'n', desc: 'Death save: no result' },
+      { key: 'Space', desc: 'Apply ongoing damage' },
+    ],
+  },
+  {
+    title: 'Other',
+    keys: [
+      { key: 'Right click', desc: 'Condition menu' },
+      { key: 'Shift+click', desc: 'Pick several conditions' },
+      { key: 'Esc', desc: 'Cancel / close' },
     ],
   },
 ]
+
+/** The page's sections for the view shown. */
+export function pageHotkeys(view: { type: string; entityType?: string }): HotkeySection[] {
+  switch (view.type) {
+    case 'location': return LOCATION_HOTKEYS
+    case 'story': return STORY_HOTKEYS
+    case 'npcs': return NPC_HOTKEYS
+    case 'combat': return COMBAT_HOTKEYS
+    case 'encounter': return ENCOUNTER_HOTKEYS
+    case 'compendium': return COMPENDIUM_HOTKEYS
+    case 'entity-list': return view.entityType === 'player-character' ? PC_HOTKEYS : COMPENDIUM_HOTKEYS
+    default: return []
+  }
+}

@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react'
 import { useIpcSync } from '../../hooks/use-ipc'
 import { useHotkeys } from '../../hooks/use-hotkeys'
+import { overlayOpen } from '../../hooks/hotkey-guards'
 import { useUiStore } from '../../stores/ui-store'
 import { useCombatStore } from '../../stores/combat-store'
 import { Sidebar } from './Sidebar'
 import { ContentArea } from './ContentArea'
 import { CommandPalette } from './CommandPalette'
-import { HotkeysModal, GLOBAL_HOTKEYS, COMBAT_HOTKEYS } from '../combat/HotkeysModal'
+import { HotkeysModal, GLOBAL_HOTKEYS, pageHotkeys } from '../combat/HotkeysModal'
 import { SettingsModal } from './SettingsModal'
 import { GrantTreasureHost } from '../treasure/grant'
 import { NpcFatesHost } from '../npc/npc-fates'
@@ -48,25 +49,22 @@ export function AppShell() {
   }, [])
 
   useHotkeys([
-    // Universal (work even in inputs)
+    // Escape reaches every handler, in text fields and dialogs too.
     { key: 'Escape', handler: () => setCommandPaletteOpen(false) },
-    // Ctrl chords for use inside text fields
-    { key: 'p', ctrl: true, handler: () => setCommandPaletteOpen(!commandPaletteOpen) },
+    // Ctrl+P works in text fields too (the palette's own field: it toggles closed). Ctrl+B doesn't: in a note it is bold.
+    { key: 'p', ctrl: true, inText: true, handler: () => setCommandPaletteOpen(!commandPaletteOpen) },
     { key: 'b', ctrl: true, handler: () => toggleSidebar() },
 
-    // Vim-style modal keys (only when NOT in an input — useHotkeys filters these)
-    // Search within current view
+    // Vim-style keys: not while typing, nor behind a dialog or menu (useHotkeys filters these), nor when the page's
+    // own listener took the key first.
     { key: '/', handler: () => setCommandPaletteOpen(true) },
 
     // Navigation
     { key: 'g', handler: () => setView({ type: 'home' }) },             // go home
     { key: 'c', handler: () => { if (combat) setView({ type: 'combat' }) } },
 
-    // Combat turn control
-    { key: 'j', handler: () => { if (combat?.phase === 'active' && combat?.turnPhase === 'active') window.api.combat.endTurn() } },
-
-    // Help
-    { key: '?', shift: true, handler: () => setShowHotkeys(v => !v) },
+    // Help: toggles; over a dialog only to close itself.
+    { key: '?', shift: true, overDialog: true, handler: () => setShowHotkeys(v => v ? false : !overlayOpen()) },
   ])
 
   return (
@@ -86,7 +84,7 @@ export function AppShell() {
         <HotkeysModal
           sections={[
             ...GLOBAL_HOTKEYS,
-            ...(view.type === 'combat' ? COMBAT_HOTKEYS : []),
+            ...pageHotkeys(view),
           ]}
           onClose={() => setShowHotkeys(false)}
         />

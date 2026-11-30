@@ -62,6 +62,8 @@ app.whenReady().then(async () => {
     wc.on('console-message', (_e, level, message) => { if (level >= 2) console.error('renderer:', message) })
     await sleep(1000)
     const js = (fn, ...args) => wc.executeJavaScript(`(${fn})(...${JSON.stringify(args)})`)
+    // A key pressed with nothing focused (the window's listeners see it, as the app's and pages' keys).
+    const press = (key, mods = {}) => js((k, m) => { document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...m })) }, key, mods)
     let frame = null
     wc.on('paint', (_e, _dirty, image) => { frame = image })
     const screenshot = async path => { frame = null; wc.invalidate(); for (let i = 0; i < 50 && !frame; i++) await sleep(100); if (frame && !frame.isEmpty()) writeFileSync(join(process.cwd(), path), frame.toPNG()) }
@@ -215,6 +217,20 @@ app.whenReady().then(async () => {
     { const bad = await selectionPlain('.pc-library .pc-row', 'span'); if (bad) throw new Error('The selected PC row changes its text or not its background: ' + bad) }
     await sleep(500) // let the page paint before the frame is taken
     await screenshot('out/pcs-levels.png')
+    // n makes exactly one PC (only the PCs page's n).
+    await press('n')
+    await until(() => document.querySelectorAll('.pc-library .pc-row').length === 3, 'the new PC')
+    await sleep(300)
+    { const pcs = await js(() => window.api.entity.list('player-character')); if (pcs.length !== 3) throw new Error('n made ' + (pcs.length - 2) + ' PCs') }
+    // Behind a dialog the global keys do nothing: g (Home) with the delete confirm open stays here.
+    await js(() => document.querySelector('.pc-detail button[aria-label="Delete character"]').click())
+    await until(() => !!document.querySelector('[role="dialog"]'), 'the delete confirm')
+    await press('g')
+    await sleep(300)
+    if (!await js(() => !!document.querySelector('.pc-library') && !!document.querySelector('[role="dialog"]'))) throw new Error('g went home behind the confirm dialog')
+    await press('Escape')
+    await until(() => !document.querySelector('[role="dialog"]'), 'the confirm closed')
+    { const extra = (await js(() => window.api.entity.list('player-character'))).filter(pc => pc.id !== 'hero' && pc.id !== 'squire'); for (const pc of extra) await js(id => window.api.entity.delete('player-character', id), pc.id) }
     await js(() => window.api.entity.delete('player-character', 'squire'))
     await sleep(300)
     // ── Locations, one level at a time: the top level lists the adventure's places (no PC has a place, so Locations
@@ -253,6 +269,11 @@ app.whenReady().then(async () => {
     await until(() => !!document.querySelector('.location-table .location-row[data-id="smoke-hall"]'), 'the vault\'s places')
     await dbl('.location-table .location-row[data-id="smoke-hall"]')
     await pageName('Smoke Hall')
+    // ? lists Global and this page's keys, and toggles.
+    await press('?', { shiftKey: true })
+    await until(() => { const d = document.querySelector('[role="dialog"]'); return !!d && d.textContent.includes('Location page') && d.textContent.includes('Shift+right drag') && d.textContent.includes('Painting rooms') && d.textContent.includes('Global') }, 'the Location page keys in the help')
+    await press('?', { shiftKey: true })
+    await until(() => !document.querySelector('[role="dialog"]'), 'the help closed by ?')
     const path = await js(() => [...document.querySelectorAll('.location-page .location-path-link')].map(a => a.textContent).join(' > '))
     if (path !== 'Combat smoke > Smoke Vault') throw new Error('The location path is wrong: ' + path)
     await until(() => !!document.querySelector('.location-table .location-row[data-id="smoke-cell"]'), 'the cell in the table')
@@ -859,8 +880,22 @@ app.whenReady().then(async () => {
     popWin.close()
     await until(() => !!document.querySelector('.pinned-cards'), 'the pinned cards back in the DM window')
 
+    // j on the Story page moves its selection, never the combat's turn; c goes back, and j there ends the turn.
+    const turnBefore = await js(() => window.api.combat.setInitiativeFocus(null))
+    if (turnBefore.turnPhase !== 'active') throw new Error('Expected an active turn: ' + turnBefore.turnPhase)
+    await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Story')).click())
+    await until(() => !!document.querySelector('.story-page'), 'the Story page')
+    await press('j')
+    await sleep(400)
+    { const t = await js(() => window.api.combat.setInitiativeFocus(null)); if (t.turnIndex !== turnBefore.turnIndex || t.round !== turnBefore.round) throw new Error('j on the Story page ended the combat turn') }
+    await press('c')
+    // Pinned cards are the combat page's own: pin Sweeping Cut again.
+    await until(() => [...document.querySelectorAll('.power-card')].some(c => c.querySelector('.pc-name')?.textContent === 'Sweeping Cut'), 'the combat page again')
+    await js(() => [...document.querySelectorAll('.power-card')].find(c => c.querySelector('.pc-name')?.textContent === 'Sweeping Cut').querySelector('.pc-pin').click())
+    await until(() => document.querySelector('.pinned-cards')?.innerText.includes('Sweeping Cut'), 'the pinned card again')
+    await press('j')
+    await until(i => window.api.combat.setInitiativeFocus(null).then(t => t.turnIndex !== i), 'j ending the turn on the combat page', turnBefore.turnIndex)
     // The rat's turn: the disease named in its Bite applies like a condition: click the name, then the PC.
-    await js(() => window.api.combat.endTurn())
     await until(() => !!document.querySelector('.disease-chip') && [...document.querySelectorAll('span[title^="Click, then a PC"]')].some(s => s.textContent.includes('mire fever')), 'the highlighted disease name')
     await js(() => [...document.querySelectorAll('span[title^="Click, then a PC"]')].find(s => s.textContent.includes('mire fever')).click())
     await until(() => document.body.innerText.includes('Click a PC to expose to Mire Fever'), 'the expose banner')
