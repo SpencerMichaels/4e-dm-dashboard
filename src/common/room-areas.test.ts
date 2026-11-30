@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { estimateGrid, findRooms, fitGrid, luminance, type Pt, type RgbaImage, type RoomResult } from './room-areas'
-import { cellAt, cellKey, encodeSquares, type Cell } from './map-grid'
-import { blockCells, matchBlocks } from './map-blocks'
+import { cellAt, cellKey, decodeSquares, encodeSquares, type Cell } from './map-grid'
+import { blockCells, mapFromRooms, matchBlocks, seedsOf } from './map-blocks'
 
 
 // Invented battle maps drawn in code: dark rock, light floor with a thin grid, rooms whose walls are the rock left
@@ -99,7 +99,7 @@ describe('findRooms', () => {
     expect(new Set(all).size).toBe(all.length)
   })
 
-  it('gives the floor no pin reached to blocks, and again keeps their Hidden and the DM\'s painted ones', () => {
+  it('gives the floor no pin reached to blocks, and again from scratch, keeping their Hidden', () => {
     const { img, W, H } = dungeon()
     const seeds = [{ id: 'A', ...frac(140, 120, W, H) }, { id: 'B', ...frac(460, 120, W, H) }]
     const res = findRooms(img, { seeds, unkeyed: true })
@@ -115,14 +115,38 @@ describe('findRooms', () => {
     const other = blocks.find(b => b !== corridor)!
     const painted = { id: 'mine', squares: encodeSquares(blockCells(other).slice(-1)), manual: true }
     const before = [{ ...corridor, revealed: true }, { ...other, squares: encodeSquares(blockCells(other).slice(0, -1)) }, painted]
-    // Again: the painted block's squares are fixed in the fill, as LocationEditor passes them.
-    const res2 = findRooms(img, { seeds, unkeyed: true, fixed: blockCells(painted) })
+    // Again, from scratch (nothing fixed, as LocationEditor runs it): the blocks as first found, the corridor still revealed.
+    const res2 = findRooms(img, { seeds, unkeyed: true })
     const again = matchBlocks(before, res2.unkeyed.map(u => u.cells), [...res2.rooms.values()].flatMap(c => (c ?? []).map(cellKey)))
-    expect(again).toHaveLength(3)
-    expect(again.find(b => b.id === corridor.id)?.revealed).toBe(true)
-    expect(again.find(b => b.id === other.id)?.revealed).toBeUndefined()
-    expect(again.find(b => b.id === 'mine')).toEqual(painted)
-    const all = again.flatMap(b => blockCells(b).map(cellKey))
+    expect(again).toHaveLength(2)
+    expect(again.find(b => b.id === corridor.id)).toEqual({ ...corridor, revealed: true })
+    expect(again.find(b => b.id === other.id)?.squares).toEqual(other.squares)
+    expect(again.some(b => b.id === 'mine' || b.manual)).toBe(false)
+  })
+
+  it('Find rooms from scratch refills an erased room, a reset one and a deleted block (the DM\'s House of Night G11 and its hallway, 2026-11-29)', () => {
+    const { img, W, H } = dungeon()
+    const pins = { A: frac(140, 120, W, H), B: frac(460, 120, W, H), C: frac(460, 410, W, H) }
+    const first = findRooms(img, { seeds: Object.entries(pins).map(([id, p]) => ({ id, ...p })), unkeyed: true })
+    const at = inside(first, W, H)
+    const corridorAB = first.unkeyed.find(u => at(u.cells, frac(300, 120, W, H)))!.cells
+    // A erased to nothing in the rooms view (`manual`, no squares), B painted over the corridor A-B, whose block the DM
+    // then deleted, C with no area (never found, or reset).
+    const places = [
+      { id: 'A', mapPos: pins.A, area: { squares: [], manual: true } },
+      { id: 'B', mapPos: pins.B, area: { squares: encodeSquares([...first.rooms.get('B')!, ...corridorAB]), manual: true } },
+      { id: 'C', mapPos: pins.C },
+    ]
+    const res = findRooms(img, { seeds: places.flatMap(seedsOf), unkeyed: true })
+    const out = mapFromRooms(places, res.rooms, res.unkeyed.map(u => u.cells), [])
+    // Every room as the first run found it, none the DM's; the corridor A-B a block again, hidden.
+    for (const id of ['A', 'B', 'C']) expect(keys(decodeSquares(out.areas.get(id)))).toEqual(keys(first.rooms.get(id)))
+    expect(out.blocks).toHaveLength(first.unkeyed.length)
+    const corridor = out.blocks.find(b => at(blockCells(b), frac(300, 120, W, H)))
+    expect(corridor && keys(blockCells(corridor))).toEqual(keys(corridorAB))
+    expect(out.blocks.every(b => !b.revealed && !b.manual)).toBe(true)
+    expect(out.found).toBe(3 + first.unkeyed.length)
+    const all = [...[...out.areas.values()].flatMap(s => decodeSquares(s).map(cellKey)), ...out.blocks.flatMap(b => blockCells(b).map(cellKey))]
     expect(new Set(all).size).toBe(all.length)
   })
   it('works the same on a big map (downscaled for the fill)', () => {

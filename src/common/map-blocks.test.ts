@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blockKey, mapAreas, matchBlocks, middlePoint, paintMap, placeFromBlock } from './map-blocks'
+import { blockKey, mapAreas, mapFromRooms, matchBlocks, middlePoint, paintMap, paintedOnMap, placeFromBlock } from './map-blocks'
 import { cellKey, decodeSquares, encodeSquares, ownerOf, type Cell } from './map-grid'
 
 const row = (r: number, c0: number, c1: number): Cell[] => Array.from({ length: c1 - c0 + 1 }, (_, i) => [c0 + i, r, 0])
@@ -25,12 +25,44 @@ describe('matchBlocks', () => {
     expect(out.filter(b => b.revealed)).toHaveLength(1)
   })
 
-  it('leaves the DM\'s blocks as they are; no square is a room\'s and a block\'s, or two blocks\'', () => {
-    const mine = { id: 'mine', squares: encodeSquares(row(2, 0, 3)), manual: true }
+  it('replaces the DM\'s painted blocks too, keeping their id and Hidden on the floor found again; no square is a room\'s and a block\'s', () => {
+    const mine = { id: 'mine', squares: encodeSquares(row(2, 0, 3)), manual: true, revealed: true }
     const out = matchBlocks([mine], [row(2, 2, 6), row(3, 0, 2)], [cellKey([0, 3, 0])])
-    expect(out[0]).toBe(mine)
-    expect(keys(out[1].squares)).toEqual(row(2, 4, 6).map(cellKey).sort())
-    expect(keys(out[2].squares)).toEqual(row(3, 1, 2).map(cellKey).sort())
+    expect(out).toHaveLength(2)
+    expect(out[0]).toEqual({ id: 'mine', squares: encodeSquares(row(2, 2, 6)), revealed: true })
+    expect(keys(out[1].squares)).toEqual(row(3, 1, 2).map(cellKey).sort())
+    expect(out.every(b => !b.manual)).toBe(true)
+  })
+
+  it('a block deleted before is found again, a new hidden block', () => {
+    const out = matchBlocks([], [row(0, 0, 9)])
+    expect(out).toHaveLength(1)
+    expect(out[0].revealed).toBeUndefined()
+    expect(keys(out[0].squares)).toEqual(row(0, 0, 9).map(cellKey).sort())
+  })
+})
+
+describe('mapFromRooms', () => {
+  it('replaces every area: found again, no longer the DM\'s; none found or no pin, none; unchanged, left alone', () => {
+    const places = [
+      { id: 'same', area: { squares: encodeSquares(row(0, 0, 2)) } },
+      { id: 'painted', area: { squares: encodeSquares(row(1, 0, 2)), manual: true } },
+      { id: 'erased', area: { squares: [], manual: true } },
+      { id: 'unpinned', area: { squares: encodeSquares(row(3, 0, 2)) } },
+      { id: 'never' },
+    ]
+    const rooms = new Map<string, Cell[] | null>([['same', row(0, 0, 2)], ['painted', row(1, 0, 2)], ['erased', row(2, 0, 2)], ['never', null]])
+    const out = mapFromRooms(places, rooms, [row(4, 0, 5)], [{ id: 'hall', squares: encodeSquares(row(4, 0, 1)), revealed: true, manual: true }])
+    expect([...out.areas.keys()].sort()).toEqual(['erased', 'painted', 'unpinned'])
+    expect(out.areas.get('painted')).toEqual(encodeSquares(row(1, 0, 2)))
+    expect(out.areas.get('erased')).toEqual(encodeSquares(row(2, 0, 2)))
+    expect(out.areas.get('unpinned')).toBeUndefined()
+    expect(out.blocks).toEqual([{ id: 'hall', squares: encodeSquares(row(4, 0, 5)), revealed: true }])
+    expect(out.found).toBe(4)
+  })
+
+  it('counts what the DM painted since the last Find rooms', () => {
+    expect(paintedOnMap([{ area: { squares: [], manual: true } }, { area: { squares: ['0: 1'] } }, {}], [{ id: 'b', squares: ['1: 1'], manual: true }, { id: 'c', squares: ['2: 1'] }])).toEqual({ rooms: 1, blocks: 1 })
   })
 })
 

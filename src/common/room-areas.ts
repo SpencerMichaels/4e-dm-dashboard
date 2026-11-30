@@ -44,7 +44,7 @@ export interface Seed { id: string; x: number; y: number }
 
 export interface RoomOptions {
   seeds: readonly Seed[]
-  /** Squares already decided (the DM's painted rooms): taken as they are, never filled into. */
+  /** Squares already decided (the other rooms and the DM's blocks, when Add a room part fills one room): taken as they are, never filled into. */
   fixed?: readonly Cell[]
   /** Find the unkeyed areas too (the floor no seed reached). */
   unkeyed?: boolean

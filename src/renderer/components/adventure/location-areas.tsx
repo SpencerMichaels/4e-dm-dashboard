@@ -2,18 +2,19 @@
 // each pinned place the squares of its room (from its pin and its `mapSeeds`, one more for each room its key names) and
 // makes the floor no pin reached the map's blocks (@common/map-blocks: unnamed, not places, on this map alone;
 // @common/room-areas, run here on the map image's pixels); the first run also finds the map's grid, saved on the place
-// holding the map. The DM fixes what it got wrong by painting squares onto the selected place or block, or a new block
-// (painted areas and blocks are `manual`: Find rooms again leaves them), adds a room part from a click, or clears a
-// room; a block becomes a place by Make a place. Grid… nudges the grid when it was found off, or sets it from a drag
-// across squares of the drawn grid (Measure, @common/grid-measure). Areas and blocks are
-// drawn faintly under the pins (hidden ones dashed, as hidden pins are) as the union of their squares; the grid itself
-// shows only while painting or adjusting it.
+// holding the map. Find rooms starts from scratch every time, replacing every area and block on the map (a block
+// found again keeps its Hidden). The DM fixes what it got wrong by painting squares onto the selected place or block,
+// or a new block, or erasing them (painted areas and blocks are `manual` until the next Find rooms, which asks before
+// replacing them), or adds a room part from a click; a block becomes a place by Make a place. Grid… nudges the grid
+// when it was found off, or sets it from a drag across squares of the drawn grid (Measure, @common/grid-measure).
+// Areas and blocks are drawn faintly under the pins (hidden ones dashed, as hidden pins are) as the union of their
+// squares; the grid itself shows only while painting or adjusting it.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Location, MapBlock } from '@common/types'
 import { areaCells, cellKey, defaultGrid, encodeSquares, hasSquares, latticeOf, loopsPath, nudgeGrid, paintSquares, scaleGrid, squaresOutline, type Cell, type GridLattice, type MapGrid } from '@common/map-grid'
-import { blockCells, blockKey, mapAreas, matchBlocks, middlePoint, paintMap, placeFromBlock } from '@common/map-blocks'
-import { findRooms, fitGrid, luminance, type RgbaImage, type Seed } from '@common/room-areas'
+import { blockCells, blockKey, mapAreas, mapFromRooms, middlePoint, paintMap, placeFromBlock, seedsOf } from '@common/map-blocks'
+import { findRooms, fitGrid, luminance, type RgbaImage } from '@common/room-areas'
 import { measureGrid, type Measure } from '@common/grid-measure'
 import { generateId } from '@common/utils/id'
 import { useAdventureStore } from '../../stores/adventure-store'
@@ -68,49 +69,31 @@ export async function measureOnMap(imageId: string, a: { x: number; y: number },
 const now = () => new Date().toISOString()
 const save = (l: Location) => window.api.entity.save('location', { ...l, updatedAt: now() } as unknown as Record<string, unknown>)
 const latest = (l: Location) => useAdventureStore.getState().locations.find(x => x.id === l.id) ?? l
-const sameSquares = (a: string[] | undefined, b: string[] | undefined) => JSON.stringify(a ?? []) === JSON.stringify(b ?? [])
-/** A place's seeds: its pin and its extra points. */
-const seedsOf = (p: Location): Seed[] => p.mapPos ? [p.mapPos, ...(p.mapSeeds ?? [])].map(s => ({ id: p.id, x: s.x, y: s.y })) : []
 
 /** The map's blocks and how to save them (on the place holding the map, or the adventure at the top level). */
 export interface Blocks { list: MapBlock[]; save: (blocks: MapBlock[]) => void }
 
 /**
- * Find rooms on a map: each pinned place not painted or cleared by the DM gets the squares of its room (or loses its
- * area when none is found), and the floor left becomes the map's blocks (@common/map-blocks `matchBlocks`: a block
- * found again keeps its Hidden; the DM's painted blocks stay as they are, their squares fixed in the fill). The map's
- * grid is the one saved, else the one found (then saved by `saveGrid`). The number of rooms and blocks found; null
- * when no grid shows (the DM sets one with Grid…).
+ * Find rooms on a map, from scratch (@common/map-blocks `mapFromRooms`): every pinned place gets the squares of its room
+ * from its pin and its `mapSeeds` (or loses its area when none is found, or it has no pin), painted and erased areas
+ * too, and the floor left becomes the map's blocks, replacing every block there (one found again keeps its Hidden).
+ * The map's grid is the one saved, else the one found (then saved by `saveGrid`). The number of rooms and blocks
+ * found; null when no grid shows (the DM sets one with Grid…).
  */
 export async function findRoomsOnMap(mapImageId: string, places: readonly Location[], grid: MapGrid | undefined, blocks: Blocks, saveGrid: (grid: MapGrid) => void): Promise<number | null> {
   const { img, k } = await mapPixels(mapImageId)
-  const kept = places.filter(p => p.area?.manual)
-  const res = findRooms(img, {
-    // A cleared place's pin still holds its room against the others (its result is dropped).
-    seeds: places.filter(p => !(p.area?.manual && hasSquares(p))).flatMap(seedsOf),
-    fixed: [...kept.flatMap(areaCells), ...blocks.list.filter(b => b.manual).flatMap(blockCells)],
-    unkeyed: true,
-    ...(grid && { grid: scaleGrid(grid, k) }),
-  })
+  const res = findRooms(img, { seeds: places.flatMap(seedsOf), unkeyed: true, ...(grid && { grid: scaleGrid(grid, k) }) })
   if (!res.grid) return null
   if (!grid) saveGrid(scaleGrid(res.grid, 1 / k))
+  const out = mapFromRooms(places, res.rooms, res.unkeyed.map(u => u.cells), blocks.list)
   const saves: Promise<unknown>[] = []
-  let found = 0
-  const rooms: string[] = kept.flatMap(p => areaCells(p).map(cellKey))
-  for (const p of places) {
-    if (!p.mapPos || p.area?.manual) continue
-    const cells = res.rooms.get(p.id) ?? null
-    if (cells) { found++; rooms.push(...cells.map(cellKey)) }
-    const squares = cells ? encodeSquares(cells) : undefined
-    if (sameSquares(p.area?.squares, squares)) continue
-    const { area: _, ...rest } = latest(p)
+  for (const [id, squares] of out.areas) {
+    const { area: _, ...rest } = latest(places.find(p => p.id === id)!)
     saves.push(save(squares ? { ...rest, area: { squares } } : rest))
   }
-  const next = matchBlocks(blocks.list, res.unkeyed.map(u => u.cells), rooms)
-  found += next.filter(b => !b.manual).length
-  if (JSON.stringify(next) !== JSON.stringify(blocks.list)) blocks.save(next)
+  if (JSON.stringify(out.blocks) !== JSON.stringify(blocks.list)) blocks.save(out.blocks)
   await Promise.all(saves)
-  return found
+  return out.found
 }
 
 /** A map image's own size (its pixels), as the page shows it. */
@@ -146,9 +129,6 @@ export async function addRoomPart(mapImageId: string, place: Location, at: { x: 
   await save({ ...l, mapSeeds: [...(l.mapSeeds ?? []), at], area: { ...l.area, squares } })
   return true
 }
-
-/** Clear a place's room: kept cleared (Find rooms again leaves it so). */
-export const clearRoom = (place: Location) => save({ ...latest(place), area: { squares: [], manual: true } })
 
 /** What a paint (or a block's deletion) changed, as it was: for Ctrl+Z (`undoPaint`). */
 export interface PaintUndo { places: Location[]; blocks: MapBlock[] | null }

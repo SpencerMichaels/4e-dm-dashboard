@@ -118,9 +118,9 @@ export interface Location {
  * @common/map-grid `encodeSquares`). A square belongs to one place at most; a place's squares may be in several pieces.
  */
 export interface LocationArea {
-  /** Its squares; none when the DM cleared it (`manual` keeps Find rooms again from finding it again). */
+  /** Its squares; none when the DM erased them all (until the next Find rooms). */
   squares: string[]
-  /** Set by the DM (painted, cleared): Find rooms again leaves it as it is. */
+  /** Painted or erased by the DM since the last Find rooms (which replaces it, after asking). */
   manual?: boolean
 }
 
@@ -129,13 +129,13 @@ export interface LocationArea {
  * Find rooms found them or the DM painted them. Not a place: no name, no notes; it shows on its map and nowhere else.
  */
 export interface MapBlock {
-  /** Short, to tell it apart on its map (selection, Find rooms again); unique on its map. */
+  /** Short, to tell it apart on its map (selection; Find rooms keeps it on the floor found again); unique on its map. */
   id: string
   /** Its squares, encoded as a place's (`LocationArea.squares`). */
   squares: string[]
   /** Shown to players (the Player window's map shows its squares). */
   revealed?: boolean
-  /** Set by the DM (painted): Find rooms again leaves it as it is. */
+  /** Painted by the DM since the last Find rooms (which replaces it, after asking). */
   manual?: boolean
 }
 

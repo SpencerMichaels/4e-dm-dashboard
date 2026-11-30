@@ -15,7 +15,8 @@
 // Rooms on a battle map (location-areas.tsx), squares of the map's grid, all in the rooms view (the brush in the map's
 // corner tools, on a map with an image, or Paint squares in a place's or block's menu): Find rooms and Grid… above the
 // brush while it is open, and painting (every area in its colour, a drag extending the one it starts in or, from an
-// empty square, the one selected, a right drag erasing); Add a room part here… and Clear room in a place's menu.
+// empty square, the one selected, a right drag erasing); Add a room part here… in a place's menu. Find rooms starts
+// from scratch, replacing every area and block on the map, and asks first when the DM has painted any since.
 // The map's blocks (floor no place has, @common/map-blocks) are selected like places, leaving the pane as it is; their
 // menu holds Hidden, Make a place and Delete (Del too).
 
@@ -40,10 +41,10 @@ import { Menu, type MenuItem } from './location-menus'
 import { ConnectionActionsContext, connectPlaces, connectionMenu, type ConnectionActions } from './location-connections'
 import { partMenuItem } from './location-part'
 import { markMenuItems } from '../story/level-mark'
-import { GridPanel, addRoomPart, blockToPlace, clearRoom, detectGrid, findRoomsOnMap, measureOnMap, paintOnMap, undoPaint, type Blocks, type MeasureState, type PaintUndo } from './location-areas'
+import { GridPanel, addRoomPart, blockToPlace, detectGrid, findRoomsOnMap, measureOnMap, paintOnMap, undoPaint, type Blocks, type MeasureState, type PaintUndo } from './location-areas'
 import { applyMeasure, otherCount, type Measure } from '@common/grid-measure'
-import { blockIdOf, isBlockKey } from '@common/map-blocks'
-import { hasSquares, type Cell, type MapGrid } from '@common/map-grid'
+import { blockIdOf, isBlockKey, paintedOnMap } from '@common/map-blocks'
+import { type Cell, type MapGrid } from '@common/map-grid'
 import { useStory } from '../../hooks/use-story'
 import '../creature/statblock.css'
 import './location-map.css'
@@ -59,6 +60,7 @@ export function showMap(locationId: string | null) {
 }
 
 const now = () => new Date().toISOString()
+const countText = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
 const saveLocation = (l: Location, patch: Partial<Location>) => window.api.entity.save('location', { ...l, ...patch, updatedAt: now() })
 
 export function LocationEditor({ locationId, selectId }: { locationId?: string; selectId?: string }) {
@@ -133,6 +135,8 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   const [painting, setPainting] = useState(false)
   const [gridEdit, setGridEdit] = useState<{ region: number; before: MapGrid | undefined; measuring?: boolean; box?: Measure | null; ask?: boolean } | null>(null)
   const [busy, setBusy] = useState(false)
+  // Find rooms asking before it replaces what the DM painted (how many rooms and blocks).
+  const [replacing, setReplacing] = useState<{ rooms: number; blocks: number } | null>(null)
   // What went wrong (Find rooms found nothing, a room not found), in a dialog.
   const [notice, setNotice] = useState<string | null>(null)
   const [renamingId, setRenamingId] = useState<string | null>(null)
@@ -184,10 +188,9 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   const pickImage = async (field: 'sceneImageId') => { const id = await window.api.image.importDialog(); if (id) onSaveHere({ [field]: id }) }
   const rotate = () => onSetMap({ mapRotation: nextRotation(here.mapRotation) || undefined })
   const pickMap = async () => { const id = await window.api.image.importDialog(); if (id) onSetMap({ mapImageId: id, mapSketch: undefined, mapGrid: undefined, mapBlocks: undefined }) }
-  // Rooms on the map image (location-areas.tsx): found from the pins, painted, a part added from a click, cleared.
-  const anyArea = places.some(hasSquares) || blockList.length > 0
+  // Rooms on the map image (location-areas.tsx): found from the pins (from scratch), painted or erased, a part added from a click.
   // A paint's undo restores the squares and blocks as they were before it, so anything else that rewrites them (Find
-  // rooms, a room part, Clear room, the grid, Make a place, Hidden) forgets the paints before it: an undo then would
+  // rooms, a room part, the grid, Make a place, Hidden) forgets the paints before it: an undo then would
   // put back a stale state over the new one (the DM's G11 swapped with its hallway, 2026-11-20).
   const forgetPaints = () => { undo.current = undo.current.filter(u => !('paint' in u)) }
   const saveGrid = (mapGrid: MapGrid) => { forgetPaints(); onSetMap({ mapGrid }) }
@@ -198,8 +201,12 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
     finally { setBusy(false) }
   }
   const currentPlaces = () => placesIn(useAdventureStore.getState().locations, here.id)
-  const findRoomsHere = () => {
+  // Find rooms replaces every area and block on the map: what the DM painted since the last one, after asking.
+  const findRoomsHere = (asked = false) => {
     const mapId = here.mapImageId
+    const painted = paintedOnMap(currentPlaces(), blocks.list)
+    if (!asked && (painted.rooms || painted.blocks)) { setReplacing(painted); return }
+    setReplacing(null)
     forgetPaints()
     if (mapId) void run(async () => {
       const found = await findRoomsOnMap(mapId, currentPlaces(), here.mapGrid, blocks, saveGrid)
@@ -339,7 +346,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {})
   onKey.current = e => {
     if (e.key === 'Shift') setShift(true)
-    if (menu || renumbering || deleting || notice) return
+    if (menu || renumbering || deleting || notice || replacing) return
     if (e.key === 'Escape' && gridEdit) {
       e.preventDefault()
       // One thing per press: the count asked, Measure, then Grid… itself (the grid put back).
@@ -425,13 +432,12 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
       { label: 'Delete', icon: 'trash', hint: 'Del', danger: true, separated: true, onSelect: () => setDeleting(l) },
     ]
   }
-  // A place's room on the map image: Paint squares, Add a room part here… (a click on the map), Clear room.
+  // A place's room on the map image: Paint squares, Add a room part here… (a click on the map).
   const roomItems = (l: Location): MenuItem[] => {
     const items: MenuItem[] = [
       // Only on a battle map: one with a grid (Find rooms or Grid… gave it one).
       ...(here.mapImageId && here.mapGrid && !table ? [{ label: 'Paint squares', icon: 'paintbrush', title: 'The rooms and blocks in colours: drag from one to extend it, right drag to erase (Esc ends)', onSelect: () => void startPainting({ place: l.id }) }] : []),
       ...(here.mapImageId && here.mapGrid && !table && l.mapPos ? [{ label: 'Add a room part here…', icon: 'paint-bucket', title: 'Another room of its key: fill it from where you click next on the map', onSelect: () => { select(l.id); setPlacing(null); setPainting(false); setSeeding(l.id) } }] : []),
-      ...(hasSquares(l) ? [{ label: 'Clear room', icon: 'eraser', title: 'Remove its squares (Find rooms again leaves it so)', onSelect: () => { forgetPaints(); void clearRoom(l) } }] : []),
     ]
     return items.map((item, i) => i === 0 ? { ...item, separated: true } : item)
   }
@@ -481,7 +487,7 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
                   onMenu={(id, x, y) => { select(id); setMenu({ kind: 'place', id, x, y }) }} onMapMenu={(x, y) => setMenu({ kind: 'page', x, y, mapOnly: true })}
                   placing={placing} seeding={seeding} onSeed={seedRoom} busy={busy}
                   blocks={blockList} selectedBlock={selectedBlock} onSelectBlock={selectBlock} onBlockMenu={(id, x, y) => { selectBlock(id); setMenu({ kind: 'block', id, x, y }) }}
-                  painting={painting} onPaint={paint} onTogglePaint={togglePaint} onFindRooms={findRoomsHere} onGrid={() => void openGrid()} anyArea={anyArea} gridShown={gridEdit ? { region: gridEdit.region } : painting ? {} : null}
+                  painting={painting} onPaint={paint} onTogglePaint={togglePaint} onFindRooms={() => findRoomsHere()} onGrid={() => void openGrid()} gridShown={gridEdit ? { region: gridEdit.region } : painting ? {} : null}
                   gridPanel={gridEdit && here.mapGrid ? <GridPanel grid={here.mapGrid} region={gridEdit.region} onRegion={region => setGridEdit({ ...gridEdit, region })}
                     onChange={saveGrid} onDone={() => setGridEdit(null)} onCancel={() => { onSetMap({ mapGrid: gridEdit.before }); setGridEdit(null) }} onDetect={redetectGrid}
                     measuring={!!gridEdit.measuring} onMeasure={() => setGridEdit({ ...gridEdit, measuring: !gridEdit.measuring, box: null, ask: false })} /> : undefined} measure={measure} renamingId={renamingAt === 'row' || renamingAt === 'pin' ? renamingId : null} onRenameEnd={() => setRenamingId(null)}
@@ -501,6 +507,11 @@ function LocationPage({ here, bannerImageId, selectId, onSaveHere, onSetMap }: {
         <p style={{ margin: 0 }}>{notice}</p>
       </Modal>}
       {renumbering && <RenumberDialog places={places} prefix={here.keyPrefix} onClose={() => setRenumbering(false)} />}
+      {replacing && (
+        <ConfirmDialog title="Find rooms" confirmLabel="Find rooms" danger={false}
+          message={`Find rooms replaces the squares you painted on ${[replacing.rooms && countText(replacing.rooms, 'room'), replacing.blocks && countText(replacing.blocks, 'block')].filter(Boolean).join(' and ')}.`}
+          onConfirm={() => findRoomsHere(true)} onCancel={() => setReplacing(null)} />
+      )}
       {deleting && (
         <ConfirmDialog
           message={`Delete "${deleting.name}"? This cannot be undone.${deletingInside ? ` The ${deletingInside === 1 ? 'place' : `${deletingInside} places`} inside it move to ${here.name}.` : ''}`}

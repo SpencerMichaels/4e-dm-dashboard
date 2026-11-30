@@ -104,11 +104,9 @@ export interface PlacesProps {
   /** A stroke: onto a place's id or a block's key (@common/map-blocks `blockKey`, a new block when none has its id); no target: erased. */
   onPaint: (target: string | null, cells: Cell[], add: boolean) => void
   onTogglePaint: () => void
-  /** The rooms view's tools: Find rooms (again, once any area is there) and Grid…. */
+  /** The rooms view's tools: Find rooms (from scratch every time) and Grid…. */
   onFindRooms: () => void
   onGrid: () => void
-  /** Any place or block on this map has squares (Find rooms again). */
-  anyArea: boolean
   /** The grid's lines are shown (painting, or Grid… open): which lattice is being adjusted, if any. */
   gridShown: { region?: number } | null
   /** Grid… (over the map's bottom left corner). */
@@ -490,8 +488,8 @@ function PlaceMap(props: PlacesProps) {
       <MapTools view={mapView} onRotate={props.onRotate}>
         {/* The rooms view's own tools, above its brush (which stays put). */}
         {here.mapImageId && painting && <>
-          <button className="location-map-tool location-find-rooms" onClick={props.onFindRooms} disabled={props.busy} aria-label={props.anyArea ? 'Find rooms again' : 'Find rooms'}
-            title={props.anyArea ? 'Find rooms again: from their pins (not those you painted or cleared)' : 'Find rooms: give each pin the squares of its room; the floor left becomes blocks'}>
+          <button className="location-map-tool location-find-rooms" onClick={props.onFindRooms} disabled={props.busy} aria-label="Find rooms"
+            title="Find rooms: each pin gets the squares of its room, the floor left becomes blocks (replaces every room and block here)">
             <Icon name="wand-sparkles" /></button>
           <button className={`location-map-tool location-grid-item${props.gridShown?.region !== undefined ? ' pressed' : ''}`} onClick={props.onGrid} aria-label="Grid"
             title="Grid…: nudge the map's squares when they're off">

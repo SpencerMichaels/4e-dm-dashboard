@@ -1,9 +1,10 @@
 // Blocks on a battle map: floor no place has (a corridor, a hall no key names), kept on the place holding the map
 // (`Location.mapBlocks`, `Adventure.mapBlocks` at the top level) as squares of its grid. A block is not a place: no
 // name, no notes, no pin; it shows on its map alone (never in lists, pickers, links or the Home board). Find rooms
-// makes one for each stretch of floor no pin reached; Find rooms again keeps a block's Hidden when it finds the same
-// floor (by overlap) and leaves the DM's painted blocks as they are. The DM paints, reveals, deletes, or makes one a
-// place (the deliberate step when a hallway becomes interesting). A square is one room's or one block's at most.
+// makes one for each stretch of floor no pin reached, from scratch every time: it replaces every area and block on the
+// map, painted ones too, a block found again (by overlap) keeping its Hidden. The DM paints, reveals, deletes, or
+// makes one a place (the deliberate step when a hallway becomes interesting). A square is one room's or one block's
+// at most.
 
 import type { Location, MapBlock } from './types'
 import { areaCells, cellCentre, cellKey, decodeSquares, encodeSquares, paintSquares, type Cell, type MapGrid } from './map-grid'
@@ -32,20 +33,16 @@ export function mapAreas(places: readonly Pick<Location, 'id' | 'area'>[], block
 }
 
 /**
- * Find rooms' floor left over (`found`, each a stretch no pin reached) as the map's blocks: the DM's blocks (`manual`)
- * stay as they are, and their squares are no other block's; each stretch found takes the id and Hidden of the block
- * found before that overlaps it most (each old block once, the largest overlaps first), else it is a new block, hidden.
- * Blocks found before and not now go. `taken` are squares rooms have (never a block's too).
+ * Find rooms' floor left over (`found`, each a stretch no pin reached) as the map's blocks, from scratch: every block
+ * before (painted ones too) is replaced; each stretch found takes the id and Hidden of the block before that overlaps it
+ * most (each old block once, the largest overlaps first), else it is a new block, hidden. Blocks not found again go.
+ * `taken` are squares rooms have (never a block's too).
  */
 export function matchBlocks(before: readonly MapBlock[] | undefined, found: readonly (readonly Cell[])[], taken: Iterable<string> = []): MapBlock[] {
-  const kept = (before ?? []).filter(b => b.manual)
   const owned = new Set(taken)
-  for (const b of kept) for (const c of blockCells(b)) owned.add(cellKey(c))
-  const pieces = found.map(cells => {
-    const seen = new Set<string>()
-    return cells.filter(c => { const k = cellKey(c); if (owned.has(k) || seen.has(k)) return false; seen.add(k); return true })
-  }).filter(cells => cells.length)
-  const old = (before ?? []).filter(b => !b.manual).map(b => ({ block: b, keys: new Set(blockCells(b).map(cellKey)) }))
+  const pieces = found.map(cells => cells.filter(c => { const k = cellKey(c); if (owned.has(k)) return false; owned.add(k); return true }))
+    .filter(cells => cells.length)
+  const old = (before ?? []).map(b => ({ block: b, keys: new Set(blockCells(b).map(cellKey)) }))
   const pairs: { piece: number; old: number; overlap: number }[] = []
   pieces.forEach((cells, i) => old.forEach((o, j) => {
     const overlap = cells.reduce((n, c) => n + (o.keys.has(cellKey(c)) ? 1 : 0), 0)
@@ -59,15 +56,54 @@ export function matchBlocks(before: readonly MapBlock[] | undefined, found: read
     matchOf.set(p.piece, old[p.old].block)
     used.add(p.old)
   }
-  const ids = new Set([...kept, ...matchOf.values()].map(b => b.id))
-  const out: MapBlock[] = [...kept]
-  pieces.forEach((cells, i) => {
+  const ids = new Set([...matchOf.values()].map(b => b.id))
+  return pieces.map((cells, i) => {
     const was = matchOf.get(i)
     const id = was?.id ?? newBlockId(ids)
     ids.add(id)
-    out.push({ id, squares: encodeSquares(cells), ...(was?.revealed && { revealed: true }) })
+    return { id, squares: encodeSquares(cells), ...(was?.revealed && { revealed: true }) }
   })
-  return out
+}
+
+/** A place's seeds for Find rooms: its pin and its extra points (`mapSeeds`); none without a pin. */
+export const seedsOf = (p: Pick<Location, 'id' | 'mapPos' | 'mapSeeds'>): { id: string; x: number; y: number }[] =>
+  p.mapPos ? [p.mapPos, ...(p.mapSeeds ?? [])].map(s => ({ id: p.id, x: s.x, y: s.y })) : []
+
+/** What the DM painted by hand on a map since the last Find rooms (which replaces it): rooms and blocks. */
+export function paintedOnMap(places: readonly Pick<Location, 'area'>[], blocks: readonly MapBlock[] | undefined): { rooms: number; blocks: number } {
+  return { rooms: places.filter(p => p.area?.manual).length, blocks: (blocks ?? []).filter(b => b.manual).length }
+}
+
+/** What Find rooms makes of a map (`mapFromRooms`). */
+export interface FoundMap {
+  /** Each place whose area changes, with its squares now (none: no area). */
+  areas: Map<string, string[] | undefined>
+  /** The map's blocks now. */
+  blocks: MapBlock[]
+  /** The rooms and blocks found. */
+  found: number
+}
+
+/**
+ * Find rooms on a map, from scratch, given what @common/room-areas `findRooms` found from every place's seeds
+ * (`seedsOf`) with nothing fixed: each place gets the squares of its room, else no area (no pin, or none found), its
+ * painted or erased squares included; the floor left becomes the map's blocks (`matchBlocks`: every block before
+ * replaced, one found again keeping its Hidden). Places keep their Hidden.
+ */
+export function mapFromRooms(places: readonly Pick<Location, 'id' | 'area'>[], rooms: ReadonlyMap<string, readonly Cell[] | null>, unkeyed: readonly (readonly Cell[])[], before: readonly MapBlock[] | undefined): FoundMap {
+  const areas = new Map<string, string[] | undefined>()
+  const taken: string[] = []
+  let found = 0
+  for (const p of places) {
+    const cells = rooms.get(p.id)
+    if (cells?.length) { found++; taken.push(...cells.map(cellKey)) }
+    const squares = cells?.length ? encodeSquares(cells) : undefined
+    if (!p.area && !squares) continue
+    if (squares && !p.area?.manual && JSON.stringify(p.area?.squares) === JSON.stringify(squares)) continue
+    areas.set(p.id, squares)
+  }
+  const blocks = matchBlocks(before, unkeyed, taken)
+  return { areas, blocks, found: found + blocks.length }
 }
 
 export interface PaintOutcome {

@@ -8,8 +8,9 @@
 // is selected): a drag from inside a room extends it, taking a block's squares, and marks it the DM's, a right drag
 // erases (the squares empty), Ctrl+Z puts back, a click selects, a middle drag pans and paints nothing, a drag from an
 // empty square makes a new block with nothing selected and adds to the selected block otherwise, Esc ends; Find rooms
-// again leaves the painted room, the painted block and a revealed block; Make a place of the hall's block (its menu);
-// deleting a block (Del, Ctrl+Z); Clear room; Grid… moves the grid's overlay and the saved grid, and its Measure sets
+// again starts from scratch: it asks before replacing the painted room and block (Cancel changes nothing), then finds
+// every room as the first time, the painted block gone, a revealed block kept revealed; Make a place of the hall's
+// block (its menu); deleting a block (Del, Ctrl+Z); Grid… moves the grid's overlay and the saved grid, and its Measure sets
 // the grid from a drag across 3 x 2 squares of the drawn grid. Windows are hidden and render offscreen. Run with `npm run test:ui -- rooms` (or
 // `npm run build` and electron on this file).
 process.env.FOUR_E_HIDDEN_WINDOWS = '1'
@@ -179,7 +180,7 @@ app.whenReady().then(async () => {
     await mouseAt(corner('r1'), 'contextmenu')
     await until(() => !!document.querySelector('.location-menu'), 'the area\'s menu')
     const items = await js(() => [...document.querySelectorAll('.location-menu > button, .location-menu > .location-menu-sub > button')].map(b => b.textContent).join('|'))
-    if (!/Hidden/.test(items) || !/Paint squares/.test(items) || !/Add a room part here…/.test(items) || !/Clear room/.test(items) || /Redo room/.test(items)) fail('The area\'s menu is wrong: ' + items)
+    if (!/Hidden/.test(items) || !/Paint squares/.test(items) || !/Add a room part here…/.test(items) || /Clear room|Redo room/.test(items)) fail('The area\'s menu is wrong: ' + items)
     await menuItem('Hidden')
     await until(() => window.api.entity.get('location', 'r1').then(l => l.revealed === true), 'the guard room revealed')
     await until(() => !document.querySelector('.location-map .map-area[data-id="r1"]').classList.contains('hidden-area'), 'the guard room drawn as revealed')
@@ -327,29 +328,33 @@ app.whenReady().then(async () => {
     if (await pjs(() => [...document.querySelectorAll('.player-map-mask .player-map-area')].map(g => g.dataset.id).sort().join()) !== ['block:' + corridors[1].id, 'r1'].sort().join()) fail('Painting a hidden room showed it to players')
     painted = (await blocksNow()).find(b => b.id === painted.id)
 
-    // ── Clear room: the shrine loses its squares, kept cleared; Find rooms again leaves it, the painted ossuary and
-    // the painted block, and the corridor block found again stays revealed ──
-    await mouseAt(corner('r3'), 'contextmenu')
-    await until(() => !!document.querySelector('.location-menu'), 'the shrine\'s menu')
-    await menuItem('Clear room')
-    await until(() => window.api.entity.get('location', 'r3').then(l => l.area?.manual === true && l.area.squares.length === 0), 'the shrine\'s area cleared')
-    await until(() => !document.querySelector('.location-map .map-area[data-id="r3"]'), 'the shrine\'s area gone from the map')
+    // ── Find rooms again, from scratch: with the ossuary and a block painted, it asks first; Cancel changes nothing;
+    // then it replaces them: every room as found, the painted block gone, the corridor block found again still revealed ──
     await js(() => document.querySelector('.location-paint').click())
-    await until(() => document.querySelector('.location-find-rooms')?.getAttribute('aria-label') === 'Find rooms again', 'Find rooms again in the rooms view')
-    const before = Object.fromEntries((await list()).filter(l => l.parentId === 'crypt').map(l => [l.id, JSON.stringify(l.area)]))
+    await until(() => document.querySelector('.location-find-rooms')?.getAttribute('aria-label') === 'Find rooms', 'Find rooms in the rooms view')
+    const before = JSON.stringify([(await list()).map(l => l.area), await blocksNow()])
     await js(() => document.querySelector('.location-find-rooms').click())
-    await sleep(2500)
+    await until(() => /replaces the squares you painted on 1 room and 1 block/.test(document.querySelector('.dialog-shell')?.textContent ?? ''), 'Find rooms asking before it replaces the painting')
+    await js(() => [...document.querySelectorAll('.dialog-shell button')].find(b => b.textContent === 'Cancel').click())
+    await until(() => !document.querySelector('.dialog-shell'), 'the question closed')
+    await sleep(1500)
+    if (JSON.stringify([(await list()).map(l => l.area), await blocksNow()]) !== before) fail('Find rooms changed something after Cancel')
+    await js(() => document.querySelector('.location-find-rooms').click())
+    await until(() => !!document.querySelector('.dialog-shell'), 'Find rooms asking again')
+    await js(() => [...document.querySelectorAll('.dialog-shell button')].find(b => b.textContent === 'Find rooms').click())
+    await waitFor(async () => !(await get('r2')).area?.manual && !(await blocksNow()).some(b => b.manual), 'Find rooms replacing the painted room and block')
     await js(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
     await until(() => !document.querySelector('.location-map').classList.contains('painting'), 'the rooms view closed')
     const again = await list()
-    for (const id of ['r1', 'r2', 'r3']) if (before[id] !== JSON.stringify(again.find(l => l.id === id).area)) fail(`Find rooms again changed ${id}'s squares`)
+    for (const id of ['r1', 'r2', 'r3']) if (JSON.stringify(again.find(l => l.id === id).area) !== JSON.stringify(byId[id].area)) fail(`Find rooms again did not find ${id} as the first time: ${JSON.stringify(again.find(l => l.id === id).area)}`)
     if (again.length !== 4) fail('Find rooms again made places')
     if (!again.find(l => l.id === 'r1').revealed) fail('Find rooms again hid the guard room')
     blocks = await blocksNow()
-    if (JSON.stringify(blocks.find(b => b.id === painted.id)) !== JSON.stringify(painted)) fail('Find rooms again changed the painted block')
+    if (blocks.length !== 4 || blocks.some(b => b.id === painted.id)) fail('Find rooms again kept the painted block, or lost one: ' + JSON.stringify(blocks))
     if (blockAt(square(13, 9))?.id !== corridors[1].id || !blockAt(square(13, 9)).revealed) fail('Find rooms again lost the revealed corridor block')
     if (blocks.filter(b => b.revealed).length !== 1) fail('Find rooms again revealed another block')
     if (blockAt(centre('hall'))?.id !== hall.id) fail('Find rooms again gave the hall another block')
+    if (blockAt(square(8, 3))?.id !== corridorAB) fail('Find rooms again did not give the corridor its block back')
 
     // ── Make a place of the hall's block (its menu): an unkeyed place with its squares, named on its pin ──
     await mouseAt(centre('hall'), 'contextmenu')
