@@ -12,11 +12,9 @@ import { InitiativeEntry } from './InitiativeEntry'
 import { InitiativeList } from './InitiativeList'
 import { DamageHealDialog } from './DamageHealDialog'
 import { ConditionDialog } from './ConditionDialog'
-import { PinnedCardsPanel } from './PinnedCardsPanel'
+import { CombatPanels } from './CombatPanels'
 import { QuickConditionMenu } from './QuickConditionMenu'
-import { CombatLogPanel } from './CombatLogPanel'
 import { Modal } from '../shared/Modal'
-import { PopoutStatblockPanel } from './PopoutStatblockPanel'
 import { AttackApplyPanel } from './AttackApplyPanel'
 import { ReadyActionDialog } from './ReadyActionDialog'
 import { EffectDialog } from './EffectDialog'
@@ -56,13 +54,13 @@ export function CombatView() {
     }
   }, [])
   const [notifications, setNotifications] = useState<CombatNotification[]>([])
-  const [combatEvents, setCombatEvents] = useState<import('@common/types').CombatEvent[]>([])
-  const [showLog, setShowLog] = useState(false)
+  // The log, the open panels and their windows outlive this page too (combat/CombatPanels.tsx).
+  const combatEvents = useCombatStore((s) => s.log)
+  const setCombatEvents = useCombatStore((s) => s.setLog)
   // Pinned cards outlive this page: the combat store keeps them for the rest of the combat.
   const pinnedCards = useCombatStore((s) => s.pins)
   const handlePinCard = useCombatStore((s) => s.togglePin)
-  const unpinCard = useCombatStore((s) => s.unpin)
-  const [poppedOutStatblockIds, setPoppedOutStatblockIds] = useState<string[]>([])
+  const openPanel = useCombatStore((s) => s.openPanel)
   const [showSettings, setShowSettings] = useState(false)
   const [contextMenu, setContextMenu] = useState<{ combatantId: string; x: number; y: number } | null>(null)
   const [attackMode, setAttackMode] = useState<AttackMode | null>(null)
@@ -206,7 +204,8 @@ export function CombatView() {
 
 
   // Log the very first turn-start when combat begins
-  const firstTurnLogged = useRef(false)
+  // Coming back to the page mid-combat: the kept log has it already.
+  const firstTurnLogged = useRef(useCombatStore.getState().log.length > 0)
   useEffect(() => {
     if (combat?.phase === 'active') {
       const currentId = combat.initiativeOrder[combat.turnIndex]
@@ -608,7 +607,7 @@ export function CombatView() {
         notifications={notifications.filter(n => n.combatantId === combatant.id)}
         onPinCard={handlePinCard}
         pinnedKeys={pinnedKeys}
-        onPopoutStatblock={(id) => setPoppedOutStatblockIds(prev => prev.includes(id) ? prev : [...prev, id])}
+        onPopoutStatblock={(id) => openPanel(`statblock:${id}`)}
         onToggleDisabled={() => toggleTrapDisabled(combatant.id)}
         onCountermeasure={use => applyCountermeasure(combatant.id, use)}
         onApplyConditionToTargets={handleApplyConditionToTargets}
@@ -682,7 +681,7 @@ export function CombatView() {
             <button onClick={handleEndTurn} title="End turn (Space)" disabled={combat.turnPhase !== 'active'}>Next</button>
             <button onClick={() => { if (currentId) window.api.combat.delay(currentId) }} title="Delay current creature (Y)">Delay</button>
             <button onClick={() => { if (currentId) setReadyDialog({ combatantId: currentId }) }} title="Ready an action (R)">Ready</button>
-            <button onClick={() => setShowLog(!showLog)} title="Combat log" aria-label="Combat log" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, padding: '0 4px', display: 'inline-flex' }}><Icon name="scroll-text" /></button>
+            <button onClick={() => useCombatStore.getState().togglePanel('log')} title="Combat log" aria-label="Combat log" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, padding: '0 4px', display: 'inline-flex' }}><Icon name="scroll-text" /></button>
             <button onClick={() => setShowSettings(true)} title="Combat settings" aria-label="Combat settings" style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 16, padding: '0 4px', display: 'inline-flex' }}><Icon name="settings" /></button>
           </div>
         </div>
@@ -802,7 +801,7 @@ export function CombatView() {
                       hideMainActionPowers={hideInspectedActions}
                       onPinCard={handlePinCard}
                       pinnedKeys={pinnedKeys}
-                      onPopoutStatblock={(id) => setPoppedOutStatblockIds(prev => prev.includes(id) ? prev : [...prev, id])}
+                      onPopoutStatblock={(id) => openPanel(`statblock:${id}`)}
                     />
                   </div>
                 )
@@ -882,23 +881,8 @@ export function CombatView() {
         />
       )}
 
-      {/* Floating pinned cards */}
-      <PinnedCardsPanel cards={pinnedCards} onUnpin={unpinCard}
-        combat={combat} handlers={{ onApplyConditionToTargets: handleApplyConditionToTargets, onApplyDiseaseToTargets: handleApplyDiseaseToTargets }} />
-
-      {/* Combat log */}
-      {showLog && <CombatLogPanel events={combatEvents} onClose={() => setShowLog(false)} />}
-
-      {/* Popped-out floating creature stat blocks */}
-      {poppedOutStatblockIds.map((id, i) => {
-        const c = combat.combatants[id]
-        if (!c) return null
-        return (
-          <PopoutStatblockPanel key={id} combatant={c}
-            offsetIndex={i}
-            onClose={() => setPoppedOutStatblockIds(prev => prev.filter(x => x !== id))} />
-        )
-      })}
+      {/* Floating panels: the pinned cards, the log, stat blocks (their windows are drawn by AppShell) */}
+      <CombatPanels handlers={{ onApplyConditionToTargets: handleApplyConditionToTargets, onApplyDiseaseToTargets: handleApplyDiseaseToTargets }} />
 
       {/* Quick condition context menu */}
       {contextMenu && combat.combatants[contextMenu.combatantId] && (

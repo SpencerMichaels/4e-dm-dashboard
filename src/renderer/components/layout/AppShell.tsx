@@ -13,6 +13,7 @@ import { GrantTreasureHost } from '../treasure/grant'
 import { NpcFatesHost } from '../npc/npc-fates'
 import { NpcPopout } from '../npc/NpcPopout'
 import { StoryPopout } from '../story/StoryPopout'
+import { CombatPopouts } from '../combat/CombatPanels'
 import { usePopoutStore } from '../../stores/popout-store'
 import { useAdventureStore } from '../../stores/adventure-store'
 import styles from './AppShell.module.css'
@@ -94,6 +95,7 @@ export function AppShell() {
       <NpcFatesHost />
       {adventureId && storyPopped && <StoryPopout />}
       {adventureId && npcPopped && <NpcPopout />}
+      <CombatPopouts />
     </div>
   )
 }

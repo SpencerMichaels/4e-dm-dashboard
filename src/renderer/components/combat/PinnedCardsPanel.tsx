@@ -20,11 +20,14 @@ interface Props {
   /** Live pins read the combatant's current state: uses, recharge, and click-to-apply. */
   combat?: CombatState | null
   handlers?: ApplyHandlers
+  /** In its own window (kept in the combat store: combat/CombatPanels.tsx). */
+  inWindow?: boolean
+  onInWindow?: (inWindow: boolean) => void
 }
 
 const LIVE_KEY = /^(.+):(power|trait|aura):(\d+)$/
 
-export function PinnedCardsPanel({ cards, onUnpin, combat, handlers }: Props) {
+export function PinnedCardsPanel({ cards, onUnpin, combat, handlers, inWindow, onInWindow }: Props) {
   const diseaseNames = useDiseaseNames()
   if (cards.length === 0) return null
 
@@ -57,7 +60,8 @@ export function PinnedCardsPanel({ cards, onUnpin, combat, handlers }: Props) {
   }
 
   return (
-    <FloatingPanel title={<><Icon name="pin" style={{ verticalAlign: '-0.125em' }} /> Pinned ({cards.length})</>} popoutKey="pinned-cards" windowTitle={`Pinned cards (${cards.length})`} initialX={20} initialY={60} width={320} maxHeight="60vh">
+    <FloatingPanel title={<><Icon name="pin" style={{ verticalAlign: '-0.125em' }} /> Pinned ({cards.length})</>} popoutKey="pinned-cards" windowTitle={`Pinned cards (${cards.length})`} initialX={20} initialY={60} width={320} maxHeight="60vh"
+      inWindow={inWindow} onInWindow={onInWindow}>
       <div className="stat-block-4e pinned-cards" style={{ fontSize: 11 }}>
         {groups.map(group => (
           <div key={group.name} style={{ padding: '4px 0' }}>

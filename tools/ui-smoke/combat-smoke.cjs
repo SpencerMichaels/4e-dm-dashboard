@@ -876,22 +876,26 @@ app.whenReady().then(async () => {
     const styled = await popWin.webContents.executeJavaScript(`getComputedStyle(document.querySelector('.power-card .pc-header')).backgroundColor`)
     if (!styled || styled === 'rgba(0, 0, 0, 0)') throw new Error('The popout has no styles')
     { const img = await popWin.webContents.capturePage().catch(() => null); console.error('popout capture', img?.getSize()); if (img && !img.isEmpty()) writeFileSync(join(process.cwd(), 'out/popout-pinned.png'), img.toPNG()) }
-    // Closing the window puts the pinned cards back in the app.
-    popWin.close()
-    await until(() => !!document.querySelector('.pinned-cards'), 'the pinned cards back in the DM window')
-
     // j on the Story page moves its selection, never the combat's turn; c goes back, and j there ends the turn.
     const turnBefore = await js(() => window.api.combat.setInitiativeFocus(null))
     if (turnBefore.turnPhase !== 'active') throw new Error('Expected an active turn: ' + turnBefore.turnPhase)
     await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Story')).click())
     await until(() => !!document.querySelector('.story-page'), 'the Story page')
+    // The popped-out pins outlive the combat page too: the window stays open, live, on the Story page.
+    await sleep(300)
+    if (popWin.isDestroyed()) throw new Error('The pinned cards window closed when leaving the combat page')
+    if (!(await popWin.webContents.executeJavaScript('document.body.innerText')).includes('Sweeping Cut')) throw new Error('The pinned cards window lost its card on the Story page')
     await press('j')
     await sleep(400)
     { const t = await js(() => window.api.combat.setInitiativeFocus(null)); if (t.turnIndex !== turnBefore.turnIndex || t.round !== turnBefore.round) throw new Error('j on the Story page ended the combat turn') }
     await press('c')
     // Pinned cards outlive the combat page: Sweeping Cut is still pinned on coming back.
     await until(() => [...document.querySelectorAll('.power-card')].some(c => c.querySelector('.pc-name')?.textContent === 'Sweeping Cut'), 'the combat page again')
-    await until(() => document.querySelector('.pinned-cards')?.innerText.includes('Sweeping Cut'), 'the pinned card kept after the Story page')
+    // Still in its own window, not back in the page.
+    if (popWin.isDestroyed() || await js(() => !!document.querySelector('.pinned-cards'))) throw new Error('The pinned cards left their window on coming back to the combat page')
+    // Closing the window puts the pinned cards back in the app.
+    popWin.close()
+    await until(() => document.querySelector('.pinned-cards')?.innerText.includes('Sweeping Cut'), 'the pinned cards back in the DM window, kept after the Story page')
     await press('j')
     await until(i => window.api.combat.setInitiativeFocus(null).then(t => t.turnIndex !== i), 'j ending the turn on the combat page', turnBefore.turnIndex)
     // The rat's turn: the disease named in its Bite applies like a condition: click the name, then the PC.
@@ -1027,6 +1031,12 @@ app.whenReady().then(async () => {
     await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Resume').click())
     await until(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'End Combat'), 'the combat view')
     if (!(await js(() => document.querySelector('.pinned-cards')?.innerText.includes('Sweeping Cut')))) throw new Error('The pinned card was lost on the way to Home and back')
+    // Popped out again: ending the combat closes its window.
+    const beforeEnd = new Set(BrowserWindow.getAllWindows())
+    await js(() => document.querySelector('.pinned-cards').closest('[style*="position: fixed"]').querySelector('button[aria-label="Open in its own window"]').click())
+    let endWin
+    for (let i = 0; i < 50 && !endWin; i++) { await sleep(100); endWin = BrowserWindow.getAllWindows().find(w => !beforeEnd.has(w)) }
+    if (!endWin) throw new Error('No popout window opened before End Combat')
     await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'End Combat').click())
     await until(() => ['smoky quartz', 'soot idol'].every(n => [...document.querySelectorAll('.grant-treasure-row')].some(r => r.textContent.includes(n))), 'the grant treasure dialog')
     if (await js(() => [...document.querySelectorAll('.grant-treasure-row input')].some(i => !i.checked))) throw new Error('Grant rows should start ticked')
@@ -1037,6 +1047,8 @@ app.whenReady().then(async () => {
     await js(() => [...document.querySelectorAll('.dialog-shell button')].find(b => b.textContent.trim() === 'Grant treasure').click())
     for (let i = 0; i < 30 && !(await js(() => window.api.entity.get('encounter', 'smoke-fight'))).done; i++) await sleep(100)
     if (!(await js(() => window.api.entity.get('encounter', 'smoke-fight'))).done) throw new Error('Ending the combat did not mark its encounter done')
+    for (let i = 0; i < 30 && !endWin.isDestroyed(); i++) await sleep(100)
+    if (!endWin.isDestroyed()) throw new Error('The pinned cards window outlived its combat')
     const granted = await treasures()
     if (!granted.find(t => t.id === 'smoke-loot')?.found || granted.find(t => t.id === 'smoke-idol')?.found) throw new Error('Granting marked the wrong treasure found: ' + JSON.stringify(granted.filter(t => t.locationId === 'vault').map(t => [t.id, t.found])))
     // Pins last for one combat: the next combat starts with none.
@@ -1053,7 +1065,7 @@ app.whenReady().then(async () => {
 
     const confirms = await js(() => window.__confirms)
     clearTimeout(timeout)
-    console.log('COMBAT_SMOKE_OK: a Library creature resolving live in an encounter row, legacy creature converted on open, encounter row preview (template, level adjustment), the session board and level warnings, combat start in main with kit combatants (elite captain, troll regeneration, grouped minions), combat panel, recharge prompt, live pinned card (kept across pages, cleared with its combat), location trap stat blocks and search, rewards (an encounter planned for a level and a party size, a major quest with its XP and a reward treasure, ending a combat marking its encounter done (earned XP), a skill challenge on a location (a new adventure challenge following the party, edited in place, its own encounter, counted on Rewards, run to success and reset), a skill challenge in the fight (from the Skill challenges tab, one line, its statblock with DCs at the party level, complexity warning, counted in combat), the builder\'s Traps and Items tabs (preview, double click adds; treasure without a place picker), treasure added on a location, the Rewards overview: a row per Part with XP per PC, found / placed / budget and encounters done / planned, each cell\'s tooltip, the potion warning, the Part link, the pane\'s Found and Done (granting the reward); the Part\'s pane on the Story page: DMG slots for a party of one, a quest, Suggest, RC rolls), location traps joining the encounter, encounter diseases, disease name in a power applied to a PC like a condition, the PCs library (search, sort, detail pane), PC lasting conditions (carried into combat, the encounter\'s on top on the Home board, disease stages, adding a condition), PC sheet import (row defenses, panel, PCs page), pinned cards popped out to an OS window and back, trap rows with XP and preview, hidden trap with initiative, triggered trap (Trigger, Disable), trap countermeasures from content-repo clauses (checks, action, part, strip actions, a skill challenge disabling the trap, logged), click-to-apply from effect clauses (a save ends both group highlighted and applied together); confirms: ' + confirms.length + '; screenshots out/home.png, out/pcs-levels.png, out/combat-encounter-preview.png, out/combat-panel.png, out/combat-trap.png, out/combat-trap-countermeasures.png, out/combat-save-group.png, out/location-traps.png, out/treasure-dmg.png, out/rewards-overview.png, out/treasure-rc.png, out/combat-disease.png, out/pc-diseases.png, out/combat-pc-sheet.png, out/popout-pinned.png')
+    console.log('COMBAT_SMOKE_OK: a Library creature resolving live in an encounter row, legacy creature converted on open, encounter row preview (template, level adjustment), the session board and level warnings, combat start in main with kit combatants (elite captain, troll regeneration, grouped minions), combat panel, recharge prompt, live pinned card (kept across pages, cleared with its combat), location trap stat blocks and search, rewards (an encounter planned for a level and a party size, a major quest with its XP and a reward treasure, ending a combat marking its encounter done (earned XP), a skill challenge on a location (a new adventure challenge following the party, edited in place, its own encounter, counted on Rewards, run to success and reset), a skill challenge in the fight (from the Skill challenges tab, one line, its statblock with DCs at the party level, complexity warning, counted in combat), the builder\'s Traps and Items tabs (preview, double click adds; treasure without a place picker), treasure added on a location, the Rewards overview: a row per Part with XP per PC, found / placed / budget and encounters done / planned, each cell\'s tooltip, the potion warning, the Part link, the pane\'s Found and Done (granting the reward); the Part\'s pane on the Story page: DMG slots for a party of one, a quest, Suggest, RC rolls), location traps joining the encounter, encounter diseases, disease name in a power applied to a PC like a condition, the PCs library (search, sort, detail pane), PC lasting conditions (carried into combat, the encounter\'s on top on the Home board, disease stages, adding a condition), PC sheet import (row defenses, panel, PCs page), pinned cards popped out to an OS window (kept across pages, back on closing it, closed by End Combat), trap rows with XP and preview, hidden trap with initiative, triggered trap (Trigger, Disable), trap countermeasures from content-repo clauses (checks, action, part, strip actions, a skill challenge disabling the trap, logged), click-to-apply from effect clauses (a save ends both group highlighted and applied together); confirms: ' + confirms.length + '; screenshots out/home.png, out/pcs-levels.png, out/combat-encounter-preview.png, out/combat-panel.png, out/combat-trap.png, out/combat-trap-countermeasures.png, out/combat-save-group.png, out/location-traps.png, out/treasure-dmg.png, out/rewards-overview.png, out/treasure-rc.png, out/combat-disease.png, out/pc-diseases.png, out/combat-pc-sheet.png, out/popout-pinned.png')
     finish(0)
   } catch (err) {
     console.error(err)

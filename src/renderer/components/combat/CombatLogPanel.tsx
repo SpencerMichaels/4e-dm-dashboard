@@ -8,9 +8,12 @@ import styles from './CombatLogPanel.module.css'
 interface Props {
   events: CombatEvent[]
   onClose: () => void
+  /** In its own window (kept in the combat store: combat/CombatPanels.tsx). */
+  inWindow?: boolean
+  onInWindow?: (inWindow: boolean) => void
 }
 
-export function CombatLogPanel({ events, onClose }: Props) {
+export function CombatLogPanel({ events, onClose, inWindow, onInWindow }: Props) {
   const bottomRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -30,6 +33,7 @@ export function CombatLogPanel({ events, onClose }: Props) {
       width={320}
       maxHeight="50vh"
       onClose={onClose}
+      inWindow={inWindow} onInWindow={onInWindow}
       bodyStyle={{ padding: '4px 0' }}
     >
       <>

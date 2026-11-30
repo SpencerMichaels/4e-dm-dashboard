@@ -23,6 +23,13 @@ interface Props {
   popoutPlace?: string
   /** The OS window's title, when `title` is not plain text. */
   windowTitle?: string
+  /**
+   * Whether it is in its own window, when its owner keeps that (the combat page's panels, kept in the combat store so
+   * their windows outlive the page): the pop-out button and the window closing (for a panel with no close) call
+   * `onInWindow`.
+   */
+  inWindow?: boolean
+  onInWindow?: (inWindow: boolean) => void
 }
 
 /**
@@ -41,9 +48,11 @@ export function FloatingPanel({
   title, initialX = 20, initialY = 60,
   width = 320, maxHeight = '60vh',
   onClose, zIndex = 50,
-  children, bodyStyle, popoutKey, popoutPlace, windowTitle,
+  children, bodyStyle, popoutKey, popoutPlace, windowTitle, inWindow: inWindowProp, onInWindow,
 }: Props) {
-  const [inWindow, setInWindow] = useState(false)
+  const [ownInWindow, setOwnInWindow] = useState(false)
+  const inWindow = inWindowProp ?? ownInWindow
+  const setInWindow = onInWindow ?? setOwnInWindow
   const popout = usePopoutWindow(popoutKey ?? '', inWindow && !!popoutKey, {
     title: windowTitle ?? (typeof title === 'string' ? title : '4e DM Dashboard'),
     width, boundsKey: popoutPlace, onClosed: () => onClose ? onClose() : setInWindow(false),

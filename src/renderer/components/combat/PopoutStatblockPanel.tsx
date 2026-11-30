@@ -9,10 +9,13 @@ interface Props {
   combatant: CombatantState
   offsetIndex: number
   onClose: () => void
+  /** In its own window (kept in the combat store: combat/CombatPanels.tsx). */
+  inWindow?: boolean
+  onInWindow?: (inWindow: boolean) => void
 }
 
 /** Floating window showing a combatant's full stat block. */
-export function PopoutStatblockPanel({ combatant, offsetIndex, onClose }: Props) {
+export function PopoutStatblockPanel({ combatant, offsetIndex, onClose, inWindow, onInWindow }: Props) {
   const { tooltip } = useGlossary()
 
   // Build a synthetic Creature from the combatant state so we can reuse the viewer
@@ -41,6 +44,7 @@ export function PopoutStatblockPanel({ combatant, offsetIndex, onClose }: Props)
       width={420}
       maxHeight="80vh"
       onClose={onClose}
+      inWindow={inWindow} onInWindow={onInWindow}
     >
       <Dnd4eCreatureViewer creature={synthetic} tooltip={tooltip} />
     </FloatingPanel>
