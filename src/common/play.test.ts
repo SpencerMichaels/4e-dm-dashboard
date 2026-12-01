@@ -114,10 +114,36 @@ describe('location history', () => {
 
 describe('tabEvents', () => {
   const ev = (id: string, where: string[] | undefined, number: string, extra: Record<string, unknown> = {}) => ({ id, where, number, name: id, notes: '', partId: 'p1', ...extra })
-  const events = [ev('meet', ['inn'], '2'), ev('fight', ['cellar'], '1'), ev('far', ['docks'], '3'), ev('free', undefined, '4')]
-  it("lists what happens at the place or inside it, and what was pulled in, in story order", () => {
-    const rows = tabEvents(events, locations, 'inn', ['free', 'meet', 'gone'], [{ id: 'p1', order: 0 }])
-    expect(rows.map(r => [r.event.id, r.at, r.pulled])).toEqual([['fight', 'cellar', false], ['meet', undefined, false], ['free', undefined, true]])
+  const parts = [{ id: 'p1', order: 0 }]
+  it('lists what happens here and what was pulled in, never the events of places inside unless Nearby says so', () => {
+    const events = [ev('meet', ['inn'], '2'), ev('fight', ['cellar'], '1'), ev('far', ['docks'], '3'), ev('free', undefined, '4'), ev('toast', ['inn'], '1')]
+    const rows = tabEvents(events, { locations, placeId: 'inn', pulled: ['free', 'meet', 'gone'], parts })
+    expect(rows.map(r => [r.event.id, r.band, r.pulled])).toEqual([['toast', 'here', false], ['meet', 'here', false], ['free', 'pulled', true]])
+  })
+  it('bands Here, Pulled in, Next, Nearby; each event once, in its strongest; story order within a band', () => {
+    const events = [
+      ev('meet', ['inn'], '5'), ev('fight', ['cellar'], '1'), ev('deep', ['vault'], '2'), ev('dock', ['docks'], '3'),
+      ev('after', ['chapel'], '6'), ev('before', undefined, '0'), ev('open', ['far'], '9'), ev('fromOpen', undefined, '8'),
+      ev('pulledAndNear', ['docks'], '4'),
+    ]
+    const nested = [...locations, loc('vault', 'cellar', { key: '1' }), loc('far', 'town', { key: '4' })]
+    const rows = tabEvents(events, {
+      locations: nested, placeId: 'inn', pulled: ['pulledAndNear'], open: 'open',
+      links: [{ a: 'meet', b: 'after' }, { a: 'before', b: 'meet' }, { a: 'open', b: 'fromOpen' }, { a: 'after', b: 'far2' }],
+      nearby: [{ id: 'docks', kind: 'connection' }, { id: 'cellar', kind: 'inside' }, { id: 'chapel', kind: 'map' }],
+      parts,
+    })
+    expect(rows.map(r => [r.event.id, r.band, r.at, r.atKind])).toEqual([
+      ['meet', 'here', undefined, undefined],
+      ['pulledAndNear', 'pulled', undefined, undefined],
+      // Linked to an event here (either way) or to the one open in Notes; "after" is also Nearby, Next wins.
+      ['before', 'next', undefined, undefined],
+      ['after', 'next', undefined, undefined],
+      ['fromOpen', 'next', undefined, undefined],
+      // At a Nearby place (a connection, a place directly inside); the vault, inside the cellar, is not near.
+      ['fight', 'nearby', 'cellar', 'inside'],
+      ['dock', 'nearby', 'docks', 'connection'],
+    ])
   })
 })
 

@@ -7,9 +7,8 @@
 // while the list has focus; a row's controls sit in fixed columns.
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { ancestorsOf } from '@common/location-tree'
 import type { Encounter, Location, Npc, StoryEvent } from '@common/types'
-import { groupHistory, mapHolder, NEARBY_GROUPS, sameNote, tabCast, tabEvents, tabName, tabNearby, type CastRow, type NearbyKind, type PlayTabRecord } from '@common/play'
+import { EVENT_BANDS, groupHistory, mapHolder, NEARBY_GROUPS, sameNote, tabCast, tabEvents, tabName, tabNearby, type CastRow, type NearbyKind, type PlayTabRecord } from '@common/play'
 import { INSERT_HEIGHT, INSERT_WIDTH, playerShows, sideOf, stageLayout, type StageSide } from '@common/play-player'
 import { hiddenAs } from '@common/known-as'
 import { placeKey, placeLabel } from '@common/location-map'
@@ -120,11 +119,11 @@ export function useTabFacts(tab: PlayTabRecord | undefined) {
   const openEvent = usePlayStore(s => { const v = tab ? s.views[tab.id] : undefined; const top = v?.notes[v.notes.length - 1]; return top?.kind === 'event' ? top.id : undefined })
   const parts = useAdventureStore(s => s.parts)
   const arcs = useAdventureStore(s => s.arcs)
+  const links = useAdventureStore(s => s.eventLinks)
   return useMemo(() => {
     if (!tab) return null
     const place = locations.find(l => l.id === tab.placeId)
-    const rows = tabEvents(events, locations, tab.placeId, tab.pulled ?? [], parts, arcs)
-    const pulled = rows.filter(r => r.pulled).map(r => r.event.id)
+    const pulled = (tab.pulled ?? []).filter(id => events.some(e => e.id === id))
     // The place's encounter, and the pulled events' (they happen here now).
     const fights = [
       ...encounters.filter(e => e.locationId === tab.placeId),
@@ -137,12 +136,16 @@ export function useTabFacts(tab: PlayTabRecord | undefined) {
     const group = pcs.filter(p => tab.pcs.includes(p.id))
     const history = groupHistory(group, locations, tab.placeId)
     const castNpcs = cast.flatMap(r => r.kind === 'npc' ? npcs.filter(n => n.id === r.id) : [])
+    // Nearby reads the notes of the place, of its own events, of the pulled ones and of the one open in Notes (not
+    // of the Nearby events, which come from Nearby).
+    const own = events.filter(e => e.where?.includes(tab.placeId) || pulled.includes(e.id) || e.id === openEvent)
     const nearby = tabNearby({
       placeId: tab.placeId, locations, connections, history,
-      notes: [place?.description ?? '', ...rows.map(r => r.event.notes)], castNpcs,
+      notes: [place?.description ?? '', ...own.map(e => e.notes)], castNpcs,
     })
+    const rows = tabEvents(events, { locations, placeId: tab.placeId, pulled, open: openEvent, links, nearby, parts, arcs })
     return { place, events: rows, fights, cast, history, nearby, name: tabName(tab, pcs, locations) }
-  }, [tab, locations, events, encounters, npcs, pcs, connections, parts, arcs, openEvent])
+  }, [tab, locations, events, encounters, npcs, pcs, connections, parts, arcs, links, openEvent])
 }
 
 
@@ -253,8 +256,9 @@ export const setDone = (ev: StoryEvent, done: boolean) => {
 }
 
 /**
- * What can happen here: the events whose Where is this place or a place inside it, then those pulled into the tab
- * (marked, × lets one go). Each row: number, name (where inside, its When), its encounter's level and difficulty, Done.
+ * What can happen here, in bands (@common/play tabEvents): Here (its Where is this place), Pulled in (marked, × lets
+ * one go), Next (a "leads to" link away from one of those or the event open in Notes), Nearby (at a Nearby place,
+ * named muted at the right). Each row: number, name (its When), where (Nearby), its encounter's level and difficulty, Done.
  */
 export function EventsPanel({ tab }: { tab: PlayTabRecord }) {
   const facts = useTabFacts(tab)
@@ -264,33 +268,35 @@ export function EventsPanel({ tab }: { tab: PlayTabRecord }) {
   useScrollToSelected(box, view.event)
   if (!facts) return null
   const ids = facts.events.map(r => r.event.id)
+  const bands = EVENT_BANDS.filter(b => facts.events.some(r => r.band === b.band))
   const select = (id: string) => usePlayStore.getState().setView(tab.id, { event: id })
   const open = (id: string) => { select(id); usePlayStore.getState().openNotes(tab.id, { kind: 'event', id }) }
   const letGo = (id: string) => usePlayStore.getState().patchTab(tab.id, { pulled: (tab.pulled ?? []).filter(x => x !== id) })
-  // Where inside this place an event happens, from the place under this one down ("Boroi Manor › Sitting Room (A8)"):
-  // a room's name alone is vague without where it is.
-  const name = (id: string) => {
+  // The Nearby place a Nearby event happens at: its name and key ("Sitting Room (A8)"), a place directly inside this one its name alone.
+  const name = (id: string, inside: boolean) => {
     const l = locations.find(x => x.id === id)
     if (!l) return '?'
-    const path = ancestorsOf(locations, id)
-    const below = path.slice(path.findIndex(a => a.id === tab.placeId) + 1)
-    return [...below.map(a => a.name), placeLabel(l, locations)].join(' › ')
+    return inside ? l.name || 'Unnamed location' : placeLabel(l, locations)
   }
+  const BAND_TIPS: Record<string, string> = { here: 'Happens here', pulled: 'Pulled into this tab', next: 'Next in the story: linked to an event here, pulled in or open in Notes', nearby: 'Happens at a nearby place' }
   return (
     <Panel id="events" right={<span title="j / k move, Enter opens">{ids.length}</span>} bodyRef={box} onKeyDown={listKeys(ids, view.event, select, open)}>
-      {!ids.length && <div className="play-empty" title="Events happen here when their Where is this place or a place inside it; the quick search (/) pulls one in">Nothing here</div>}
-      <div className="striped-rows play-rows" role="list">
-        {facts.events.map(({ event: e, at, pulled }) => (
+      {!ids.length && <div className="play-empty" title="Events are listed when they happen here or at a nearby place, or follow one of those in the story; the quick search (/) pulls one in">Nothing here</div>}
+      <div className="play-rows" role="list">
+        {bands.map(b => <div key={b.band} className={`play-event-band play-event-band-${b.band}`}>
+        <Band>{b.label}</Band>
+        <div className="striped-rows">
+        {facts.events.filter(r => r.band === b.band).map(({ event: e, at, atKind, pulled, band }) => (
           <div key={e.id} role="listitem" data-row={e.id} className={`sb-list-row play-row play-event${e.done ? ' done' : ''}`} aria-selected={view.event === e.id}
-            title={[eventLabel(e), at && `in ${name(at)}`, pulled && 'pulled into this tab', e.when && `When: ${e.when}`].filter(Boolean).join(' · ')}
+            title={[eventLabel(e), BAND_TIPS[band], at && `at ${name(at, atKind === 'inside')}`, e.when && `When: ${e.when}`].filter(Boolean).join(' · ')}
             onClick={() => select(e.id)} onDoubleClick={() => open(e.id)}>
             <span className="play-event-number">{e.number}</span>
             <span className="play-event-name">
               {pulled && <span className="play-pulled" title="Pulled into this tab"><Icon name="arrow-down-to-line" label="Pulled in" /></span>}
               {e.name || 'Unnamed event'}
-              {at && <span className="play-muted"> · {name(at)}</span>}
               {e.when && <span className="play-muted play-when"> · {e.when}</span>}
             </span>
+            <span className="play-event-at">{at && name(at, atKind === 'inside')}</span>
             <EventEncounter eventId={e.id} />
             <span className="play-cell" onClick={x => x.stopPropagation()} onDoubleClick={x => x.stopPropagation()}>
               <input type="checkbox" className="play-done" checked={!!e.done} aria-label="Done" title={e.done ? 'Done (click to undo)' : 'Done'} onChange={() => void setDone(e, !e.done)} />
@@ -300,6 +306,8 @@ export function EventsPanel({ tab }: { tab: PlayTabRecord }) {
             </span>
           </div>
         ))}
+        </div>
+        </div>)}
       </div>
     </Panel>
   )

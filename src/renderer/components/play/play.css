@@ -52,7 +52,10 @@
 .play-icon-btn[aria-pressed="true"] { background: color-mix(in srgb, currentColor 28%, transparent); border-color: currentColor; color: var(--text); }
 .play-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
 
-.play-event { grid-template-columns: 26px minmax(0, 1fr) auto 20px 22px; }
+/* The name takes what it needs; a Nearby event's place fills the rest at the right, muted, and gives way first. */
+.play-event { grid-template-columns: 26px minmax(0, max-content) minmax(0, 1fr) auto 20px 22px; }
+.play-event-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.play-event-at { color: var(--muted); font-size: 11px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 6px; }
 .play-event-number { color: var(--danger); font-weight: 700; text-align: right; }
 .play-event.done .play-event-name { color: var(--muted); }
 .play-pulled { color: var(--muted); margin-right: 4px; vertical-align: -0.125em; }

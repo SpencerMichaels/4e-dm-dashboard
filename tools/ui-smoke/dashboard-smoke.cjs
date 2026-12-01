@@ -86,6 +86,8 @@ app.whenReady().then(async () => {
       loc('docks', 'The Docks', { parentId: rootId, key: '2', mapPos: { x: 0.7, y: 0.6 } }),
       loc('chapel', 'Old Chapel', { parentId: rootId, key: '3', sceneImageId: chapelArt, mapPos: { x: 0.5, y: 0.2 } }),
       loc('cellar', 'Cellar', { parentId: 'inn', key: '1' }),
+      // Two levels inside the inn: its event is not the inn's.
+      loc('vault', 'Smugglers\' Vault', { parentId: 'cellar', key: '1' }),
     ])
     await js(c => window.api.entity.save('connection', c), { id: 'lane', a: 'inn', b: 'chapel', label: 'Bell Lane', createdAt: now, updatedAt: now })
     await js(ps => Promise.all(ps.map(p => window.api.entity.save('player-character', p))), [
@@ -104,7 +106,11 @@ app.whenReady().then(async () => {
       event('rats', '2', 'Rats in the cellar', { partId, where: ['cellar'], when: 'at night' }),
       event('ambush', '3', 'Bandit ambush', { partId, bannerImageId: ambushArt, notes: 'Knifers jump the party wherever it is, paid by the [Hooded Stranger](npc:spy).' }),
       event('bell', '4', 'The bell tolls', { partId, where: ['chapel'] }),
+      event('deep', '6', 'Contraband in the vault', { partId, where: ['vault'] }),
+      event('after', '7', 'Following the stranger', { partId }),
     ])
+    // The stranger's meeting leads to following him: Next from the inn.
+    await js(l => window.api.entity.save('event-link', l), { id: 'meet-after', a: 'meet', b: 'after', createdAt: now, updatedAt: now })
     await js(es => Promise.all(es.map(e => window.api.entity.save('encounter', e))), [
       { id: 'rat-fight', name: 'Cellar rats', tags: [], creatures: [{ compendiumId: 'monster9003', count: 2 }], eventId: 'rats', createdAt: now, updatedAt: now },
       { id: 'ambush-fight', name: 'Knifers', tags: [], creatures: [{ compendiumId: 'monster9002', count: 4 }], eventId: 'ambush', createdAt: now, updatedAt: now },
@@ -125,10 +131,14 @@ app.whenReady().then(async () => {
     if (castGap > 12 || castGap < 0) fail('The pop-out icon is not right after "Cast": ' + castGap + 'px apart')
     // Home lost Recently changed, the banner and the description (now on the Story page).
     if (await js(() => !!document.querySelector('.home-recent, .home-banner, .home-description'))) fail('Home still has Recently changed, the banner or the description')
-    // The place: its banner, its notes, its encounter's absence; the events here and inside it.
+    // The place: its banner, its notes, its encounter's absence; the events near it, in bands: Here (its Where is the inn),
+    // Next (linked to one here), Nearby (at a Nearby place: the cellar inside it, the chapel connected; the place muted
+    // at the right, a place inside by its name alone), never the vault's (two levels inside).
     if (!(await js(() => !!document.querySelector('.play-place .play-place-art') && document.querySelector('.play-place .play-place-notes').textContent.includes('warm common room')))) fail('The place panel lacks its banner or notes')
     const eventRows = () => js(() => [...document.querySelectorAll('.play-event')].map(r => r.querySelector('.play-event-name').textContent))
-    if ((await eventRows()).join('|') !== 'A stranger by the fire|Rats in the cellar · Cellar (T1) · at night') fail('The events here: ' + (await eventRows()).join('|'))
+    const eventBands = () => js(() => [...document.querySelectorAll('.play-events .play-event-band')].map(b => b.querySelector('.play-band').textContent + ':' + [...b.querySelectorAll('.play-event')].map(r => r.dataset.row + (r.querySelector('.play-event-at').textContent ? '@' + r.querySelector('.play-event-at').textContent : '')).join(',')).join('|'))
+    if (await eventBands() !== 'Here:meet|Next:after|Nearby:rats@Cellar,bell@Old Chapel (H3)') fail('The events near the inn: ' + await eventBands())
+    if ((await eventRows()).join('|') !== 'A stranger by the fire|Following the stranger|Rats in the cellar · at night|The bell tolls') fail('The event rows: ' + (await eventRows()).join('|'))
     // Cast: the NPCs usually here, then the PCs; those the event open in Notes names join it (not every listed event's, nor
     // the place's notes'); why at the right, muted (its strongest reason only); the known-as name after the real one.
     const castRows = () => js(() => [...document.querySelectorAll('.play-cast-row .play-cast-name')].map(n => n.textContent.trim()))
@@ -176,7 +186,7 @@ app.whenReady().then(async () => {
     await js(() => document.querySelector('.play-events .play-panel-body').focus())
     await keyOn('.play-events .play-panel-body', 'j')
     await keyOn('.play-events .play-panel-body', 'Enter')
-    await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'Rats in the cellar', 'j then Enter opening the next event')
+    await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'Following the stranger', 'j then Enter opening the next event (Next, after Here)')
     // Esc steps back to the event before.
     await press('Escape')
     await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'A stranger by the fire', 'Esc back in Notes')
@@ -250,7 +260,7 @@ app.whenReady().then(async () => {
     await js(() => document.querySelector('.play-notes .play-notes-pinned').click())
     await until(() => document.querySelectorAll('[role="menu"][aria-label="Pinned"] .play-pin-item').length === 2, 'the inn tab\'s Pinned menu')
     const recentRows = await js(() => [...document.querySelectorAll('[role="menu"] .play-recent-item')].map(b => b.textContent))
-    if (recentRows.join('|') !== 'Brannoc|2 · Rats in the cellar') fail('Recently viewed in the inn tab: ' + recentRows.join('|'))
+    if (recentRows.join('|') !== 'Brannoc|7 · Following the stranger') fail('Recently viewed in the inn tab: ' + recentRows.join('|'))
     // Delete in the menu unpins (the menu stays); pin it again.
     await keyOn('[role="menu"][aria-label="Pinned"] .play-pin-item', 'Delete')
     await until(() => document.querySelectorAll('[role="menu"][aria-label="Pinned"] .play-pin-item').length === 1, 'Delete unpinning in the menu')

@@ -130,6 +130,8 @@ export function Sidebar({ onShowHotkeys, onShowSettings }: SidebarProps) {
         <span ref={headerRef} className={styles.headerText}>{headerText}</span>
       </div>
 
+      {/* The pages and Close Adventure scroll when they don't fit (a small window, a large zoom); the name and the icon row stay. */}
+      <div className={styles.scroller} data-sidebar-scroll>
       {navSections.map((section) => (
         <nav key={section.title} className={styles.section} aria-label={section.title}>
           <div className={styles.sectionTitle}>{section.title}</div>
@@ -167,8 +169,9 @@ export function Sidebar({ onShowHotkeys, onShowSettings }: SidebarProps) {
           </button>
         )}
       </nav>
+      </div>
 
-      <div className={styles.actionRow}>
+      <div className={styles.actionRow} data-sidebar-actions>
         <button className={styles.iconBtn} onClick={() => window.api.playerWindow.show()} title="Show player window">👁</button>
         <button className={styles.iconBtn} onClick={() => setCommandPaletteOpen(true)} title="Command palette (Ctrl+P)">/</button>
         <button className={styles.iconBtn} onClick={toggleTheme} title={`Theme: ${THEME_PREFERENCE_LABELS[themePreference]} (click to cycle)`}>◐</button>

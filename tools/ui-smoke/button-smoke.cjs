@@ -219,6 +219,30 @@ app.whenReady().then(async () => {
       await js(() => document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))
     }
 
+    // The sidebar at 1366x768, zoomed 125% and 150%: its icon row stays in the window, and the pages between scroll
+    // inside, down to Close Adventure.
+    const [w0, h0] = win.getContentSize()
+    win.setContentSize(1366, 768)
+    for (const zoom of [1.25, 1.5]) {
+      wc.setZoomFactor(zoom)
+      await sleep(500)
+      const s = await js(() => {
+        const row = document.querySelector('[data-sidebar-actions]'), box = document.querySelector('[data-sidebar-scroll]')
+        const r = row.getBoundingClientRect()
+        box.scrollTop = box.scrollHeight
+        const close = [...box.querySelectorAll('button')].find(b => b.textContent.includes('Close Adventure')).getBoundingClientRect()
+        const b = box.getBoundingClientRect()
+        return { rowTop: r.top, rowBottom: r.bottom, height: innerHeight, overflow: box.scrollHeight > box.clientHeight, closeIn: close.top >= b.top - 1 && close.bottom <= b.bottom + 1 }
+      })
+      await screenshot(`out/buttons-sidebar-zoom-${Math.round(zoom * 100)}.png`)
+      if (s.rowTop < 0 || s.rowBottom > s.height + 1) throw new Error(`Sidebar icon row out of the window at ${zoom * 100}%: ${JSON.stringify(s)}`)
+      if (!s.closeIn) throw new Error(`Close Adventure not reachable by scrolling the sidebar at ${zoom * 100}%: ${JSON.stringify(s)}`)
+      if (zoom === 1.5 && !s.overflow) throw new Error(`The sidebar should overflow and scroll at 150% in 1366x768: ${JSON.stringify(s)}`)
+    }
+    wc.setZoomFactor(1)
+    win.setContentSize(w0, h0)
+    console.log('Sidebar: the icon row stays and the pages scroll at 125% and 150%')
+
     clearTimeout(timeout)
     if (found.size) {
       console.error(`Buttons that read as plain text (${found.size}):\n` + [...found].map(([line, views]) => `${line} (${views.join(', ')})`).join('\n'))

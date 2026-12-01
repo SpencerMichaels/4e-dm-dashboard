@@ -4,11 +4,11 @@
 // tab keeps beyond its PCs and place (events pulled in, NPCs added to its cast) is saved in adventure.json (`play`).
 // Pure, shared by main and the renderer; the renderer reads it through stores/play-store.ts.
 
-import type { Connection, Location, Npc, PlayerCharacter, StoryEvent } from './types'
+import type { Connection, EventLink, Location, Npc, PlayerCharacter, StoryEvent } from './types'
 import { ancestorsOf, parentOf } from './location-tree'
-import { isWithin, pcPlace, placeLabel, placesIn } from './location-map'
+import { pcPlace, placeLabel, placesIn } from './location-map'
 import { connectionsOf, liveConnections, otherEnd } from './location-connections'
-import { eventsWithin, linkedIds, storyOrder } from './story-events'
+import { linkedIds, storyOrder, whereOf } from './story-events'
 
 /** A tab as saved: its group of PCs (party order), where they are, and what the DM added to it. */
 export interface PlayTabRecord {
@@ -192,24 +192,62 @@ export function tabName(tab: Pick<PlayTabRecord, 'pcs' | 'placeId'>, pcs: readon
 type EventLike = Pick<StoryEvent, 'id' | 'where' | 'partId' | 'number' | 'name' | 'notes' | 'done'>
 type PartOrder = { id: string; order: number; arcId?: string }
 
-/** A row of a tab's Events: the event, the place inside the tab's where it happens (if not the place itself), pulled in or not. */
-export interface TabEvent<E> { event: E; at?: string; pulled: boolean }
+/**
+ * Why an event is in a tab's Events, strongest first: it happens here, it was pulled in, it is next to one of those
+ * (or to the event open in Notes) in the story, it happens at a Nearby place.
+ */
+export type EventBand = 'here' | 'pulled' | 'next' | 'nearby'
+
+export const EVENT_BANDS: { band: EventBand; label: string }[] = [
+  { band: 'here', label: 'Here' },
+  { band: 'pulled', label: 'Pulled in' },
+  { band: 'next', label: 'Next' },
+  { band: 'nearby', label: 'Nearby' },
+]
 
 /**
- * What can happen here: the events whose `where` holds the tab's place or a place inside it, and the events pulled into
- * the tab, all in story order (Part, then number: 2026-12-01, the DM found those at the place first, then those inside,
- * out of numerical order).
+ * A row of a tab's Events: the event, its band, and for a Nearby one the Nearby place it happens at (`at`, with that
+ * place's Nearby kind: a place directly inside reads by its name alone).
  */
-export function tabEvents<E extends EventLike>(events: readonly E[], locations: readonly Place[], placeId: string, pulled: readonly string[] = [],
-  parts: readonly PartOrder[] = [], arcs: readonly { id: string; order: number }[] = []): TabEvent<E>[] {
-  const rows: TabEvent<E>[] = eventsWithin(events, locations, placeId, parts, arcs)
-    .flatMap(g => g.events.map(event => ({ event, ...(g.at !== placeId && { at: g.at }), pulled: false })))
-  for (const id of pulled) {
-    const event = events.find(e => e.id === id)
-    if (event && !rows.some(r => r.event.id === id)) rows.push({ event, pulled: true })
+export interface TabEvent<E> { event: E; band: EventBand; pulled: boolean; at?: string; atKind?: NearbyKind }
+
+/**
+ * What can happen here, only what is near (2026-12-01: the DM found a manor listing the whole plot through its rooms'
+ * rooms): Here, the events whose `where` names the tab's place itself; Pulled in, those the quick search pulled into
+ * the tab; Next, those a "leads to" link joins to an event here, a pulled one or the one open in Notes (`open`);
+ * Nearby, those whose `where` names a place in the tab's Nearby list (`tabNearby`; `at` is the first of them in that
+ * list's order). Never the events of places nested deeper. Each event once, in its strongest band; story order (Part,
+ * then number) within a band.
+ */
+export function tabEvents<E extends EventLike>(events: readonly E[], input: {
+  locations: readonly Place[]
+  placeId: string
+  pulled?: readonly string[]
+  /** The event open in Notes. */
+  open?: string
+  links?: readonly Pick<EventLink, 'a' | 'b'>[]
+  /** The tab's Nearby places (tabNearby), strongest first. */
+  nearby?: readonly Pick<NearbyRow, 'id' | 'kind'>[]
+  parts?: readonly PartOrder[]
+  arcs?: readonly { id: string; order: number }[]
+}): TabEvent<E>[] {
+  const { locations, placeId, pulled = [], links = [], nearby = [], parts = [], arcs = [] } = input
+  const rows = new Map<string, TabEvent<E>>()
+  const add = (event: E | undefined, row: Omit<TabEvent<E>, 'event'>) => { if (event && !rows.has(event.id)) rows.set(event.id, { event, ...row }) }
+  const ordered = storyOrder(events, parts, arcs)
+  for (const e of ordered) if (whereOf(e, locations).includes(placeId)) add(e, { band: 'here', pulled: false })
+  for (const id of pulled) add(events.find(e => e.id === id), { band: 'pulled', pulled: true })
+  const seeds = new Set([...rows.keys(), ...(input.open ? [input.open] : [])])
+  const next = new Set(links.flatMap(l => seeds.has(l.a) ? [l.b] : seeds.has(l.b) ? [l.a] : []))
+  for (const e of ordered) if (next.has(e.id)) add(e, { band: 'next', pulled: false })
+  for (const e of ordered) {
+    const where = whereOf(e, locations)
+    const near = nearby.find(n => where.includes(n.id))
+    if (near) add(e, { band: 'nearby', pulled: false, at: near.id, atKind: near.kind })
   }
-  const order = new Map(storyOrder(rows.map(r => r.event), parts, arcs).map((e, i) => [e.id, i]))
-  return rows.sort((a, b) => order.get(a.event.id)! - order.get(b.event.id)!)
+  const rank = new Map(ordered.map((e, i) => [e.id, i]))
+  const band = (b: EventBand) => EVENT_BANDS.findIndex(x => x.band === b)
+  return [...rows.values()].sort((a, b) => band(a.band) - band(b.band) || rank.get(a.event.id)! - rank.get(b.event.id)!)
 }
 
 /** A row of a tab's Cast, with why it is there: its strongest reason, a word or two (its tooltip). */

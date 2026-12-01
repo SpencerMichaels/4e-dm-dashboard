@@ -11,7 +11,7 @@ import { useLibraryStore } from '../../stores/library-store'
 import { useAdventureActions } from '../../hooks/use-adventure'
 import { Glyph, Icon } from '../shared/Icon'
 import { usePlayStore } from '../../stores/play-store'
-import { tabEvents } from '@common/play'
+import { useTabFacts } from '../play/panels'
 import { moveGroup } from '../play/play-actions'
 import styles from './CommandPalette.module.css'
 
@@ -37,9 +37,11 @@ export function CommandPalette() {
   const [selectedIndex, setSelectedIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const { setView, setCommandPaletteOpen, toggleTheme, setThemePreference, toggleSidebar } = useUiStore()
-  const { adventureId, creatures, encounters, locations, items, playerCharacters, npcs, events, parts, arcs } = useAdventureStore()
+  const { adventureId, creatures, encounters, locations, items, playerCharacters, npcs, events } = useAdventureStore()
   const onHome = useUiStore(s => s.view.type === 'home')
   const tab = usePlayStore(s => s.tabs.find(t => t.id === s.focused) ?? s.tabs[0])
+  // The events its Events panel lists: Open; any other: Pull in.
+  const listed = useTabFacts(onHome ? tab : undefined)
   const library = useLibraryStore()
   const { createCreature, createEncounter, createLocation, createItem } = useAdventureActions()
 
@@ -50,7 +52,7 @@ export function CommandPalette() {
   const play = useMemo<Command[]>(() => {
     if (!onHome || !adventureId || !tab) return []
     const store = usePlayStore.getState
-    const here = new Set(tabEvents(events, locations, tab.placeId, tab.pulled ?? [], parts, arcs).map(r => r.event.id))
+    const here = new Set(listed?.events.map(r => r.event.id))
     const group = tab.pcs.map(id => playerCharacters.find(p => p.id === id)?.name || '?').join(', ')
     return [
       ...locations.filter(l => l.id !== tab.placeId).map((l): Command => ({
@@ -74,7 +76,7 @@ export function CommandPalette() {
         },
       })),
     ]
-  }, [onHome, adventureId, tab, locations, events, npcs, playerCharacters, parts, arcs])
+  }, [onHome, adventureId, tab, locations, events, npcs, playerCharacters, listed])
 
   const commands = useMemo<Command[]>(() => {
     const cmds: Command[] = [
