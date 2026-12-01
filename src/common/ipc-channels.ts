@@ -108,8 +108,9 @@ export const CMD = {
   // Player
   PLAYER_READY: 'player:ready',
 
-  // Scene
-  SCENE_SET: 'scene:set',
+  // What players see (@common/play-player): the dashboard's focused tab, and actions on a tab's Player window state.
+  PLAY_FOCUS: 'play:focus',
+  PLAY_PLAYER: 'play:player',
   PLAYER_WINDOW_SHOW: 'player-window:show',
   /** A small image of what the Player window shows now (the dashboard's Player window panel), or null when it is closed. */
   PLAYER_WINDOW_THUMBNAIL: 'player-window:thumbnail',

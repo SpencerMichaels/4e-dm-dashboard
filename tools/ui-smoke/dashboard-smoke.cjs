@@ -1,5 +1,6 @@
 // The play dashboard on Home, end to end: one tab while the party is together (no tab bar), moving some PCs (Nearby's
-// Move PCs menu) opening a focused tab for them, Ctrl+Tab switching, "Came from" moving them back and the tabs merging,
+// Move PCs menu) opening a focused tab for them, Ctrl+Tab switching, each tab showing players its own place (switching tabs
+// switches the Player window; saved with the tab, back after combat, gone with a closed tab), "Came from" moving them back and the tabs merging,
 // the events at a place (and inside it) listed and opened in Notes, Done and Ctrl+Z, an event pulled in from the quick
 // search, the cast's reveal toggle (and Ctrl+Z), Start combat from a tab joining only its group with its place's banner
 // behind the fight, the tabs unchanged after it, the page never scrolling at 1366×768 (and 1920×1080, light and dark),
@@ -182,6 +183,39 @@ app.whenReady().then(async () => {
     await press('2', { ctrlKey: true })
     await until(() => document.querySelector('.play-tab[aria-selected="true"]')?.textContent.includes('Vela'), 'Ctrl+2 to the chapel')
 
+    // ── The Player window per tab: each tab shows players its own place; switching tabs switches it ──
+    const playerWindow = async () => {
+      for (let i = 0; i < 50; i++) { const w = BrowserWindow.getAllWindows().find(x => x !== win && x.webContents.getURL().includes('player') && !x.webContents.isLoading()); if (w) return w; await sleep(100) }
+      fail('No Player window')
+    }
+    const imageUrl = id => js(i => window.api.image.get(i), id)
+    const [innUrl, chapelUrlBg] = [await imageUrl(innArt), await imageUrl(chapelArt)]
+    const playerShows = async (url, title, what) => {
+      const pw = await playerWindow()
+      for (let i = 0; i < 60; i++) {
+        const seen = await pw.webContents.executeJavaScript(`[[...document.querySelectorAll('*')].map(e => getComputedStyle(e).backgroundImage).find(b => b.startsWith('url(')) ?? '', document.querySelector('h1')?.textContent ?? '']`).catch(() => ['', ''])
+        if (seen[0].includes(url.slice(30, 90)) && seen[1] === title) return
+        await sleep(100)
+      }
+      fail('The Player window does not show ' + what + ': ' + (await pw.webContents.executeJavaScript('document.body.innerText')).slice(0, 200))
+    }
+    await js(() => document.querySelector('.play-place .play-place-show').click())
+    await playerShows(chapelUrlBg, 'Old Chapel', 'the chapel for its tab')
+    await until(() => document.querySelector('.play-player .play-player-what')?.textContent === 'Old Chapel (H3)', 'the Player window panel naming what the tab shows')
+    await press('1', { ctrlKey: true })
+    await until(() => document.querySelector('.play-place .sb-name')?.textContent === 'Tidewatch Inn (H1)' && document.querySelector('.play-player .play-player-what')?.textContent === 'Nothing shown', 'the inn tab, showing players nothing yet')
+    await js(() => document.querySelector('.play-place .play-place-show').click())
+    await playerShows(innUrl, 'Tidewatch Inn', 'the inn for its tab')
+    await press('2', { ctrlKey: true })
+    await playerShows(chapelUrlBg, 'Old Chapel', 'the chapel again on switching to its tab')
+    await press('1', { ctrlKey: true })
+    await playerShows(innUrl, 'Tidewatch Inn', 'the inn again on switching back')
+    // Each tab's state is saved with it.
+    const tabStates = () => js(async () => JSON.stringify((await window.api.adventure.list())[0].play.tabs.map(t => [t.pcs.join('+'), t.player ?? null])))
+    if (await tabStates() !== JSON.stringify([['brannoc+ilsa', { show: 'inn' }], ['vela', { show: 'chapel' }]])) fail('The tabs\' Player window states are not saved with them: ' + await tabStates())
+    await press('2', { ctrlKey: true })
+    await until(() => document.querySelector('.play-tab[aria-selected="true"]')?.textContent.includes('Vela'), 'Ctrl+2 to the chapel again')
+
     // ── Start combat from a tab: only its group joins, with its place's banner behind the fight ──
     if (!(await js(() => document.querySelector('.play-place .location-encounter-name')?.textContent.includes('Bell guardians')))) fail('The chapel\'s encounter is not in its Place panel')
     await js(() => document.querySelector('.play-place .location-encounter-start').click())
@@ -204,6 +238,8 @@ app.whenReady().then(async () => {
     const joined = await player.webContents.executeJavaScript(`document.body.innerText`)
     if (!joined.includes('Vela') || joined.includes('Brannoc') || joined.includes('Ilsa')) fail('Not only the chapel\'s group joined the fight: ' + joined.slice(0, 400))
     await js(() => window.api.combat.end())
+    // The focused tab's state comes back (its title over its banner, not the fight's display).
+    await playerShows(chapelUrlBg, 'Old Chapel', 'the chapel\'s tab again after the fight')
     await nav('Home')
     await until(() => document.querySelectorAll('.play-tab').length === 2 && document.querySelector('.play-tab[aria-selected="true"]')?.textContent.includes('Vela'), 'the tabs unchanged after the fight')
 
@@ -211,6 +247,9 @@ app.whenReady().then(async () => {
     await js(() => document.querySelector('.play-nearby-came-from .play-move').click())
     await until(() => document.querySelectorAll('.play-tab').length === 0 && document.querySelector('.play-solo')?.textContent.includes('Tidewatch Inn'), 'one tab again')
     if (await pcAt('vela') !== 'inn') fail('Vela is not back at the inn')
+    // The chapel's tab closed: its Player window state went with it; the inn's stays, and the Player window shows it.
+    await until(async () => JSON.stringify((await window.api.adventure.list())[0].play.tabs.map(t => t.player ?? null)) === JSON.stringify([{ show: 'inn' }]), 'the closed tab\'s state gone')
+    await playerShows(innUrl, 'Tidewatch Inn', 'the inn once the tabs merged')
 
     // ── The quick search pulls an event into the tab, and opens it ──
     await press('/')

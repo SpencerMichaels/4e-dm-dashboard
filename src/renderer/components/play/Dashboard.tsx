@@ -96,7 +96,7 @@ export function Dashboard() {
         <div className="play-slot" style={{ gridArea: 'events' }}><EventsPanel tab={tab} /></div>
         <div className="play-slot" style={{ gridArea: 'nearby' }}><NearbyPanel tab={tab} /></div>
         <div className="play-side" style={{ gridArea: 'side' }}>
-          <div className="play-slot play-slot-player"><PlayerPanel /></div>
+          <div className="play-slot play-slot-player"><PlayerPanel tab={tab} /></div>
           <div className="play-slot play-slot-cast"><CastPanel tab={tab} /></div>
         </div>
       </div>

@@ -11,6 +11,7 @@ import type {
   SceneState,
 } from '@common/types'
 import type { EncounterContents } from '@common/encounter-name'
+import type { PlayerAction } from '@common/play-player'
 import type { AppSettings } from '@common/app-settings'
 import type { ThemePreference } from '@kit/theme'
 
@@ -174,9 +175,12 @@ const api = {
     import: (path?: string) => ipcRenderer.invoke(CMD.CONTENT_IMPORT, path) as Promise<{ version: string } | { error: string } | null>,
   },
 
-  // Scene
-  scene: {
-    set: (scene: SceneState) => ipcRenderer.invoke(CMD.SCENE_SET, scene),
+  // What players see for each dashboard tab (@common/play-player)
+  play: {
+    /** The tab the DM is on: the Player window shows its state. */
+    focus: (tabId: string | null) => ipcRenderer.invoke(CMD.PLAY_FOCUS, tabId) as Promise<void>,
+    /** Show on Player window, Show map, ...: into the focused tab's state (or `tabId`'s); returns the scene shown. */
+    player: (action: PlayerAction, tabId?: string) => ipcRenderer.invoke(CMD.PLAY_PLAYER, action, tabId) as Promise<SceneState>,
   },
 
   // Player window

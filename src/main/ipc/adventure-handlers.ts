@@ -1,6 +1,6 @@
 import { ipcMain, dialog, BrowserWindow } from 'electron'
 import { CMD, SYNC } from '@common/ipc-channels'
-import type { AdventureRecord, Connection, Encounter, EntityType, EventLink, Location, Npc, PlayerCharacter, Quest, StoryEvent, Treasure } from '@common/types'
+import type { Adventure, AdventureRecord, Connection, Encounter, EntityType, EventLink, Location, Npc, PlayerCharacter, Quest, StoryEvent, Treasure } from '@common/types'
 import { linksOfEvent, unlinkFromEvent, whereOnDelete } from '@common/story-events'
 import { npcsMovedOnDelete, ownCreaturesOf } from '@common/npcs'
 import { parentOf, reparentOnDelete } from '@common/location-tree'
@@ -8,6 +8,7 @@ import { connectionsOf } from '@common/location-connections'
 import { applySnapshots, type ImportedFile, type ImportResult } from '@common/character/character-import'
 import { generateId } from '@common/utils/id'
 import { withVisit } from '@common/play'
+import { keepPlayerStates } from '@common/play-player'
 import { dirname } from 'path'
 import { isLibrary, isRecordType, LIBRARY, RECORD_STORAGE, RECORD_TYPES, type Home, type RecordType } from '@common/adventure-records'
 import { authoringAdventureDeleted, authoringAdventureOpened, authoringEntryChanged, authoringEntryDeleted, authoringEntryMoved } from './authoring-handlers'
@@ -15,7 +16,7 @@ import { moveEntry } from '../data/move-entry'
 import * as store from '../data/adventure-store'
 import * as library from '../data/library-store'
 import { broadcastToDm } from '../windows'
-import { refreshSceneMap } from './system-handlers'
+import { adventureOpened, refreshScene } from './system-handlers'
 import { npcChanged } from './combat-handlers'
 import { invalidateCreatureIndex } from './compendium-handlers'
 
@@ -39,6 +40,7 @@ export function registerAdventureHandlers(): void {
     const adventure = await store.openAdventure(adventureId)
     authoringAdventureOpened(adventureId)
     broadcastAdventureState()
+    void adventureOpened()
     return adventure
   })
 
@@ -52,10 +54,11 @@ export function registerAdventureHandlers(): void {
     return store.listAdventures()
   })
 
-  ipcMain.handle(CMD.ADVENTURE_UPDATE, async (_e, patch: Record<string, unknown>) => {
-    const updated = await store.updateAdventure(patch)
+  ipcMain.handle(CMD.ADVENTURE_UPDATE, async (_e, patch: Partial<Adventure>) => {
+    // The dashboard's tabs come with the Player window state main keeps for them (@common/play-player).
+    const updated = await store.updateAdventure(meta => patch.play ? { ...patch, play: { ...patch.play, tabs: keepPlayerStates(patch.play.tabs ?? [], meta.play?.tabs) } } : patch)
     broadcastAdventureState()
-    void refreshSceneMap()
+    void refreshScene()
     return updated
   })
 
@@ -77,7 +80,7 @@ export function registerAdventureHandlers(): void {
     if (adventureId && isRecordType(entityType)) authoringEntryChanged(adventureId, entity.id)
     if (entityType === 'creature') invalidateCreatureIndex()
     broadcastEntityUpdate(entityType)
-    if (entityType === 'location' || entityType === 'player-character') void refreshSceneMap()
+    if (entityType === 'location' || entityType === 'player-character') void refreshScene()
     // Its known-as name or reveal: every combatant and the Player window's portrait follow at once.
     if (entityType === 'npc') await npcChanged(entity as Npc)
     return entity
@@ -142,7 +145,7 @@ export function registerAdventureHandlers(): void {
     if (adventure && isRecordType(entityType)) authoringEntryDeleted(adventure, entityId)
     if (entityType === 'creature') invalidateCreatureIndex()
     broadcastEntityUpdate(entityType)
-    if (entityType === 'location') void refreshSceneMap()
+    if (entityType === 'location') void refreshScene()
   })
 
   ipcMain.handle(CMD.LIBRARY_STATE, async () => {
@@ -175,7 +178,7 @@ export function registerAdventureHandlers(): void {
     const at = new Date().toISOString()
     const moved = pcs.filter(pc => pcIds.includes(pc.id) && pc.locationId !== locationId)
     for (const pc of moved) await store.saveEntity('player-character', { ...pc, locationId, placeHistory: withVisit(pc.placeHistory, pc.locationId, locationId, at), updatedAt: at })
-    if (moved.length) { broadcastEntityUpdate('player-character'); void refreshSceneMap() }
+    if (moved.length) { broadcastEntityUpdate('player-character'); void refreshScene() }
   })
 
   ipcMain.handle(CMD.ENTITY_GET, async (_e, entityType: EntityType, entityId: string) => {

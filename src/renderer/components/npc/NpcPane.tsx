@@ -67,9 +67,9 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
           autoEdit={autoRename} onEditEnd={onRenameEnd} onCommit={name => { if (name) save({ name }) }} />
         <span className="sb-header-actions" style={{ marginLeft: 2, marginRight: hiddenAs(npc) ? 0 : undefined }}>
           {onPopout && <PopoutButton onClick={onPopout} />}
-          {/* Its portrait (else its token) and name as players know it (main names it by `npcId`), over the Player window's background. */}
+          {/* Its portrait (else its token) and name as players know it, over the focused tab's background (@common/play-player). */}
           <button className="sb-icon-btn npc-pane-show" aria-label="Show on Player window" title="Show on Player window"
-            onClick={() => void window.api.scene.set({ mode: 'story', portrait: { name: npc.name, imageId: npc.imageId ?? npc.tokenImageId, npcId: npc.id } })}><Icon name="monitor" /></button>
+            onClick={() => void window.api.play.player({ kind: 'portrait', npcId: npc.id })}><Icon name="monitor" /></button>
           <button className="sb-icon-btn npc-pane-dead" aria-pressed={!!npc.dead} aria-label="Dead" title={deadTitle}
             onClick={() => save({ dead: npc.dead ? undefined : true })}><Icon name="skull" /></button>
           {onDelete && <button className="sb-icon-btn npc-pane-delete" aria-label="Delete NPC" title="Delete NPC (Del)" onClick={onDelete}><Icon name="trash" /></button>}

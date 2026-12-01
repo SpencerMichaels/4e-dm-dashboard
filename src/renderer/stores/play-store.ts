@@ -1,5 +1,7 @@
 import { create } from 'zustand'
 import type { PlayTabRecord } from '@common/play'
+import type { TabPlayer } from '@common/play-player'
+import { useAdventureStore } from './adventure-store'
 
 /** The dashboard's panels (each can pop out), and its two pop-outs of their own (the map and the Party panel). */
 export type PanelId = 'place' | 'events' | 'notes' | 'nearby' | 'cast' | 'player'
@@ -123,4 +125,9 @@ export function useFocusedTab(): PlayTabRecord | undefined {
 /** A tab's view. */
 export function useTabView(tabId: string | undefined): TabView {
   return usePlayStore(s => (tabId && s.views[tabId]) || EMPTY_VIEW)
+}
+
+/** What players see for a tab (@common/play-player), as main saved it with the tab (the play store's copy may be older). */
+export function useTabPlayer(tabId: string | undefined): TabPlayer | undefined {
+  return useAdventureStore(s => tabId ? s.adventure?.play?.tabs.find(t => t.id === tabId)?.player : undefined)
 }

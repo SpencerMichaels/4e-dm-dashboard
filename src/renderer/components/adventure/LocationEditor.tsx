@@ -52,15 +52,15 @@ import { type Cell, type MapGrid } from '@common/map-grid'
 import { useStory } from '../../hooks/use-story'
 import '../creature/statblock.css'
 import './location-map.css'
-
+/** Sends the location to the Player window (into the focused dashboard tab's state): its background and name. */
 /** Sends the location to the Player window: its background and name. */
 export function showLocation(location: Location) {
-  void window.api.scene.set({ mode: 'story', locationId: location.id, backgroundImageId: location.sceneImageId, title: location.name })
+  void window.api.play.player({ kind: 'show', locationId: location.id })
 }
-
+/** Sends a place's map to the Player window (the focused tab's): main shows only what players may see, and keeps it current. */
 /** Sends a place's map to the Player window: main shows only what players may see, and keeps it current. */
 export function showMap(locationId: string) {
-  void window.api.scene.set({ mode: 'story', mapOf: { locationId } })
+  void window.api.play.player({ kind: 'map', locationId })
 }
 
 const now = () => new Date().toISOString()

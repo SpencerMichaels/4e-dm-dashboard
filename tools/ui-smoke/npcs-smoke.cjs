@@ -440,11 +440,11 @@ app.whenReady().then(async () => {
     if (await js(() => document.querySelector('.npc-pane .npc-pane-show').title) !== 'Show on Player window') fail('The monitor\'s tooltip is wrong')
     // Over the background shown now (a location's banner), in place of its title.
     const harbour = await js(async () => { const c = document.createElement('canvas'); c.width = 800; c.height = 450; const g = c.getContext('2d'); const grad = g.createLinearGradient(0, 0, 0, 450); grad.addColorStop(0, '#7a9bb5'); grad.addColorStop(1, '#2d4a5e'); g.fillStyle = grad; g.fillRect(0, 0, 800, 450); return window.api.image.saveData(c.toDataURL('image/png').split(',')[1], 'png') })
-    await js(b => window.api.scene.set({ mode: 'story', locationId: 'town', backgroundImageId: b, title: 'Harrowmere' }), harbour)
+    await js(b => window.api.entity.get('location', 'town').then(t => window.api.entity.save('location', { ...t, sceneImageId: b, updatedAt: new Date().toISOString() })).then(() => window.api.play.player({ kind: 'show', locationId: 'town' })), harbour)
     await untilPlayer(() => document.body.innerText.includes('Harrowmere'), 'the town')
     await js(() => document.querySelector('.npc-pane .npc-pane-show').click())
     await untilPlayer(() => document.querySelector('.player-portrait figcaption')?.textContent === 'Corvin Hale' && document.querySelector('.player-portrait img')?.complete === true && !document.body.innerText.includes('Harrowmere'), 'the NPC\'s portrait')
-    const scene = await js(p => window.api.scene.set({ mode: 'story', portrait: { name: 'Corvin Hale', imageId: p } }), portrait)
+    const scene = await js(() => window.api.play.player({ kind: 'portrait', npcId: 'corvin' }))
     if (scene.backgroundImageId !== harbour || scene.locationId !== 'town') fail('The portrait did not keep the background: ' + JSON.stringify(scene))
     await sleep(300)
     await screenshot('out/npcs-pane-monitor.png')
@@ -459,12 +459,12 @@ app.whenReady().then(async () => {
     player.webContents.off('paint', onPaint)
     if (frame && !frame.isEmpty()) writeFileSync(join(process.cwd(), 'out/npcs-player-portrait.png'), frame.toPNG())
     // Showing a location replaces it.
-    await js(() => window.api.scene.set({ mode: 'story', locationId: 'town', title: 'Harrowmere' }))
+    await js(() => window.api.play.player({ kind: 'show', locationId: 'town' }))
     await untilPlayer(() => !document.querySelector('.player-portrait') && document.body.innerText.includes('Harrowmere'), 'the location in place of the portrait')
     // So does a map.
     await js(() => document.querySelector('.npc-pane .npc-pane-show').click())
     await untilPlayer(() => !!document.querySelector('.player-portrait'), 'the portrait again')
-    await js(async () => window.api.scene.set({ mode: 'story', mapOf: { locationId: (await window.api.adventure.list()).find(a => a.lastOpenedAt).rootLocationId } }))
+    await js(async () => window.api.play.player({ kind: 'map', locationId: (await window.api.adventure.list()).find(a => a.lastOpenedAt).rootLocationId }))
     await untilPlayer(() => !document.querySelector('.player-portrait') && !!document.querySelector('.player-map'), 'the map in place of the portrait')
 
     // ── Known as (@common/known-as): typed in place in the pane; the DM sees the real name, then the known-as name muted

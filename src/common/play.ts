@@ -21,6 +21,8 @@ export interface PlayTabRecord {
   pulled?: string[]
   /** NPCs added to its cast (the quick search). */
   cast?: string[]
+  /** What players see for it (@common/play-player): main's alone, kept with the tab and gone with it. */
+  player?: import('./play-player').TabPlayer
 }
 
 /** The dashboard's saved state (`Adventure.play`). */

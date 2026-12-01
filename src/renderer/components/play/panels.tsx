@@ -14,7 +14,7 @@ import { eventLabel } from '@common/story-events'
 import { isActivePc } from '@common/rules/party'
 import { attitudeOf } from '@common/npcs'
 import { useAdventureStore } from '../../stores/adventure-store'
-import { usePlayStore, useTabView, type CastShown, type PanelId } from '../../stores/play-store'
+import { usePlayStore, useTabPlayer, useTabView, type CastShown, type PanelId } from '../../stores/play-store'
 import { useUiStore } from '../../stores/ui-store'
 import { useImage } from '../../hooks/use-image'
 import { useStory } from '../../hooks/use-story'
@@ -177,10 +177,16 @@ function PlaceBody({ stored, tab }: { stored: Location; tab: PlayTabRecord }) {
   const treasure = usePlaceTreasure({ locationId: place.id })
   const worth = worthText(useUnfoundWorth().get(place.id))
   const open = notesOpener(tab.id)
+  // The map players would see: its own, else the one holding it.
+  const holder = [mapHolder(locations, place.id)].find(h => { const l = h && locations.find(x => x.id === h.holderId); return !!(l?.mapImageId || l?.mapSketch) })
   return (
     <Panel id="place"
       title={<RefName name={place.name || 'Unnamed location'} refKey={placeKey(place, locations) || undefined} />}
       actions={<>
+        <button className="sb-icon-btn play-place-show" aria-label="Show on Player window" title="Show on Player window (for this tab)"
+          onClick={() => void window.api.play.player({ kind: 'show', locationId: place.id }, tab.id)}><Icon name="monitor" /></button>
+        <button className="sb-icon-btn play-place-show-map" aria-label="Show map on Player window" disabled={!holder} title={holder ? 'Show map on Player window (for this tab)' : 'No map shows this place'}
+          onClick={() => { if (holder) void window.api.play.player({ kind: 'map', locationId: holder.holderId }, tab.id) }}><Icon name="monitor-play" /></button>
         <button className="sb-icon-btn play-map-open" aria-label="Map" title="Its map, in its own window (m)" onClick={() => usePlayStore.getState().pop('map')}><Icon name="map" /></button>
         <button className="sb-icon-btn play-place-page" aria-label="Open its page" title="Open it on the Locations page" onClick={() => openPlace(place.id)}><Icon name="arrow-right" /></button>
       </>}>
@@ -588,19 +594,36 @@ function CreatureBlock({ encounter, index }: { encounter: Encounter | undefined;
 
 // ── Player window ──────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** What the Player window shows now, as a live thumbnail (taken every second or so while the panel shows). */
-export function PlayerPanel() {
+/**
+ * What players see for the focused tab (@common/play-player: each tab keeps its own, and the Player window shows the
+ * focused one's), as a live thumbnail of the Player window: taken every second or so while the panel shows, and soon
+ * after what it shows changes. At the right, what the tab shows (a place, a map), in words.
+ */
+export function PlayerPanel({ tab }: { tab: PlayTabRecord }) {
   const [shot, setShot] = useState<string | null | undefined>(undefined)
+  const player = useTabPlayer(tab.id)
+  const locations = useAdventureStore(s => s.locations)
+  const npcs = useAdventureStore(s => s.npcs)
   useEffect(() => {
     let live = true
     const take = () => void window.api.playerWindow.thumbnail().then(s => { if (live) setShot(s) }).catch(() => {})
     take()
     const t = window.setInterval(take, 1200)
-    return () => { live = false; window.clearInterval(t) }
+    // A new scene: a fresh picture once it has drawn.
+    const off = window.api.on.sceneState(() => window.setTimeout(take, 250))
+    return () => { live = false; window.clearInterval(t); off() }
   }, [])
+  const place = (id: string | undefined) => { const l = id ? locations.find(x => x.id === id) : undefined; return l ? placeLabel(l, locations) : undefined }
+  const map = place(player?.map)
+  const shown = place(player?.show)
+  const portrait = player?.portrait ? npcs.find(n => n.id === player.portrait) : undefined
+  const what = map ? `Map: ${map}` : portrait ? portrait.name || 'Unnamed' : shown ?? 'Nothing shown'
+  const whatTitle = map ? `This tab shows players the map of ${map}` : portrait ? `This tab shows players ${portrait.name || 'an NPC'}'s portrait${shown ? ` over ${shown}` : ''}`
+    : shown ? `This tab shows players ${shown}` : 'This tab shows players nothing yet: Show on Player window on a place sends it here'
   return (
-    <Panel id="player" actions={<button className="sb-icon-btn play-player-show" aria-label="Show the Player window" title="Show the Player window (it opens if closed)"
-      onClick={() => void window.api.playerWindow.show()}><Icon name="monitor" /></button>}>
+    <Panel id="player" right={<span className="play-player-what" title={whatTitle}>{what}</span>}
+      actions={<button className="sb-icon-btn play-player-show" aria-label="Show the Player window" title="Show the Player window (it opens if closed)"
+        onClick={() => void window.api.playerWindow.show()}><Icon name="monitor" /></button>}>
       <div className="play-thumb" title="What players see now">
         {shot ? <img src={shot} alt="The Player window" />
           : <span className="play-thumb-none">{shot === null ? 'Closed' : ''}</span>}

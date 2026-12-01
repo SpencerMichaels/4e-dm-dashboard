@@ -8,7 +8,7 @@ import { getKitEntry } from '../compendium/kit'
 import * as engine from '../combat/combat-engine'
 import { getActiveAdventureId, getEntity, listEntities, saveEntity } from '../data/adventure-store'
 import { broadcastToAll, broadcastToDm, broadcastToPlayer, getPlayerWindow, createPlayerWindow } from '../windows'
-import { refreshScenePortrait, setCurrentScene } from './system-handlers'
+import { enterCombatScene, getCurrentScene, leaveCombatScene, refreshScene } from './system-handlers'
 import { fightBackground } from '@common/location-map'
 import { broadcastEntityUpdate } from './adventure-handlers'
 import { adventureSources, encounterCombatants, encounterContents, encounterXp, resolveRow, type RowTheme } from '../combat/encounter-combatants'
@@ -47,7 +47,7 @@ function broadcastCombatState(): void {
 /** An NPC was saved: its known-as name and reveal reach its combatants and the portrait players see, at once. */
 export async function npcChanged(npc: Npc): Promise<void> {
   if (engine.syncNpcName(npc)) broadcastCombatState()
-  refreshScenePortrait(npc)
+  await refreshScene()
 }
 
 /** Register an IPC handler that calls an engine function, broadcasts combat state, and returns the result. */
@@ -81,8 +81,7 @@ export function registerCombatHandlers(): void {
 
     // Set scene to combat mode with background
     const scene = { mode: 'combat' as const, backgroundImageId }
-    setCurrentScene(scene)
-    broadcastToAll(SYNC.SCENE_STATE, scene)
+    enterCombatScene(scene)
 
     // Broadcast combat state
     broadcastCombatState()
@@ -134,7 +133,6 @@ export function registerCombatHandlers(): void {
 
   // Player window signals it's ready — re-broadcast all state
   ipcMain.handle(CMD.PLAYER_READY, async () => {
-    const { getCurrentScene } = await import('./system-handlers')
     broadcastToAll(SYNC.SCENE_STATE, getCurrentScene())
     broadcastCombatState()
   })
@@ -145,6 +143,8 @@ export function registerCombatHandlers(): void {
     const encounterId = engine.getCombatState()?.encounterId
     engine.endCombat()
     broadcastCombatState()
+    // The focused tab's Player window state comes back.
+    await leaveCombatScene()
     const encounter = encounterId ? await getEntity<Encounter>('encounter', encounterId) : null
     if (encounter && !encounter.done) {
       await saveEntity('encounter', { ...encounter, done: true, updatedAt: new Date().toISOString() })

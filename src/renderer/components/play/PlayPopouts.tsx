@@ -51,7 +51,7 @@ function PanelWindow({ id, onClosed }: { id: PanelId; onClosed: () => void }) {
             : id === 'events' ? <EventsPanel tab={tab} />
             : id === 'nearby' ? <NearbyPanel tab={tab} />
             : id === 'cast' ? <CastPanel tab={tab} />
-            : <PlayerPanel />}
+            : <PlayerPanel tab={tab} />}
         </div>}
       </InWindowContext.Provider>
     </PoppedPane>

@@ -2,14 +2,25 @@ import { ipcMain } from 'electron'
 import { CMD, SYNC } from '@common/ipc-channels'
 import dnd4e from '../../common/rules/dnd4e'
 import { withConditionText } from '@common/rules/condition-text'
-import { placesIn, playerMap } from '@common/location-map'
-import { withPlayerAreas } from '@common/location-areas'
+import { applyPlayerAction, focusedTab, sceneOfTab, type PlayerAction, type TabPlayer } from '@common/play-player'
 import { broadcastToAll, getDmWindow, getPlayerWindow, createPlayerWindow } from '../windows'
 import * as store from '../data/adventure-store'
 import type { Location, Npc, PlayerCharacter, SceneState } from '@common/types'
-import { playerName } from '@common/known-as'
+import { broadcastAdventureState } from './adventure-handlers'
+
+// What the Player window shows (@common/play-player): the focused dashboard tab's state, or the fight while a combat
+// runs. Main keeps which tab has focus (session state: the DM window says, `CMD.PLAY_FOCUS`), applies the DM's actions
+// to that tab's state (`CMD.PLAY_PLAYER`, saved with the tab in adventure.json), and rebuilds the scene whenever what it
+// shows may have changed.
 
 let currentScene: SceneState = { mode: 'story' }
+/** The dashboard tab the DM is on (in the adventure open then); none: the first. */
+let focus: { adventureId: string; tabId: string | null } | null = null
+const focusedTabId = () => focus && focus.adventureId === store.getActiveAdventureId() ? focus.tabId : null
+/** The fight's scene while a combat runs (the initiative display over its background); the tab's comes back after. */
+let combatScene: SceneState | null = null
+/** What was shown before the adventure had any tab saved (the dashboard saves them as soon as it derives them). */
+let loosePlayer: TabPlayer | undefined
 
 export function registerSystemHandlers(): void {
   ipcMain.handle(CMD.SYSTEM_GET_RULES, async () => {
@@ -45,63 +56,92 @@ export function registerSystemHandlers(): void {
     if (win?.isVisible()) { if (win.isMinimized()) win.restore(); win.focus() }
   })
 
-  ipcMain.handle(CMD.SCENE_SET, async (_e, scene: SceneState) => {
-    currentScene = scene.mapOf ? await withMap(scene) : scene.portrait ? withPortrait(await playerPortrait(scene.portrait)) : scene
-    // Open the player window if it isn't already
+  // The dashboard's focused tab: the Player window switches to its state.
+  ipcMain.handle(CMD.PLAY_FOCUS, async (_e, tabId: string | null) => {
+    const adventureId = store.getActiveAdventureId()
+    focus = adventureId ? { adventureId, tabId } : null
+    await refreshScene()
+  })
+
+  // Show on Player window, Show map, ...: into a tab's state (the focused one's unless `tabId` says), saved with it.
+  ipcMain.handle(CMD.PLAY_PLAYER, async (_e, action: PlayerAction, tabId?: string) => {
+    await playerAction(action, tabId)
     if (!getPlayerWindow()) createPlayerWindow()
-    broadcastToAll(SYNC.SCENE_STATE, currentScene)
     return currentScene
   })
 }
 
-/** An NPC's portrait over the background shown now (a map's scene has none: the plain background). */
-export function withPortrait(portrait: NonNullable<SceneState['portrait']>, current: SceneState = currentScene): SceneState {
-  return { mode: 'story', locationId: current.locationId, backgroundImageId: current.backgroundImageId, portrait: { name: portrait.name, imageId: portrait.imageId, ...(portrait.npcId ? { npcId: portrait.npcId } : {}) } }
+/** Applies an action to a tab's Player window state and saves it; the Player window follows. */
+export async function playerAction(action: PlayerAction, tabId?: string): Promise<void> {
+  if (!store.getActiveAdventureId()) return
+  await store.updateAdventure(meta => {
+    const tabs = meta.play?.tabs ?? []
+    const target = tabId ? tabs.find(t => t.id === tabId) : focusedTab(tabs, focusedTabId())
+    if (!target) { if (!tabId) loosePlayer = applyPlayerAction(loosePlayer, action); return {} }
+    return {
+      play: {
+        ...meta.play, tabs: tabs.map(t => {
+          if (t.id !== target.id) return t
+          const { player: _old, ...rest } = t
+          const player = applyPlayerAction(t.player, action)
+          return player ? { ...rest, player } : rest
+        }),
+      },
+    }
+  })
+  await broadcastAdventureState()
+  await refreshScene()
 }
 
-/** A portrait named as players know its NPC (its known-as name until the reveal), never the real name before it. */
-export function portraitFor(portrait: NonNullable<SceneState['portrait']>, npc: Npc | null | undefined): NonNullable<SceneState['portrait']> {
-  if (!portrait.npcId) return portrait
-  return { ...portrait, name: npc ? playerName(npc) : '' }
+/** The focused tab's scene, built from the adventure now. */
+async function storyScene(): Promise<SceneState> {
+  const adventure = await store.getActiveAdventure()
+  if (!adventure) return { mode: 'story' }
+  const tabs = adventure.play?.tabs
+  const player = tabs?.length ? focusedTab(tabs, focusedTabId())?.player : loosePlayer
+  if (!player) return { mode: 'story' }
+  const [locations, pcs, npcs] = await Promise.all([
+    store.listEntities<Location>('location'), store.listEntities<PlayerCharacter>('player-character'), store.listEntities<Npc>('npc'),
+  ])
+  return sceneOfTab(player, { locations, pcs, npcs })
 }
 
-async function playerPortrait(portrait: NonNullable<SceneState['portrait']>): Promise<NonNullable<SceneState['portrait']>> {
-  return portraitFor(portrait, portrait.npcId ? await store.getEntity<Npc>('npc', portrait.npcId) : null)
+let refreshing: Promise<void> = Promise.resolve()
+
+/**
+ * Rebuilds what the Player window shows (the fight's scene while a combat runs, else the focused tab's) and sends it
+ * when it changed: after a tab's state or focus changed, and after a place, a PC, an NPC or the adventure changed (a
+ * map's pins, a banner, a name revealed). One at a time, so the last change is the one shown.
+ */
+export function refreshScene(): Promise<void> {
+  refreshing = refreshing.then(async () => {
+    const next = combatScene ?? await storyScene()
+    if (JSON.stringify(next) === JSON.stringify(currentScene)) return
+    currentScene = next
+    broadcastToAll(SYNC.SCENE_STATE, currentScene)
+  }).catch(e => console.error('Player window scene:', e))
+  return refreshing
 }
 
-/** An NPC changed: a portrait of it on the Player window follows (its name revealed or hidden, its known-as name edited). */
-export function refreshScenePortrait(npc: Npc): void {
-  const p = currentScene.portrait
-  if (!p || p.npcId !== npc.id) return
-  const next = portraitFor(p, npc)
-  if (next.name === p.name) return
-  currentScene = { ...currentScene, portrait: next }
-  broadcastToAll(SYNC.SCENE_STATE, currentScene)
+/** A combat started: the Player window shows the fight (its background) until it ends. */
+export function enterCombatScene(scene: SceneState): void {
+  combatScene = scene
+  currentScene = scene
+  broadcastToAll(SYNC.SCENE_STATE, scene)
 }
 
-/** A map scene with what players may see of its map now (location-map.ts `playerMap`). */
-async function withMap(scene: SceneState): Promise<SceneState> {
-  const [locations, pcs] = await Promise.all([store.listEntities<Location>('location'), store.listEntities<PlayerCharacter>('player-character')])
-  const place = locations.find(l => l.id === scene.mapOf?.locationId)
-  if (!place) return { mode: scene.mode }
-  // A map whose places or blocks have areas shows only the revealed ones' squares (@common/location-areas).
-  return { ...scene, title: place.name, map: withPlayerAreas(playerMap(locations, pcs, place), placesIn(locations, place.id), place.mapImageId ? place.mapGrid : undefined, place.mapBlocks ?? []) }
+/** The combat ended: the focused tab's state comes back. */
+export function leaveCombatScene(): Promise<void> {
+  combatScene = null
+  return refreshScene()
 }
 
-/** After a location, a PC or the adventure changed: a map shown to players follows (PCs moved, pins revealed or moved). */
-export async function refreshSceneMap(): Promise<void> {
-  if (!currentScene.mapOf) return
-  const before = JSON.stringify(currentScene)
-  const next = await withMap(currentScene)
-  if (JSON.stringify(next) === before) return
-  currentScene = next
-  broadcastToAll(SYNC.SCENE_STATE, currentScene)
+/** Another adventure opened: its tabs (the DM window says which is focused). */
+export function adventureOpened(): Promise<void> {
+  loosePlayer = undefined
+  return refreshScene()
 }
 
 export function getCurrentScene(): SceneState {
   return currentScene
-}
-
-export function setCurrentScene(scene: SceneState): void {
-  currentScene = scene
 }

@@ -92,3 +92,6 @@
 /* The encounter, trap and treasure rows read only here: their controls column holds a treasure's Found and × at most. */
 .play-panel { --enc-row-controls: 40px; }
 .play-nearby-row > .party-chips-inline { overflow: visible; }
+
+/* What the focused tab shows players, in words (the Player window panel's header). */
+.play-player .play-panel-right { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

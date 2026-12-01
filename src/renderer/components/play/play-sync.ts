@@ -32,4 +32,8 @@ export function usePlaySync() {
     if (store.adventureId !== adventureId || !sameTabs(tabs, store.tabs) || focused !== store.focused) store.setTabs(adventureId, tabs, focused)
     if (!sameTabs(tabs, saved)) void saveTabs(tabs)
   }, [adventureId, rootId, active, locations])
+  // The Player window shows the focused tab's state (@common/play-player): main hears which tab that is.
+  const focused = usePlayStore(s => s.focused)
+  const playAdventure = usePlayStore(s => s.adventureId)
+  useEffect(() => { if (playAdventure) void window.api.play.focus(focused) }, [playAdventure, focused])
 }
