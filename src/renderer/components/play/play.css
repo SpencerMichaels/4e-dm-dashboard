@@ -136,3 +136,18 @@
 .play-insert .play-slot-no { left: 2px; bottom: 2px; box-shadow: 0 0 0 1.5px rgb(0 0 0 / 60%); }
 .play-insert.speaking .play-slot-no { outline: 2px solid #fff; }
 .play-stage-drop { position: absolute; top: 15%; bottom: 0; width: 3px; margin-left: -1.5px; background: var(--accent); pointer-events: none; z-index: 50; }
+
+/* Title bars stay one line on Home (2026-12-01): a long name truncates with an ellipsis (the whole of it in its
+   tooltip), the icons keep their places, and what is at the right gives way. */
+.play-panel .sb-header, .play-note-window .sb-header { flex-wrap: nowrap; }
+.play-panel .sb-header > .sb-name, .play-note-window .sb-header > .sb-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.play-panel .sb-header > .sb-header-actions, .play-note-window .sb-header > .sb-header-actions { flex-shrink: 0; }
+.play-panel .sb-header > :last-child:not(.sb-name):not(.sb-header-actions), .play-note-window .sb-header > :last-child:not(.sb-name):not(.sb-header-actions) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A creature's stat block draws its icons inside its name. */
+.play-creature .sb-header > .sb-name, .play-note-window .sb-header > .sb-name { flex-wrap: nowrap !important; }
+/* An event's level chip is short here ("L2": its Part and source in its tooltip); the name gives way to it. */
+.play-panel .sb-header > .story-event-part, .play-note-window .sb-header > .story-event-part { flex-shrink: 0; overflow: visible !important; }
+/* A creature's stat block draws its icons inside its name: it keeps them whole, its level and role give way. */
+.play-creature .sb-header > .sb-name, .play-note-window .play-creature .sb-header > .sb-name { overflow: visible; flex-shrink: 0; }
+/* A PC's name (not edited in place here) is as wide as its words, its icons right after it. */
+.stat-block-4e.play-pc > .sb-header > .sb-name { min-width: 0 !important; }

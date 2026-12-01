@@ -28,6 +28,7 @@ import { Modal } from '../shared/Modal'
 import { Icon } from '../shared/Icon'
 import { useHostWindow } from '../shared/host-window'
 import { Menu } from '../adventure/location-menus'
+import { useViewOnly } from '../shared/view-only'
 
 type Save = (patch: Partial<Npc>) => void
 
@@ -89,6 +90,8 @@ const typingIn = (t: HTMLElement | null) => !!t && (['INPUT', 'TEXTAREA', 'SELEC
 export function useCreatureControls(npc: Npc, save: Save) {
   const info = useNpcCreature(npc)
   const win = useHostWindow()
+  // On Home: its stat block to read, shown or hidden; no editing (e) or changing it.
+  const viewOnly = useViewOnly()
   const adventureId = useAdventureStore(s => s.adventureId)
   const [open, setOpenState] = useState(readOpen)
   const [picking, setPicking] = useState(false)
@@ -174,7 +177,7 @@ export function useCreatureControls(npc: Npc, save: Save) {
   const toggle = useRef(toggleEdit)
   toggle.current = toggleEdit
   useEffect(() => {
-    if (!info || picking) return
+    if (!info || picking || viewOnly) return
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'e' || e.ctrlKey || e.metaKey || e.altKey || typingIn(e.target as HTMLElement) || win.document.querySelector('[role="dialog"], [role="menu"]')) return
       e.preventDefault()
@@ -184,7 +187,7 @@ export function useCreatureControls(npc: Npc, save: Save) {
     const popped = win !== window
     win.addEventListener('keydown', key, popped)
     return () => win.removeEventListener('keydown', key, popped)
-  }, [!!info, picking, win])
+  }, [!!info, picking, win, viewOnly])
 
   // The agent's current_entry: its own creature, while it shows (only with the agent connection on).
   const agent = useUiStore(s => s.agentConnection)
@@ -194,7 +197,7 @@ export function useCreatureControls(npc: Npc, save: Save) {
   }, [agent, own, open, editing, adventureId])
 
   return {
-    npc, info, own, open, setOpen, picking, setPicking, copy, editing, menu, setMenu, confirm, setConfirm, error, setError,
+    npc, info, own, open, viewOnly, setOpen, picking, setPicking, copy, editing, menu, setMenu, confirm, setConfirm, error, setError,
     toggleEdit, pick, makeNew, remove,
   }
 }
@@ -204,6 +207,7 @@ export type CreatureControls = ReturnType<typeof useCreatureControls>
 export function CreatureFact({ c }: { c: CreatureControls }) {
   const { info, open } = c
   const m = info?.content
+  if (!info && c.viewOnly) return null
   return (
     <div className="npc-pane-fact npc-pane-creature">
       <span className="npc-pane-fact-icon" title="Creature"><Icon name="swords" label="Creature" /></span>
@@ -217,9 +221,9 @@ export function CreatureFact({ c }: { c: CreatureControls }) {
           </a>
           <button className="npc-icon-btn npc-creature-toggle" aria-expanded={open} aria-label={open ? 'Hide stat block' : 'Show stat block'}
             title={open ? 'Hide stat block' : 'Show stat block'} onClick={() => c.setOpen(!open)}><Icon name={open ? 'chevron-up' : 'chevron-down'} /></button>
-          <button className="npc-icon-btn npc-creature-more" aria-label="Creature actions" title="Change, remove" aria-haspopup="menu"
+          {!c.viewOnly && <button className="npc-icon-btn npc-creature-more" aria-label="Creature actions" title="Change, remove" aria-haspopup="menu"
             onMouseDown={e => e.stopPropagation()}
-            onClick={e => { const r = e.currentTarget.getBoundingClientRect(); c.setMenu(c.menu ? null : { x: r.left, y: r.bottom + 4 }) }}><Icon name="ellipsis" /></button>
+            onClick={e => { const r = e.currentTarget.getBoundingClientRect(); c.setMenu(c.menu ? null : { x: r.left, y: r.bottom + 4 }) }}><Icon name="ellipsis" /></button>}
         </>}
     </div>
   )
@@ -238,9 +242,9 @@ export function CreatureBlock({ c, hidden }: { c: CreatureControls; hidden?: boo
   }
   const actions = info && <>
     <span className="sb-header-home" title={SOURCE_TITLE[info.source]}>{info.source === 'own' ? 'Own' : 'Linked'}</span>
-    <button className="sb-icon-btn npc-creature-edit" aria-label={editing ? 'Done' : 'Edit'} aria-pressed={editing} onClick={() => void c.toggleEdit()}
+    {!c.viewOnly && <button className="sb-icon-btn npc-creature-edit" aria-label={editing ? 'Done' : 'Edit'} aria-pressed={editing} onClick={() => void c.toggleEdit()}
       title={editing ? 'Done editing (e)' : info.source === 'own' ? 'Edit (e)' : `Edit (e); makes it ${c.npc.name || 'this NPC'}'s own copy first`}>
-      <Icon name="pencil" /></button>
+      <Icon name="pencil" /></button>}
   </>
   return <>
     {!hidden && c.picking && <CreaturePicker current={info?.ref} onPick={c.pick} onNew={c.makeNew} onClose={() => c.setPicking(false)} />}
@@ -250,7 +254,7 @@ export function CreatureBlock({ c, hidden }: { c: CreatureControls; hidden?: boo
           {editing
             ? copy ? <div className="record-entry-editor"><EntryEditor key={copy.id} draft={copy} art={record?.art} onArtChange={record ? setArt : undefined} /></div>
               : <div className="record-empty">Loading…</div>
-            : m ? <MonsterStatblock value={m} art={info.art} onArtChange={info.source === 'own' ? setArt : undefined} />
+            : m ? <MonsterStatblock value={m} art={info.art} onArtChange={info.source === 'own' && !c.viewOnly ? setArt : undefined} />
             : <div className="record-empty">{m === null ? 'Its creature is gone' : 'Loading…'}</div>}
         </RecordHeaderContext.Provider>
       </div>

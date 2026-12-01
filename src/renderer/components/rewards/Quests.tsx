@@ -17,6 +17,7 @@ import { TreasureSection } from '../treasure/TreasureSection'
 import { createQuest, useLiveRecord } from '../treasure/treasure-data'
 import { useFrames } from '../../hooks/use-story'
 import { askGrant } from '../treasure/grant'
+import { useViewOnly } from '../shared/view-only'
 
 const small = { fontSize: 'var(--font-size-xs)' }
 const KINDS = Object.keys(QUEST_KIND_LABELS) as QuestKind[]
@@ -69,6 +70,8 @@ function QuestRow({ quest, level, partySize, showEvent, naming }: { quest: Quest
   // A new quest's name is typed at once.
   useEffect(() => { if (naming) { name.current?.focus(); name.current?.select() } }, [naming])
   const rewards = treasures.filter(t => t.questId === q.id).length
+  // On Home: Done (play) and what it is; no inputs or remove.
+  const viewOnly = useViewOnly()
   const kindTitle: Record<QuestKind, string> = {
     minor: 'One monster of its level, shared by the party (DMG p. 122, RC p. 294)',
     moderate: 'Half a monster of its level to each PC: the RC\'s weightier minor quest (RC p. 295)',
@@ -83,17 +86,21 @@ function QuestRow({ quest, level, partySize, showEvent, naming }: { quest: Quest
             if (done && await askGrant({ questId: q.id }, `Grant the reward: ${q.name || 'the quest'}`) === 'cancel') return
             update({ done: done || undefined })
           }} />
-        <input ref={name} className="ghost quest-name" value={q.name} onChange={e => update({ name: e.target.value })} placeholder="Quest" aria-label="Quest name" style={{ ...small, flex: 1, minWidth: 0, fontWeight: 600 }}
-          onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); e.currentTarget.blur() } }} />
+        {viewOnly
+          ? <span className="quest-name" style={{ ...small, flex: 1, minWidth: 0, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{q.name || 'Quest'}</span>
+          : <input ref={name} className="ghost quest-name" value={q.name} onChange={e => update({ name: e.target.value })} placeholder="Quest" aria-label="Quest name" style={{ ...small, flex: 1, minWidth: 0, fontWeight: 600 }}
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); e.currentTarget.blur() } }} />}
         {showEvent && <QuestEvent eventId={q.eventId} />}
-        <select className="ghost" value={q.kind} onChange={e => update({ kind: e.target.value as QuestKind })} aria-label="Quest kind" title={kindTitle[q.kind]} style={small}>
+        {viewOnly
+          ? <span style={{ ...small, color: 'var(--muted)', whiteSpace: 'nowrap' }} title={kindTitle[q.kind]}>{QUEST_KIND_LABELS[q.kind]} ({xpEach(q.kind, level, partySize)} XP each)</span>
+          : <select className="ghost" value={q.kind} onChange={e => update({ kind: e.target.value as QuestKind })} aria-label="Quest kind" title={kindTitle[q.kind]} style={small}>
           {KINDS.map(k => <option key={k} value={k} title={kindTitle[k]}>{QUEST_KIND_LABELS[k]} ({xpEach(k, level, partySize)} XP each)</option>)}
-        </select>
+        </select>}
         <button className="btn btn-sm" onClick={() => setOpen(o => !o)} aria-expanded={open} title="The treasure this quest rewards">
           Reward{rewards ? ` (${rewards})` : ''}
         </button>
-        <button onClick={() => void window.api.entity.delete('quest', q.id)} title="Remove this quest" aria-label="Remove this quest"
-          style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', display: 'inline-flex' }}><Icon name="x" /></button>
+        {!viewOnly && <button onClick={() => void window.api.entity.delete('quest', q.id)} title="Remove this quest" aria-label="Remove this quest"
+          style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', display: 'inline-flex' }}><Icon name="x" /></button>}
       </div>
       {open && <div style={{ paddingLeft: 'var(--space-4)' }}><TreasureSection place={{ questId: q.id }} level={level} encounterStyle /></div>}
     </div>

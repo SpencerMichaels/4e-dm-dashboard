@@ -26,6 +26,7 @@ import { PlaceName } from '../entities/place-ref'
 import { placeLabel } from '@common/location-map'
 import { ATTITUDE_TITLE, AttitudePill, attitudeMenu } from './npc-attitude'
 import { CreatureBlock, CreatureFact, useCreatureControls } from './NpcCreature'
+import { OpenPageButton, useViewOnly } from '../shared/view-only'
 import '../creature/statblock.css'
 import './npc.css'
 
@@ -55,6 +56,8 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
   const [npc, save] = useLiveRecord(stored, 'npc')
   // A host showing it as itself (the dashboard's Notes): its controls first among the title bar's icons.
   const host = useRecordHeader()
+  // On Home (shared/view-only.tsx): the stage and the reveal (play), no editing controls; its page by the arrow.
+  const viewOnly = useViewOnly()
   const place = useAdventureStore(s => npc.locationId ? s.locations.find(l => l.id === npc.locationId) : undefined)
   const locations = useAdventureStore(s => s.locations)
   const open = useOpenEntity()
@@ -70,16 +73,17 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
   return <NoRecordHeader>
     <div className={`stat-block-4e npc-pane${npc.dead ? ' dead' : ''}`} data-id={npc.id}>
       <div className="sb-header" style={{ gap: 6 }}>
-        <InPlaceText className="sb-name npc-pane-name" value={npc.name} label="Name" title="Double click to rename" placeholder="Unnamed" style={{ flex: '0 1 auto', minWidth: 0 }}
+        <InPlaceText className="sb-name npc-pane-name" value={npc.name} label="Name" title={viewOnly ? `${npc.name || 'Unnamed'} (double click to rename)` : 'Double click to rename'} placeholder="Unnamed" style={{ flex: '0 1 auto', minWidth: 0 }}
           autoEdit={autoRename} onEditEnd={onRenameEnd} onCommit={name => { if (name) save({ name }) }} />
         <span className="sb-header-actions" style={{ marginLeft: 2, marginRight: hiddenAs(npc) ? 0 : undefined }}>
           {host}
           {onPopout && <PopoutButton onClick={onPopout} />}
+          {viewOnly && <OpenPageButton view={{ type: 'npcs', id: npc.id }} title="Open it on the NPCs page" className="npc-pane-page" />}
           {/* On the focused dashboard tab's stage (theater inserts, @common/play-player), named as players know it; again takes it off. */}
           <button className="sb-icon-btn npc-pane-show" aria-pressed={onStage} aria-label={onStage ? 'Take off stage' : 'Put on stage'} title={onStage ? 'On stage (click: take off)' : 'Put on stage'}
             onClick={() => void window.api.play.player({ kind: 'stage', who: `npc:${npc.id}` }, focused?.id)}><Icon name="monitor" /></button>
-          <button className="sb-icon-btn npc-pane-dead" aria-pressed={!!npc.dead} aria-label="Dead" title={deadTitle}
-            onClick={() => save({ dead: npc.dead ? undefined : true })}><Icon name="skull" /></button>
+          {!viewOnly && <button className="sb-icon-btn npc-pane-dead" aria-pressed={!!npc.dead} aria-label="Dead" title={deadTitle}
+            onClick={() => save({ dead: npc.dead ? undefined : true })}><Icon name="skull" /></button>}
           {onDelete && <button className="sb-icon-btn npc-pane-delete" aria-label="Delete NPC" title="Delete NPC (Del)" onClick={onDelete}><Icon name="trash" /></button>}
           {/* Last, so having a known-as name moves no other icon. Revealed everywhere at once (every combat too: main follows the record). */}
           <RevealButton of={npc} className="sb-icon-btn npc-pane-reveal" onToggle={revealed => save({ nameRevealed: revealed || undefined })} />
@@ -103,18 +107,20 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
           </div>
           <div className="npc-pane-fact">
             <span className="npc-pane-fact-icon" title={ATTITUDE_TITLE}><Icon name="handshake" label="Attitude" /></span>
-            <button className={`ghost npc-attitude-btn${npc.attitude ? '' : ' unset'}`} aria-haspopup="menu" title={ATTITUDE_TITLE}
+            {viewOnly
+              ? <span className="npc-attitude-shown" title={ATTITUDE_TITLE} style={npc.attitude ? undefined : { color: 'var(--muted)' }}>{npc.attitude ? <AttitudePill attitude={npc.attitude} /> : 'Not set'}</span>
+              : <button className={`ghost npc-attitude-btn${npc.attitude ? '' : ' unset'}`} aria-haspopup="menu" title={ATTITUDE_TITLE}
               onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4 }) }}>
               {npc.attitude ? <AttitudePill attitude={npc.attitude} /> : 'Not set'}
-            </button>
+            </button>}
           </div>
           <div className="npc-pane-fact">
             <span className="npc-pane-fact-icon" title="Where they usually are"><Icon name="map-pin" label="Place" /></span>
             {place
               ? <a href="#" className="npc-pane-place" title={`Open ${placeLabel(place, locations)}`} onClick={e => { e.preventDefault(); open('location', place.id) }}><PlaceName place={place} /></a>
               : <span className="npc-pane-place none">No place</span>}
-            <button className="npc-icon-btn npc-pane-place-pick" aria-pressed={picking} aria-label="Change place" title="Change place"
-              onClick={() => { creature.setPicking(false); setPicking(p => !p) }}><Icon name="pencil" /></button>
+            {!viewOnly && <button className="npc-icon-btn npc-pane-place-pick" aria-pressed={picking} aria-label="Change place" title="Change place"
+              onClick={() => { creature.setPicking(false); setPicking(p => !p) }}><Icon name="pencil" /></button>}
           </div>
           <CreatureFact c={creature} />
         </div>

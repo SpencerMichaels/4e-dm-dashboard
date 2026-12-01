@@ -17,6 +17,7 @@ import { Menu, type MenuItem } from '../adventure/location-menus'
 import { Party } from './party'
 import { CastPanel, EventsPanel, InWindowContext, NearbyPanel, NoteWindowBody, PANEL_TITLES, PlacePanel, PlayerPanel, movePcsItems, useNoteName, useTabMap } from './panels'
 import { moveGroup } from './play-actions'
+import { ViewOnlyContext } from '../shared/view-only'
 import '../creature/statblock.css'
 import '../adventure/location-map.css'
 import '../story/story.css'
@@ -30,7 +31,8 @@ export function PlayPopouts() {
   const popped = usePlayStore(s => s.popped)
   const notes = usePlayStore(s => s.noteWindows)
   const close = (id: PopoutId) => usePlayStore.getState().unpop(id)
-  return <>
+  // Home's windows are for viewing too (shared/view-only.tsx).
+  return <ViewOnlyContext.Provider value>
     {PANELS.filter(id => popped[id]).map(id => <PanelWindow key={id} id={id} onClosed={() => close(id)} />)}
     {popped.party && (
       <PoppedPane popKey="play-party" title="Party" className="play-window" width={720} height={420} onClosed={() => close('party')}>
@@ -39,7 +41,7 @@ export function PlayPopouts() {
     )}
     {popped.map && <MapWindow onClosed={() => close('map')} />}
     {notes.map(n => <NoteWindow key={`${n.kind}:${n.id}`} entry={n} />)}
-  </>
+  </ViewOnlyContext.Provider>
 }
 
 function PanelWindow({ id, onClosed }: { id: PanelId; onClosed: () => void }) {

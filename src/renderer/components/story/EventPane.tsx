@@ -32,6 +32,7 @@ import { QuestSection } from '../rewards/Quests'
 import { SectionHeader } from '../adventure/location-rows'
 import { PlacePicker } from '../adventure/place-picker'
 import { typingIn } from './story-page'
+import { OpenPageButton, useViewOnly } from '../shared/view-only'
 
 export function Fact({ kind, icon, label, children }: { kind: string; icon: string; label: string; children: React.ReactNode }) {
   return (
@@ -65,6 +66,8 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
   const [ev, save] = useLiveRecord(stored, 'event')
   // A host showing it as itself (the dashboard's Notes): its controls first among the title bar's icons.
   const host = useRecordHeader()
+  // On Home (shared/view-only.tsx): no editing controls, its page by the arrow; its Part in the tooltips.
+  const viewOnly = useViewOnly()
   const story = useStory()
   const locations = useAdventureStore(s => s.locations)
   const npcs = useAdventureStore(s => s.npcs)
@@ -96,28 +99,32 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
   const after = links.filter(l => l.b === ev.id && live(l, l.a))
   const leads = links.filter(l => l.a === ev.id && live(l, l.b))
   const showWhen = !!ev.when?.trim() || !!editWhen
-  const contextMenu = (e: React.MouseEvent) => { if ((e.target as HTMLElement).closest('a, button, [contenteditable]')) return; e.preventDefault(); onMenu(e.clientX, e.clientY) }
+  // Its Part, said in the tooltips on Home (the title bar keeps one line there).
+  const partText = part && !isOneShot(story) ? partTitle(part) : !part ? 'In no Part' : undefined
+  const contextMenu = (e: React.MouseEvent) => { if (viewOnly) return; if ((e.target as HTMLElement).closest('a, button, [contenteditable]')) return; e.preventDefault(); onMenu(e.clientX, e.clientY) }
   return <NoRecordHeader>
     <div className="stat-block-4e location-summary story-event-pane" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
       <div className="sb-header" style={{ gap: 6 }} onContextMenu={contextMenu}>
         <InPlaceText className="sb-name story-event-number" value={ev.number} shown={ev.number || '·'} ghost="·" label="Number" title="Double click to change its number"
           style={{ flex: 'none', minWidth: 0 }} onCommit={number => save({ number })} />
-        <LevelMark on="event" id={ev.id} mark={ev.levelMark} inEffect={story.levels.levelOf('event', ev.id).level} where="pane" className="story-event-mark" />
-        <InPlaceText className="sb-name story-event-name" value={ev.name} label="Name" title="Double click to rename" placeholder="Unnamed event"
+        {!viewOnly && <LevelMark on="event" id={ev.id} mark={ev.levelMark} inEffect={story.levels.levelOf('event', ev.id).level} where="pane" className="story-event-mark" />}
+        <InPlaceText className="sb-name story-event-name" value={ev.name} label="Name" placeholder="Unnamed event"
+          title={viewOnly ? `${ev.name || 'Unnamed event'}${partText ? ` · ${partText}` : ''} (double click to rename)` : 'Double click to rename'}
           style={{ flex: '0 1 auto', minWidth: 0 }} onCommit={name => { if (name) save({ name }) }} />
         <span className="sb-header-actions" style={{ marginLeft: 2 }}>
           {host}
           {onPopout && <PopoutButton onClick={onPopout} />}
-          <button className="sb-icon-btn story-event-more" aria-label="More" aria-haspopup="menu" title="Connect, When, level mark, banner, move, delete"
-            onMouseDown={e => e.stopPropagation()} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.left, r.bottom + 4) }}><Icon name="ellipsis" /></button>
+          {viewOnly && <OpenPageButton view={{ type: 'story', eventId: ev.id }} title="Open it on the Story page" className="story-event-page" />}
+          {!viewOnly && <button className="sb-icon-btn story-event-more" aria-label="More" aria-haspopup="menu" title="Connect, When, level mark, banner, move, delete"
+            onMouseDown={e => e.stopPropagation()} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.left, r.bottom + 4) }}><Icon name="ellipsis" /></button>}
           <button className="sb-icon-btn story-event-done" aria-pressed={!!ev.done} aria-label={ev.done ? 'Done' : 'Not done'}
             title={ev.done ? 'Done (click to undo)' : 'Not done yet (click when it has happened)'} onClick={() => save({ done: ev.done ? undefined : true })}>
             <Icon name={ev.done ? 'circle-check' : 'circle'} /></button>
         </span>
         <span className="story-event-part" style={{ marginLeft: 'auto', whiteSpace: 'nowrap', fontWeight: 'normal', fontSize: 'var(--font-size-xs)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
-          {part && !isOneShot(story) && <span title={partTitle(part)}>{partLabel(part)} · </span>}
-          {!part && <span title="In no Part">No part · </span>}
-          <LevelChip level={story.levels.levelOf('event', ev.id)} inPart={part?.part.id} />
+          {!viewOnly && part && !isOneShot(story) && <span title={partTitle(part)}>{partLabel(part)} · </span>}
+          {!viewOnly && !part && <span title="In no Part">No part · </span>}
+          <LevelChip level={story.levels.levelOf('event', ev.id)} inPart={part?.part.id} short={viewOnly} about={viewOnly ? partText : undefined} />
         </span>
       </div>
       {art && <div className="location-summary-art" style={{ backgroundImage: `url("${art}")` }} title="Its banner: the Player window's background in its fight" />}
@@ -133,15 +140,15 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
       <div className="location-facts-lines">
         <Fact kind="where" icon="map-pin" label="Where it happens">
           {where.length
-            ? <WherePlaces ids={where} onRemove={removeWhere} />
+            ? <WherePlaces ids={where} onRemove={viewOnly ? undefined : removeWhere} />
             : <span className="story-where-none" style={{ color: 'var(--muted)' }}>Not set</span>}
-          <button className="fact-icon-btn story-where-add" aria-pressed={pickingWhere} aria-label="Add a place" title="Add a place where it happens"
-            onClick={() => setPickingWhere(p => !p)} style={{ marginLeft: 4 }}><Icon name="plus" /></button>
+          {!viewOnly && <button className="fact-icon-btn story-where-add" aria-pressed={pickingWhere} aria-label="Add a place" title="Add a place where it happens"
+            onClick={() => setPickingWhere(p => !p)} style={{ marginLeft: 4 }}><Icon name="plus" /></button>}
         </Fact>
         {people.length > 0 && <Fact kind="npcs" icon="user" label="NPCs its notes link">
           <Chips kind="npc" ids={people} name={id => npcs.find(n => n.id === id)?.name ?? ''} /></Fact>}
-        {after.length > 0 && <Fact kind="after" icon="arrow-left" label="Comes after"><EventLinks links={after} end="a" here={ev} onGo={onGo} /></Fact>}
-        {leads.length > 0 && <Fact kind="leads" icon="arrow-right" label="Leads to"><EventLinks links={leads} end="b" here={ev} onGo={onGo} /></Fact>}
+        {after.length > 0 && <Fact kind="after" icon="arrow-left" label="Comes after"><EventLinks links={after} end="a" here={ev} onGo={onGo} viewOnly={viewOnly} /></Fact>}
+        {leads.length > 0 && <Fact kind="leads" icon="arrow-right" label="Leads to"><EventLinks links={leads} end="b" here={ev} onGo={onGo} viewOnly={viewOnly} /></Fact>}
         {traps.length > 0 && <Fact kind="traps" icon="bomb" label="Traps (they join its encounter's combat, hidden)">{traps.map(t => t.name).join(', ')}</Fact>}
       </div>
     </div>
@@ -153,8 +160,8 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
     <div className="stat-block-4e story-event-quests" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
       <QuestSection eventId={ev.id} header={add => (
         <SectionHeader title="Quests">
-          <button className="sb-icon-btn location-section-add story-add-quest" style={{ marginLeft: 'auto' }} aria-label="New quest"
-            title="A story award: a quest on this event, at its level (DMG p. 122)" onClick={add}><Icon name="plus" /></button>
+          {!viewOnly && <button className="sb-icon-btn location-section-add story-add-quest" style={{ marginLeft: 'auto' }} aria-label="New quest"
+            title="A story award: a quest on this event, at its level (DMG p. 122)" onClick={add}><Icon name="plus" /></button>}
         </SectionHeader>
       )} />
     </div>
@@ -170,7 +177,7 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
  * × parts them, no commas);
  * Delete with a place focused removes it too.
  */
-function WherePlaces({ ids, onRemove }: { ids: string[]; onRemove: (id: string) => void }) {
+function WherePlaces({ ids, onRemove }: { ids: string[]; onRemove?: (id: string) => void }) {
   const locations = useAdventureStore(s => s.locations)
   const kind = entityKind('location')
   if (!kind) return null
@@ -179,9 +186,9 @@ function WherePlaces({ ids, onRemove }: { ids: string[]; onRemove: (id: string) 
     const label = l ? placeLabel(l, locations) : 'it'
     return (
       <span key={id} className="story-where-place" data-id={id} style={{ display: 'inline-flex', alignItems: 'center', marginRight: i < ids.length - 1 ? 6 : 0 }}
-        onKeyDown={e => { if ((e.key === 'Delete' || e.key === 'Backspace') && (e.target as HTMLElement).tagName === 'A') { e.preventDefault(); e.stopPropagation(); onRemove(id) } }}>
+        onKeyDown={e => { if (onRemove && (e.key === 'Delete' || e.key === 'Backspace') && (e.target as HTMLElement).tagName === 'A') { e.preventDefault(); e.stopPropagation(); onRemove(id) } }}>
         <EntityChip kind={kind} id={id} label={l?.name ?? ''} editable={() => false} />
-        <button className="fact-icon-btn story-where-remove" aria-label={`Remove ${label}`} title={`Remove ${label} (Del)`} onClick={() => onRemove(id)}><Icon name="x" /></button>
+        {onRemove && <button className="fact-icon-btn story-where-remove" aria-label={`Remove ${label}`} title={`Remove ${label} (Del)`} onClick={() => onRemove(id)}><Icon name="x" /></button>}
       </span>
     )
   })}</>
@@ -191,7 +198,7 @@ function WherePlaces({ ids, onRemove }: { ids: string[]; onRemove: (id: string) 
  * The events a link list reaches (`end`: the link's other end), each a link selecting it, "Part 3 · " before one in
  * another Part, its label after it (double click to change). A right click: Label…, Remove.
  */
-function EventLinks({ links, end, here, onGo }: { links: EventLink[]; end: 'a' | 'b'; here: StoryEvent; onGo: (id: string) => void }) {
+function EventLinks({ links, end, here, onGo, viewOnly }: { links: EventLink[]; end: 'a' | 'b'; here: StoryEvent; onGo: (id: string) => void; viewOnly?: boolean }) {
   const events = useAdventureStore(s => s.events)
   const story = useStory()
   const [menu, setMenu] = useState<{ id: string; x: number; y: number } | null>(null)
@@ -203,7 +210,7 @@ function EventLinks({ links, end, here, onGo }: { links: EventLink[]; end: 'a' |
       const p = other.partId !== here.partId ? story.byId(other.partId) : undefined
       return (
         <span key={l.id} className="story-event-link" data-id={other.id}
-          onContextMenu={e => { e.preventDefault(); setMenu({ id: l.id, x: e.clientX, y: e.clientY }) }}>
+          onContextMenu={e => { if (viewOnly) return; e.preventDefault(); setMenu({ id: l.id, x: e.clientX, y: e.clientY }) }}>
           <a href="#" className="story-event-go" title={`Show ${eventLabel(other)}`} onClick={e => { e.preventDefault(); onGo(other.id) }}>
             {p ? `${partLabel(p)} · ` : ''}{eventLabel(other)}
           </a>

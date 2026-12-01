@@ -11,6 +11,7 @@ import { slotMismatch } from '@common/rules/rewards-overview'
 import { placeLabel } from '@common/location-map'
 import { WarningIcon } from '../adventure/level-warnings'
 import { deleteTreasure, gp, slotMismatchText, useLiveTreasure, usePlaces } from './treasure-data'
+import { useViewOnly } from '../shared/view-only'
 
 const small = { fontSize: 'var(--font-size-xs)' }
 const muted = { ...small, color: 'var(--muted)', whiteSpace: 'nowrap' as const }
@@ -26,6 +27,8 @@ export function TreasureRow({ treasure, facts, showPlace = true, slots, level }:
   level?: number
 }) {
   const [t, update] = useLiveTreasure(treasure)
+  // On Home: whether it was found (play) and what it is; no inputs, pickers or remove.
+  const viewOnly = useViewOnly()
   // A quest's reward is granted when it's done (grant.tsx), so it shows only whether it was; the Part pane's list
   // (where places show) keeps the checkbox, to correct a grant.
   const granted = !!t.questId && !showPlace
@@ -37,7 +40,10 @@ export function TreasureRow({ treasure, facts, showPlace = true, slots, level }:
           {t.found && <Icon name="check" label="Granted" />}</span>
         : <input type="checkbox" checked={!!t.found} onChange={e => update({ found: e.target.checked || undefined })}
           title="The party has found this" aria-label="Found" />}
-      {t.money ? <>
+      {t.money && viewOnly ? <>
+        <span style={{ ...small, flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.money.text || 'Currency'}</span>
+        <span style={muted}>{gp(t.money.gp)}</span>
+      </> : t.money ? <>
         <input className="ghost" value={t.money.text} placeholder="Coins, gems, art objects…" aria-label="Monetary treasure"
           onChange={e => update({ money: { ...t.money!, text: e.target.value } })} style={{ ...small, flex: 1, minWidth: 0 }} />
         <input className="ghost" type="number" min={0} value={t.money.gp} aria-label="Value in gp" title="Value in gp"
@@ -50,11 +56,11 @@ export function TreasureRow({ treasure, facts, showPlace = true, slots, level }:
         <span style={muted}>{facts ? facts.consumable ? `L${facts.level} · ${facts.priceGp != null ? gp(facts.priceGp) : 'no price'}` : `L${facts.level}${facts.rarity ? ' ' + facts.rarity : ''}` : ''}</span>
       </>}
       {mismatch && <WarningIcon icon="triangle-exclamation-point" text={slotMismatchText(t, level!)} />}
-      {slots && level != null && (slots.length > 0 || mismatch) && (!t.slot || mismatch) && <SlotPicker slots={slots} clear={mismatch}
+      {!viewOnly && slots && level != null && (slots.length > 0 || mismatch) && (!t.slot || mismatch) && <SlotPicker slots={slots} clear={mismatch}
         onPick={slot => update(slot ? { slot, slotLevel: level } : { slot: undefined, slotLevel: undefined })} />}
-      {showPlace && <PlacePicker treasure={t} onChange={update} />}
-      <button onClick={() => void deleteTreasure(t.id)} title="Remove this treasure" aria-label="Remove this treasure"
-        style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', display: 'inline-flex' }}><Icon name="x" /></button>
+      {!viewOnly && showPlace && <PlacePicker treasure={t} onChange={update} />}
+      {!viewOnly && <button onClick={() => void deleteTreasure(t.id)} title="Remove this treasure" aria-label="Remove this treasure"
+        style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', display: 'inline-flex' }}><Icon name="x" /></button>}
     </div>
   )
 }

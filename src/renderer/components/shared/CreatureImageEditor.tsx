@@ -4,6 +4,7 @@ import { TokenCropOverlay, type CropRegion } from './TokenCropOverlay'
 import { useRecordHome } from './record-home'
 import { Icon } from './Icon'
 import type { Facing } from '@common/types'
+import { useViewOnly } from './view-only'
 
 interface Props {
   imageId?: string
@@ -21,6 +22,8 @@ export function CreatureImageEditor({ imageId, tokenImageId, tokenCrop, onImageC
   const tokenUrl = useImage(tokenImageId)
   const [cropping, setCropping] = useState(false)
   const home = useRecordHome()
+  // On Home (view-only.tsx): the portrait and its token as they are, nothing to click.
+  const viewOnly = useViewOnly()
 
   const handleUpload = useCallback(async () => {
     const newImageId = await window.api.image.importDialog(home)
@@ -35,6 +38,18 @@ export function CreatureImageEditor({ imageId, tokenImageId, tokenCrop, onImageC
     onTokenChange(newTokenId, crop)
   }, [onTokenChange, home])
 
+  if (viewOnly) return (
+    <div className="image-view-only" style={{ position: 'relative', width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      {imageUrl
+        ? <img src={imageUrl} alt="Portrait" style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain', display: 'block' }} />
+        : <div style={{ color: 'var(--muted)', fontSize: 11, fontStyle: 'italic' }}>No image</div>}
+      {imageUrl && tokenUrl && (
+        <div title="Token" style={{ position: 'absolute', bottom: 6, right: 6, width: 48, height: 48, borderRadius: '50%', border: '2px solid var(--border)', overflow: 'hidden', background: 'var(--surface-raised)', boxShadow: 'var(--shadow-sm)' }}>
+          <img src={tokenUrl} style={{ width: '100%', height: '100%', objectFit: 'cover' }} alt="Token" />
+        </div>
+      )}
+    </div>
+  )
   return (
     <div style={{ position: 'relative', width: '100%', height: '100%', display: 'flex' }}>
       {cropping && imageUrl ? (

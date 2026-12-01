@@ -24,6 +24,7 @@ import { challengeKey, useChallenge, useChallengeFacts } from '../challenge/chal
 import { askGrantEncounter } from '../treasure/grant'
 import { missingName } from '../shared/missing'
 import { useEncounterName } from './encounter-name'
+import { useViewOnly } from '../shared/view-only'
 
 const small = { fontSize: 'var(--font-size-xs)' }
 const now = () => new Date().toISOString()
@@ -115,6 +116,8 @@ export function StandaloneChallenge({ encounter }: { encounter: Encounter }) {
   const c = useChallenge(row)
   const record = useAdventureStore(s => row.challengeId ? s.challenges.find(r => r.id === row.challengeId) : undefined)
   const [editing, setEditing] = useState(false)
+  // On Home: the counter and Done (play), no Edit.
+  const viewOnly = useViewOnly()
   const frames = useFrames()
   const level = challengeLevel(row, c, frames.runLevel(e))
   const nameOf = useEncounterName()
@@ -140,7 +143,7 @@ export function StandaloneChallenge({ encounter }: { encounter: Encounter }) {
           Done
         </label>
         <span style={{ flex: 1 }} />
-        {record && <button className="btn btn-sm" aria-pressed={editing} onClick={() => setEditing(!editing)} title="Edit this adventure's skill challenge here">{editing ? 'Done editing' : 'Edit'}</button>}
+        {record && !viewOnly && <button className="btn btn-sm" aria-pressed={editing} onClick={() => setEditing(!editing)} title="Edit this adventure's skill challenge here">{editing ? 'Done editing' : 'Edit'}</button>}
       </div>
     </div>
   )

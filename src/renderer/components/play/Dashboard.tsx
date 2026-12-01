@@ -21,6 +21,7 @@ import { Icon } from '../shared/Icon'
 import { tabName } from '@common/play'
 import { sideOf, type StageSide, type StageWho } from '@common/play-player'
 import { CastPanel, EventsPanel, NearbyPanel, NotesPanel, PlacePanel, PlayerPanel, handledHere } from './panels'
+import { ViewOnlyContext } from '../shared/view-only'
 import '../creature/statblock.css'
 import '../adventure/location-map.css'
 import '../story/story.css'
@@ -98,6 +99,8 @@ export function Dashboard() {
           <button className="btn btn-sm play-party" title="The party, in its own window (p)" onClick={() => play().pop('party')}><Icon name="users" /> Party</button>
         </span>
       </div>
+      {/* Home is for viewing: its panes show no editing controls, each its page by one arrow (shared/view-only.tsx). */}
+      <ViewOnlyContext.Provider value>
       <div className="play-grid">
         <div className="play-slot" style={{ gridArea: 'place' }}><PlacePanel tab={tab} /></div>
         <div className="play-slot" style={{ gridArea: 'notes' }}><NotesPanel tab={tab} /></div>
@@ -108,6 +111,7 @@ export function Dashboard() {
           <div className="play-slot play-slot-cast"><CastPanel tab={tab} /></div>
         </div>
       </div>
+      </ViewOnlyContext.Provider>
     </div>
   )
 }

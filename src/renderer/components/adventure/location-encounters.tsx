@@ -25,6 +25,7 @@ import { InPlaceText } from '../shared/InPlaceText'
 import { encounterName, ownName, useEncounterHolders } from './encounter-name'
 import { ListHeader, ListRow, PlainNumber, RowCells, RowName, kindCell, mutedCell, totalCell } from './encounter-rows'
 import { encounterRowName } from '@common/npcs'
+import { useViewOnly } from '../shared/view-only'
 
 const cap = (s: string) => s ? s[0].toUpperCase() + s.slice(1) : s
 
@@ -124,6 +125,8 @@ export function EncounterSection({ location, event, editing, collapsed, onToggle
   const frames = useFrames()
   const setView = useUiStore(s => s.setView)
   const startHere = useContext(StartCombatContext)
+  // On Home: Start combat (play), no builder pencil (the pane's page is one arrow away).
+  const viewOnly = useViewOnly()
   const xp = useEncounterXp()
   const holders = useEncounterHolders()
   // Its own name, double click to rename (cleared, it is called after the location or event again); unnamed, what it is, muted.
@@ -160,8 +163,8 @@ export function EncounterSection({ location, event, editing, collapsed, onToggle
     <div className="stat-block-4e location-encounter encounter-summary">
       {header(alone ? 'Skill challenge' : 'Encounter', (
         <span className="sb-header-actions" onClick={ev => ev.stopPropagation()}>
-          <button className="sb-icon-btn location-encounter-open" onClick={() => setView({ type: 'encounter', encounterId: e.id })} aria-label="Edit in the encounter builder"
-            title="Edit it in the encounter builder (creatures, traps, skill challenges, treasure)"><Icon name="pencil" /></button>
+          {!viewOnly && <button className="sb-icon-btn location-encounter-open" onClick={() => setView({ type: 'encounter', encounterId: e.id })} aria-label="Edit in the encounter builder"
+            title="Edit it in the encounter builder (creatures, traps, skill challenges, treasure)"><Icon name="pencil" /></button>}
           {(e.creatures.length > 0 || (e.traps ?? []).length > 0) && <button className="sb-icon-btn location-encounter-start" onClick={() => void start()} aria-label="Start combat"
             title="Start combat with this encounter"><Icon name="play" /></button>}
           {editing && !event && <button className="sb-icon-btn" onClick={() => void detachEncounter(location.id)} aria-label="Unlink the encounter"
@@ -195,6 +198,7 @@ function EncounterRows({ encounter: e, frame, selectedKey, onSelect }: {
   const trapRows = useTrapRows(e.traps ?? [])
   const challengeFacts = useChallengeFacts()
   const missingTrap = useTrapMissing()
+  const viewOnly = useViewOnly()
   const empty = !e.creatures.length && !(e.traps ?? []).length && !(e.challenges ?? []).length
   const row = (key: string, detail: LocationDetail | null, cells: React.ReactNode) => !onSelect ? <RowCells key={key}>{cells}</RowCells> : (
     <ListRow key={key} className="location-encounter-row" selected={selectedKey === key} onSelect={() => onSelect(selectedKey === key || !detail ? null : detail)}>
@@ -204,7 +208,7 @@ function EncounterRows({ encounter: e, frame, selectedKey, onSelect }: {
   return <>
     {!empty && <ListHeader labels={['Name', 'Lvl', 'Role', 'XP', '×', 'Total']} />}
     <div className="striped-rows" style={{ borderTop: empty ? '1px solid var(--sb-separator)' : 'none' }}>
-      {empty && <div className="sb-row" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>Nothing in it yet: build it in the encounter builder (the pencil)</div>}
+      {empty && <div className="sb-row" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>{viewOnly ? 'Nothing in it yet' : 'Nothing in it yet: build it in the encounter builder (the pencil)'}</div>}
       {e.creatures.map((ec, i) => {
         const p = previews?.[i]
         const m = p?.monster

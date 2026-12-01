@@ -164,7 +164,7 @@ app.whenReady().then(async () => {
       const icons = top ? [...top.querySelectorAll('.sb-header-actions > button')].map(b => b.className.split(' ').find(c => c !== 'sb-icon-btn')) : []
       return { titleBars: headers.length, name: top?.querySelector('.story-event-name')?.textContent, icons, top: top ? Math.round(top.getBoundingClientRect().top - notes.getBoundingClientRect().top) : -1 }
     })
-    if (bars.titleBars !== 1 || bars.name !== 'A stranger by the fire' || bars.icons.join() !== 'pane-popout,play-notes-pin,play-notes-pinned,play-notes-back,story-event-more,story-event-done' || bars.top > 2)
+    if (bars.titleBars !== 1 || bars.name !== 'A stranger by the fire' || bars.icons.join() !== 'pane-popout,play-notes-pin,play-notes-pinned,play-notes-back,story-event-page,story-event-done' || bars.top > 2)
       fail('Notes showing an event is not one title bar with its name and the Notes icons first: ' + JSON.stringify(bars))
     await screenshot('out/dashboard-notes-event.png')
     await js(() => document.querySelector('.play-event[data-row="rats"] .play-done').click())
@@ -701,9 +701,85 @@ app.whenReady().then(async () => {
     await js(() => document.querySelector('.play-nearby-row[data-row="inn"] .play-move').click())
     await playerShows(innUrl, 'Tidewatch Inn', 'the inn\'s banner after moving back')
 
+    // ── Home is for viewing: a note shows no editing controls (no ⋯, pickers, adds, image editors, builder pencil,
+    // Dead, attitude or place pickers), one arrow opening its page; text stays editable by double click ──
+    await js(e => window.api.entity.save('event', e), event('mill', '5', 'A miscarriage of justice at the Old Mill', { partId: await js(() => window.api.entity.list('part').then(ps => ps[0].id)), notes: 'The miller hangs at dawn.' }))
+    const homePins = ['event:mill', 'npc:host', 'place:chapel', 'creature:ambush-fight:0', 'pc:vela', 'event:rats']
+    await until(() => !!document.querySelector('.play-notes .play-notes-pinned'), 'the Pinned icon')
+    await js(p => window.api.adventure.update({ play: { pins: p.map(x => { const i = x.indexOf(':'); return { kind: x.slice(0, i), id: x.slice(i + 1) } }) } }), homePins)
+    // Every pin live (the new event reached the renderer) before Alt+N shows them.
+    await js(() => document.querySelector('.play-notes .play-notes-pinned').click())
+    await until(() => document.querySelectorAll('[role="menu"][aria-label="Pinned"] .play-pin-item').length === 6, 'six pins in the Pinned menu')
+    await keyOn('[role="menu"][aria-label="Pinned"] .play-pin-item', 'Escape')
+    await until(() => !document.querySelector('[role="menu"]'), 'the Pinned menu closed')
+    const EDITING = ['.story-event-more', '.story-where-add', '.story-where-remove', '.story-add-quest', '.location-encounter-open', '.level-mark', '.location-part-pick',
+      '.npc-pane-dead', '.npc-attitude-btn', '.npc-pane-place-pick', '.image-facing', '.npc-creature-more', '.npc-creature-edit', '.npc-creature-add', '.location-summary-adds',
+      '[title="Click to upload creature image"]', '[title="Click to crop token"]', '[aria-label="More"]', '[aria-label="Remove this quest"]', '[aria-label="Remove this treasure"]', '.treasure-section .btn']
+    const showPin = async (n, note) => {
+      await press(String(n), { altKey: true, code: 'Digit' + n })
+      await until(n => document.querySelector('.play-notes-body')?.dataset.notes === n, 'pin ' + note, note)
+      await sleep(300)
+    }
+    const backHome = async () => { await nav('Home'); await until(() => !!document.querySelector('.play-dashboard .play-notes'), 'Home again') }
+    for (const [i, note] of homePins.entries()) {
+      await showPin(i + 1, note)
+      const found = await js(sels => sels.filter(s => document.querySelector('.play-notes ' + s)), EDITING)
+      if (found.length) fail(note + ' in Notes shows editing controls: ' + found.join(', '))
+      const arrows = await js(() => document.querySelectorAll('.play-notes .open-page').length)
+      if (arrows !== 1) fail(note + ' in Notes has ' + arrows + ' "Open its page" arrows, not one')
+      // Seen whole, not clipped by its title bar.
+      if (!(await js(() => { const b = document.querySelector('.play-notes .open-page'), r = b.getBoundingClientRect(); return [[r.left + 2, r.top + r.height / 2], [r.right - 2, r.top + r.height / 2]].every(([x, y]) => b.contains(document.elementFromPoint(x, y))) }))) fail(note + '\'s arrow is clipped in its title bar')
+      if (await js(() => Math.round(document.querySelector('.play-notes .sb-header').getBoundingClientRect().height)) > 30) fail(note + '\'s title bar in Notes is more than one line high')
+      await screenshot(`out/dashboard-view-${i + 1}-${note.split(':')[0]}.png`)
+      // A right click on its title bar opens no menu.
+      await mouse('.play-notes .sb-header', 'contextmenu', { button: 2 })
+      await sleep(150)
+      if (await js(() => !!document.querySelector('[role="menu"]'))) fail(note + ': a right click on its title bar opened a menu')
+    }
+    // The rats' encounter: Start combat (play), no builder pencil; the place panel has none either.
+    await showPin(6, 'event:rats')
+    if (!(await js(() => !!document.querySelector('.play-notes .location-encounter-start')))) fail('The rats\' encounter in Notes lacks Start combat')
+    if (await js(() => !!document.querySelector('.play-dashboard .location-encounter-open'))) fail('A builder pencil on Home')
+    // A long name keeps the Notes title bar one line high (truncated, whole in its tooltip), its level chip at the right, at both sizes.
+    for (const [w, h] of [[1366, 768], [1920, 1080]]) {
+      win.setContentSize(w, h)
+      await sleep(400)
+      await showPin(1, 'event:mill')
+      const bar = await js(() => {
+        const h = document.querySelector('.play-notes .sb-header'), name = h.querySelector('.story-event-name')
+        const c = h.querySelector('.level-chip'), p = h.querySelector('.story-event-part')
+        return { height: Math.round(h.getBoundingClientRect().height), name: name.textContent, title: name.title, chip: c?.textContent, chipCut: !c || c.scrollWidth > c.clientWidth + 1 || p.scrollWidth > p.clientWidth + 1, nameCut: name.scrollWidth > name.clientWidth + 1, part: h.querySelector('.story-event-part')?.textContent,
+          icons: [...h.querySelectorAll('.sb-header-actions > button')].every(b => b.getBoundingClientRect().width >= 18) }
+      })
+      if (bar.height > 30 || bar.chipCut || (w === 1366 && !bar.nameCut) || !bar.title.includes('A miscarriage of justice at the Old Mill') || bar.chip !== 'L1' || bar.part !== 'L1' || !bar.icons) fail(`The Notes title bar at ${w}×${h} is not one line with its name and level chip: ` + JSON.stringify(bar))
+      await screenshot(`out/dashboard-notes-long-name-${w}.png`)
+      if (await noScroll()) fail(`The dashboard scrolls at ${w}×${h} with a long event open: ` + await noScroll())
+    }
+    win.setContentSize(1366, 768)
+    await sleep(300)
+    // Each arrow opens its page in the main window.
+    const arrowOpens = async (n, note, check, what) => {
+      await showPin(n, note)
+      await js(() => document.querySelector('.play-notes .open-page').click())
+      await until(check, what)
+      if (await js(() => !!document.querySelector('.play-dashboard'))) fail(note + '\'s arrow left Home showing')
+      await backHome()
+    }
+    await arrowOpens(1, 'event:mill', () => document.querySelector('.story-event-pane .story-event-name')?.textContent === 'A miscarriage of justice at the Old Mill' && !!document.querySelector('.story-event-pane .story-event-more'), 'the Story page on the mill event, with its menu')
+    await arrowOpens(2, 'npc:host', () => document.querySelector('.npc-pane .npc-pane-name')?.textContent === 'Maud Callow' && !!document.querySelector('.npc-pane .npc-pane-dead'), "the NPCs page on Maud, with Dead")
+    await arrowOpens(3, 'place:chapel', () => document.querySelector('.location-summary-name')?.textContent === 'Old Chapel' && !document.querySelector('.play-dashboard'), 'the Locations page with the chapel selected')
+    await arrowOpens(4, 'creature:ambush-fight:0', () => document.querySelector('.encounter-name')?.textContent.includes('Knifers'), 'the encounter builder on the knifers')
+    await arrowOpens(5, 'pc:vela', () => document.querySelector('.pc-row[aria-selected="true"]')?.textContent.includes('Vela'), 'the PCs page with Vela selected')
+    // Double click still edits text on Home (the DM's quick correction): the place's notes become editable; Esc puts them back.
+    await mouse('.play-place .play-place-notes', 'dblclick')
+    await until(() => !!document.querySelector('.play-place .play-place-notes.editing .ProseMirror[contenteditable="true"]'), 'the place\'s notes editable by double click on Home')
+    await keyOn('.play-place .play-place-notes .ProseMirror', 'Escape')
+    await until(() => !document.querySelector('.play-place .play-place-notes.editing'), 'the notes editor closed')
+    await js(() => window.api.adventure.update({ play: { pins: [] } }))
+
     const confirms = await js(() => window.__confirms)
     if (confirms.length) fail('Unexpected confirms: ' + confirms.join(' | '))
-    console.log('DASHBOARD_SMOKE_OK: pinned notes shared by the tabs (the pin, the Pinned menu with recently viewed, Delete unpinning, Alt+1-9), two notes popped out into windows staying on them while Notes shows a third, surviving another page (out/dashboard-pins.png, out/dashboard-note-window.png), the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, two sides facing each other, Stage left / right, a drag across the middle, six fanning out, entering already facing their way, turning to leave, a hidden name plate then revealed, a drag reordering, clicks on its portraits (speak, Shift+click off, double click opening in Notes, a drag never a click), combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc; each note shown as Notes itself, one title bar with the Notes icons first: out/dashboard-notes-event.png, out/dashboard-notes-pc.png, out/dashboard-notes-creature.png), Done and reveal undone by Ctrl+Z, Cast rows opening in Notes (no icons on them, why at the right, Mentioned only from the event open in Notes or a pulled event, a long name whole; an added NPC removed by its menu and by Del; the reveal from a stage portrait\'s menu: out/dashboard-portrait-menu.png, out/dashboard-cast-long-name.png), a pulled event from the quick search, a place opened for reference, no scrolling at 1366×768 and 1920×1080, a panel popped out, the Party and Map windows; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
+    console.log('DASHBOARD_SMOKE_OK: pinned notes shared by the tabs (the pin, the Pinned menu with recently viewed, Delete unpinning, Alt+1-9), two notes popped out into windows staying on them while Notes shows a third, surviving another page (out/dashboard-pins.png, out/dashboard-note-window.png), the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, two sides facing each other, Stage left / right, a drag across the middle, six fanning out, entering already facing their way, turning to leave, a hidden name plate then revealed, a drag reordering, clicks on its portraits (speak, Shift+click off, double click opening in Notes, a drag never a click), combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc; each note shown as Notes itself, one title bar with the Notes icons first: out/dashboard-notes-event.png, out/dashboard-notes-pc.png, out/dashboard-notes-creature.png), Done and reveal undone by Ctrl+Z, Cast rows opening in Notes (no icons on them, why at the right, Mentioned only from the event open in Notes or a pulled event, a long name whole; an added NPC removed by its menu and by Del; the reveal from a stage portrait\'s menu: out/dashboard-portrait-menu.png, out/dashboard-cast-long-name.png), a pulled event from the quick search, a place opened for reference, Home for viewing (no editing controls in Notes for an event, an NPC, a place, a creature or a PC; one arrow each opening its page; a long event name keeping the Notes title bar one line: out/dashboard-notes-long-name-1366.png, out/dashboard-notes-long-name-1920.png; double click still editing the place\'s notes), no scrolling at 1366×768 and 1920×1080, a panel popped out, the Party and Map windows; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
     clearTimeout(timeout)
     finish(0)
   } catch (e) {

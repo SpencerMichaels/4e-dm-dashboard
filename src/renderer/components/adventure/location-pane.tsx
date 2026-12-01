@@ -51,6 +51,7 @@ import { EventsHere, useEventsHere } from '../story/events-here'
 import { windowOf } from '../shared/host-window'
 import { NoRecordHeader, useRecordHeader } from '../shared/record-header'
 import { usePopoutStore } from '../../stores/popout-store'
+import { useViewOnly } from '../shared/view-only'
 import '../creature/statblock.css'
 
 export type PickerKind = 'encounter' | 'trap' | 'challenge' | 'treasure'
@@ -402,6 +403,8 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd, ac
   const [place, save] = useLiveRecord(stored, 'location')
   // A host showing it as itself (the dashboard's Notes): its controls first among the title bar's icons.
   const host = useRecordHeader()
+  // On Home: no editing controls; its page (or the one holding it) by the arrow.
+  const viewOnly = useViewOnly()
   const locations = useAdventureStore(s => s.locations)
   const connections = useConnections()
   const pcs = useActivePcs()
@@ -427,21 +430,24 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd, ac
       <div className="sb-header" style={{ gap: 6 }}>
         <InPlaceText className="sb-name location-summary-key" value={place.key ?? ''} shown={place.key || '·'} ghost="·" prefix={place.key ? here.keyPrefix : undefined} label="Key" title="Double click to change the key" style={{ flex: 'none', minWidth: 0 }}
           onCommit={text => save({ key: parseKey(text, here.keyPrefix) })} />
-        <InPlaceText className="sb-name location-summary-name" value={place.name} label="Name" title="Double click to rename" placeholder="Unnamed" style={{ flex: '0 1 auto', minWidth: 0 }}
+        <InPlaceText className="sb-name location-summary-name" value={place.name} label="Name" title={viewOnly ? `${place.name || 'Unnamed'} (double click to rename)` : 'Double click to rename'} placeholder="Unnamed" style={{ flex: '0 1 auto', minWidth: 0 }}
           autoEdit={renamingId === place.id} onEditEnd={renamingId === place.id ? onRenameEnd : undefined}
           onCommit={name => { if (name) save({ name }) }} />
         {/* Right after the name, as an entry's controls are (key, name, icons; nothing centred). */}
         <span className="sb-header-actions" style={{ marginLeft: 2 }}>
           {host}
-          {container && <button className="sb-icon-btn location-summary-open" onClick={() => onOpen(place.id)} aria-label="Open its page" title="Open its page (Enter, or double click)">
+          {(container || viewOnly) && <button className={`sb-icon-btn location-summary-open${viewOnly ? ' open-page' : ''}`} onClick={() => onOpen(place.id)} aria-label="Open its page"
+            title={viewOnly ? (container ? 'Open it on the Locations page' : 'Open it on the Locations page, selected on the map holding it') : 'Open its page (Enter, or double click)'}>
             <Icon name="arrow-right" /></button>}
           <button className="sb-icon-btn location-summary-hidden" aria-pressed={!place.revealed} aria-label={hiddenTitle} title={hiddenTitle}
             onClick={() => save({ revealed: place.revealed ? undefined : true })}><Icon name={place.revealed ? 'eye' : 'eye-off'} /></button>
           {actions}
         </span>
         {/* Its encounter's level and difficulty, as its section's header shows them. */}
-        {enc?.level != null && <span className="location-encounter-level" style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          Level {enc.level}{enc.difficulty && <DifficultyPill difficulty={enc.difficulty} />}
+        {/* On Home its level goes in the tooltip, so the name has room (its title bar keeps one line there). */}
+        {enc?.level != null && <span className="location-encounter-level" style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: viewOnly ? 0 : undefined }}
+          title={viewOnly ? `Encounter level ${enc.level}${enc.difficulty ? `, ${enc.difficulty.label}` : ''}` : undefined}>
+          {(!viewOnly || !enc.difficulty) && <>Level {enc.level}</>}{enc.difficulty && <DifficultyPill difficulty={enc.difficulty} />}
         </span>}
       </div>
       {art && <div className="location-summary-art" style={{ backgroundImage: `url("${art}")` }} />}
@@ -472,7 +478,7 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd, ac
       </div>
     </div>
     {/* A room: the ways to give it a page of its own (each opens it), as the pane's other quiet + buttons. */}
-    {!container && (
+    {!container && !viewOnly && (
       <div className="location-summary-adds" style={{ flexShrink: 0, display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)' }}>
         <button className="btn btn-sm location-summary-add-map" title="A map image of it, seen from above: it gets a page of its own" onClick={() => void addMapImage(place)}>+ Map image</button>
         <button className="btn btn-sm location-summary-sketch" title="A blank canvas for places inside it: it gets a page of its own" onClick={() => void sketchLayout(place)}>Sketch layout</button>

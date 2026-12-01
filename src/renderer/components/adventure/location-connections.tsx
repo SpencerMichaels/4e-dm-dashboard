@@ -21,6 +21,7 @@ import { RecordCount } from '../compendium/RecordList'
 import { useLiveRecord } from '../treasure/treasure-data'
 import { Description } from './location-pane'
 import type { MenuItem } from './location-menus'
+import { useViewOnly } from '../shared/view-only'
 
 const now = () => new Date().toISOString()
 
@@ -101,6 +102,8 @@ export function ConnectedTo({ id, terse, none = null }: { id: string; terse?: bo
   const connections = useConnections()
   const locations = useAdventureStore(s => s.locations)
   const actions = useContext(ConnectionActionsContext)
+  // On Home: links only, no connection menu.
+  const viewOnly = useViewOnly()
   const mine = useMemo(() => {
     const name = (x: string) => locations.find(l => l.id === x)?.name || 'Unnamed location'
     const refKey = (x: string) => { const l = locations.find(y => y.id === x); return (l && placeKey(l, locations)) || undefined }
@@ -119,7 +122,7 @@ export function ConnectedTo({ id, terse, none = null }: { id: string; terse?: bo
           {i > 0 && ', '}
           <a href="#" className="location-connection-link" data-id={m.far} title={describe(m.c, id, m.name) || undefined}
             onClick={e => { e.preventDefault(); e.stopPropagation(); actions.follow(m.far) }}
-            onContextMenu={e => { e.preventDefault(); e.stopPropagation(); actions.menu(m.c.id, e.clientX, e.clientY) }}>
+            onContextMenu={e => { if (viewOnly) return; e.preventDefault(); e.stopPropagation(); actions.menu(m.c.id, e.clientX, e.clientY) }}>
             <Marks c={m.c} from={id} /><RefName name={m.name} refKey={m.refKey} />
           </a>
           {m.c.label && <span className="location-connection-via" style={{ color: 'var(--muted)' }}> via {m.c.label}</span>}

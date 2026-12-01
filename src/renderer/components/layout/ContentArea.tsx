@@ -39,7 +39,7 @@ export function ContentArea() {
     case 'combat':
       return <CombatView />
     case 'entity-list':
-      return <EntityList entityType={view.entityType} key={view.entityType} />
+      return <EntityList entityType={view.entityType} id={view.id} key={view.entityType} />
     default:
       return <HomeView />
   }

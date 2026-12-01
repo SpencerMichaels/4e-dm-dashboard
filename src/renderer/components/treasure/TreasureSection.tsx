@@ -9,6 +9,7 @@ import { ItemSearch, useItemFacts } from './item-refs'
 import { TreasureRow } from './TreasureRow'
 import { createTreasure, usePlaces } from './treasure-data'
 import { useFrames } from '../../hooks/use-story'
+import { useViewOnly } from '../shared/view-only'
 
 type Place = { locationId: string } | { eventId: string } | { questId: string }
 
@@ -27,15 +28,18 @@ export function TreasureSection({ place, label, encounterStyle, level: frame, se
     .filter(t => 'locationId' in place ? t.locationId === place.locationId : 'eventId' in place ? t.eventId === place.eventId : t.questId === place.questId)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   const level = frame ?? frames.treasureFrame(place) ?? 1
+  // On Home: its rows alone (whether each was found), no adds.
+  const viewOnly = useViewOnly()
   const add = (patch: Partial<Treasure>) => void createTreasure({ ...patch, ...place })
   const toPage = () => setView({ type: 'rewards', level: (here[0] && frameOf(here[0])) ?? level })
-  const controls = (
+  const controls = viewOnly ? null : (
     <span style={{ display: 'flex', alignItems: 'center', gap: 6, flex: 1, justifyContent: 'flex-end' }}>
       {search && <ItemSearch onAdd={item => add({ item })} level={level} style={{ flex: 1, maxWidth: 220 }} />}
       <button className="btn btn-sm" onClick={() => add({ money: { text: '', gp: 0 } })} title="Add coins, gems, or art objects">+ Currency</button>
       <button className="sb-icon-btn" onClick={toPage} title="Open the Rewards page at this level" aria-label="Open the Rewards page"><Icon name="coins" /></button>
     </span>
   )
+  if (viewOnly && !here.length) return encounterStyle ? null : <div className="treasure-section" style={{ marginBottom: 'var(--space-3)' }}>{label} <span style={{ color: 'var(--muted)' }}>None</span></div>
   return (
     <div className="treasure-section" style={encounterStyle ? { borderTop: '1px solid var(--sb-separator)' } : { marginBottom: 'var(--space-3)' }}>
       {encounterStyle

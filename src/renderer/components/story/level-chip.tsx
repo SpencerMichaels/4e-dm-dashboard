@@ -48,14 +48,15 @@ export function levelChipText(d: DerivedLevel, names: SourceNames, today: number
  * "L2 · from Plague House basement". `max`: the highest level a Part spans ("L2-3 · from …"); `inPart`: the Part shown
  * beside it (its own mark then reads "Part mark").
  */
-export function LevelChip({ level: d, max, inPart, className, style }: { level: DerivedLevel; max?: number; inPart?: string; className?: string; style?: React.CSSProperties }) {
+/** `short`: the level alone ("L2"), its source in the tooltip only, after `about` (Home's event title bar: one line). */
+export function LevelChip({ level: d, max, inPart, className, style, short, about }: { level: DerivedLevel; max?: number; inPart?: string; className?: string; style?: React.CSSProperties; short?: boolean; about?: string }) {
   const names = useLevelNames()
   const today = partyLevel(useAdventureStore(s => s.playerCharacters))
   const t = levelChipText(d, names, today, max, inPart)
   return (
     <span className={`level-chip${className ? ` ${className}` : ''}`} data-level={d.level} data-source={d.source.kind} data-follows-party={d.followsParty ? '' : undefined}
-      title={t.title} style={{ whiteSpace: 'nowrap', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', ...style }}>
-      <span className="level-chip-level">{t.level}</span><span className="level-chip-source" style={{ opacity: 0.75 }}> · {t.source}</span>
+      title={about ? `${about} · ${t.title}` : t.title} style={{ whiteSpace: 'nowrap', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', ...style }}>
+      <span className="level-chip-level">{t.level}</span>{!short && <span className="level-chip-source" style={{ opacity: 0.75 }}> · {t.source}</span>}
     </span>
   )
 }

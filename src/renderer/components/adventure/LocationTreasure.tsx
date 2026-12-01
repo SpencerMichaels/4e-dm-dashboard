@@ -13,6 +13,7 @@ import { missingName } from '../shared/missing'
 import { GhostNumberInput } from '../shared/GhostNumberInput'
 import { useItemFacts } from '../treasure/item-refs'
 import { deleteTreasure, saveTreasure } from '../treasure/treasure-data'
+import { useViewOnly } from '../shared/view-only'
 import { ListHeader, ListRow, PlainNumber, RemoveButton, RowCells, RowName, controlsCell, kindCell, mutedCell } from './encounter-rows'
 
 const cap = (s: string) => s ? s[0].toUpperCase() + s.slice(1) : s
@@ -36,6 +37,8 @@ export function TreasureList({ place, selectedId, onSelect, empty = 'Add items f
 }) {
   const here = usePlaceTreasure(place)
   const facts = useItemFacts()
+  // On Home: whether each was found (play); no gp input or remove.
+  const viewOnly = useViewOnly()
   const xs = { fontSize: 'var(--font-size-xs)' }
   return <>
     {here.length > 0 && <ListHeader labels={['Name', 'Lvl', 'Kind', 'gp', '', '']} />}
@@ -54,7 +57,9 @@ export function TreasureList({ place, selectedId, onSelect, empty = 'Add items f
                 : <RowName name={f === undefined ? 'Loading…' : f === null ? missingName('item', t.item!) : f.name} />}
               {t.money ? <span /> : <PlainNumber value={f?.level} />}
               {(() => { const kind = t.money ? 'Currency' : f ? (f.consumable ? 'Consumable' : cap(f.rarity ?? '')) : ''; return <span style={kindCell} title={kind}>{kind}</span> })()}
-              {t.money
+              {t.money && viewOnly
+                ? <span style={mutedCell}>{t.money.gp.toLocaleString('en-US')}</span>
+                : t.money
                 ? <span onClick={e => e.stopPropagation()}>
                   <GhostNumberInput value={t.money.gp} min={0} onChange={v => update({ money: { ...t.money!, gp: v ?? 0 } })} style={{ width: 44, textAlign: 'left', ...xs }} />
                 </span>
@@ -67,7 +72,7 @@ export function TreasureList({ place, selectedId, onSelect, empty = 'Add items f
                     onClick={() => update({ found: !t.found || undefined })}
                     style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, display: 'inline-flex', color: 'var(--text)', opacity: t.found ? 0.8 : 0.4 }}>
                     <Icon name={t.found ? 'circle-check' : 'circle'} /></button>
-                <RemoveButton label="Remove this treasure" onClick={() => { void deleteTreasure(t.id); if (selected) onSelect(null) }} />
+                {!viewOnly && <RemoveButton label="Remove this treasure" onClick={() => { void deleteTreasure(t.id); if (selected) onSelect(null) }} />}
               </span>
             </RowCells>
           </ListRow>

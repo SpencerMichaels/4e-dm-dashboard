@@ -15,6 +15,7 @@ import { Icon } from '../shared/Icon'
 import { Menu, type MenuItem } from './location-menus'
 import { LevelChip } from '../story/level-chip'
 import { LevelMark, useMarkEditing } from '../story/level-mark'
+import { useViewOnly } from '../shared/view-only'
 
 /** The Parts to pick from for a place, then Inherit (or None) to clear its own. */
 export function partChoices(location: Location, locations: readonly Location[], story: Story<Part>, onSave: (patch: Partial<Location>) => void): MenuItem[] {
@@ -53,6 +54,8 @@ export function PartLine({ location, onSave }: { location: Location; onSave: (pa
   const p = effectivePart(locations, location)
   const info = p && story.byId(p.partId)
   const markEditing = useMarkEditing('place', location.id, 'pane')
+  // On Home: its Part and level, no Part picker or level mark.
+  const viewOnly = useViewOnly()
   if (!info && !hasEncounter && location.levelMark == null && !markEditing) return null
   const level = story.levels.levelOf('place', location.id)
   return (
@@ -61,10 +64,10 @@ export function PartLine({ location, onSave }: { location: Location; onSave: (pa
       <span className="location-fact-text" style={{ gap: 4 }}>
         {info && <span className="location-part-text" title={`${partTitle(info)}${p?.from ? `, as ${p.from.name || 'the place holding it'}` : ''}`}>{partLabel(info)} · </span>}
         <LevelChip level={level} inPart={info?.part.id} />
-        <LevelMark on="place" id={location.id} mark={location.levelMark} inEffect={level.level} where="pane" style={{ marginLeft: 4 }} />
-        <button className="sb-icon-btn location-part-pick" aria-label="Set its Part" title="Set its Part" aria-haspopup="menu"
+        {!viewOnly && <LevelMark on="place" id={location.id} mark={location.levelMark} inEffect={level.level} where="pane" style={{ marginLeft: 4 }} />}
+        {!viewOnly && <button className="sb-icon-btn location-part-pick" aria-label="Set its Part" title="Set its Part" aria-haspopup="menu"
           onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 2 }) }}>
-          <Icon name="chevron-down" /></button>
+          <Icon name="chevron-down" /></button>}
       </span>
       {menu && <Menu items={partChoices(location, locations, story, onSave)} x={menu.x} y={menu.y} onClose={() => setMenu(null)} label="Part" />}
     </div>

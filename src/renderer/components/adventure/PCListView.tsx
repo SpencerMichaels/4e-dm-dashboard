@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { PlayerCharacter } from '@common/types'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useAdventureActions } from '../../hooks/use-adventure'
@@ -37,12 +37,14 @@ const sortValue: Record<SortKey, (pc: PlayerCharacter) => string | number> = {
 
 const savePC = (pc: PlayerCharacter) => window.api.entity.save('player-character', { ...pc, updatedAt: new Date().toISOString() })
 
-export function PCListView() {
+export function PCListView({ initialId }: { initialId?: string } = {}) {
   const playerCharacters = useAdventureStore((s) => s.playerCharacters)
   const { createPC } = useAdventureActions()
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<{ key: SortKey; asc: boolean }>({ key: 'name', asc: true })
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedId, setSelectedId] = useState<string | null>(initialId ?? null)
+  // Opened on a PC (Home's arrow): select it.
+  useEffect(() => { if (initialId) setSelectedId(initialId) }, [initialId])
   const [deleting, setDeleting] = useState<PlayerCharacter | null>(null)
 
   const rows = useMemo(() => {
