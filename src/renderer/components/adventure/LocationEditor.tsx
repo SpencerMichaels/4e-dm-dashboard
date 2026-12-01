@@ -1,8 +1,8 @@
 // A location's page, one level of the adventure's places at a time (location-tree.ts, location-map.ts): the place to
 // read and run at the table. The adventure's top level is its root, a place like any other (`Adventure.rootLocationId`:
 // the setting, with its own name, description and map), shown when no location is named. A banner (its image, the
-// path of places holding it, its name; icons after the name: Show on Player window, Show map on Player window, map or
-// table, The party is here, ⋯), then at the left the places in it, as pins on its map or as a table
+// path of places holding it, its name; icons after the name: map or table, The party is here, ⋯; what players see is
+// the dashboard's, @common/play-player), then at the left the places in it, as pins on its map or as a table
 // (location-map.tsx), and at the right one location at a time (location-pane.tsx): this one, or the place selected.
 // Only a container (a map, or places inside it; the root) has a page: a room opened is selected on its container's
 // (open-place.ts), and its menu offers the ways to give it one (Add map image…, Sketch layout, New place inside).
@@ -52,16 +52,6 @@ import { type Cell, type MapGrid } from '@common/map-grid'
 import { useStory } from '../../hooks/use-story'
 import '../creature/statblock.css'
 import './location-map.css'
-/** Sends the location to the Player window (into the focused dashboard tab's state): its background and name. */
-/** Sends the location to the Player window: its background and name. */
-export function showLocation(location: Location) {
-  void window.api.play.player({ kind: 'show', locationId: location.id })
-}
-/** Sends a place's map to the Player window (the focused tab's): main shows only what players may see, and keeps it current. */
-/** Sends a place's map to the Player window: main shows only what players may see, and keeps it current. */
-export function showMap(locationId: string) {
-  void window.api.play.player({ kind: 'map', locationId })
-}
 
 const now = () => new Date().toISOString()
 const countText = (n: number, what: string) => `${n} ${what}${n === 1 ? '' : 's'}`
@@ -589,7 +579,7 @@ function PartyMark({ here }: { here: Here }) {
 /**
  * The banner: its image (also the Player window's background) about 180px tall with the path and the name over a dark
  * gradient at its foot, or a plain name bar without one. Double click the name to rename. Icons, same size, right after
- * the name: Show on Player window, Show map on Player window and map or table (with a map), The party is here, ⋯ (images, the map,
+ * the name: map or table (with a map), The party is here, ⋯ (images, the map,
  * Renumber; also on a right click). Where the party is, at the right. Nothing under it scrolls, so it keeps its height.
  */
 function LocationBanner({ here, imageId, onRename, table, onToggleView, onPartyHere, onMenu }: {
@@ -608,10 +598,6 @@ function LocationBanner({ here, imageId, onRename, table, onToggleView, onPartyH
     onCommit={n => { if (n) onRename(n) }} style={url ? { minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' } : undefined} />
   const icons = (
     <span className="sb-header-actions location-banner-icons" style={url ? { margin: 0, flexShrink: 0, fontFamily: 'var(--font-ui)', textShadow: 'none', filter: 'drop-shadow(0 1px 2px var(--overlay))' } : undefined}>
-      <button className="sb-icon-btn location-show" onClick={() => showLocation(location)} aria-label="Show on Player window"
-        title="Show on Player window (its banner and name)"><Icon name="monitor" /></button>
-      {map && <button className="sb-icon-btn location-show-map" onClick={() => showMap(here.id)} aria-label="Show map on Player window"
-        title="Show map on Player window (revealed places and the PCs only)"><Icon name="monitor-play" /></button>}
       {map && <button className="sb-icon-btn location-view-toggle" onClick={onToggleView} aria-label={table ? 'Show the map' : 'Show as a table'}
         title={table ? 'Show the map' : 'Show the places as a table'}><Icon name={table ? 'map' : 'table'} /></button>}
       <button className="sb-icon-btn location-party-here" onClick={onPartyHere} aria-label="The party is here"

@@ -186,7 +186,7 @@ const api = {
   play: {
     /** The tab the DM is on: the Player window shows its state. */
     focus: (tabId: string | null) => ipcRenderer.invoke(CMD.PLAY_FOCUS, tabId) as Promise<void>,
-    /** Show on Player window, Show map, ...: into the focused tab's state (or `tabId`'s); returns the scene shown. */
+    /** Show map, an event's banner, the stage: into the focused tab's state (or `tabId`'s); returns the scene shown. */
     player: (action: PlayerAction, tabId?: string) => ipcRenderer.invoke(CMD.PLAY_PLAYER, action, tabId) as Promise<SceneState>,
   },
 

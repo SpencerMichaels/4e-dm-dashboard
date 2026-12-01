@@ -58,7 +58,7 @@ export function registerSystemHandlers(): void {
     await refreshScene()
   })
 
-  // Show on Player window, Show map, ...: into a tab's state (the focused one's unless `tabId` says), saved with it.
+  // Show map, an event's banner, the stage: into a tab's state (the focused one's unless `tabId` says), saved with it.
   ipcMain.handle(CMD.PLAY_PLAYER, async (_e, action: PlayerAction, tabId?: string) => {
     await playerAction(action, tabId)
     if (!getPlayerWindow()) createPlayerWindow()
@@ -78,7 +78,7 @@ export async function playerAction(action: PlayerAction, tabId?: string): Promis
         ...meta.play, tabs: tabs.map(t => {
           if (t.id !== target.id) return t
           const { player: _old, ...rest } = t
-          const player = applyPlayerAction(t.player, action, t.placeId)
+          const player = applyPlayerAction(t.player, action)
           return player ? { ...rest, player } : rest
         }),
       },

@@ -430,32 +430,22 @@ app.whenReady().then(async () => {
       }
       fail('The Player window does not show ' + what + ': ' + (await pw.webContents.executeJavaScript('document.body.innerText')).slice(0, 200))
     }
-    // Every tab follows its place's art by default: a fresh tab shows its banner without a click (the Player window
-    // opened from its panel, which chooses nothing).
+    // Every tab always shows its place's art: a fresh tab shows its banner without a click (the Player window opened
+    // from its panel, which chooses nothing), and there is no control to turn it off.
     await js(() => document.querySelector('.play-player .play-player-show').click())
     await playerShows(chapelUrlBg, 'Old Chapel', 'the chapel for its tab, without a click')
-    await until(() => document.querySelector('.play-player .play-player-what')?.textContent === 'Old Chapel (H3)' && document.querySelector('.play-place .play-place-show')?.getAttribute('aria-pressed') === 'true', 'the Player window panel naming what the tab shows, the monitor pressed')
+    await until(() => document.querySelector('.play-player .play-player-what')?.textContent === 'Old Chapel (H3)', 'the Player window panel naming what the tab shows')
+    if (await js(() => !!document.querySelector('.play-place-show, .location-show, .location-show-map'))) fail('A control still shows a place\'s banner on purpose (or turns it off)')
     await press('1', { ctrlKey: true })
     await until(() => document.querySelector('.play-place .sb-name')?.textContent === 'Tidewatch Inn (H1)' && document.querySelector('.play-player .play-player-what')?.textContent === 'Tidewatch Inn (H1)', 'the inn tab, showing players its banner')
     await playerShows(innUrl, 'Tidewatch Inn', 'the inn for its tab, without a click')
-    // Its monitor turned off shows players nothing; on again, the banner.
-    await js(() => document.querySelector('.play-place .play-place-show').click())
-    await until(() => document.querySelector('.play-player .play-player-what')?.textContent === 'Nothing shown' && document.querySelector('.play-place .play-place-show')?.getAttribute('aria-pressed') === 'false', 'the inn\'s monitor turned off')
-    {
-      const pw = await playerWindow()
-      const banner = () => pw.webContents.executeJavaScript(`[...document.querySelectorAll('*')].map(e => getComputedStyle(e).backgroundImage).find(b => b.startsWith('url(')) ?? ''`)
-      for (let i = 0; i < 60 && await banner(); i++) await sleep(100)
-      if (await banner()) fail('The Player window still shows a banner with the monitor turned off')
-    }
-    await js(() => document.querySelector('.play-place .play-place-show').click())
-    await playerShows(innUrl, 'Tidewatch Inn', 'the inn for its tab, turned on again')
     await press('2', { ctrlKey: true })
     await playerShows(chapelUrlBg, 'Old Chapel', 'the chapel again on switching to its tab')
     await press('1', { ctrlKey: true })
     await playerShows(innUrl, 'Tidewatch Inn', 'the inn again on switching back')
     // Each tab's state is saved with it.
     const tabStates = () => js(async () => JSON.stringify((await window.api.adventure.list())[0].play.tabs.map(t => [t.pcs.join('+'), t.player ?? null])))
-    if (await tabStates() !== JSON.stringify([['brannoc+ilsa', { view: 'banner' }], ['vela', null]])) fail('The tabs\' Player window states are not saved with them: ' + await tabStates())
+    if (await tabStates() !== JSON.stringify([['brannoc+ilsa', null], ['vela', null]])) fail('The tabs\' Player window states are not saved with them: ' + await tabStates())
     await press('2', { ctrlKey: true })
     await until(() => document.querySelector('.play-tab[aria-selected="true"]')?.textContent.includes('Vela'), 'Ctrl+2 to the chapel again')
 
@@ -499,7 +489,7 @@ app.whenReady().then(async () => {
     await until(() => document.querySelectorAll('.play-tab').length === 0 && document.querySelector('.play-solo')?.textContent.includes('Tidewatch Inn'), 'one tab again')
     if (await pcAt('vela') !== 'inn') fail('Vela is not back at the inn')
     // The chapel's tab closed: its Player window state went with it; the inn's stays, and the Player window shows it.
-    await until(async () => JSON.stringify((await window.api.adventure.list())[0].play.tabs.map(t => t.player ?? null)) === JSON.stringify([{ view: 'banner' }]), 'the closed tab\'s state gone')
+    await until(async () => JSON.stringify((await window.api.adventure.list())[0].play.tabs.map(t => t.player ?? null)) === JSON.stringify([null]), 'the closed tab\'s state gone')
     await playerShows(innUrl, 'Tidewatch Inn', 'the inn once the tabs merged')
 
     // ── The quick search pulls an event into the tab, and opens it ──
@@ -854,10 +844,10 @@ app.whenReady().then(async () => {
       if (name !== '1366-rail') { await theme('dark'); await sleep(300); await screenshot(`out/dashboard-long-description-${name}-dark.png`); await theme('light') }
       // Folded by a click on its title bar (not on its icons): its title bar alone, where it was; Notes takes the rest.
       const barTop = g.placeBar.top
-      // (twice: it turns the banner off, then on)
-      await js(() => document.querySelector('.play-place .play-place-show').click())
+      // (twice: its map, then its art again)
+      await js(() => document.querySelector('.play-place .play-place-show-map').click())
       await sleep(150)
-      await js(() => document.querySelector('.play-place .play-place-show').click())
+      await js(() => document.querySelector('.play-place .play-place-show-map').click())
       await sleep(150)
       if (await placeFolded()) fail('A click on a Place icon folded it')
       await js(() => document.querySelector('.play-place > .sb-header .play-panel-title').click())
@@ -940,7 +930,7 @@ app.whenReady().then(async () => {
     await until(async () => (await Promise.all(['brannoc', 'ilsa', 'vela'].map(id => window.api.entity.get('player-character', id)))).every(p => p.locationId === 'cellar'), 'the party in the cellar')
     await playerShows(cellarUrl, 'Cellar', 'the cellar\'s banner after The party is here')
     await nav('Home')
-    await until(() => document.querySelector('.play-place .sb-name')?.textContent.startsWith('Cellar') && document.querySelector('.play-place .play-place-show')?.getAttribute('aria-pressed') === 'true', 'the cellar on the dashboard, shown')
+    await until(() => document.querySelector('.play-place .sb-name')?.textContent.startsWith('Cellar'), 'the cellar on the dashboard')
     if (await js(() => document.querySelector('.play-player .play-player-what')?.textContent) !== 'Cellar (T1)') fail('The Player window panel: ' + await js(() => document.querySelector('.play-player .play-player-what')?.textContent))
     // Its map shown; then a Nearby pin (Came from: the inn) moves the group, and the map holding the inn shows.
     // The map of that place, untitled: no place's name but its revealed pins'.
@@ -964,9 +954,10 @@ app.whenReady().then(async () => {
     await until(async () => (await window.api.entity.get('player-character', 'vela')).locationId === 'chapel', 'the party at the chapel')
     await until(() => document.querySelector('.play-place .sb-name')?.textContent.startsWith('Old Chapel'), 'the chapel on the dashboard')
     await playerMapOf(rootId, 'Harrowmere', 'the map holding the chapel')
-    // Its banner shown again follows the next move too.
-    await js(() => document.querySelector('.play-place .play-place-show').click())
+    // Show map again (pressed): its art again, which follows the next move too.
+    await js(() => document.querySelector('.play-place .play-place-show-map').click())
     await playerShows(chapelUrlBg, 'Old Chapel', 'the chapel\'s banner')
+    if (await js(() => document.querySelector('.play-place .play-place-show-map').getAttribute('aria-pressed')) !== 'false') fail('Show map still pressed after going back to the art')
     await click('.play-nearby-row[data-row="inn"] .play-move')
     await playerShows(innUrl, 'Tidewatch Inn', 'the inn\'s banner after moving back')
 
@@ -982,8 +973,8 @@ app.whenReady().then(async () => {
     if (await js(() => document.querySelector('.play-notes .story-event-show').getAttribute('aria-pressed')) !== 'false') fail('The ambush\'s monitor is pressed before it is shown')
     await js(() => document.querySelector('.play-notes .story-event-show').click())
     await playerShows(ambushUrl, 'Bandit ambush', 'the ambush\'s banner')
-    await until(() => document.querySelector('.play-notes .story-event-show')?.getAttribute('aria-pressed') === 'true' && document.querySelector('.play-place .play-place-show')?.getAttribute('aria-pressed') === 'false'
-      && document.querySelector('.play-player .play-player-what')?.textContent === 'Event: Bandit ambush', 'the event\'s monitor pressed, the place\'s not, the caption naming the event')
+    await until(() => document.querySelector('.play-notes .story-event-show')?.getAttribute('aria-pressed') === 'true'
+      && document.querySelector('.play-player .play-player-what')?.textContent === 'Event: Bandit ambush', 'the event\'s monitor pressed, the caption naming the event')
     if (!(await js(() => document.querySelector('.play-player .play-player-what').title.includes('until the group moves')))) fail('The caption\'s tooltip does not say the event lasts until the group moves')
     // Player-safe: the event's image alone.
     const shownScene = await js(() => window.api.playerWindow.view().then(v => JSON.stringify(v.scene)))

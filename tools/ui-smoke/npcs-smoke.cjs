@@ -439,9 +439,11 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.npc-pane .npc-pane-name')?.textContent === 'Corvin Hale' && !!document.querySelector('.npc-pane .npc-pane-show'), 'Corvin\'s pane with its monitor')
     const monitor = () => js(() => { const b = document.querySelector('.npc-pane .npc-pane-show'); return `${b.title}|${b.getAttribute('aria-label')}|${b.getAttribute('aria-pressed')}` })
     if (await monitor() !== 'Put on stage|Put on stage|false') fail('The monitor is not Put on stage: ' + await monitor())
-    // Over the place shown (a location's banner).
+    // Over the place shown: the party's (a tab's place's art; every tab shows its place's banner).
+    await js(n => window.api.entity.save('player-character', { id: 'wren', name: 'Wren', playerName: '', active: true, locationId: 'town', createdAt: n, updatedAt: n }), now)
+    await until(async () => ((await window.api.adventure.list()).find(a => a.lastOpenedAt)?.play?.tabs ?? []).some(t => t.placeId === 'town'), 'a dashboard tab at the town')
     const harbour = await js(async () => { const c = document.createElement('canvas'); c.width = 800; c.height = 450; const g = c.getContext('2d'); const grad = g.createLinearGradient(0, 0, 0, 450); grad.addColorStop(0, '#7a9bb5'); grad.addColorStop(1, '#2d4a5e'); g.fillStyle = grad; g.fillRect(0, 0, 800, 450); return window.api.image.saveData(c.toDataURL('image/png').split(',')[1], 'png') })
-    await js(b => window.api.entity.get('location', 'town').then(t => window.api.entity.save('location', { ...t, sceneImageId: b, updatedAt: new Date().toISOString() })).then(() => window.api.play.player({ kind: 'show', locationId: 'town' })), harbour)
+    await js(b => window.api.entity.get('location', 'town').then(t => window.api.entity.save('location', { ...t, sceneImageId: b, updatedAt: new Date().toISOString() })).then(() => window.api.play.player({ kind: 'view', view: 'banner' })), harbour)
     // Its banner alone: never the place's name (it may give away what is there, or be the DM's alone).
     await untilPlayer(() => !!document.querySelector('.player-banner-scene .player-background') && !document.querySelector('h1') && !document.documentElement.outerHTML.includes('Harrowmere'), 'the town\'s banner without its name')
     await js(() => document.querySelector('.npc-pane .npc-pane-show').click())
@@ -461,10 +463,10 @@ app.whenReady().then(async () => {
     await js(async () => {
       const root = await window.api.entity.get('location', (await window.api.adventure.list()).find(a => a.lastOpenedAt).rootLocationId)
       await window.api.entity.save('location', { ...root, mapSketch: true, updatedAt: new Date().toISOString() })
-      return window.api.play.player({ kind: 'map', locationId: root.id })
+      return window.api.play.player({ kind: 'view', view: 'map' })
     })
     await untilPlayer(() => !!document.querySelector('.player-map') && !!document.querySelector('.stage-insert'), 'the stage over the map')
-    await js(() => window.api.play.player({ kind: 'show', locationId: 'town' }))
+    await js(() => window.api.play.player({ kind: 'view', view: 'banner' }))
     // The monitor again takes it off.
     await js(() => document.querySelector('.npc-pane .npc-pane-show').click())
     await untilPlayer(() => !document.querySelector('.stage-insert'), 'the NPC off the stage')
@@ -534,7 +536,7 @@ app.whenReady().then(async () => {
       const extras = []
       for (let i = 0; i < 10; i++) extras.push({ id: 'cast-' + i, name: names[i], imageId: await figure(colours[i], i % 2 ? '#c9a35a' : '#d8d2c4'), ...(i === 1 && { knownAs: 'the grey-eyed widow' }), createdAt: now, updatedAt: now })
       await js(ns => Promise.all(ns.map(n => window.api.entity.save('npc', n))), extras)
-      const showOn = bg => js(b => window.api.entity.get('location', 'town').then(t => window.api.entity.save('location', { ...t, sceneImageId: b, updatedAt: new Date().toISOString() })).then(() => window.api.play.player({ kind: 'show', locationId: 'town' })), bg)
+      const showOn = bg => js(b => window.api.entity.get('location', 'town').then(t => window.api.entity.save('location', { ...t, sceneImageId: b, updatedAt: new Date().toISOString() })).then(() => window.api.play.player({ kind: 'view', view: 'banner' })), bg)
       const stageOf = async (n, sides) => {
         await js(() => window.api.play.player({ kind: 'clear-stage' }))
         for (let i = 0; i < n; i++) await js(([w, side]) => window.api.play.player({ kind: 'stage', who: w, side }), ['npc:cast-' + i, sides?.[i] ?? 'right'])

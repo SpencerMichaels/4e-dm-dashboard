@@ -23,22 +23,20 @@ const npcs = [
 const world = { locations, pcs, npcs }
 
 describe('applyPlayerAction', () => {
-  it('shows the group\'s place (following it) or another (until it moves), replacing a map; the stage stays', () => {
-    expect(applyPlayerAction({ view: 'map', stage: ['npc:spy'] }, { kind: 'show', locationId: 'inn' }, 'inn')).toEqual({ view: 'banner', stage: ['npc:spy'] })
-    expect(applyPlayerAction({ view: 'map' }, { kind: 'show', locationId: 'chapel' }, 'inn')).toEqual({ view: 'banner', at: 'chapel' })
+  it('shows the group\'s place\'s art or the map holding it, either following the group; the stage stays', () => {
+    expect(applyPlayerAction({ view: 'map', stage: ['npc:spy'] }, { kind: 'view', view: 'banner' })).toEqual({ view: 'banner', stage: ['npc:spy'] })
+    expect(applyPlayerAction({ view: 'banner', event: 'trial' }, { kind: 'view', view: 'map' })).toEqual({ view: 'map' })
   })
-  it('shows the map holding a place: the group\'s follows it', () => {
-    expect(applyPlayerAction({ view: 'banner', at: 'chapel' }, { kind: 'map', locationId: 'inn' }, 'inn')).toEqual({ view: 'map' })
-    expect(applyPlayerAction({ view: 'banner' }, { kind: 'map', locationId: 'town' }, 'inn')).toEqual({ view: 'map', at: 'town' })
-  })
-  it('reads an older file\'s place and map as shown until the group moves', () => {
-    expect(playerShows({ show: 'chapel' }, 'inn', locations)).toEqual({ view: 'banner', banner: 'chapel', following: false })
-    expect(playerShows({ show: 'inn', map: 'town' }, 'inn', locations)).toEqual({ view: 'map', map: 'town', following: false })
-    expect(moved({ show: 'chapel', stage: ['pc:vela'] })).toEqual({ view: 'banner', stage: ['pc:vela'] })
-    expect(applyPlayerAction({ show: 'chapel' }, { kind: 'stage', who: 'pc:vela' }, 'inn')).toEqual({ view: 'banner', at: 'chapel', stage: ['pc:vela'] })
+  it('reads an older file\'s other place shown, or nothing shown, as following the group (its map as the map view)', () => {
+    expect(playerShows({ show: 'chapel' }, 'inn', locations)).toEqual({ view: 'banner', banner: 'inn' })
+    expect(playerShows({ view: 'banner', at: 'chapel' }, 'inn', locations)).toEqual({ view: 'banner', banner: 'inn' })
+    expect(playerShows({ view: 'none' as 'banner' }, 'inn', locations)).toEqual({ view: 'banner', banner: 'inn' })
+    expect(playerShows({ show: 'inn', map: 'town' }, 'inn', locations)).toEqual({ view: 'map', map: 'town' })
+    expect(moved({ show: 'chapel', stage: ['pc:vela'] })).toEqual({ stage: ['pc:vela'] })
+    expect(applyPlayerAction({ show: 'chapel', view: 'none' as 'banner' }, { kind: 'stage', who: 'pc:vela' })).toEqual({ stage: ['pc:vela'] })
   })
   it('starts from nothing, and empties to nothing', () => {
-    expect(applyPlayerAction(undefined, { kind: 'show', locationId: 'chapel' })).toEqual({ view: 'banner', at: 'chapel' })
+    expect(applyPlayerAction(undefined, { kind: 'view', view: 'map' })).toEqual({ view: 'map' })
     expect(applyPlayerAction({ stage: ['pc:vela'] }, { kind: 'clear-stage' })).toBeUndefined()
   })
   it('puts someone on stage on the side with fewer people (a tie: the right), at its edge, or takes them off', () => {
@@ -243,7 +241,7 @@ describe('the stage layout', () => {
 
 describe('the stage on the Player window', () => {
   it('names each insert as players know it, never the real name before the reveal', () => {
-    const scene = sceneOfTab({ show: 'inn', stage: ['npc:spy', 'npc:host', 'pc:vela'], speaking: 'npc:spy' }, world)
+    const scene = sceneOfTab({ stage: ['npc:spy', 'npc:host', 'pc:vela'], speaking: 'npc:spy' }, world, 'inn')
     expect(scene.stage).toEqual([
       { key: insertKey('npc:spy'), name: 'the hooded stranger', imageId: 'spy.png', speaking: true },
       { key: insertKey('npc:host'), name: 'Maud Callow', imageId: 'maud-token.png' },
@@ -268,7 +266,7 @@ describe('the stage on the Player window', () => {
     expect(scene.stage?.map(i => [i.name, i.side])).toEqual([['Vela', 'left'], ['Maud Callow', undefined]])
   })
   it('stands over a map too', () => {
-    const scene = sceneOfTab({ map: 'town', stage: ['pc:vela'] }, world)
+    const scene = sceneOfTab({ view: 'map', stage: ['pc:vela'] }, world, 'inn')
     expect(scene.map).toBeDefined()
     expect(scene.stage?.map(i => i.name)).toEqual(['Vela'])
   })
@@ -279,14 +277,15 @@ describe('the stage on the Player window', () => {
 })
 
 describe('per-tab scenes', () => {
-  const inn: PlayTabRecord = { id: 'a', pcs: ['brannoc'], placeId: 'inn', player: { show: 'inn', stage: ['npc:host'] } }
-  const chapel: PlayTabRecord = { id: 'b', pcs: ['vela'], placeId: 'chapel', player: { show: 'chapel' } }
+  const inn: PlayTabRecord = { id: 'a', pcs: ['brannoc'], placeId: 'inn', player: { stage: ['npc:host'] } }
+  const chapel: PlayTabRecord = { id: 'b', pcs: ['vela'], placeId: 'chapel' }
+  const scene = (id: string) => { const t = focusedTab(tabs, id); return sceneOfTab(t?.player, world, t?.placeId) }
   const tabs = [inn, chapel]
 
   it('each tab has its own background and stage; switching tabs switches the scene', () => {
-    expect(sceneOfTab(focusedTab(tabs, 'a')?.player, world)).toEqual({ mode: 'story', locationId: 'inn', backgroundImageId: 'amber.png',
+    expect(scene('a')).toEqual({ mode: 'story', locationId: 'inn', backgroundImageId: 'amber.png',
       stage: [{ key: insertKey('npc:host'), name: 'Maud Callow', imageId: 'maud-token.png' }] })
-    expect(sceneOfTab(focusedTab(tabs, 'b')?.player, world)).toEqual({ mode: 'story', locationId: 'chapel', backgroundImageId: 'blue.png' })
+    expect(scene('b')).toEqual({ mode: 'story', locationId: 'chapel', backgroundImageId: 'blue.png' })
   })
   it('the first tab drives the Player window until one has focus (or after the focused one closed)', () => {
     expect(focusedTab(tabs, null)?.id).toBe('a')
@@ -294,15 +293,14 @@ describe('per-tab scenes', () => {
     expect(focusedTab([], 'a')).toBeUndefined()
   })
   it('a banner shows without its place\'s name', () => {
-    expect(JSON.stringify(sceneOfTab(focusedTab(tabs, 'b')?.player, world))).not.toContain('Chapel')
+    expect(JSON.stringify(scene('b'))).not.toContain('Chapel')
   })
-  it('a tab with nothing shown shows players nothing', () => {
+  it('a tab whose group is in no place (or a place gone) shows players nothing', () => {
     expect(sceneOfTab(undefined, world)).toEqual({ mode: 'story' })
-    expect(sceneOfTab({ view: 'none' }, world, 'inn')).toEqual({ mode: 'story' })
-    expect(sceneOfTab({ show: 'gone' }, world)).toEqual({ mode: 'story' })
+    expect(sceneOfTab({ show: 'inn' }, world, 'gone')).toEqual({ mode: 'story' })
   })
   it('a map shows only what players may see, shared by every tab (pins are the places\' own)', () => {
-    const scene = sceneOfTab({ show: 'inn', map: 'town' }, world)
+    const scene = sceneOfTab({ view: 'map' }, world, 'inn')
     expect(scene.mapOf).toEqual({ locationId: 'town' })
     // The map's place is never named to players (it may give away what is there, or be the DM's alone); its pins are.
     expect(scene).not.toHaveProperty('title')
@@ -310,7 +308,7 @@ describe('per-tab scenes', () => {
     expect(JSON.stringify(scene)).not.toContain('Town')
     // The inn is revealed; the hidden chapel shows because Vela is there.
     expect(scene.map?.pins.map(p => p.id)).toEqual(['inn', 'chapel'])
-    expect(sceneOfTab({ map: 'town' }, { ...world, pcs: [] }).map?.pins.map(p => p.id)).toEqual(['inn'])
+    expect(sceneOfTab({ map: 'town' }, { ...world, pcs: [] }, 'chapel').map?.pins.map(p => p.id)).toEqual(['inn'])
   })
 })
 
@@ -346,9 +344,8 @@ describe('keepPlayerStates', () => {
     const party: PlayTabRecord = { id: 'a', pcs: ['x'], placeId: 'inn', player: { view: 'banner', stage: ['npc:spy'] } }
     const [merged] = keepPlayerStates([{ id: 'a', pcs: ['x'], placeId: 'chapel' }], [party, free])
     expect(merged.player).toEqual({ view: 'banner', stage: ['npc:priest', 'npc:spy'], sides: { 'npc:priest': 'left' }, speaking: 'npc:priest' })
-    // A tab turned off takes the other's view; one with no view of its own (its place's banner) keeps it.
+    // Its own view stays (with no state of its own, the other's).
     expect(mergePlayer(undefined, free.player)).toEqual(free.player)
-    expect(mergePlayer({ view: 'none', stage: ['pc:x'] }, { view: 'map' })).toEqual({ view: 'map', stage: ['pc:x'] })
     expect(mergePlayer({ stage: ['pc:x'] }, { view: 'map' })).toEqual({ stage: ['pc:x'] })
   })
 })
@@ -367,16 +364,16 @@ describe('the Player window follows its group', () => {
   })
   it('showing a map, it shows the map holding the new place: its own, else the closest up, else its banner', () => {
     const shows = (to: string) => { const t = move({ view: 'map' }, 'inn', to); return playerShows(t.player, t.placeId, places) }
-    expect(shows('chapel')).toEqual({ view: 'map', map: 'town', following: true })
-    expect(shows('cellar')).toEqual({ view: 'map', map: 'cellar', following: true })
-    expect(shows('moor')).toEqual({ view: 'map', banner: 'moor', following: true })
+    expect(shows('chapel')).toEqual({ view: 'map', map: 'town' })
+    expect(shows('cellar')).toEqual({ view: 'map', map: 'cellar' })
+    expect(shows('moor')).toEqual({ view: 'map', banner: 'moor' })
     const t = move({ view: 'map' }, 'chapel', 'cellar')
     expect(sceneOfTab(t.player, w, t.placeId).mapOf).toEqual({ locationId: 'cellar' })
   })
-  it('by default it shows its place\'s banner (a new tab, an older file without a view), following the group', () => {
+  it('it always shows its place\'s art (a new tab, an older file without a view), following the group', () => {
     expect(move(undefined, 'inn', 'chapel').player).toBeUndefined()
     expect(sceneOfTab(undefined, w, 'chapel')).toEqual({ mode: 'story', locationId: 'chapel', backgroundImageId: 'blue.png' })
-    expect(playerShows(undefined, 'chapel', places)).toEqual({ view: 'banner', banner: 'chapel', following: true })
+    expect(playerShows(undefined, 'chapel', places)).toEqual({ view: 'banner', banner: 'chapel' })
     expect(sceneOfTab(move({ stage: ['pc:vela'] }, 'inn', 'chapel').player, w, 'chapel')).toMatchObject({ mode: 'story', backgroundImageId: 'blue.png', stage: [{ name: 'Vela' }] })
     // A new tab split off starts on its own place's banner.
     expect(sceneOfTab(keepPlayerStates([{ id: 'n', pcs: ['z'], placeId: 'moor' }], [])[0].player, w, 'moor')).toMatchObject({ locationId: 'moor', backgroundImageId: 'grey.png' })
@@ -384,48 +381,26 @@ describe('the Player window follows its group', () => {
     expect(sceneOfTab(undefined, w, 'town')).toEqual({ mode: 'story', locationId: 'town' })
     expect(sceneOfTab(undefined, w)).toEqual({ mode: 'story' })
   })
-  it('turned off (the Place panel\'s monitor), it shows nothing, across moves, until the DM shows something', () => {
-    const off = applyPlayerAction({ view: 'banner', at: 'moor', stage: ['pc:vela'] }, { kind: 'hide' }, 'inn')
-    expect(off).toEqual({ view: 'none', stage: ['pc:vela'] })
-    expect(applyPlayerAction({ view: 'banner', event: 'trial' }, { kind: 'hide' }, 'inn')).toEqual({ view: 'none' })
-    expect(sceneOfTab(off, w, 'inn')).toMatchObject({ mode: 'story', stage: [{ name: 'Vela' }] })
-    expect(sceneOfTab(off, w, 'inn')).not.toHaveProperty('backgroundImageId')
-    const t = move(off, 'inn', 'chapel')
-    expect(t.player).toEqual({ view: 'none', stage: ['pc:vela'] })
-    expect(playerShows(t.player, t.placeId, places)).toEqual({ view: 'none', following: true })
-    expect(applyPlayerAction(t.player, { kind: 'show', locationId: 'chapel' }, 'chapel')).toEqual({ view: 'banner', stage: ['pc:vela'] })
-    expect(applyPlayerAction(t.player, { kind: 'map', locationId: 'chapel' }, 'chapel')).toEqual({ view: 'map', stage: ['pc:vela'] })
-  })
-  it('another place shown stays until the group moves, which brings it back to following', () => {
-    const shown = applyPlayerAction({ view: 'banner' }, { kind: 'show', locationId: 'moor' }, 'inn')
-    expect(keepPlayerStates([tab('inn')], [tab('inn', shown)])[0].player).toEqual({ view: 'banner', at: 'moor' })
-    expect(sceneOfTab(shown, w, 'inn').locationId).toBe('moor')
-    const t = move(shown, 'inn', 'chapel')
-    expect(t.player).toEqual({ view: 'banner' })
-    expect(sceneOfTab(t.player, w, t.placeId).locationId).toBe('chapel')
-  })
-  it('an event\'s banner shows instead of the place\'s, until the group moves; a place, a map or another event replaces it', () => {
+  it('an event\'s banner shows instead of the place\'s, one-shot: until the group moves; the map view or another event replaces it', () => {
     const events = [
       { id: 'trial', name: 'A miscarriage of justice', notes: 'The judge is bought.', number: '1', bannerImageId: 'court.png', createdAt: at, updatedAt: at },
       { id: 'riot', name: 'The riot', notes: '', number: '2', bannerImageId: 'riot.png', createdAt: at, updatedAt: at },
       { id: 'plain', name: 'No art', notes: '', number: '3', createdAt: at, updatedAt: at },
     ]
     const we = { ...w, events }
-    const shown = applyPlayerAction({ view: 'map', at: 'moor', stage: ['pc:vela'] }, { kind: 'event', eventId: 'trial' }, 'inn')
+    const shown = applyPlayerAction({ view: 'map', stage: ['pc:vela'] }, { kind: 'event', eventId: 'trial' })
     expect(shown).toEqual({ view: 'banner', event: 'trial', stage: ['pc:vela'] })
-    expect(playerShows(shown, 'inn', places, events)).toEqual({ view: 'banner', event: 'trial', following: false })
+    expect(playerShows(shown, 'inn', places, events)).toEqual({ view: 'banner', event: 'trial' })
     // Player-safe: the event's image alone (no name, notes, id or place), the stage over it.
     const scene = sceneOfTab(shown, we, 'inn')
     expect(scene).toEqual({ mode: 'story', backgroundImageId: 'court.png', stage: [expect.objectContaining({ name: 'Vela' })] })
     expect(JSON.stringify(scene)).not.toMatch(/trial|justice|judge/)
-    // Replaced by a place's banner, a map or another event.
-    expect(applyPlayerAction(shown, { kind: 'show', locationId: 'inn' }, 'inn')).toEqual({ view: 'banner', stage: ['pc:vela'] })
-    expect(applyPlayerAction(shown, { kind: 'show', locationId: 'moor' }, 'inn')).toEqual({ view: 'banner', at: 'moor', stage: ['pc:vela'] })
-    expect(applyPlayerAction(shown, { kind: 'map', locationId: 'inn' }, 'inn')).toEqual({ view: 'map', stage: ['pc:vela'] })
-    const riot = applyPlayerAction(shown, { kind: 'event', eventId: 'riot' }, 'inn')
+    // Replaced by the map view or another event.
+    expect(applyPlayerAction(shown, { kind: 'view', view: 'map' })).toEqual({ view: 'map', stage: ['pc:vela'] })
+    const riot = applyPlayerAction(shown, { kind: 'event', eventId: 'riot' })
     expect(riot).toEqual({ view: 'banner', event: 'riot', stage: ['pc:vela'] })
     expect(sceneOfTab(riot, we, 'inn').backgroundImageId).toBe('riot.png')
-    // The group moves: it follows the group again, in the banner view.
+    // The group moves: its new place's art again.
     expect(keepPlayerStates([tab('inn')], [tab('inn', shown)])[0].player).toEqual(shown)
     const t = move(shown, 'inn', 'chapel')
     expect(t.player).toEqual({ view: 'banner', stage: ['pc:vela'] })
@@ -436,8 +411,8 @@ describe('the Player window follows its group', () => {
   })
   it('a tab split off by a move starts on its own place, as a map when the tab it came from showed one', () => {
     const next = keepPlayerStates([tab('inn'), { id: 'b', pcs: ['y'], placeId: 'cellar' }],
-      [{ id: 'a', pcs: ['x', 'y'], placeId: 'inn', player: { view: 'map', at: 'moor' } }])
-    expect(next[0].player).toEqual({ view: 'map', at: 'moor' })
+      [{ id: 'a', pcs: ['x', 'y'], placeId: 'inn', player: { view: 'map' } }])
+    expect(next[0].player).toEqual({ view: 'map' })
     expect(next[1].player).toEqual({ view: 'map' })
     expect(playerShows(next[1].player, 'cellar', places).map).toBe('cellar')
   })

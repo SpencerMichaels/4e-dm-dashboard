@@ -225,21 +225,17 @@ function PlaceBody({ stored, tab, fold }: { stored: Location; tab: PlayTabRecord
   const open = notesOpener(tab.id)
   // The map players would see: its own, else the one holding it.
   const holder = [mapHolder(locations, place.id)].find(h => { const l = h && locations.find(x => x.id === h.holderId); return !!(l?.mapImageId || l?.mapSketch) })
-  // What this tab shows players (@common/play-player: it follows the group): pressed while it is this place or its map.
+  // What this tab shows players (@common/play-player: always its place's art, or its map; an event's banner until it moves).
   const events = useAdventureStore(s => s.events)
   const shows = playerShows(useTabPlayer(tab.id), tab.placeId, locations, events)
-  const showsBanner = shows.banner === place.id
   const showsMap = !!holder && shows.map === holder.holderId
   return (
     <Panel id="place" fold={fold}
       title={<RefName name={place.name || 'Unnamed location'} refKey={placeKey(place, locations) || undefined} />}
       actions={<>
-        <button className="sb-icon-btn play-place-show" aria-label="Show on Player window" aria-pressed={showsBanner}
-          title={showsBanner ? 'Shown on the Player window, following the group as it moves (click: show players nothing)' : 'Show on Player window (for this tab; it follows the group as it moves)'}
-          onClick={() => void window.api.play.player(showsBanner && shows.following ? { kind: 'hide' } : { kind: 'show', locationId: place.id }, tab.id)}><Icon name="monitor" /></button>
         <button className="sb-icon-btn play-place-show-map" aria-label="Show map on Player window" aria-pressed={showsMap} disabled={!holder}
-          title={!holder ? 'No map shows this place' : showsMap ? `Its map is on the Player window${shows.following ? ', following the group as it moves' : ''}` : 'Show map on Player window (for this tab; it follows the group as it moves)'}
-          onClick={() => { if (holder) void window.api.play.player({ kind: 'map', locationId: place.id }, tab.id) }}><Icon name="monitor-play" /></button>
+          title={!holder ? 'No map shows this place' : showsMap ? 'Its map is on the Player window, following the group as it moves (click: its art again)' : 'Show map on Player window instead of its art (for this tab; it follows the group as it moves)'}
+          onClick={() => { if (holder) void window.api.play.player({ kind: 'view', view: showsMap ? 'banner' : 'map' }, tab.id) }}><Icon name="monitor-play" /></button>
         <button className="sb-icon-btn play-map-open" aria-label="Map" title="Its map, in its own window (m)" onClick={() => usePlayStore.getState().pop('map')}><Icon name="map" /></button>
         <button className="sb-icon-btn play-place-page" aria-label="Open its page" title="Open it on the Locations page" onClick={() => openPlace(place.id)}><Icon name="arrow-right" /></button>
       </>}>
@@ -920,12 +916,10 @@ export function PlayerPanel({ tab }: { tab: PlayTabRecord }) {
   const ev = shows.event ? events.find(e => e.id === shows.event) : undefined
   const event = ev && (ev.name || 'Unnamed event')
   const what = map ? `Map: ${map}` : event ? `Event: ${event}` : shown ?? 'Nothing shown'
-  const until = shows.following ? ', following the group as it moves' : ', until the group moves (then it follows the group again)'
   const closed = view && !view.size ? 'Closed: what it would show. ' : ''
-  const whatTitle = closed + (map ? `This tab shows players the map of ${map}${until}` : event ? `This tab shows players the banner of the event ${event}${until}`
-    : shown ? `This tab shows players ${shown}${until}`
-    : shows.view === 'none' ? 'This tab shows players nothing, as it moves too, until you show something (the Place panel\'s monitor shows its banner)'
-    : 'This tab shows players nothing: its place has no banner')
+  const whatTitle = closed + (map ? `This tab shows players the map of ${map}, following the group as it moves`
+    : event ? `This tab shows players the banner of the event ${event}, until the group moves (then its new place's art)`
+    : shown ? `This tab shows players the art of ${shown}, following the group as it moves` : 'This tab\'s group is in no place')
   const stage = player?.stage ?? []
   return (
     <Panel id="player" right={<span className="play-player-what" data-closed={closed ? '' : undefined} title={whatTitle}>{what}</span>}

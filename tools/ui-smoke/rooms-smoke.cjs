@@ -177,7 +177,8 @@ app.whenReady().then(async () => {
     await mouseAt(corner('r1'), 'click')
     await until(() => document.querySelector('.location-map .map-area.selected')?.dataset.id === 'r1' && document.querySelector('.location-map .map-pin.selected')?.dataset.id === 'r1', 'the guard room selected by its area')
 
-    // ── Reveal the guard room (Hidden in its area's menu) and show the map: players see exactly its squares ──
+    // ── Reveal the guard room (Hidden in its area's menu) and show the map (the dashboard's Show map: Vela is in the
+    // crypt, which holds it): players see exactly its squares ──
     await mouseAt(corner('r1'), 'contextmenu')
     await until(() => !!document.querySelector('.location-menu'), 'the area\'s menu')
     const items = await js(() => [...document.querySelectorAll('.location-menu > button, .location-menu > .location-menu-sub > button')].map(b => b.textContent).join('|'))
@@ -185,7 +186,7 @@ app.whenReady().then(async () => {
     await menuItem('Hidden')
     await until(() => window.api.entity.get('location', 'r1').then(l => l.revealed === true), 'the guard room revealed')
     await until(() => !document.querySelector('.location-map .map-area[data-id="r1"]').classList.contains('hidden-area'), 'the guard room drawn as revealed')
-    await js(() => document.querySelector('.location-show-map').click())
+    await js(() => window.api.play.player({ kind: 'view', view: 'map' }))
     let player
     for (let i = 0; i < 50 && !player; i++) { player = BrowserWindow.getAllWindows().find(w => w !== win && !w.webContents.isLoading() && w.webContents.getURL().includes('player')); if (!player) await sleep(100) }
     if (!player) fail('The Player window did not open')

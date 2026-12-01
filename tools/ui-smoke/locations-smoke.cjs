@@ -146,7 +146,9 @@ app.whenReady().then(async () => {
     // with the top-level places as pins, placed from mapPos; one not placed waits in the tray; its own description ──
     await until(() => !!document.querySelector('.location-map .location-map-image') && document.querySelectorAll('.location-map .map-pin').length === 2, 'the root\'s map and its pins')
     if (await js(() => !!document.querySelector('.location-map-up'))) fail('The top level has a back arrow')
-    if (await js(() => !document.querySelector('.location-banner .location-party-here') || !document.querySelector('.location-banner .location-show'))) fail('The top level has no Show on Player window or The party is here')
+    if (await js(() => !document.querySelector('.location-banner .location-party-here'))) fail('The top level has no The party is here')
+    // What players see is the dashboard's (its tab's place's art, or its map; an event's art): no Player window icons here.
+    if (await js(() => !!document.querySelector('.location-show, .location-show-map'))) fail('The Location page still sends a place to the Player window')
     if (await js(() => document.querySelectorAll('.location-banner .location-path-link').length)) fail('The top level shows a path')
     await key('Escape')
     await until(() => document.querySelector('.location-here .location-notes')?.textContent.includes('A drowned coast of fens and wrecks.'), 'the root\'s own description in the pane')
@@ -795,21 +797,17 @@ app.whenReady().then(async () => {
     await until(() => Promise.all([window.api.entity.get('location', 'shed'), window.api.entity.list('connection')]).then(([l, cs]) => !l && cs.length === 1 && cs[0].b === 'abbey'), 'the shed and its connection deleted')
     await until(() => !document.querySelector('.location-summary') && !document.querySelector('.location-tray-place[data-id="shed"]'), 'the shed gone from the page')
 
-    // ── Show map on Player window: only pins revealed or with PCs there, named, with PC chips; it follows as PCs move ──
-    await js(() => document.querySelector('.location-show-map').click())
+    // ── The map on the Player window (the dashboard's Show map: the map holding the party's place): only pins revealed
+    // or with PCs there, named, with PC chips; it follows as PCs move ──
+    await js(() => window.api.play.player({ kind: 'view', view: 'map' }))
     let player
     for (let i = 0; i < 50 && !player; i++) { player = BrowserWindow.getAllWindows().find(w => w !== win && !w.webContents.isLoading() && w.webContents.getURL().includes('player')); if (!player) await sleep(100) }
     if (!player) fail('The Player window did not open')
     const pjs = fn => player.webContents.executeJavaScript(`(${fn})()`)
     const playerPins = () => pjs(() => [...document.querySelectorAll('.player-map .map-pin')].map(p => `${p.dataset.id}:${p.querySelector('.map-pin-chips')?.textContent ?? ''}${p.querySelector('.map-pin-label').textContent}`).join(', '))
     const untilPlayer = async (want, what) => { for (let i = 0; i < 60; i++) { if (await playerPins() === want) return; await sleep(100) } fail(`The Player window's map shows ${await playerPins()}, not ${want} (${what})`) }
-    // The market and the chapel are revealed (the chapel with the PCs inside it); the inn is hidden. No keys.
-    await untilPlayer('chapel:BIOld Chapel, market:Market Square', 'revealed pins')
-    // Connections are the DM's alone.
-    if (await pjs(() => !!document.querySelector('.location-connections, .map-connection, .map-connection-label'))) fail('The Player window shows connections')
-    // Turned as the DM reads it: a quarter turn puts the chapel (right of the market, above it) below it.
-    if (await pjs(() => { const m = document.querySelector('.player-map'), p = id => document.querySelector(`.player-map .map-pin[data-id="${id}"]`).getBoundingClientRect(); return m.dataset.rotation === '90' && p('chapel').top > p('market').top + 20 && !!m.querySelector('.location-map-layer img') }) !== true) fail("The Player window's map is not turned as the DM's")
-    if (await pjs(() => !!document.querySelector('.player-map .map-pin-key, .player-map .map-pin-badge, .player-map .map-pin-hidden'))) fail('The Player window shows keys, badges or hidden marks')
+    // The party is in the Nave: the map holding it is the chapel's.
+    await untilPlayer('nave:BINave', 'the chapel\'s map, holding the party\'s place')
     // ── Right click a pin: Move PCs ▸ one PC; the hidden inn then shows to players while Brannoc is there ──
     await mouse(pin('inn'), 'contextmenu')
     await until(() => !!document.querySelector('.location-menu'), 'the pin\'s menu')
@@ -823,7 +821,14 @@ app.whenReady().then(async () => {
     await screenshot('out/locations-move-pcs.png')
     await js(() => [...document.querySelectorAll('.location-menu-sub .record-menu button')].find(b => b.textContent.startsWith('Brannoc')).click())
     await until(() => window.api.entity.get('player-character', 'brannoc').then(p => p.locationId === 'inn'), 'Brannoc moved to the inn')
+    // Brannoc's tab (focused, opened by the move) shows the map holding the inn: the town's. The market and the chapel
+    // are revealed (the chapel with Ilsa inside it); the hidden inn shows while Brannoc is there. No keys.
     await untilPlayer('chapel:IOld Chapel, market:Market Square, inn:BTidewatch Inn', 'the hidden inn shown with a PC there')
+    // Connections are the DM's alone.
+    if (await pjs(() => !!document.querySelector('.location-connections, .map-connection, .map-connection-label'))) fail('The Player window shows connections')
+    // Turned as the DM reads it: a quarter turn puts the chapel (right of the market, above it) below it.
+    if (await pjs(() => { const m = document.querySelector('.player-map'), p = id => document.querySelector(`.player-map .map-pin[data-id="${id}"]`).getBoundingClientRect(); return m.dataset.rotation === '90' && p('chapel').top > p('market').top + 20 && !!m.querySelector('.location-map-layer img') }) !== true) fail("The Player window's map is not turned as the DM's")
+    if (await pjs(() => !!document.querySelector('.player-map .map-pin-key, .player-map .map-pin-badge, .player-map .map-pin-hidden'))) fail('The Player window shows keys, badges or hidden marks')
     if (await js(() => document.querySelector('.location-party-mark')?.textContent) !== 'Party split: Tidewatch Inn, Nave') fail('The banner does not say the party is split: ' + await js(() => document.querySelector('.location-party-mark')?.textContent))
     if (await js(s => document.querySelector(s).classList.contains('hidden-pin'), pin('inn')) !== true) fail('The hidden inn lost its hidden look with a PC there (DM side)')
     await shot(player, 'out/locations-player-map.png')
@@ -881,8 +886,12 @@ app.whenReady().then(async () => {
     // nor the dead Tobin in the Nave (a place inside the chapel, where Ilsa is: not the PCs' own place).
     const playerNpcs = () => pjs(() => [...document.querySelectorAll('.player-map .map-pin')].map(p => `${p.dataset.id}:${[...p.querySelectorAll('.npc-chip')].map(c => c.title + (c.classList.contains('dead') ? '(dead)' : '')).join('+')}`).filter(s => !s.endsWith(':')).join(', '))
     const untilPlayerNpcs = async (want, what) => { for (let i = 0; i < 60; i++) { if (await playerNpcs() === want) return; await sleep(100) } fail(`The Player window's NPCs: ${await playerNpcs()}, not ${want} (${what})`) }
-    // The town's map on the Player window (the focused group's moves may have shown another).
-    await js(() => document.querySelector('.location-show-map').click())
+    // The Player window on Brannoc's tab (at the market), its map: the town's.
+    await js(async () => {
+      const tab = (await window.api.adventure.list()).find(a => a.lastOpenedAt).play.tabs.find(t => t.pcs.includes('brannoc'))
+      await window.api.play.focus(tab.id)
+      await window.api.play.player({ kind: 'view', view: 'map' }, tab.id)
+    })
     await untilPlayerNpcs('market:the innkeeper', 'Maud at the PCs\' place, by her known-as name')
     if (await pjs(() => document.documentElement.outerHTML.includes('Maud') || document.documentElement.outerHTML.includes('Sefton') || document.documentElement.outerHTML.includes('lurker'))) fail('The Player window has an NPC\'s real name or a hidden one')
     // Dragged onto the chapel (where Ilsa is): moved, her history kept; players see her there.

@@ -121,7 +121,7 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
           {onPopout && <PopoutButton onClick={onPopout} />}
           {viewOnly && <OpenPageButton view={{ type: 'story', eventId: ev.id }} title="Open it on the Story page" className="story-event-page" />}
           {ev.bannerImageId && <button className="sb-icon-btn story-event-show" aria-label="Show on Player window" aria-pressed={shown}
-            title={shown ? 'Its banner is on the Player window, until the group moves (then it follows the group again)' : 'Show its banner on the Player window (for this tab, until the group moves)'}
+            title={shown ? 'Its banner is on the Player window, until the group moves (then its new place\'s art)' : 'Show its banner on the Player window instead of the place\'s art (for this tab, until the group moves)'}
             onClick={() => void window.api.play.player({ kind: 'event', eventId: ev.id }, tab?.id)}><Icon name="monitor" /></button>}
           {!viewOnly && <button className="sb-icon-btn story-event-more" aria-label="More" aria-haspopup="menu" title="Connect, When, level mark, banner, move, delete"
             onMouseDown={e => e.stopPropagation()} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.left, r.bottom + 4) }}><Icon name="ellipsis" /></button>}

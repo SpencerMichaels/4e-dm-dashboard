@@ -193,9 +193,9 @@ app.whenReady().then(async () => {
     await pageName('Combat smoke')
     await until(() => !!document.querySelector('.location-table .location-row[data-id="vault"]'), 'the top level\'s table')
     // The top level is the adventure's root, a place like any other (named after the adventure to start with): its own
-    // description in the pane, Show on Player window and The party is here, no back arrow, and a Sketch layout.
+    // description in the pane, The party is here, no back arrow, and a Sketch layout.
     if (await js(() => document.querySelector('.location-here .location-description-empty')?.textContent) !== 'No description') throw new Error('The top level has no description of its own')
-    if (!await js(() => !!document.querySelector('.location-banner .location-show') && !!document.querySelector('.location-banner .location-party-here'))) throw new Error('The top level has no Show on Player window or The party is here')
+    if (!await js(() => !!document.querySelector('.location-banner .location-party-here'))) throw new Error('The top level has no The party is here')
     if (await js(() => !!document.querySelector('.location-map-up'))) throw new Error('The top level has a back arrow')
     if (await js(() => document.querySelectorAll('.location-page .location-path-link').length)) throw new Error('The top level shows a path')
     await js(() => document.querySelector('.location-map-sketch').click())
@@ -243,7 +243,7 @@ app.whenReady().then(async () => {
     if (await js(() => !!document.querySelector('.location-banner button[aria-label="Edit"]'))) throw new Error('The location page still has Edit')
     if (await js(() => document.querySelector('.location-here .location-description-empty')?.textContent) !== 'No description') throw new Error('An empty description does not say so')
     // The banner's icons follow the name.
-    if (await js(() => { const n = document.querySelector('.location-banner .location-name').getBoundingClientRect(), e = document.querySelector('.location-banner .location-show').getBoundingClientRect(); return e.left - n.right < 0 || e.left - n.right > 16 })) throw new Error('The banner\'s icons are not right after the name')
+    if (await js(() => { const n = document.querySelector('.location-banner .location-name').getBoundingClientRect(), e = document.querySelector('.location-banner .location-banner-icons button').getBoundingClientRect(); return e.left - n.right < 0 || e.left - n.right > 16 })) throw new Error('The banner\'s icons are not right after the name')
     await dbl('.location-here .location-description')
     const prose = '.location-notes .ProseMirror'
     await until(s => document.querySelector(s)?.getAttribute('contenteditable') === 'true', 'the description editable on double click', prose)
@@ -449,7 +449,7 @@ app.whenReady().then(async () => {
     const flush = await js(() => { const main = document.querySelector('.location-page').parentElement.getBoundingClientRect(); const mainEl = document.querySelector('.location-page').parentElement; const b = document.querySelector('.location-banner').getBoundingClientRect(); return [b.left - main.left, b.top - main.top, main.left + mainEl.clientWidth - b.right].map(Math.round).join() })
     if (flush !== '0,0,0') throw new Error('The banner image has padding around it (left, top, right): ' + flush)
     // Its icons follow the name, on its line.
-    if (await js(() => { const n = document.querySelector('.location-banner .location-name').getBoundingClientRect(), e = document.querySelector('.location-banner .location-show').getBoundingClientRect(); return e.left - n.right < 0 || e.left - n.right > 16 || Math.abs((e.top + e.bottom) / 2 - (n.top + n.bottom) / 2) > 12 })) throw new Error('The location banner\'s icons are not right after the name')
+    if (await js(() => { const n = document.querySelector('.location-banner .location-name').getBoundingClientRect(), e = document.querySelector('.location-banner .location-banner-icons button').getBoundingClientRect(); return e.left - n.right < 0 || e.left - n.right > 16 || Math.abs((e.top + e.bottom) / 2 - (n.top + n.bottom) / 2) > 12 })) throw new Error('The location banner\'s icons are not right after the name')
     await js(() => document.querySelector('.location-add-challenge').click())
     await until(() => !!document.querySelector('.location-picker-challenge'), 'the skill challenge picker')
     await js(() => [...document.querySelectorAll('.location-picker-challenge button')].find(b => b.textContent.trim() === 'New').click())

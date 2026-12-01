@@ -21,29 +21,23 @@ import { playerName, type KnownAs } from './known-as'
 export type StageWho = string
 
 /**
- * A tab's Player window state. Everything is optional: an empty state shows players its group's place's banner (every
- * tab follows its place's art by default). What it shows follows the tab's group: `view` says how (its place's banner,
- * the map holding its place, or nothing when the DM turned it off), and the place is the group's own
- * (`PlayTabRecord.placeId`) unless the DM showed another (`at`), which lasts until the group moves (`moved`). So a move
- * anywhere brings players to where the party is, in the same view (`playerShows`).
+ * A tab's Player window state. Everything is optional: an empty state shows players its group's place's art (its
+ * banner; a place without one shows none). It always follows the tab's group (`PlayTabRecord.placeId`): `view` says
+ * how (the place's banner, or the map holding it), and a story event's banner the DM showed (`event`) stands in for
+ * the place's until the group moves (`moved`). So a move anywhere brings players to where the party is, in the same
+ * view (`playerShows`).
  */
 export interface TabPlayer {
-  /**
-   * How the place shows: its banner ("banner", Show on Player window; the default when missing, as in a new tab or an
-   * older file) or the map holding it ("map", Show map); "none": nothing (the Place panel's monitor turned off), kept
-   * across moves until the DM shows something again.
-   */
+  /** How the place shows: its banner ("banner", the default when missing) or the map holding it ("map", Show map). */
   view?: PlayerView
-  /** Another place shown instead of the group's own (Show on Player window there), until the group moves. */
-  at?: string
   /**
-   * A story event whose banner is shown instead of the place's (Show on Player window in its pane), until the group
-   * moves; showing a place's banner, a map or another event replaces it. Players get only its image.
+   * A story event whose banner is shown instead of the place's (Show on Player window in its pane), one-shot: until the
+   * group moves, or Show map, or another event. Players get only its image.
    */
   event?: string
-  /** Older files (before the Player window followed the group): the place shown, read as `view` "banner" with `at`. */
+  /** Older files: another place shown (`at`, `show`) or a map shown (`map`); read as following the group (`map`: its map). */
+  at?: string
   show?: string
-  /** Older files: the place whose map was shown, read as `view` "map" with `at`. */
   map?: string
   /** Who is on stage, in order (left to right: the left side's, from its edge inward, then the right side's). */
   stage?: StageWho[]
@@ -53,66 +47,58 @@ export interface TabPlayer {
   speaking?: StageWho
 }
 
-export type PlayerView = 'banner' | 'map' | 'none'
+export type PlayerView = 'banner' | 'map'
 
 /** A side of the stage: its group stands from that edge inward, facing the other side. */
 export type StageSide = 'left' | 'right'
 
-/** A state in the current shape (an older file's `show` and `map` read as `view` and `at`). */
+/**
+ * A state in the current shape: an older file's `map` reads as the map view, its `at` and `show` (another place
+ * shown) and a `view` of "none" (nothing shown) as following the group's place, as now every tab does.
+ */
 function current(state: TabPlayer | undefined): TabPlayer {
   if (!state) return {}
-  const { show, map, ...rest } = state
-  if (rest.view || (!show && !map)) return rest
-  return { ...rest, view: map ? 'map' : 'banner', at: map ?? show }
+  const { show: _show, map, at: _at, view, ...rest } = state
+  const v = view === 'map' || view === 'banner' ? view : map ? 'map' : undefined
+  return v ? { ...rest, view: v } : rest
 }
 
-/** The state after its group moved: the same view of the group's new place (another place or an event shown is forgotten). */
+/** The state after its group moved: the same view of the group's new place (an event shown is forgotten). */
 export function moved(state: TabPlayer | undefined): TabPlayer | undefined {
   if (!state) return undefined
-  const { at: _at, event: _event, ...rest } = current(state)
+  const { event: _event, ...rest } = current(state)
   return tidy({ ...rest })
 }
 
 type MapPlace = Pick<Location, 'id' | 'parentId' | 'name' | 'key' | 'mapPos' | 'mapImageId' | 'mapSketch'>
 
-/**
- * What a tab shows: the place whose banner, or whose map, or the story event whose banner; `following`: of the group's
- * own place (none shown by the DM).
- */
-export interface PlayerShows { view?: PlayerView; banner?: string; map?: string; event?: string; following: boolean }
+/** What a tab shows: the group's place whose banner, or the place whose map, or the story event whose banner. */
+export interface PlayerShows { view: PlayerView; banner?: string; map?: string; event?: string }
 
 /**
- * What a tab shows players, its group at `placeId`: in the "map" view the map holding the place (its own, else the
- * closest up, as `mapHolder` picks; its banner when no map shows it), in the "banner" view (the default) its banner, in
- * the "none" view nothing. The place is the one the DM showed (`at`), else the group's.
+ * What a tab shows players, its group at `placeId`: an event's banner the DM showed (with `events` given, one gone or
+ * without a banner shows what the tab would without it); else in the "map" view the map holding the place (its own,
+ * else the closest up, as `mapHolder` picks; its banner when no map shows it), else its banner.
  */
 export function playerShows(state: TabPlayer | undefined, placeId: string | undefined, locations: readonly MapPlace[],
   events?: readonly Pick<StoryEvent, 'id' | 'bannerImageId'>[]): PlayerShows {
-  const { view = 'banner', at, event } = current(state)
-  if (view === 'none') return { view, following: true }
-  // An event shown: its banner (with `events` given, one gone or without a banner shows what the tab would without it).
-  if (event && (!events || events.some(e => e.id === event && e.bannerImageId))) return { view: 'banner', event, following: false }
-  const place = at ?? placeId
-  const following = !at
-  if (!view || !place || !locations.some(l => l.id === place)) return { view, following }
+  const { view = 'banner', event } = current(state)
+  if (event && (!events || events.some(e => e.id === event && e.bannerImageId))) return { view: 'banner', event }
+  if (!placeId || !locations.some(l => l.id === placeId)) return { view }
   if (view === 'map') {
-    const h = mapHolder(locations, place)
+    const h = mapHolder(locations, placeId)
     const holder = h && locations.find(l => l.id === h.holderId)
-    if (holder && (holder.mapImageId || holder.mapSketch)) return { view, map: holder.id, following }
+    if (holder && (holder.mapImageId || holder.mapSketch)) return { view, map: holder.id }
   }
-  return { view, banner: place, following }
+  return { view, banner: placeId }
 }
 
 /** What the DM does to a tab's Player window state. */
 export type PlayerAction =
-  /** Its banner: the group's own place follows the group; another stays until the group moves. */
-  | { kind: 'show'; locationId: string }
-  /** A story event's banner, until the group moves (then the tab follows the group again, in the banner view). */
+  /** How the group's place shows: its banner, or the map holding it (Show map); either ends an event shown. */
+  | { kind: 'view'; view: PlayerView }
+  /** A story event's banner, one-shot: until the group moves (then its new place's art again), Show map or another event. */
   | { kind: 'event'; eventId: string }
-  /** Nothing (the Place panel's monitor turned off), until the DM shows something again: moves keep it. */
-  | { kind: 'hide' }
-  /** The map that shows this place (its own, else the closest up): the group's own place follows the group. */
-  | { kind: 'map'; locationId: string }
   /**
    * With a `side`: on stage there, at that side's edge (moved there from the other side; already there, nothing). Without:
    * on stage on the side with fewer people (a tie: the right), or off it when there.
@@ -137,11 +123,8 @@ export function autoSide(state: Pick<TabPlayer, 'stage' | 'sides'> | undefined):
   return left < stage.length - left ? 'left' : 'right'
 }
 
-/**
- * A tab's state after an action (undefined when nothing is left in it). `placeId` is where the tab's group is: showing
- * that place (its banner or its map) follows the group; another place is shown until the group moves.
- */
-export function applyPlayerAction(state: TabPlayer | undefined, action: PlayerAction, placeId?: string): TabPlayer | undefined {
+/** A tab's state after an action (undefined when nothing is left in it). */
+export function applyPlayerAction(state: TabPlayer | undefined, action: PlayerAction): TabPlayer | undefined {
   const s: TabPlayer = { ...current(state), stage: [...state?.stage ?? []] }
   const stage = s.stage!
   const sides: Record<StageWho, StageSide> = Object.fromEntries(stage.map(w => [w, sideOf(state, w)]))
@@ -149,16 +132,12 @@ export function applyPlayerAction(state: TabPlayer | undefined, action: PlayerAc
   const enter = (who: StageWho, side: StageSide) => { sides[who] = side; if (side === 'left') stage.unshift(who); else stage.push(who) }
   switch (action.kind) {
     // The stage stays: it stands over either.
-    case 'show': case 'map':
-      s.view = action.kind === 'show' ? 'banner' : 'map'
-      s.at = action.locationId === placeId ? undefined : action.locationId
+    case 'view':
+      s.view = action.view
       delete s.event
       break
     case 'event':
-      s.view = 'banner'; s.at = undefined; s.event = action.eventId
-      break
-    case 'hide':
-      s.view = 'none'; s.at = undefined; delete s.event
+      s.view = 'banner'; s.event = action.eventId
       break
     case 'stage': {
       const i = stage.indexOf(action.who)
@@ -228,15 +207,14 @@ export function keepPlayerStates(incoming: readonly PlayTabRecord[], stored: rea
 }
 
 /**
- * The state of a tab that a tab with no PCs was merged into: its own (`into`), with the other's view when it shows
- * nothing (turned off), and the other's inserts after its own on the stage (each on its side; its speaker when none speaks).
+ * The state of a tab that a tab with no PCs was merged into: its own (`into`; with none, the other's), and the other's
+ * inserts after its own on the stage (each on its side; its speaker when none speaks).
  */
 export function mergePlayer(into: TabPlayer | undefined, other: TabPlayer | undefined): TabPlayer | undefined {
   if (!other) return into
   if (!into) return structuredClone(current(other))
   const a = current(into), b = current(other)
   const s: TabPlayer = { ...a, stage: [...a.stage ?? []] }
-  if (a.view === 'none' && b.view !== 'none') { s.view = b.view ?? 'banner'; s.at = b.at; s.event = b.event }
   const sides: Record<StageWho, StageSide> = Object.fromEntries((a.stage ?? []).map(w => [w, sideOf(a, w)]))
   for (const w of b.stage ?? []) if (!s.stage!.includes(w)) { s.stage!.push(w); sides[w] = sideOf(b, w) }
   s.speaking = a.speaking ?? b.speaking
@@ -491,8 +469,8 @@ function artIn(world: SceneWorld) {
 }
 
 /**
- * What players see for a tab's state (none: the default, its place's banner), its group at `placeId` (`playerShows`): a place's banner (never its name: it may
- * give away what is there, or be the DM's alone), or a story event's banner (its image alone), or a map (only what players may see: `playerMap`, `withPlayerAreas`), else nothing; the stage over either, each insert named as
+ * What players see for a tab's state, its group at `placeId` (`playerShows`): its place's banner (never its name: it
+ * may give away what is there, or be the DM's alone), or a story event's banner (its image alone), or a map (only what players may see: `playerMap`, `withPlayerAreas`), else nothing; the stage over either, each insert named as
  * players know it (never the real name before the reveal).
  */
 export function sceneOfTab(player: TabPlayer | undefined, world: SceneWorld, placeId?: string): SceneState {
