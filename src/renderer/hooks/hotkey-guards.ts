@@ -12,6 +12,8 @@ export const overlayOpen = (doc: Pick<Document, 'querySelector'> = document): bo
 
 export interface HotkeyDef {
   key: string           // e.g. 'k', 'Enter', 'Escape'
+  /** Match the physical key instead (`KeyboardEvent.code`, e.g. 'Digit1': Shift+1 is "!" on most layouts). */
+  code?: string
   ctrl?: boolean
   shift?: boolean
   alt?: boolean
@@ -22,7 +24,7 @@ export interface HotkeyDef {
   handler: (e: KeyboardEvent) => void
 }
 
-type KeyLike = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'>
+type KeyLike = Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey'> & Partial<Pick<KeyboardEvent, 'code'>>
 
 /** The first hotkey the event matches and may fire here, if any. */
 export function hotkeyFor(e: KeyLike, hotkeys: HotkeyDef[], ctx: { typing: boolean; overlay: boolean }): HotkeyDef | undefined {
@@ -30,7 +32,7 @@ export function hotkeyFor(e: KeyLike, hotkeys: HotkeyDef[], ctx: { typing: boole
     const ctrlMatch = hk.ctrl ? (e.ctrlKey || e.metaKey) : !(e.ctrlKey || e.metaKey)
     const shiftMatch = hk.shift ? e.shiftKey : !e.shiftKey
     const altMatch = hk.alt ? e.altKey : !e.altKey
-    if (e.key !== hk.key || !ctrlMatch || !shiftMatch || !altMatch) continue
+    if ((hk.code ? e.code !== hk.code : e.key !== hk.key) || !ctrlMatch || !shiftMatch || !altMatch) continue
     const escape = e.key === 'Escape'
     if (ctx.typing && !escape && !hk.inText) return undefined
     if (ctx.overlay && !escape && !hk.overDialog) return undefined

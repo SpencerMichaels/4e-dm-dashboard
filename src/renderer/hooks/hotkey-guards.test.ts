@@ -20,6 +20,12 @@ describe('hotkey guards', () => {
     expect(hotkeyFor(key('p', { metaKey: true }), keys, free)?.key).toBe('p')
     expect(hotkeyFor(key('?', { shiftKey: true }), keys, free)?.key).toBe('?')
   })
+  it('matches the physical key when asked (Shift+1 is "!")', () => {
+    const digits: HotkeyDef[] = [{ key: '1', code: 'Digit1', shift: true, handler: noop }, { key: '1', handler: noop }]
+    expect(hotkeyFor({ ...key('!', { shiftKey: true }), code: 'Digit1' }, digits, free)?.code).toBe('Digit1')
+    expect(hotkeyFor({ ...key('1'), code: 'Digit1' }, digits, free)?.code).toBeUndefined()
+    expect(hotkeyFor({ ...key('1'), code: 'Digit1' }, digits, free)?.key).toBe('1')
+  })
   it('skips keys while typing, but Escape and inText chords', () => {
     const typing = { typing: true, overlay: false }
     expect(hotkeyFor(key('g'), keys, typing)).toBeUndefined()
