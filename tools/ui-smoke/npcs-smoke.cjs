@@ -456,8 +456,12 @@ app.whenReady().then(async () => {
     for (let i = 0; i < 50 && !frame; i++) await sleep(100)
     player.webContents.off('paint', onPaint)
     if (frame && !frame.isEmpty()) writeFileSync(join(process.cwd(), 'out/npcs-player-stage.png'), frame.toPNG())
-    // Over a map too.
-    await js(async () => window.api.play.player({ kind: 'map', locationId: (await window.api.adventure.list()).find(a => a.lastOpenedAt).rootLocationId }))
+    // Over a map too (a sketch on the top level: a place no map shows shows its banner instead).
+    await js(async () => {
+      const root = await window.api.entity.get('location', (await window.api.adventure.list()).find(a => a.lastOpenedAt).rootLocationId)
+      await window.api.entity.save('location', { ...root, mapSketch: true, updatedAt: new Date().toISOString() })
+      return window.api.play.player({ kind: 'map', locationId: root.id })
+    })
     await untilPlayer(() => !!document.querySelector('.player-map') && !!document.querySelector('.stage-insert'), 'the stage over the map')
     await js(() => window.api.play.player({ kind: 'show', locationId: 'town' }))
     // The monitor again takes it off.

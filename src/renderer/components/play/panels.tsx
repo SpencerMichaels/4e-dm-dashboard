@@ -9,7 +9,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { Encounter, Location, StoryEvent } from '@common/types'
 import { groupHistory, mapHolder, NEARBY_GROUPS, tabCast, tabEvents, tabName, tabNearby, type CastRow, type NearbyKind, type PlayTabRecord } from '@common/play'
-import { INSERT_HEIGHT, INSERT_WIDTH, stageLayout } from '@common/play-player'
+import { INSERT_HEIGHT, INSERT_WIDTH, playerShows, stageLayout } from '@common/play-player'
 import { hiddenAs } from '@common/known-as'
 import { placeKey, placeLabel } from '@common/location-map'
 import { eventLabel } from '@common/story-events'
@@ -181,14 +181,20 @@ function PlaceBody({ stored, tab }: { stored: Location; tab: PlayTabRecord }) {
   const open = notesOpener(tab.id)
   // The map players would see: its own, else the one holding it.
   const holder = [mapHolder(locations, place.id)].find(h => { const l = h && locations.find(x => x.id === h.holderId); return !!(l?.mapImageId || l?.mapSketch) })
+  // What this tab shows players (@common/play-player: it follows the group): pressed while it is this place or its map.
+  const shows = playerShows(useTabPlayer(tab.id), tab.placeId, locations)
+  const showsBanner = shows.banner === place.id
+  const showsMap = !!holder && shows.map === holder.holderId
   return (
     <Panel id="place"
       title={<RefName name={place.name || 'Unnamed location'} refKey={placeKey(place, locations) || undefined} />}
       actions={<>
-        <button className="sb-icon-btn play-place-show" aria-label="Show on Player window" title="Show on Player window (for this tab)"
+        <button className="sb-icon-btn play-place-show" aria-label="Show on Player window" aria-pressed={showsBanner}
+          title={showsBanner ? 'Shown on the Player window, following the group as it moves' : 'Show on Player window (for this tab; it follows the group as it moves)'}
           onClick={() => void window.api.play.player({ kind: 'show', locationId: place.id }, tab.id)}><Icon name="monitor" /></button>
-        <button className="sb-icon-btn play-place-show-map" aria-label="Show map on Player window" disabled={!holder} title={holder ? 'Show map on Player window (for this tab)' : 'No map shows this place'}
-          onClick={() => { if (holder) void window.api.play.player({ kind: 'map', locationId: holder.holderId }, tab.id) }}><Icon name="monitor-play" /></button>
+        <button className="sb-icon-btn play-place-show-map" aria-label="Show map on Player window" aria-pressed={showsMap} disabled={!holder}
+          title={!holder ? 'No map shows this place' : showsMap ? `Its map is on the Player window${shows.following ? ', following the group as it moves' : ''}` : 'Show map on Player window (for this tab; it follows the group as it moves)'}
+          onClick={() => { if (holder) void window.api.play.player({ kind: 'map', locationId: place.id }, tab.id) }}><Icon name="monitor-play" /></button>
         <button className="sb-icon-btn play-map-open" aria-label="Map" title="Its map, in its own window (m)" onClick={() => usePlayStore.getState().pop('map')}><Icon name="map" /></button>
         <button className="sb-icon-btn play-place-page" aria-label="Open its page" title="Open it on the Locations page" onClick={() => openPlace(place.id)}><Icon name="arrow-right" /></button>
       </>}>
@@ -661,10 +667,12 @@ export function PlayerPanel({ tab }: { tab: PlayTabRecord }) {
     return () => { live = false; window.clearInterval(t); off() }
   }, [])
   const place = (id: string | undefined) => { const l = id ? locations.find(x => x.id === id) : undefined; return l ? placeLabel(l, locations) : undefined }
-  const map = place(player?.map)
-  const shown = place(player?.show)
+  const shows = playerShows(player, tab.placeId, locations)
+  const map = place(shows.map)
+  const shown = place(shows.banner)
   const what = map ? `Map: ${map}` : shown ?? 'Nothing shown'
-  const whatTitle = map ? `This tab shows players the map of ${map}` : shown ? `This tab shows players ${shown}`
+  const until = shows.following ? ', following the group as it moves' : ', until the group moves (then it follows the group again)'
+  const whatTitle = map ? `This tab shows players the map of ${map}${until}` : shown ? `This tab shows players ${shown}${until}`
     : 'This tab shows players nothing yet: Show on Player window on a place sends it here'
   const stage = player?.stage ?? []
   // The picture's own shape (the Player window's), so the inserts' boxes sit on the portraits.

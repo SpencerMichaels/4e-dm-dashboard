@@ -6,7 +6,8 @@
 // Shift+digit and x, six overlapping and facing the middle, a known-as name plate then revealed, a drag reordering in the
 // Player window panel, combat hiding the stage, Ctrl+Z), Start combat from a tab joining only its group with its place's banner
 // behind the fight, the tabs unchanged after it, the page never scrolling at 1366×768 (and 1920×1080, light and dark),
-// a panel popped out, and the Party and Map windows. Invented content only. Windows are hidden and render offscreen.
+// a panel popped out, the Party and Map windows, and the Player window following the group as it moves (The party is
+// here, Nearby pins; its banner, or the map holding its place). Invented content only. Windows are hidden and render offscreen.
 // Run with `npm run test:ui -- dashboard` (or `npm run build` and electron on this file).
 process.env.FOUR_E_HIDDEN_WINDOWS = '1'
 const { app, BrowserWindow } = require('electron')
@@ -214,7 +215,7 @@ app.whenReady().then(async () => {
     await playerShows(innUrl, 'Tidewatch Inn', 'the inn again on switching back')
     // Each tab's state is saved with it.
     const tabStates = () => js(async () => JSON.stringify((await window.api.adventure.list())[0].play.tabs.map(t => [t.pcs.join('+'), t.player ?? null])))
-    if (await tabStates() !== JSON.stringify([['brannoc+ilsa', { show: 'inn' }], ['vela', { show: 'chapel' }]])) fail('The tabs\' Player window states are not saved with them: ' + await tabStates())
+    if (await tabStates() !== JSON.stringify([['brannoc+ilsa', { view: 'banner' }], ['vela', { view: 'banner' }]])) fail('The tabs\' Player window states are not saved with them: ' + await tabStates())
     await press('2', { ctrlKey: true })
     await until(() => document.querySelector('.play-tab[aria-selected="true"]')?.textContent.includes('Vela'), 'Ctrl+2 to the chapel again')
 
@@ -250,7 +251,7 @@ app.whenReady().then(async () => {
     await until(() => document.querySelectorAll('.play-tab').length === 0 && document.querySelector('.play-solo')?.textContent.includes('Tidewatch Inn'), 'one tab again')
     if (await pcAt('vela') !== 'inn') fail('Vela is not back at the inn')
     // The chapel's tab closed: its Player window state went with it; the inn's stays, and the Player window shows it.
-    await until(async () => JSON.stringify((await window.api.adventure.list())[0].play.tabs.map(t => t.player ?? null)) === JSON.stringify([{ show: 'inn' }]), 'the closed tab\'s state gone')
+    await until(async () => JSON.stringify((await window.api.adventure.list())[0].play.tabs.map(t => t.player ?? null)) === JSON.stringify([{ view: 'banner' }]), 'the closed tab\'s state gone')
     await playerShows(innUrl, 'Tidewatch Inn', 'the inn once the tabs merged')
 
     // ── The quick search pulls an event into the tab, and opens it ──
@@ -423,9 +424,50 @@ app.whenReady().then(async () => {
     mapWin.close()
     if (await noScroll()) fail('The dashboard scrolls after the pop-outs: ' + await noScroll())
 
+    // ── The Player window follows the group: a move anywhere shows its new place, in the same view ──
+    const cellarArt = await picture('#5b6b3a', '#141a0c')
+    const cellarUrl = await imageUrl(cellarArt)
+    await js(async a => { const l = await window.api.entity.get('location', 'cellar'); await window.api.entity.save('location', { ...l, sceneImageId: a, mapSketch: true, keyPrefix: 'C', updatedAt: new Date().toISOString() }) }, cellarArt)
+    await playerShows(innUrl, 'Tidewatch Inn', 'the inn before the moves')
+    // The Location page's The party is here (the cellar's page, opened from the inn's): its banner follows.
+    await js(() => document.querySelector('.play-place .play-place-page').click())
+    await until(() => !!document.querySelector('.location-row[data-id="cellar"]'), 'the inn\'s page with the cellar\'s row')
+    await mouse('.location-row[data-id="cellar"]', 'dblclick')
+    await until(() => !!document.querySelector('.location-party-here') && document.querySelector('.location-banner')?.textContent.includes('Cellar'), 'the cellar\'s page')
+    await js(() => document.querySelector('.location-party-here').click())
+    await until(async () => (await Promise.all(['brannoc', 'ilsa', 'vela'].map(id => window.api.entity.get('player-character', id)))).every(p => p.locationId === 'cellar'), 'the party in the cellar')
+    await playerShows(cellarUrl, 'Cellar', 'the cellar\'s banner after The party is here')
+    await nav('Home')
+    await until(() => document.querySelector('.play-place .sb-name')?.textContent.startsWith('Cellar') && document.querySelector('.play-place .play-place-show')?.getAttribute('aria-pressed') === 'true', 'the cellar on the dashboard, shown')
+    if (await js(() => document.querySelector('.play-player .play-player-what')?.textContent) !== 'Cellar (T1)') fail('The Player window panel: ' + await js(() => document.querySelector('.play-player .play-player-what')?.textContent))
+    // Its map shown; then a Nearby pin (Came from: the inn) moves the group, and the map holding the inn shows.
+    const playerMapTitle = async (title, what) => {
+      for (let i = 0; i < 60; i++) { if (await pw.webContents.executeJavaScript(`!!document.querySelector('.player-map') && document.querySelector('.player-map-title')?.textContent`).catch(() => '') === title) return; await sleep(100) }
+      fail('The Player window does not show ' + what + ': ' + (await pw.webContents.executeJavaScript('document.body.innerText')).slice(0, 200))
+    }
+    await js(() => document.querySelector('.play-place .play-place-show-map').click())
+    await playerMapTitle('Cellar', 'the cellar\'s map')
+    await until(() => document.querySelector('.play-place .play-place-show-map')?.getAttribute('aria-pressed') === 'true' && document.querySelector('.play-player .play-player-what')?.textContent === 'Map: Cellar (T1)', 'Show map pressed, the panel saying the map')
+    await until(() => document.querySelector('.play-nearby-row')?.dataset.row === 'inn', 'Came from: the inn')
+    await js(() => document.querySelector('.play-nearby-row[data-row="inn"] .play-move').click())
+    await until(async () => (await window.api.entity.get('player-character', 'vela')).locationId === 'inn', 'the party back at the inn')
+    await playerMapTitle('Harrowmere', 'the map holding the inn after a Nearby move')
+    await until(() => document.querySelector('.play-player .play-player-what')?.textContent === 'Map: Harrowmere', 'the panel saying the map holding the inn')
+    await playerShot('out/dashboard-follow-map.png')
+    // The Nearby pin to the chapel: the same map holds it.
+    await js(() => document.querySelector('.play-nearby-row[data-row="chapel"] .play-move').click())
+    await until(async () => (await window.api.entity.get('player-character', 'vela')).locationId === 'chapel', 'the party at the chapel')
+    await until(() => document.querySelector('.play-place .sb-name')?.textContent.startsWith('Old Chapel'), 'the chapel on the dashboard')
+    await playerMapTitle('Harrowmere', 'the map holding the chapel')
+    // Its banner shown again follows the next move too.
+    await js(() => document.querySelector('.play-place .play-place-show').click())
+    await playerShows(chapelUrlBg, 'Old Chapel', 'the chapel\'s banner')
+    await js(() => document.querySelector('.play-nearby-row[data-row="inn"] .play-move').click())
+    await playerShows(innUrl, 'Tidewatch Inn', 'the inn\'s banner after moving back')
+
     const confirms = await js(() => window.__confirms)
     if (confirms.length) fail('Unexpected confirms: ' + confirms.join(' | '))
-    console.log('DASHBOARD_SMOKE_OK: the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, six overlapping, facing the middle, a hidden name plate then revealed, a drag reordering, combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc), Done and reveal undone by Ctrl+Z, a pulled event from the quick search, a place opened for reference, no scrolling at 1366×768 and 1920×1080, a panel popped out, the Party and Map windows; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
+    console.log('DASHBOARD_SMOKE_OK: the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, six overlapping, facing the middle, a hidden name plate then revealed, a drag reordering, combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc), Done and reveal undone by Ctrl+Z, a pulled event from the quick search, a place opened for reference, no scrolling at 1366×768 and 1920×1080, a panel popped out, the Party and Map windows; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
     clearTimeout(timeout)
     finish(0)
   } catch (e) {

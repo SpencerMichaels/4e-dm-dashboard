@@ -85,7 +85,7 @@ export async function playerAction(action: PlayerAction, tabId?: string): Promis
         ...meta.play, tabs: tabs.map(t => {
           if (t.id !== target.id) return t
           const { player: _old, ...rest } = t
-          const player = applyPlayerAction(t.player, action)
+          const player = applyPlayerAction(t.player, action, t.placeId)
           return player ? { ...rest, player } : rest
         }),
       },
@@ -100,12 +100,13 @@ async function storyScene(): Promise<SceneState> {
   const adventure = await store.getActiveAdventure()
   if (!adventure) return { mode: 'story' }
   const tabs = adventure.play?.tabs
-  const player = tabs?.length ? focusedTab(tabs, focusedTabId())?.player : loosePlayer
+  const tab = tabs?.length ? focusedTab(tabs, focusedTabId()) : undefined
+  const player = tabs?.length ? tab?.player : loosePlayer
   if (!player) return { mode: 'story' }
   const [locations, pcs, npcs] = await Promise.all([
     store.listEntities<Location>('location'), store.listEntities<PlayerCharacter>('player-character'), store.listEntities<Npc>('npc'),
   ])
-  return sceneOfTab(player, { locations, pcs, npcs, stageArt: await stageArt(player.stage ?? [], npcs) })
+  return sceneOfTab(player, { locations, pcs, npcs, stageArt: await stageArt(player.stage ?? [], npcs) }, tab?.placeId)
 }
 
 /**
