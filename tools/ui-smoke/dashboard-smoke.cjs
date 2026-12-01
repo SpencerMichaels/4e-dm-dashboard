@@ -143,6 +143,18 @@ app.whenReady().then(async () => {
     // ── Events: Enter or double click opens one in Notes; Done, and Ctrl+Z puts it back ──
     await mouse('.play-event[data-row="meet"]', 'dblclick')
     await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'A stranger by the fire', 'the event in Notes')
+    // No pane in pane: the event shows as Notes itself, one title bar holding its name and Notes' icons (pop-out, pin,
+    // Pinned, back) first among the event's own (⋯, Done).
+    const bars = await js(() => {
+      const notes = document.querySelector('.play-notes')
+      const headers = [...notes.querySelectorAll('.sb-header')].filter(h => !h.closest('.location-section-header') && !h.classList.contains('location-section-header'))
+      const top = headers[0]
+      const icons = top ? [...top.querySelectorAll('.sb-header-actions > button')].map(b => b.className.split(' ').find(c => c !== 'sb-icon-btn')) : []
+      return { titleBars: headers.length, name: top?.querySelector('.story-event-name')?.textContent, icons, top: top ? Math.round(top.getBoundingClientRect().top - notes.getBoundingClientRect().top) : -1 }
+    })
+    if (bars.titleBars !== 1 || bars.name !== 'A stranger by the fire' || bars.icons.join() !== 'pane-popout,play-notes-pin,play-notes-pinned,play-notes-back,story-event-more,story-event-done' || bars.top > 2)
+      fail('Notes showing an event is not one title bar with its name and the Notes icons first: ' + JSON.stringify(bars))
+    await screenshot('out/dashboard-notes-event.png')
     await js(() => document.querySelector('.play-event[data-row="rats"] .play-done').click())
     await until(async () => (await window.api.entity.get('event', 'rats')).done === true, 'the rats done')
     await until(() => document.querySelector('.play-event[data-row="rats"]').classList.contains('done'), 'the rats row done')
@@ -173,6 +185,8 @@ app.whenReady().then(async () => {
     await keyOn('.play-cast .play-panel-body', 'Enter')
     await mouse('.play-cast-pc[data-row="pc:brannoc"]', 'dblclick')
     await until(() => document.querySelector('.play-notes-body .play-pc .sb-name')?.textContent === 'Brannoc', "Brannoc's sheet in Notes")
+    if (await js(() => document.querySelectorAll('.play-notes .sb-header').length) !== 1) fail('Notes showing a PC has more than one title bar')
+    await screenshot('out/dashboard-notes-pc.png')
     await press('Escape')
     await until(() => document.querySelector('.play-notes-body .npc-pane-name')?.textContent === 'Maud Callow', 'Esc back to Maud (Enter on the selected row opened her)')
     await press('Escape')
@@ -488,6 +502,8 @@ app.whenReady().then(async () => {
     await preview('creature:ambush-fight:0', 'dblclick')
     await until(() => document.querySelector('.play-notes-body')?.dataset.notes === 'creature:ambush-fight:0' && document.querySelector('.play-notes-body .play-creature')?.textContent.includes('Gutter Knifer'), "the knifer's stat block in Notes")
     if (await js(() => document.querySelector('.play-notes .play-notes-stage')?.getAttribute('aria-pressed')) !== 'true') fail('The creature in Notes has no pressed stage toggle')
+    if (await js(() => [...document.querySelectorAll('.play-notes .sb-header')].length !== 1 || !document.querySelector('.play-notes .sb-header .play-notes-pin'))) fail('Notes showing a creature is not one title bar with the Notes icons')
+    await screenshot('out/dashboard-notes-creature.png')
     await sleep(500)
     if ((await onStage()).some(x => x[3])) fail('A double click made someone speak: ' + JSON.stringify(await onStage()))
     await press('Escape')
@@ -626,7 +642,7 @@ app.whenReady().then(async () => {
 
     const confirms = await js(() => window.__confirms)
     if (confirms.length) fail('Unexpected confirms: ' + confirms.join(' | '))
-    console.log('DASHBOARD_SMOKE_OK: pinned notes shared by the tabs (the pin, the Pinned menu with recently viewed, Delete unpinning, Alt+1-9), two notes popped out into windows staying on them while Notes shows a third, surviving another page (out/dashboard-pins.png, out/dashboard-note-window.png), the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, two sides facing each other, Stage left / right, a drag across the middle, six fanning out, entering already facing their way, turning to leave, a hidden name plate then revealed, a drag reordering, clicks on its portraits (speak, Shift+click off, double click opening in Notes, a drag never a click), combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc), Done and reveal undone by Ctrl+Z, Cast rows opening in Notes, a pulled event from the quick search, a place opened for reference, no scrolling at 1366×768 and 1920×1080, a panel popped out, the Party and Map windows; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
+    console.log('DASHBOARD_SMOKE_OK: pinned notes shared by the tabs (the pin, the Pinned menu with recently viewed, Delete unpinning, Alt+1-9), two notes popped out into windows staying on them while Notes shows a third, surviving another page (out/dashboard-pins.png, out/dashboard-note-window.png), the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, two sides facing each other, Stage left / right, a drag across the middle, six fanning out, entering already facing their way, turning to leave, a hidden name plate then revealed, a drag reordering, clicks on its portraits (speak, Shift+click off, double click opening in Notes, a drag never a click), combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc; each note shown as Notes itself, one title bar with the Notes icons first: out/dashboard-notes-event.png, out/dashboard-notes-pc.png, out/dashboard-notes-creature.png), Done and reveal undone by Ctrl+Z, Cast rows opening in Notes, a pulled event from the quick search, a place opened for reference, no scrolling at 1366×768 and 1920×1080, a panel popped out, the Party and Map windows; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
     clearTimeout(timeout)
     finish(0)
   } catch (e) {

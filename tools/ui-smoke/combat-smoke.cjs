@@ -794,6 +794,16 @@ app.whenReady().then(async () => {
     await until(() => document.body.innerText.includes('Sweeping Cut'), 'the current-turn panel')
     await sleep(500)
     await screenshot('out/combat-panel.png')
+    // The full stat block popped out as a floating panel shows as itself (no pane in pane): one title bar, the stat
+    // block's, its pop-out and close icons first among its own; Close closes it.
+    await js(() => document.querySelector('button[aria-label="Pop out stat block"]').click())
+    await until(() => !!document.querySelector('.floating-hosted .stat-block-4e .sb-header .floating-close'), 'the popped stat block')
+    const floating = await js(() => { const f = document.querySelector('.floating-hosted'); return { bars: f.querySelectorAll('.sb-header').length, ownBar: [...f.children].some(c => !c.classList.contains('floating-body')), icons: [...f.querySelector('.sb-header .sb-header-actions').children].map(b => b.getAttribute('aria-label')) } })
+    if (floating.ownBar || floating.icons.slice(0, 2).join() !== 'Open in its own window,Close') throw new Error('The popped stat block is not shown as itself: ' + JSON.stringify(floating))
+    await sleep(300)
+    await screenshot('out/combat-statblock-floating.png')
+    await js(() => document.querySelector('.floating-hosted .floating-close').click())
+    await until(() => !document.querySelector('.floating-hosted'), 'the popped stat block closed')
     // The encounter's skill challenge runs beside the fight: a success counts on the encounter and in the log.
     await until(() => document.querySelector('.combat-challenge')?.textContent.includes('Smother the braziers'), 'the combat skill challenge strip, under its name in this encounter')
     await js(() => [...document.querySelectorAll('.combat-challenge button')].find(b => b.textContent.startsWith('Successes')).click())

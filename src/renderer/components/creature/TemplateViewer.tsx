@@ -1,6 +1,7 @@
 // The published (app-shape) template statblock, shown by the encounter editor's template info.
 import { PowerCardView } from './PowerCardView'
 import { extractLevelScaling } from './dnd4e-utils'
+import { RecordHeaderActions } from '../shared/record-header'
 import './statblock.css'
 import type { MonsterTemplate } from './template-types'
 
@@ -14,6 +15,7 @@ export function TemplateViewer({ template: t }: { template: MonsterTemplate }) {
       {/* Header */}
       <div className="sb-header">
         <span className="sb-name">{t.name}</span>
+        <RecordHeaderActions />
         <span>Elite {roleLabel.charAt(0).toUpperCase() + roleLabel.slice(1)}</span>
       </div>
       <div className="sb-subheader">

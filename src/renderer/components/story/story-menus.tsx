@@ -14,6 +14,7 @@ import { RecordCount } from '../compendium/RecordList'
 import type { MenuItem } from '../adventure/location-menus'
 import { linkEvents, moveEvent, saveEvent } from './story-data'
 import { markMenuItems, type MarkWhere } from './level-mark'
+import { RecordHeaderActions } from '../shared/record-header'
 
 /** "Part 2 · L4: The Old Chapel" (a menu's or a picker's line for a Part). */
 export const partChoiceLabel = (p: PartInfo) => `${partLabel(p)} · L${p.level}${partOwnName(p.part) ? `: ${partOwnName(p.part)}` : ''}`
@@ -76,6 +77,7 @@ export function EventConnectPicker({ from, onDone }: { from: StoryEvent; onDone:
           <input className="ghost sb-name" value={search} autoFocus placeholder={`${from.name || 'It'} leads to…`} aria-label="Search events"
             onChange={e => setSearch(e.target.value)} style={{ color: 'inherit', flex: 1 }}
             onKeyDown={e => { if (e.key === 'Enter' && (pick ?? rows[0]?.id)) { e.preventDefault(); void connect(pick ?? rows[0].id) } }} />
+          <RecordHeaderActions />
         </div>
         <div className="record-columns" style={{ gridTemplateColumns: cols }}><span>Event</span><span>Part</span></div>
         <div style={{ overflowY: 'auto', minHeight: 0 }}>

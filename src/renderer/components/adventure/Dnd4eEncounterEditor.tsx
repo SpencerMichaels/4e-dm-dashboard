@@ -1009,6 +1009,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
           width={420}
           maxHeight="80vh"
           onClose={() => setPoppedOut(prev => prev.filter(x => x.id !== p.id))}
+          hosted
         >
           <Dnd4eCreatureViewer creature={p.creature} tooltip={tooltip}
             compendiumId={p.creature.compendiumId ?? p.id} />
@@ -1024,7 +1025,7 @@ function DraggableTemplateWindow({ template, onClose }: { template: MonsterTempl
   return (
     <FloatingPanel title={`Template — ${template.name}`} initialX={window.innerWidth - 460} initialY={80} width={420} maxHeight="85vh"
       onClose={onClose} popoutKey={`template:${template.name}`} popoutPlace="statblock" windowTitle={`${template.name} (template)`}
-      bodyStyle={{ padding: 'var(--space-2)' }}>
+      hosted>
       <TemplateViewer template={template} />
     </FloatingPanel>
   )

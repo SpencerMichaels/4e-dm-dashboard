@@ -44,7 +44,7 @@ export function PopoutStatblockPanel({ combatant, offsetIndex, onClose, inWindow
       width={420}
       maxHeight="80vh"
       onClose={onClose}
-      inWindow={inWindow} onInWindow={onInWindow}
+      inWindow={inWindow} onInWindow={onInWindow} hosted
     >
       <Dnd4eCreatureViewer creature={synthetic} tooltip={tooltip} />
     </FloatingPanel>

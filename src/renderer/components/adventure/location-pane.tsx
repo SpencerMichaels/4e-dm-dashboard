@@ -49,6 +49,7 @@ import { NpcPane } from '../npc/NpcPane'
 import { NpcsHere } from '../npc/npc-host'
 import { EventsHere, useEventsHere } from '../story/events-here'
 import { windowOf } from '../shared/host-window'
+import { NoRecordHeader, useRecordHeader } from '../shared/record-header'
 import { usePopoutStore } from '../../stores/popout-store'
 import '../creature/statblock.css'
 
@@ -399,6 +400,8 @@ function EncounterLine({ encounter: e }: { encounter: Encounter }) {
 function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd, actions }: Pick<PaneProps, 'here' | 'onOpen' | 'renamingId' | 'onRenameEnd'> & { place: Location; /** More icons after its own (the dashboard's move here). */ actions?: React.ReactNode }) {
   // Edits go on the latest version at once (a broadcast older than the last edit is ignored), so typing never jumps back.
   const [place, save] = useLiveRecord(stored, 'location')
+  // A host showing it as itself (the dashboard's Notes): its controls first among the title bar's icons.
+  const host = useRecordHeader()
   const locations = useAdventureStore(s => s.locations)
   const connections = useConnections()
   const pcs = useActivePcs()
@@ -419,7 +422,7 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd, ac
   const name = (id: string) => { const l = locations.find(x => x.id === id); return l ? placeLabel(l, locations) : '?' }
   const hiddenTitle = place.revealed ? 'Shown to players' : `Hidden from players${there.length ? ' (shown while PCs are there)' : ''}`
   return (
-    <>
+    <NoRecordHeader>
     <div className="stat-block-4e location-summary" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
       <div className="sb-header" style={{ gap: 6 }}>
         <InPlaceText className="sb-name location-summary-key" value={place.key ?? ''} shown={place.key || '·'} ghost="·" prefix={place.key ? here.keyPrefix : undefined} label="Key" title="Double click to change the key" style={{ flex: 'none', minWidth: 0 }}
@@ -429,6 +432,7 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd, ac
           onCommit={name => { if (name) save({ name }) }} />
         {/* Right after the name, as an entry's controls are (key, name, icons; nothing centred). */}
         <span className="sb-header-actions" style={{ marginLeft: 2 }}>
+          {host}
           {container && <button className="sb-icon-btn location-summary-open" onClick={() => onOpen(place.id)} aria-label="Open its page" title="Open its page (Enter, or double click)">
             <Icon name="arrow-right" /></button>}
           <button className="sb-icon-btn location-summary-hidden" aria-pressed={!place.revealed} aria-label={hiddenTitle} title={hiddenTitle}
@@ -475,6 +479,6 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd, ac
         <button className="btn btn-sm location-summary-add-place" title="A place inside it (a room in a building): it gets a page of its own" onClick={() => void newPlaceInside(place)}>+ Place inside</button>
       </div>
     )}
-    </>
+    </NoRecordHeader>
   )
 }

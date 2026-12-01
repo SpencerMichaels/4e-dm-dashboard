@@ -249,3 +249,7 @@
 .record-menu button.neutral { color: var(--text); }
 .record-menu button:disabled { opacity: 0.5; cursor: default; }
 .record-menu button svg { vertical-align: -0.125em; }
+
+/* A floating panel showing a stat block as itself (shared/FloatingPanel.tsx, hosted): the stat block's title bar is the
+   panel's (its pop-out and close icons first among its own), the handle to move it, kept in view as it scrolls. */
+.floating-hosted .floating-body > .stat-block-4e:first-child > .sb-header:first-child { position: sticky; top: 0; z-index: 2; cursor: grab; user-select: none; }

@@ -17,6 +17,7 @@ import { KnownAsName, RevealButton } from '../shared/known-as'
 import { hiddenAs } from '@common/known-as'
 import { Icon } from '../shared/Icon'
 import { PopoutButton } from '../shared/popped-pane'
+import { NoRecordHeader, useRecordHeader } from '../shared/record-header'
 import { Menu } from '../adventure/location-menus'
 import { Description } from '../adventure/location-pane'
 import { PlacePicker } from '../adventure/place-picker'
@@ -52,6 +53,8 @@ export function NpcPane({ id, onDelete, autoRename, onRenameEnd, onGone, onPopou
 function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { stored: Npc; onDelete?: () => void; autoRename?: boolean; onRenameEnd?: () => void; onPopout?: () => void }) {
   // Edits go on the latest version at once (a broadcast older than the last edit is ignored), so typing never jumps back.
   const [npc, save] = useLiveRecord(stored, 'npc')
+  // A host showing it as itself (the dashboard's Notes): its controls first among the title bar's icons.
+  const host = useRecordHeader()
   const place = useAdventureStore(s => npc.locationId ? s.locations.find(l => l.id === npc.locationId) : undefined)
   const locations = useAdventureStore(s => s.locations)
   const open = useOpenEntity()
@@ -64,12 +67,13 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
   // One picker at a time: the creature's closes the place's.
   useEffect(() => { if (creature.picking) setPicking(false) }, [creature.picking])
   const deadTitle = npc.dead ? 'Dead (click: alive)' : 'Alive (click: dead)'
-  return (
+  return <NoRecordHeader>
     <div className={`stat-block-4e npc-pane${npc.dead ? ' dead' : ''}`} data-id={npc.id}>
       <div className="sb-header" style={{ gap: 6 }}>
         <InPlaceText className="sb-name npc-pane-name" value={npc.name} label="Name" title="Double click to rename" placeholder="Unnamed" style={{ flex: '0 1 auto', minWidth: 0 }}
           autoEdit={autoRename} onEditEnd={onRenameEnd} onCommit={name => { if (name) save({ name }) }} />
         <span className="sb-header-actions" style={{ marginLeft: 2, marginRight: hiddenAs(npc) ? 0 : undefined }}>
+          {host}
           {onPopout && <PopoutButton onClick={onPopout} />}
           {/* On the focused dashboard tab's stage (theater inserts, @common/play-player), named as players know it; again takes it off. */}
           <button className="sb-icon-btn npc-pane-show" aria-pressed={onStage} aria-label={onStage ? 'Take off stage' : 'Put on stage'} title={onStage ? 'On stage (click: take off)' : 'Put on stage'}
@@ -135,5 +139,5 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
         </>}
       {menu && <Menu x={menu.x} y={menu.y} label="Attitude" onClose={() => setMenu(null)} items={attitudeMenu(npc.attitude, attitude => save({ attitude }))} />}
     </div>
-  )
+  </NoRecordHeader>
 }

@@ -69,13 +69,35 @@
 /* The place: its banner, its notes, its sections. */
 .play-place .play-place-art { height: 90px; background: center / cover no-repeat; }
 .play-place .play-place-notes { padding: var(--space-2) var(--space-3); font-family: var(--font-sheet, Georgia, serif); border-bottom: 1px solid var(--sb-separator); }
-.play-sections { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); }
+.play-sections { display: flex; flex-direction: column; }
 .play-sections:empty { display: none; }
 .play-section-right { margin-left: auto; font-weight: normal; font-size: var(--font-size-xs); white-space: nowrap; }
 
-/* Notes and Cast show the app's own panes inside the panel. */
+/* Notes shows the app's own panes. With nothing open, its own title bar and "Nothing open". */
 .play-notes-body { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); }
 .play-notes-body:has(> .play-empty) { padding: 0; }
+/* Showing a note, it shows it as itself (no pane in pane): the panel draws no title bar, the note fills it edge to edge,
+   and the note's own title bar (with Notes' icons first among its own: shared/record-header.tsx) is the panel's, kept
+   at the top as the body scrolls. The note's outer box gives way (display: contents) so its title bar sticks across
+   all of it, the event's encounter, quests and treasure under it too. */
+.play-hosted .play-notes-body { padding: 0; gap: 0; }
+.play-hosted .play-notes-body > .stat-block-4e:first-child,
+.play-hosted .play-notes-body > .play-creature,
+.play-hosted .play-creature > .stat-block-4e { display: contents; }
+.play-hosted .play-notes-body > .stat-block-4e:first-child > .sb-header:first-child,
+.play-hosted .play-creature > .stat-block-4e > .sb-header:first-child,
+.play-hosted .story-connect-picker > .stat-block-4e > .sb-header:first-child {
+  position: sticky; top: 0; z-index: 3; min-height: 26px; box-sizing: border-box; align-items: center; }
+.play-hosted .story-connect-picker { flex: none; }
+.play-hosted .play-notes-body > .location-summary-adds { padding: var(--space-2) var(--space-3); }
+/* The sections under a note or in the Place panel (an encounter, quests, traps, treasure) read as sections: a band,
+   not a second title bar; one after another, no card gaps. */
+.play-panel .location-section-header,
+.play-hosted .play-notes-body > :not(:first-child) .stat-block-4e > .sb-header:first-child { background: var(--sb-subheader-bg); padding: 1px 8px; min-height: 22px; box-sizing: border-box; align-items: center; }
+.play-panel .location-section-header .sb-name,
+.play-hosted .play-notes-body > :not(:first-child) .stat-block-4e > .sb-header:first-child .sb-name { font-size: 12px; }
+.play-hosted .play-notes-body > .stat-block-4e + .stat-block-4e,
+.play-hosted .play-notes-body > .stat-block-4e + .location-picker { border-top: 1px solid var(--sb-separator); }
 
 /* The Player window's thumbnail. */
 .play-thumb { aspect-ratio: 16 / 9; background: #000; display: grid; place-items: center; overflow: hidden; }

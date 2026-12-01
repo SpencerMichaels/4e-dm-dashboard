@@ -16,6 +16,7 @@ import { useStory } from '../../hooks/use-story'
 import { Icon } from '../shared/Icon'
 import { InPlaceText } from '../shared/InPlaceText'
 import { PopoutButton } from '../shared/popped-pane'
+import { NoRecordHeader, useRecordHeader } from '../shared/record-header'
 import { EntityChip } from '../entities/EntityLink'
 import { entityKind } from '../entities/entity-kinds'
 import { useTraps } from '../trap/trap-refs'
@@ -62,6 +63,8 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
 }) {
   // Edits go on the latest version at once, so typing never jumps back.
   const [ev, save] = useLiveRecord(stored, 'event')
+  // A host showing it as itself (the dashboard's Notes): its controls first among the title bar's icons.
+  const host = useRecordHeader()
   const story = useStory()
   const locations = useAdventureStore(s => s.locations)
   const npcs = useAdventureStore(s => s.npcs)
@@ -94,7 +97,7 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
   const leads = links.filter(l => l.a === ev.id && live(l, l.b))
   const showWhen = !!ev.when?.trim() || !!editWhen
   const contextMenu = (e: React.MouseEvent) => { if ((e.target as HTMLElement).closest('a, button, [contenteditable]')) return; e.preventDefault(); onMenu(e.clientX, e.clientY) }
-  return <>
+  return <NoRecordHeader>
     <div className="stat-block-4e location-summary story-event-pane" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
       <div className="sb-header" style={{ gap: 6 }} onContextMenu={contextMenu}>
         <InPlaceText className="sb-name story-event-number" value={ev.number} shown={ev.number || '·'} ghost="·" label="Number" title="Double click to change its number"
@@ -103,6 +106,7 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
         <InPlaceText className="sb-name story-event-name" value={ev.name} label="Name" title="Double click to rename" placeholder="Unnamed event"
           style={{ flex: '0 1 auto', minWidth: 0 }} onCommit={name => { if (name) save({ name }) }} />
         <span className="sb-header-actions" style={{ marginLeft: 2 }}>
+          {host}
           {onPopout && <PopoutButton onClick={onPopout} />}
           <button className="sb-icon-btn story-event-more" aria-label="More" aria-haspopup="menu" title="Connect, When, level mark, banner, move, delete"
             onMouseDown={e => e.stopPropagation()} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.left, r.bottom + 4) }}><Icon name="ellipsis" /></button>
@@ -158,7 +162,7 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
       <TreasureSection place={{ eventId: ev.id }} label={<b className="sb-label">Treasure</b>} />
     </div>
     </>}
-  </>
+  </NoRecordHeader>
 }
 
 /**

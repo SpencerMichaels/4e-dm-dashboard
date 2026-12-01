@@ -23,6 +23,7 @@ import { useImage } from '../../hooks/use-image'
 import { useStory } from '../../hooks/use-story'
 import { Icon } from '../shared/Icon'
 import { PopoutButton } from '../shared/popped-pane'
+import { RecordHeaderContext, useRecordHeader } from '../shared/record-header'
 import { KnownAsName, RevealButton } from '../shared/known-as'
 import { ConfirmDialog } from '../shared/ConfirmDialog'
 import { EntityOpenContext } from '../entities/entity-open'
@@ -58,9 +59,11 @@ export const PANEL_TITLES: Record<PanelId, string> = { place: 'Place', events: '
 
 /**
  * A panel: its title bar (the title, the pop-out icon and `actions` after it, `right` at the right) and its body, which
- * scrolls. `popout` replaces what its pop-out icon does (Notes: the note shown, in a window of its own).
+ * scrolls. `popout` replaces what its pop-out icon does (Notes: the note shown, in a window of its own). `hosted`: the
+ * body is one pane shown as itself (no pane in pane): the pane's own title bar is the panel's, its icons (the pop-out
+ * icon and `actions`) going first among the pane's (shared/record-header.tsx), and the panel draws no title bar.
  */
-export function Panel({ id, title, actions, right, children, onKeyDown, bodyRef, popout }: {
+export function Panel({ id, title, actions, right, children, onKeyDown, bodyRef, popout, hosted }: {
   id: PanelId
   title?: React.ReactNode
   actions?: React.ReactNode
@@ -69,6 +72,7 @@ export function Panel({ id, title, actions, right, children, onKeyDown, bodyRef,
   onKeyDown?: (e: React.KeyboardEvent<HTMLDivElement>) => void
   bodyRef?: React.Ref<HTMLDivElement>
   popout?: { onClick: () => void; disabled?: boolean; title: string }
+  hosted?: boolean
 }) {
   const inWindow = useContext(InWindowContext)
   const popped = usePlayStore(s => !!s.popped[id])
@@ -81,19 +85,22 @@ export function Panel({ id, title, actions, right, children, onKeyDown, bodyRef,
       </div>
     </section>
   )
+  const icons = <>
+    {!inWindow && (popout
+      ? <PopoutButton onClick={popout.onClick} disabled={popout.disabled} title={popout.title} />
+      : <PopoutButton onClick={() => usePlayStore.getState().pop(id)} />)}
+    {actions}
+  </>
   return (
-    <section className={`stat-block-4e play-panel play-${id}`} data-panel={id}>
-      <div className="sb-header">
+    <section className={`stat-block-4e play-panel play-${id}${hosted ? ' play-hosted' : ''}`} data-panel={id}>
+      {!hosted && <div className="sb-header">
         <span className="sb-name play-panel-title">{title ?? PANEL_TITLES[id]}</span>
-        <span className="sb-header-actions">
-          {!inWindow && (popout
-            ? <PopoutButton onClick={popout.onClick} disabled={popout.disabled} title={popout.title} />
-            : <PopoutButton onClick={() => usePlayStore.getState().pop(id)} />)}
-          {actions}
-        </span>
+        <span className="sb-header-actions">{icons}</span>
         {right !== undefined && <span className="play-panel-right">{right}</span>}
+      </div>}
+      <div ref={bodyRef} className="play-panel-body" tabIndex={onKeyDown ? 0 : undefined} onKeyDown={onKeyDown}>
+        {hosted ? <RecordHeaderContext.Provider value={icons}>{children}</RecordHeaderContext.Provider> : children}
       </div>
-      <div ref={bodyRef} className="play-panel-body" tabIndex={onKeyDown ? 0 : undefined} onKeyDown={onKeyDown}>{children}</div>
     </section>
   )
 }
@@ -348,6 +355,7 @@ const NoteName = ({ entry }: { entry: NotesEntry }) => <>{useNoteName(entry)}</>
  * What a note shows, for a tab (its links, Start combat and the map pin act for it): the event in its pane (its menu,
  * Connect to…, When…, Delete), an NPC's pane, a place opened for reference, a creature's stat block, a PC's sheet.
  * `body` is the note, `overlays` its menu and dialogs; `back` first closes Connect to…, then calls `onBack`.
+ * `hosted`: it shows as a pane of its own (one with a title bar), which the panel shows as itself; else a message.
  */
 function useNoteView(tab: PlayTabRecord | undefined, entry: NotesEntry | undefined, onBack: () => void, open: (kind: string, id: string) => boolean) {
   const events = useAdventureStore(s => s.events)
@@ -359,13 +367,16 @@ function useNoteView(tab: PlayTabRecord | undefined, entry: NotesEntry | undefin
   useEffect(() => { setConnecting(false); setMenu(null) }, [entry?.kind, entry?.id])
   const back = () => { if (connecting) setConnecting(false); else onBack() }
   const event = entry?.kind === 'event' ? events.find(e => e.id === entry.id) : undefined
+  const exists = useAdventureStore(s => entry?.kind === 'npc' ? s.npcs.some(n => n.id === entry.id) : entry?.kind === 'place' ? s.locations.some(l => l.id === entry.id) : true)
+  // Creatures and PCs always draw a title bar (a missing one says so under it).
+  const hosted = !!entry && exists && (entry.kind !== 'event' || !!event)
   const moveHere = tab && entry?.kind === 'place' && entry.id !== tab.placeId && tab.pcs.length > 0 && (
     <button className="sb-icon-btn play-move-here" aria-label="Move here" title="Move this group here (Ctrl+Enter)" onClick={() => moveGroup(tab, entry.id)}><Icon name="map-pin" /></button>
   )
   const note = !entry ? <div className="play-empty" title="Double click an event, a place in Nearby, or someone in Cast; links in it show here">Nothing open</div>
     : entry.kind === 'npc' ? <NpcPane key={entry.id} id={entry.id} onGone={onBack} />
-    : entry.kind === 'creature' ? <CreatureBlock key={entry.id} id={entry.id} />
-    : entry.kind === 'pc' ? <PcBlock key={entry.id} id={entry.id} />
+    : entry.kind === 'creature' ? <CreatureBlock key={entry.id} id={entry.id} tabId={tab?.id} />
+    : entry.kind === 'pc' ? <PcBlock key={entry.id} id={entry.id} tabId={tab?.id} />
     : entry.kind === 'place' ? <PlaceReference key={entry.id} id={entry.id} onOpen={id => openPlace(id)} actions={moveHere} />
     : !event ? <div className="play-empty">This event no longer exists</div>
     : connecting ? <EventConnectPicker from={event} onDone={() => setConnecting(false)} />
@@ -383,7 +394,7 @@ function useNoteView(tab: PlayTabRecord | undefined, entry: NotesEntry | undefin
       onCancel={() => setDeleting(null)}
       onConfirm={() => { const ev = deleting; setDeleting(null); void window.api.entity.delete('event', ev.id).then(onBack) }} />}
   </>
-  return { body, overlays, back, connecting }
+  return { body, overlays, back, connecting, hosted }
 }
 
 /**
@@ -392,29 +403,24 @@ function useNoteView(tab: PlayTabRecord | undefined, entry: NotesEntry | undefin
  * (an NPC's pane, a creature's stat block, a PC's sheet; a creature or PC with its stage toggle). Links in it only
  * show things here; Esc (or the back arrow) steps back. Its title bar: the pop-out icon (this note in a window of its
  * own, which stays on it), the pin (pinned notes are every tab's), Pinned (a menu of the pinned notes, then this tab's
- * recently viewed: Alt+1-9 shows the nth pinned), then back and the stage toggle.
+ * recently viewed: Alt+1-9 shows the nth pinned), then back. Showing a note, it shows it as itself: the note's title
+ * bar is the panel's, with these icons first among its own (no pane in pane); with nothing open, "Notes".
  */
 export function NotesPanel({ tab }: { tab: PlayTabRecord }) {
   const view = useTabView(tab.id)
   const top = view.notes[view.notes.length - 1]
   const pins = usePins()
-  const { stage } = useStage(tab.id)
   const [pinMenu, setPinMenu] = useState<{ x: number; y: number } | null>(null)
   const note = useNoteView(tab, top, () => usePlayStore.getState().backNotes(tab.id), notesOpener(tab.id))
   const pinned = !!top && pins.some(p => sameNote(p, top))
-  // Someone in Cast: a creature's or a PC's stage toggle (an NPC's is its pane's monitor).
-  const who = top?.kind === 'creature' || top?.kind === 'pc' ? `${top.kind}:${top.id}` : undefined
-  const onStage = !!who && stage.includes(who)
   return (
-    <Panel id="notes" popout={{ onClick: () => top && usePlayStore.getState().popNote(top), disabled: !top, title: 'This note in its own window (it stays on it)' }} actions={<>
+    <Panel id="notes" hosted={note.hosted} popout={{ onClick: () => top && usePlayStore.getState().popNote(top), disabled: !top, title: 'This note in its own window (it stays on it)' }} actions={<>
       <button className="sb-icon-btn play-notes-pin" aria-pressed={pinned} aria-label={pinned ? 'Unpin' : 'Pin'} disabled={!top}
         title={pinned ? 'Pinned for every tab (click: unpin)' : 'Pin: quick access from every tab (Pinned, Alt+1-9)'} onClick={() => top && void togglePinned(top)}><Icon name="pin" /></button>
       <button className="sb-icon-btn play-notes-pinned" aria-label="Pinned" aria-haspopup="menu" aria-expanded={!!pinMenu}
         title="Pinned notes, then recently viewed (Alt+1-9: the nth pinned)"
         onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setPinMenu(m => m ? null : { x: r.left, y: r.bottom + 4 }) }}><Icon name="list" /></button>
       {view.notes.length > 0 && <button className="sb-icon-btn play-notes-back" aria-label="Back" title="Back (Esc)" onClick={note.back}><Icon name="arrow-left" /></button>}
-      {who && <button className="sb-icon-btn play-notes-stage" aria-pressed={onStage} aria-label={onStage ? 'Take off stage' : 'Put on stage'}
-        title={onStage ? 'On stage (click: take off)' : 'Put on stage (the Player window, for this tab)'} onClick={() => toggleStage(tab.id, who)}><Icon name="monitor" /></button>}
     </>}
       onKeyDown={e => {
         if (e.defaultPrevented) return
@@ -733,31 +739,63 @@ export function openPerson(tabId: string, who: string) {
   if (kind === 'npc' || kind === 'pc' || kind === 'creature') p.openNotes(tabId, { kind, id })
 }
 
-/** An encounter creature's stat block (`id`: "<encounterId>:<row index>"), as the builder resolves its row. */
-function CreatureBlock({ id }: { id: string }) {
+/** A creature's or a PC's stage toggle in its title bar (an NPC's is its pane's monitor), for the tab (else none). */
+function StageToggle({ tabId, who }: { tabId?: string; who: string }) {
+  const onStage = useStage(tabId).stage.includes(who)
+  if (!tabId) return null
+  return <button className="sb-icon-btn play-notes-stage" aria-pressed={onStage} aria-label={onStage ? 'Take off stage' : 'Put on stage'}
+    title={onStage ? 'On stage (click: take off)' : 'Put on stage (the Player window, for this tab)'} onClick={() => toggleStage(tabId, who)}><Icon name="monitor" /></button>
+}
+
+/** A note's title bar with nothing more to show (a creature still loading or gone): its host's icons all the same. */
+function BareNote({ cls, name, children }: { cls: string; name: string; children: React.ReactNode }) {
+  const host = useRecordHeader()
+  return (
+    <div className={`stat-block-4e ${cls}`}>
+      <div className="sb-header"><span className="sb-name">{name}</span>{host && <span className="sb-header-actions">{host}</span>}</div>
+      <div className="play-empty">{children}</div>
+    </div>
+  )
+}
+
+/**
+ * An encounter creature's stat block (`id`: "<encounterId>:<row index>"), as the builder resolves its row; its stage
+ * toggle after its host's icons in its title bar.
+ */
+function CreatureBlock({ id, tabId }: { id: string; tabId?: string }) {
   const at = id.lastIndexOf(':')
   const encounter = useAdventureStore(s => s.encounters.find(e => e.id === id.slice(0, at)))
   const index = Number(id.slice(at + 1))
   const previews = useRowPreviews(encounter?.creatures ?? [])
   const { tooltip } = useGlossary()
+  const host = useRecordHeader()
   const p = previews?.[index]
   const ec = encounter?.creatures[index]
-  if (!p || !ec) return <div className="play-empty">{previews || !encounter ? 'Missing creature' : 'Loading…'}</div>
-  return <div className="stat-block-4e play-creature"><Dnd4eCreatureViewer creature={kitViewCreature(p.monster, p.attribution, { id: 'selected', name: encounterRowName(ec, p) })}
-    tooltip={tooltip} compendiumId={ec.compendiumId} /></div>
+  if (!p || !ec) return <BareNote cls="play-creature" name="Creature">{previews || !encounter ? 'Missing creature' : 'Loading…'}</BareNote>
+  return (
+    <div className="play-creature">
+      <RecordHeaderContext.Provider value={<>{host}<StageToggle tabId={tabId} who={`creature:${id}`} /></>}>
+        <Dnd4eCreatureViewer creature={kitViewCreature(p.monster, p.attribution, { id: 'selected', name: encounterRowName(ec, p) })}
+          tooltip={tooltip} compendiumId={ec.compendiumId} />
+      </RecordHeaderContext.Provider>
+    </div>
+  )
 }
 
 /** A PC: its name and player, and its imported sheet's rows (as the PCs page shows them); its page by the arrow. */
-function PcBlock({ id }: { id: string }) {
+function PcBlock({ id, tabId }: { id: string; tabId?: string }) {
   const pc = useAdventureStore(s => s.playerCharacters.find(p => p.id === id))
   const setView = useUiStore(s => s.setView)
-  if (!pc) return <div className="play-empty">This PC no longer exists</div>
+  const host = useRecordHeader()
+  if (!pc) return <BareNote cls="play-pc" name="PC">This PC no longer exists</BareNote>
   const sheet = pc.sheet
   return (
     <div className="stat-block-4e play-pc">
       <div className="sb-header">
         <span className="sb-name">{pc.name || 'Unnamed'}</span>
         <span className="sb-header-actions">
+          {host}
+          <StageToggle tabId={tabId} who={`pc:${id}`} />
           <button className="sb-icon-btn play-pc-page" aria-label="Open its page" title="Open it on the PCs page"
             onClick={() => setView({ type: 'entity-list', entityType: 'player-character' })}><Icon name="arrow-right" /></button>
         </span>

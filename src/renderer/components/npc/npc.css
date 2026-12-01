@@ -57,3 +57,9 @@
 /* Known as: muted once the name is revealed (kept for reference). */
 .npc-pane-known-as-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .npc-pane-known-as-text.revealed { color: var(--muted); font-style: italic; }
+/* Its creature's stat block (or editor) and the creature picker sit inside the NPC's pane: their title bars read as a
+   section's band (the stat block's name, Own or Linked, Edit, its level at the right), never a second title bar. */
+.npc-creature-block .stat-block-4e > .sb-header:first-child,
+.npc-creature-picker .stat-block-4e > .sb-header:first-child { background: var(--sb-subheader-bg); padding: 1px 8px; min-height: 22px; box-sizing: border-box; align-items: center; }
+.npc-creature-block .stat-block-4e > .sb-header:first-child .sb-name,
+.npc-creature-picker .stat-block-4e > .sb-header:first-child .sb-name { font-size: 12px; }

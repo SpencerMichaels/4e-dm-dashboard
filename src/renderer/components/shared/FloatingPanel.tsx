@@ -2,6 +2,7 @@ import { useState, useRef, useCallback, useEffect, type ReactNode, type CSSPrope
 import { createPortal } from 'react-dom'
 import { Icon } from './Icon'
 import { usePopoutWindow } from './popout-window'
+import { RecordHeaderContext } from './record-header'
 
 // Module-scope counter so every FloatingPanel instance shares one z-index stack.
 // Clicking a panel bumps this and assigns the new top value to that panel.
@@ -30,6 +31,12 @@ interface Props {
    */
   inWindow?: boolean
   onInWindow?: (inWindow: boolean) => void
+  /**
+   * Its body is one pane or stat block with a title bar of its own, shown as itself (no pane in pane): the panel draws
+   * no title bar; its pop-out and close icons go first among the pane's own (shared/record-header.tsx), and the pane's
+   * title bar moves the panel (a drag) and minimizes it (a double click), kept in view as the body scrolls.
+   */
+  hosted?: boolean
 }
 
 /**
@@ -48,7 +55,7 @@ export function FloatingPanel({
   title, initialX = 20, initialY = 60,
   width = 320, maxHeight = '60vh',
   onClose, zIndex = 50,
-  children, bodyStyle, popoutKey, popoutPlace, windowTitle, inWindow: inWindowProp, onInWindow,
+  children, bodyStyle, popoutKey, popoutPlace, windowTitle, inWindow: inWindowProp, onInWindow, hosted,
 }: Props) {
   const [ownInWindow, setOwnInWindow] = useState(false)
   const inWindow = inWindowProp ?? ownInWindow
@@ -61,6 +68,8 @@ export function FloatingPanel({
   const [dragging, setDragging] = useState(false)
   const [minimized, setMinimized] = useState(false)
   const dragOffset = useRef({ x: 0, y: 0 })
+  const body = useRef<HTMLDivElement>(null)
+  const [barHeight, setBarHeight] = useState(0)
   const movedDuringDrag = useRef(false)
   const [currentZ, setCurrentZ] = useState(() => {
     topZ = Math.max(topZ, zIndex) + 1
@@ -104,6 +113,41 @@ export function FloatingPanel({
   // In its own window the panel is just its body; the OS window has the title bar.
   if (inWindow) return popout ? createPortal(<div style={{ background: 'var(--background)', minHeight: '100%', ...bodyStyle }}>{children}</div>, popout) : null
 
+  const popoutButton = popoutKey && (hosted
+    ? <button className="sb-icon-btn floating-popout" onClick={() => setInWindow(true)} title="Open in its own window" aria-label="Open in its own window"><Icon name="square-arrow-up-right-exit" /></button>
+    : <button onClick={() => setInWindow(true)} title="Open in its own window" aria-label="Open in its own window"
+        style={{ background: 'none', border: 'none', cursor: 'pointer', lineHeight: 1, color: 'var(--muted)', padding: 0, display: 'inline-flex' }}>
+        <Icon name="square-arrow-up-right-exit" size={12} />
+      </button>)
+  const closeButton = onClose && (hosted
+    ? <button className="sb-icon-btn floating-close" onClick={onClose} title="Close" aria-label="Close"><Icon name="x" /></button>
+    : <button onClick={onClose} title="Close" aria-label="Close"
+        style={{ background: 'none', border: 'none', cursor: 'pointer', lineHeight: 1, color: 'var(--muted)', padding: 0, display: 'inline-flex' }}><Icon name="x" size={13} /></button>)
+  // Hosted: the pane's own title bar (its first) is the handle, but for its controls and text being edited.
+  const onBar = (e: React.MouseEvent) => {
+    const t = e.target as HTMLElement
+    const bar = body.current?.querySelector('.sb-header')
+    return !!bar?.contains(t) && !t.closest('button, a, input, textarea, select, [contenteditable="true"]')
+  }
+  const toggleMinimized = () => {
+    setBarHeight(body.current?.querySelector<HTMLElement>('.sb-header')?.offsetHeight ?? 0)
+    setMinimized(m => !m)
+  }
+  if (hosted) return (
+    <div className="floating-panel floating-hosted" onMouseDownCapture={bringToFront}
+      onMouseDown={e => { if (e.button === 0 && onBar(e)) handleMouseDown(e) }}
+      onDoubleClick={e => { if (onBar(e)) toggleMinimized() }}
+      style={{
+        position: 'fixed', left: pos.x, top: pos.y, zIndex: currentZ, width, maxHeight,
+        background: 'var(--background)', border: '1px solid var(--border)', borderRadius: 'var(--radius-md)', boxShadow: 'var(--shadow-lg)',
+        display: 'flex', flexDirection: 'column', overflow: 'hidden', cursor: dragging ? 'grabbing' : undefined,
+      }}>
+      <div ref={body} className="floating-body" style={{ flex: 1, overflow: minimized ? 'hidden' : 'auto', minHeight: 0, ...(minimized && { maxHeight: barHeight }), ...bodyStyle }}>
+        <RecordHeaderContext.Provider value={<>{popoutButton}{closeButton}</>}>{children}</RecordHeaderContext.Provider>
+      </div>
+    </div>
+  )
+
   return (
     <div
       onMouseDownCapture={bringToFront}
@@ -140,19 +184,8 @@ export function FloatingPanel({
         {minimized && (
           <span style={{ fontSize: 9, opacity: 0.6 }}>(minimized)</span>
         )}
-        {popoutKey && (
-          <button onClick={() => setInWindow(true)} title="Open in its own window" aria-label="Open in its own window"
-            style={{ background: 'none', border: 'none', cursor: 'pointer', lineHeight: 1, color: 'var(--muted)', padding: 0, display: 'inline-flex' }}>
-            <Icon name="square-arrow-up-right-exit" size={12} />
-          </button>
-        )}
-        {onClose && (
-          <button onClick={onClose} title="Close" aria-label="Close"
-            style={{
-              background: 'none', border: 'none', cursor: 'pointer',
-              lineHeight: 1, color: 'var(--muted)', padding: 0, display: 'inline-flex',
-            }}><Icon name="x" size={13} /></button>
-        )}
+        {popoutButton}
+        {closeButton}
       </div>
       {!minimized && (
         <div style={{ flex: 1, overflow: 'auto', minHeight: 0, ...bodyStyle }}>
