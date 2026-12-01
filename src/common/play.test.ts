@@ -115,9 +115,9 @@ describe('location history', () => {
 describe('tabEvents', () => {
   const ev = (id: string, where: string[] | undefined, number: string, extra: Record<string, unknown> = {}) => ({ id, where, number, name: id, notes: '', partId: 'p1', ...extra })
   const events = [ev('meet', ['inn'], '2'), ev('fight', ['cellar'], '1'), ev('far', ['docks'], '3'), ev('free', undefined, '4')]
-  it("lists what happens at the place, then inside it, then what was pulled in", () => {
+  it("lists what happens at the place or inside it, and what was pulled in, in story order", () => {
     const rows = tabEvents(events, locations, 'inn', ['free', 'meet', 'gone'], [{ id: 'p1', order: 0 }])
-    expect(rows.map(r => [r.event.id, r.at, r.pulled])).toEqual([['meet', undefined, false], ['fight', 'cellar', false], ['free', undefined, true]])
+    expect(rows.map(r => [r.event.id, r.at, r.pulled])).toEqual([['fight', 'cellar', false], ['meet', undefined, false], ['free', undefined, true]])
   })
 })
 

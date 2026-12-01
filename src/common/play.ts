@@ -8,7 +8,7 @@ import type { Connection, Location, Npc, PlayerCharacter, StoryEvent } from './t
 import { ancestorsOf, parentOf } from './location-tree'
 import { isWithin, pcPlace, placeLabel, placesIn } from './location-map'
 import { connectionsOf, liveConnections, otherEnd } from './location-connections'
-import { eventsWithin, eventLabel, linkedIds } from './story-events'
+import { eventsWithin, eventLabel, linkedIds, storyOrder } from './story-events'
 
 /** A tab as saved: its group of PCs (party order), where they are, and what the DM added to it. */
 export interface PlayTabRecord {
@@ -196,9 +196,9 @@ type PartOrder = { id: string; order: number; arcId?: string }
 export interface TabEvent<E> { event: E; at?: string; pulled: boolean }
 
 /**
- * What can happen here: the events whose `where` holds the tab's place or a place inside it (story order, those at the
- * place first, as "Events here" lists them), then the events pulled into the tab (those not already listed), in the
- * order they came.
+ * What can happen here: the events whose `where` holds the tab's place or a place inside it, and the events pulled into
+ * the tab, all in story order (Part, then number: 2026-12-01, the DM found those at the place first, then those inside,
+ * out of numerical order).
  */
 export function tabEvents<E extends EventLike>(events: readonly E[], locations: readonly Place[], placeId: string, pulled: readonly string[] = [],
   parts: readonly PartOrder[] = [], arcs: readonly { id: string; order: number }[] = []): TabEvent<E>[] {
@@ -208,7 +208,8 @@ export function tabEvents<E extends EventLike>(events: readonly E[], locations: 
     const event = events.find(e => e.id === id)
     if (event && !rows.some(r => r.event.id === id)) rows.push({ event, pulled: true })
   }
-  return rows
+  const order = new Map(storyOrder(rows.map(r => r.event), parts, arcs).map((e, i) => [e.id, i]))
+  return rows.sort((a, b) => order.get(a.event.id)! - order.get(b.event.id)!)
 }
 
 /** A row of a tab's Cast, with why it is there (its tooltip). */

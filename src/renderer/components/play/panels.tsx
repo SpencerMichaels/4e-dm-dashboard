@@ -7,6 +7,7 @@
 // while the list has focus; a row's controls sit in fixed columns.
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { ancestorsOf } from '@common/location-tree'
 import type { Encounter, Location, StoryEvent } from '@common/types'
 import { groupHistory, mapHolder, NEARBY_GROUPS, sameNote, tabCast, tabEvents, tabName, tabNearby, type CastRow, type NearbyKind, type PlayTabRecord } from '@common/play'
 import { INSERT_HEIGHT, INSERT_WIDTH, playerShows, sideOf, stageLayout, type StageSide } from '@common/play-player'
@@ -262,7 +263,15 @@ export function EventsPanel({ tab }: { tab: PlayTabRecord }) {
   const select = (id: string) => usePlayStore.getState().setView(tab.id, { event: id })
   const open = (id: string) => { select(id); usePlayStore.getState().openNotes(tab.id, { kind: 'event', id }) }
   const letGo = (id: string) => usePlayStore.getState().patchTab(tab.id, { pulled: (tab.pulled ?? []).filter(x => x !== id) })
-  const name = (id: string) => { const l = locations.find(x => x.id === id); return l ? placeLabel(l, locations) : '?' }
+  // Where inside this place an event happens, from the place under this one down ("Boroi Manor › Sitting Room (A8)"):
+  // a room's name alone is vague without where it is.
+  const name = (id: string) => {
+    const l = locations.find(x => x.id === id)
+    if (!l) return '?'
+    const path = ancestorsOf(locations, id)
+    const below = path.slice(path.findIndex(a => a.id === tab.placeId) + 1)
+    return [...below.map(a => a.name), placeLabel(l, locations)].join(' › ')
+  }
   return (
     <Panel id="events" right={<span title="j / k move, Enter opens">{ids.length}</span>} bodyRef={box} onKeyDown={listKeys(ids, view.event, select, open)}>
       {!ids.length && <div className="play-empty" title="Events happen here when their Where is this place or a place inside it; the quick search (/) pulls one in">Nothing here</div>}
