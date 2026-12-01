@@ -218,25 +218,31 @@ function LevelPane({ summary: s, encounterXp, partySize, onOpen, prev, next, onS
 
       <div className="stat-block-4e level-encounters" style={{ flexShrink: 0 }}>
         <SectionHeader title="Encounters" />
-        <div className="striped-rows" role="list">
+        {s.encounters.length > 0 && <PaneTable columns={ENCOUNTER_COLUMNS} header={<>
+          <span /><span>Encounter</span><span title={`XP per PC, for the ${pcs(partySize)} the adventure is designed for`} style={right}>XP each</span><span title="Its event or place">Where</span>
+        </>}>
           {s.encounters.map(e => <EncounterRow key={e.id} encounter={e} xp={encounterXp[e.id]} partySize={partySize} />)}
-        </div>
+        </PaneTable>}
         {s.encounters.length === 0 && <None />}
       </div>
 
       <div className="stat-block-4e level-quests" style={{ flexShrink: 0 }}>
         <SectionHeader title="Quests" />
-        <div className="striped-rows" role="list">
+        {s.quests.length > 0 && <PaneTable columns={QUEST_COLUMNS} header={<>
+          <span /><span>Quest</span><span>Kind</span><span title={`XP per PC, for the ${pcs(partySize)} the adventure is designed for`} style={right}>XP each</span>
+        </>}>
           {s.quests.map(q => <QuestRow key={q.id} quest={q} level={level} partySize={partySize} />)}
-        </div>
+        </PaneTable>}
         {s.quests.length === 0 && <None />}
       </div>
 
       <div className="stat-block-4e level-treasure" style={{ flexShrink: 0 }}>
         <SectionHeader title="Treasure" />
-        <div className="striped-rows" role="list">
+        {s.treasures.length > 0 && <PaneTable columns={TREASURE_COLUMNS} header={<>
+          <span /><span>Treasure</span><span title="Item level" style={right}>Lvl</span><span title="Money, or a consumable's price" style={right}>Value</span><span title="Where it is, or the quest it rewards">Where</span>
+        </>}>
           {[...s.treasures].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)).map(t => <TreasureLine key={t.id} treasure={t} level={level} />)}
-        </div>
+        </PaneTable>}
         {s.treasures.length === 0 && <None />}
       </div>
     </div>
@@ -244,8 +250,27 @@ function LevelPane({ summary: s, encounterXp, partySize, onOpen, prev, next, onS
 }
 
 const None = () => <div className="sb-row" style={{ ...small, ...muted }}>None</div>
-const rowStyle = { display: 'flex', alignItems: 'center', gap: 'var(--space-2)', padding: '2px var(--space-2)', ...small }
+// The pane's lists are tables: a header row names each column once, and the rows hold only values (one grid per
+// list, the rows on its subgrid, so the columns line up whatever a cell holds).
+const ENCOUNTER_COLUMNS = 'max-content minmax(0, 1fr) max-content minmax(0, 0.7fr)'
+const QUEST_COLUMNS = 'max-content minmax(0, 1fr) max-content max-content'
+const TREASURE_COLUMNS = 'max-content minmax(0, 1fr) max-content max-content minmax(0, 0.7fr)'
+const PANE_SUBGRID = { gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'subgrid', columnGap: 'var(--space-2)' } as const
+const right = { textAlign: 'right' as const }
+const figures = { textAlign: 'right' as const, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' as const }
+const rowStyle = { ...PANE_SUBGRID, alignItems: 'center', padding: '2px var(--space-2)', ...small }
 const fill = { flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' as const }
+/** A name cell: the name, then its marks (a warning, what follows the party, its event). */
+const nameCell = { display: 'flex', alignItems: 'center', gap: 'var(--space-2)', minWidth: 0 }
+
+function PaneTable({ columns, header, children }: { columns: string; header: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: columns, columnGap: 'var(--space-2)' }}>
+      <div className="sb-columns" role="row" style={PANE_SUBGRID}>{header}</div>
+      <div className="striped-rows" role="list" style={{ ...PANE_SUBGRID, padding: 0, border: 'none' }}>{children}</div>
+    </div>
+  )
+}
 
 /** An encounter: done (marking it offers its place's or event's treasure, as ending its combat does), and where it is. */
 function EncounterRow({ encounter: e, xp, partySize }: { encounter: Encounter; xp: number | undefined; partySize: number }) {
@@ -266,14 +291,18 @@ function EncounterRow({ encounter: e, xp, partySize }: { encounter: Encounter; x
           if (done && await askGrantEncounter(e, `Grant treasure: ${name}`) === 'cancel') return
           void window.api.entity.save('encounter', { ...e, done: done || undefined, updatedAt: new Date().toISOString() } as unknown as Record<string, unknown>)
         }} />
-      <span style={fill}>{name}{isSkillChallenge(e) ? ' (skill challenge)' : ''}</span>
-      <FollowsParty level={frames.encounterLevel(e)} />
-      {xp != null && <span style={{ ...muted, whiteSpace: 'nowrap' }} title={`${num(xp)} XP for the party, ${num(xp / partySize)} each for ${pcs(partySize)}`}>{num(xp / partySize)} XP each</span>}
-      {event && <a href="#" className="level-encounter-event" title={`Its event: ${eventLabel(event)} (open it on the Story page)`}
-        onClick={ev => { ev.preventDefault(); setView({ type: 'story', eventId: event.id }) }}>{eventLabel(event)}</a>}
-      {place && <a href="#" className="level-encounter-place" title={`Its place: ${placeLabel(place, locations)} (open its page)`}
-        onClick={ev => { ev.preventDefault(); openPlace(place.id) }}><PlaceName place={place} /></a>}
-      {!event && !place && <span style={muted} title="In neither an event nor a place">–</span>}
+      <span style={nameCell}>
+        <span style={fill}>{name}{isSkillChallenge(e) ? ' (skill challenge)' : ''}</span>
+        <FollowsParty level={frames.encounterLevel(e)} />
+      </span>
+      <span style={{ ...muted, ...figures }} title={xp != null ? `${num(xp)} XP for the party, ${num(xp / partySize)} each for ${pcs(partySize)}` : undefined}>{xp != null ? num(xp / partySize) : ''}</span>
+      <span>
+        {event && <a href="#" className="level-encounter-event" title={`Its event: ${eventLabel(event)} (open it on the Story page)`}
+          onClick={ev => { ev.preventDefault(); setView({ type: 'story', eventId: event.id }) }}>{eventLabel(event)}</a>}
+        {place && <a href="#" className="level-encounter-place" title={`Its place: ${placeLabel(place, locations)} (open its page)`}
+          onClick={ev => { ev.preventDefault(); openPlace(place.id) }}><PlaceName place={place} /></a>}
+        {!event && !place && <span style={muted} title="In neither an event nor a place">–</span>}
+      </span>
     </div>
   )
 }
@@ -290,10 +319,13 @@ function QuestRow({ quest, level, partySize }: { quest: Quest; level: number; pa
           if (done && await askGrant({ questId: q.id }, `Grant the reward: ${q.name || 'the quest'}`) === 'cancel') return
           update({ done: done || undefined })
         }} />
-      <span style={fill}>{q.name || 'Unnamed quest'}</span>
-      <QuestEvent eventId={q.eventId} />
-      <FollowsParty level={frames.questLevel(q)} />
-      <span style={{ ...muted, whiteSpace: 'nowrap' }}>{QUEST_KIND_LABELS[q.kind]} · {num(questXp(q.kind, level, partySize) / partySize)} XP each</span>
+      <span style={nameCell}>
+        <span style={fill}>{q.name || 'Unnamed quest'}</span>
+        <QuestEvent eventId={q.eventId} />
+        <FollowsParty level={frames.questLevel(q)} />
+      </span>
+      <span style={{ ...muted, whiteSpace: 'nowrap' }}>{QUEST_KIND_LABELS[q.kind]}</span>
+      <span style={{ ...muted, ...figures }}>{num(questXp(q.kind, level, partySize) / partySize)}</span>
     </div>
   )
 }
@@ -307,18 +339,21 @@ function TreasureLine({ treasure, level }: { treasure: Treasure; level: number }
   const place = placeOf(t)
   const frames = useFrames()
   const what = t.money ? (t.money.text || 'Monetary treasure') : item === undefined ? 'Loading…' : item === null ? missingName('item', t.item ?? {}) : item.name
-  const value = t.money ? gp(t.money.gp) : item ? `L${item.level}${item.consumable && item.priceGp != null ? ` · ${gp(item.priceGp)}` : ''}` : ''
+  const value = t.money ? gp(t.money.gp) : item?.consumable && item.priceGp != null ? gp(item.priceGp) : ''
   return (
     <div role="listitem" className="sb-list-row level-treasure-row" data-id={t.id} style={rowStyle}>
       <input type="checkbox" checked={!!t.found} aria-label="Found" title="The party has found this" style={{ margin: 0 }}
         onChange={e => update({ found: e.target.checked || undefined })} />
-      <span style={{ ...fill, fontWeight: 600 }}>{what}</span>
-      {slotMismatch(t, level) && <WarningIcon icon="triangle-exclamation-point" text={slotMismatchText(t, level)} />}
-      <FollowsParty level={frames.treasureLevel(t)} />
-      <span style={{ ...muted, whiteSpace: 'nowrap' }}>{value}</span>
-      <span style={{ ...muted, whiteSpace: 'nowrap', maxWidth: '40%', overflow: 'hidden', textOverflow: 'ellipsis' }}
+      <span style={nameCell}>
+        <span style={{ ...fill, fontWeight: 600 }}>{what}</span>
+        {slotMismatch(t, level) && <WarningIcon icon="triangle-exclamation-point" text={slotMismatchText(t, level)} />}
+        <FollowsParty level={frames.treasureLevel(t)} />
+      </span>
+      <span style={{ ...muted, ...figures }}>{item ? item.level : ''}</span>
+      <span style={{ ...muted, ...figures }}>{value}</span>
+      <span style={{ ...muted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
         title={place ? `${place.kind === 'quest' ? 'The reward of' : 'In'} ${place.name || 'an unnamed ' + place.kind}` : 'Not placed yet'}>
-        {place ? place.kind === 'quest' ? `Reward: ${place.name}` : place.name : 'Not placed'}
+        {place ? place.kind === 'quest' ? <><Icon name="gift" label="The reward of" style={{ verticalAlign: '-0.125em', marginRight: 3 }} />{place.name}</> : place.name : 'Not placed'}
       </span>
     </div>
   )

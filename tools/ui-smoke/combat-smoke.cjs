@@ -864,7 +864,12 @@ app.whenReady().then(async () => {
     await screenshot('out/combat-disease.png')
 
     // The hero's imported sheet: defenses in its initiative row, the sheet in its panel.
-    if (!(await js(() => document.body.innerText.includes('AC 20 F 18 R 13 W 14')))) throw new Error('The hero row does not show its defenses')
+    // Its numbers alone, under the list's header naming each column once (labels don't go in rows).
+    const heroDefenses = await js(() => ({
+      header: [...document.querySelectorAll('.initiative-defense-header span')].map(s => s.textContent).join(),
+      rows: [...document.querySelectorAll('.initiative-defenses')].map(d => [...d.children].map(s => s.textContent).join()),
+    }))
+    if (heroDefenses.header !== 'AC,F,R,W' || !heroDefenses.rows.includes('20,18,13,14')) throw new Error('The hero row does not show its defenses under the header: ' + JSON.stringify(heroDefenses))
     await js(() => [...document.querySelectorAll('*')].find(el => el.children.length === 0 && el.textContent.trim() === 'Hero').click())
     await until(() => document.body.innerText.includes('Level 4 Dwarf Fighter') && document.body.innerText.includes('Passive Perception 13, Insight 11'), 'the hero sheet in its panel')
     await screenshot('out/combat-pc-sheet.png')

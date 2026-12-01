@@ -580,7 +580,7 @@ function PlacesTable({ here, places, selectedId, onSelect, onOpen, onMenu, renam
   const [dropOn, setDropOn] = useState<string | null>(null)
   return (
     <div className="location-table" role="grid" aria-label="Places">
-      <div className="sb-columns" role="row"><span>Key</span><span>Name</span><span>Encounter</span><span title="Not yet found">Treasure</span><span>PCs</span><span>Connected</span></div>
+      <div className="sb-columns" role="row"><span>Key</span><span>Name</span><span title="Its encounter's level and difficulty">Encounter (level)</span><span title="Not yet found">Treasure</span><span>PCs</span><span>Connected</span></div>
       {places.length === 0
         ? <div className="location-empty">No places</div>
         : <div className="striped-rows">

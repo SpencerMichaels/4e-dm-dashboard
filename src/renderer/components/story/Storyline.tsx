@@ -245,7 +245,7 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
   const table = (
     <div className="story-box-body" onClick={e => { if (!(e.target as HTMLElement).closest('.story-row')) select(null) }}>
       <div className="story-table story-storyline" role="grid" aria-label="Storyline">
-        <div className="sb-columns" role="row"><span>#</span><span>Event</span><span>When</span><span title="Where it happens">Places</span><span>Encounter</span><span>Done</span></div>
+        <div className="sb-columns" role="row"><span>#</span><span>Event</span><span>When</span><span title="Where it happens">Places</span><span title="Its encounter's level and difficulty">Encounter (level)</span><span>Done</span></div>
         {rows.length === 0
           ? <div className="story-empty">{info ? 'No events yet' : 'No events in no Part'}</div>
           : <div className="striped-rows">

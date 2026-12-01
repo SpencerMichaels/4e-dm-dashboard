@@ -240,10 +240,11 @@ app.whenReady().then(async () => {
     await until(() => document.querySelectorAll('.location-table .location-row').length === 4, 'the table')
     if (await layout() !== before) fail('The table moved the page: ' + before + ' -> ' + await layout())
     const tableRows = () => js(() => [...document.querySelectorAll('.location-table .location-row')].map(r => [...r.children].map(c => c.textContent.trim()).join('|')).join('\n'))
-    // The chapel's encounter shows its level once main has resolved its rows (a moment under load).
-    for (let i = 0; i < 50 && !/T3\|Old Chapel · 2 inside\|Level \d+/.test(await tableRows()); i++) await sleep(100)
+    // The chapel's encounter shows its level once main has resolved its rows (a moment under load): the number alone, then
+    // its difficulty (the column's header says what the number is: labels don't go in table cells).
+    for (let i = 0; i < 50 && !/T3\|Old Chapel · 2 inside\|\d+/.test(await tableRows()); i++) await sleep(100)
     const rows = await tableRows()
-    if (!rows.includes('T1|Market Square|–|120 gp|') || !/T3\|Old Chapel · 2 inside\|Level \d+\w+\|–\|BI/.test(rows)) fail('The table rows are wrong:\n' + rows)
+    if (!rows.includes('T1|Market Square|–|120 gp|') || !/T3\|Old Chapel · 2 inside\|\d+[A-Za-z]+\|–\|BI/.test(rows)) fail('The table rows are wrong:\n' + rows)
     await sleep(300)
     await screenshot('out/locations-town-table.png')
     // Double click a key to edit it: typed as shown, the map's letter stripped; a key used twice is flagged. The map's

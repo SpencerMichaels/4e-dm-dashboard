@@ -13,7 +13,7 @@ import { Icon } from '../shared/Icon'
 import { getCreatureReactions, triggerMatchesNotification, toggleReaction, type CreatureReaction } from './reaction-utils'
 import { hpColor, hpPercentage, formatConditionName } from '../../utils/combat-utils'
 import { useAdventureStore } from '../../stores/adventure-store'
-import { defenseLine } from '../adventure/PcSheet'
+import { DefenseCells, DefenseHeader } from '../adventure/PcSheet'
 import { KnownAsName } from '../shared/known-as'
 import { hiddenAs } from '@common/known-as'
 
@@ -246,6 +246,13 @@ export function InitiativeList({ combat, currentId, selectedIds, onSelect, onCon
           {combat.combatants[dragId]?.name ?? dragId}
         </div>
       )}
+      {/* The PC rows' defense columns, labelled once: laid out as a card's name block (border, token, gap) so they line up. */}
+      {displayOrder.some(({ id }) => { const c = combat.combatants[id]; return !!c && !!sheetOf(c) }) && (
+        <div className="initiative-header" style={{ display: 'flex', gap: 'var(--space-2)', border: '1px solid transparent', paddingRight: 'var(--space-3)', color: 'var(--muted)', fontWeight: 600 }}>
+          <span style={{ width: 32, marginLeft: 2, marginRight: 4, flexShrink: 0 }} />
+          <DefenseHeader />
+        </div>
+      )}
       {displayOrder.map(({ id, section }) => {
         if (section === 'header') {
           return (
@@ -354,11 +361,7 @@ export function InitiativeList({ combat, currentId, selectedIds, onSelect, onCon
                   </span>
                 )}
               </div>
-              {c.isPC && sheetOf(c) && (
-                <div style={{ fontSize: 9, lineHeight: 1.2, marginTop: 2, opacity: 0.75, whiteSpace: 'nowrap' }} title="Defenses from the imported sheet">
-                  {defenseLine(sheetOf(c)!)}
-                </div>
-              )}
+              {c.isPC && sheetOf(c) && <DefenseCells sheet={sheetOf(c)!} style={{ marginTop: 2, opacity: 0.75 }} />}
               {c.color && !(c.isPC && sheetOf(c)) && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 5, marginTop: 2 }}>
                   <div

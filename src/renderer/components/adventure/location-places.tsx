@@ -46,7 +46,10 @@ export function EncounterCell({ locationId, eventId, xp, party }: { locationId?:
   return (
     <span className="location-tree-encounter" style={{ ...FITS, display: 'inline-flex', alignItems: 'center', gap: 6, opacity: f.encounter.done ? 0.55 : 1, whiteSpace: 'nowrap' }}
       title={f.encounter.done ? 'Done' : undefined}>
-      {f.alone ? 'Skill challenge' : f.level != null ? `Level ${f.level}` : 'Empty'}
+      {/* The level alone: the column's header ("Encounter (level)") says what the number is. */}
+      {f.alone ? 'Skill challenge' : f.level != null
+        ? <span className="encounter-cell-level" style={{ minWidth: '2ch', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{f.level}</span>
+        : 'Empty'}
       {f.difficulty && <DifficultyPill difficulty={f.difficulty} />}
       {f.encounter.done && <Icon name="check" label="done" />}
     </span>

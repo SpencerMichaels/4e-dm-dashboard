@@ -12,9 +12,27 @@ export const sheetSubtitle = (s: CharacterSnapshot) =>
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
 
-/** Defenses as the initiative list shows them: "AC 19 F 16 R 19 W 16". */
-export const defenseLine = (s: CharacterSnapshot) =>
-  `AC ${s.defenses.ac} F ${s.defenses.fortitude} R ${s.defenses.reflex} W ${s.defenses.will}`
+/** The defense columns of the initiative list: its header names each once, and each PC row holds only the numbers. */
+const DEFENSE_COLUMNS = [['ac', 'AC', 'Armor Class'], ['fortitude', 'F', 'Fortitude'], ['reflex', 'R', 'Reflex'], ['will', 'W', 'Will']] as const
+const defenseGrid: React.CSSProperties = { display: 'grid', gridTemplateColumns: `repeat(${DEFENSE_COLUMNS.length}, 2.4em)`, fontSize: 9, lineHeight: 1.2, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }
+
+/** A PC's defenses as numbers alone, under its name in the initiative list (`DefenseHeader` labels them). */
+export function DefenseCells({ sheet: s, style }: { sheet: CharacterSnapshot; style?: React.CSSProperties }) {
+  return (
+    <div className="initiative-defenses" style={{ ...defenseGrid, ...style }} title="Defenses from the imported sheet">
+      {DEFENSE_COLUMNS.map(([k, , name]) => <span key={k} title={name} style={{ textAlign: 'right' }}>{s.defenses[k]}</span>)}
+    </div>
+  )
+}
+
+/** The labels over `DefenseCells`' columns, once for the list. */
+export function DefenseHeader({ style }: { style?: React.CSSProperties }) {
+  return (
+    <div className="initiative-defense-header" style={{ ...defenseGrid, ...style }}>
+      {DEFENSE_COLUMNS.map(([k, label, name]) => <span key={k} title={name} style={{ textAlign: 'right' }}>{label}</span>)}
+    </div>
+  )
+}
 
 /** The rows a DM needs: hit points for reference, defenses, initiative, passives, resistances, trained skills. */
 export function PcSheetRows({ sheet: s, showHp = true }: { sheet: CharacterSnapshot; showHp?: boolean }) {

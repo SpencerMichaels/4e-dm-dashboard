@@ -623,7 +623,8 @@ app.whenReady().then(async () => {
     await until(() => document.querySelectorAll('.story-event-row').length === 3 && !document.querySelector('.story-milestone, .story-xp-mark, .story-divider'), 'no XP divider')
     // The nave is on the frontier (pin); the door is done.
     if (!(await js(() => !!document.querySelector('.story-event-row[data-id="nave"] .story-event-now') && !document.querySelector('.story-event-row[data-id="door"] .story-event-now') && document.querySelector('.story-event-row[data-id="door"]').classList.contains('done')))) fail('The frontier pins are wrong')
-    await until(() => /Level \d+/.test(document.querySelector('.story-event-row[data-id="nave"] .location-tree-encounter')?.textContent ?? ''), "the nave's encounter cell")
+    // Its encounter cell holds the level alone (the header says what it is), then the difficulty pill.
+    await until(() => /^\d+$/.test(document.querySelector('.story-event-row[data-id="nave"] .location-tree-encounter .encounter-cell-level')?.textContent ?? '') && !/Level/.test(document.querySelector('.story-event-row[data-id="nave"] .location-tree-encounter').textContent), "the nave's encounter cell")
     // + Event: numbered next, its name typed in its row.
     await js(() => document.querySelector('.story-add-event').click())
     await until(() => document.activeElement?.classList.contains('story-row-name'), 'the new event being named')

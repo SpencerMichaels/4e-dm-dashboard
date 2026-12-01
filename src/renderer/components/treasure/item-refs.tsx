@@ -66,6 +66,9 @@ export function randomItem(choices: ItemChoice[], level: number, rarity?: string
   return { ...pick.ref, itemLevel: level }
 }
 
+/** A row of the item search's results, on the results grid's columns. */
+const RESULT_ROW = { gridColumn: '1 / -1', display: 'grid', gridTemplateColumns: 'subgrid', alignItems: 'center' } as const
+
 /**
  * A search box over adventure, Library, and published items; Enter adds the first match. With `level`,
  * matches that have a version at that level come first, and the version nearest it is picked.
@@ -97,12 +100,19 @@ export function ItemSearch({ onAdd, level, placeholder = '+ Add an item…', sty
         onKeyDown={e => { if (e.key === 'Enter' && results[0]) add(results[0]); if (e.key === 'Escape') setQuery('') }}
         style={{ ...small, width: '100%' }} />
       {results.length > 0 && (
-        <div className="item-search-results" role="listbox" style={{ position: 'absolute', left: 0, right: 0, top: '100%', zIndex: 20, background: 'var(--surface)', border: '1px solid var(--border)', padding: '2px 6px' }}>
+        // A table: the header names each column once, the rows hold only values.
+        <div className="item-search-results" role="listbox" style={{ position: 'absolute', left: 0, right: 0, top: '100%', zIndex: 20, background: 'var(--surface)', border: '1px solid var(--border)', padding: '2px 6px',
+          display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) max-content max-content max-content', columnGap: 8 }}>
+          <div aria-hidden style={{ ...small, ...RESULT_ROW, color: 'var(--muted)', fontWeight: 600, borderBottom: '1px solid var(--border)' }}>
+            <span>Item</span><span>Source</span><span title="Item level (the version added)" style={{ textAlign: 'right' }}>Lvl</span><span>Rarity</span>
+          </div>
           {results.map(r => (
             <button key={itemKey(r.ref)} role="option" aria-selected={false} onClick={() => add(r)}
-              style={{ ...small, display: 'flex', width: '100%', justifyContent: 'space-between', gap: 8, background: 'none', border: 'none', cursor: 'pointer', padding: '1px 0', color: 'inherit', textAlign: 'left' }}>
-              <span>{r.entry.name}</span>
-              <span style={{ color: 'var(--muted)', whiteSpace: 'nowrap' }}>{r.label} · L{r.itemLevel}{r.entry.rarity ? ` · ${r.entry.rarity}` : ''}</span>
+              style={{ ...small, ...RESULT_ROW, background: 'none', border: 'none', cursor: 'pointer', padding: '1px 0', color: 'inherit', textAlign: 'left' }}>
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.entry.name}</span>
+              <span style={{ color: 'var(--muted)', whiteSpace: 'nowrap' }}>{r.label}</span>
+              <span style={{ color: 'var(--muted)', textAlign: 'right', fontVariantNumeric: 'tabular-nums' }}>{r.itemLevel}</span>
+              <span style={{ color: 'var(--muted)', whiteSpace: 'nowrap' }}>{r.entry.rarity ?? ''}</span>
             </button>
           ))}
         </div>
