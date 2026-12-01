@@ -195,31 +195,46 @@ export function keepPlayerStates(incoming: readonly PlayTabRecord[], stored: rea
 // ── The stage ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * An insert's box on a sparse stage, as a fraction of the window's width for the layout (the art's own width follows its
- * aspect, up to its slot's `maxWidth`), and of its height: the art stands on the bottom, up to `INSERT_HEIGHT` tall.
- * A crowd stands smaller (`stageScale`).
+ * The window the stage is laid out for, in pixels, and each insert's art aspect (width over height, in stage order;
+ * missing: a full-body figure's, `ART_ASPECT`). Without one, a 1600 by 900 window (the DM's preview).
+ */
+export interface StageFrame { width: number; height: number; arts?: readonly (number | undefined)[] }
+export const DEFAULT_FRAME: StageFrame = { width: 1600, height: 900 }
+/** A full-body figure's aspect, until its art has loaded. */
+export const ART_ASPECT = 0.5
+/**
+ * A nominal insert box, a share of the window's width and height: the DM's preview draws them. On the Player window each
+ * stands up to `INSERT_HEIGHT` of the room above the plate strip (`StageSpot.height`), as wide as its art's aspect makes it.
  */
 export const INSERT_WIDTH = 0.22
 export const INSERT_HEIGHT = 0.88
-/** Alone on the stage (or one a side), an insert may be this wide: wide art (a dragon) has the room. */
-export const INSERT_MAX_WIDTH = 0.4
-/** How small a crowd gets, a share of the full size (about 0.6 of the window's height). */
+/** How small a crowd gets, a share of the full size. */
 export const STAGE_MIN_SCALE = 0.68
-/** Up to this many (one side alone; twice the most on a side with two sides) stand at full size. */
-export const STAGE_FULL = 3
-/** With one side alone: up to this many stand apart; more overlap, the span staying the same. */
-export const STAGE_APART = 4
-/** Centres one gap apart while they stand apart; the outermost centres of a crowded stage. */
-const GAP = 0.24
-const SPAN = GAP * (STAGE_APART - 1)
-/**
- * With both sides: each side's centres lie between its edge's and its inner limit's (from the left edge; mirrored on
- * the right): two stand apart, more overlap; the middle between the inner limits' boxes stays open.
- */
-export const SIDE_EDGE = 0.13
-export const SIDE_INNER = 0.35
+/** Neighbours' art boxes may overlap by this share of their width (art is mostly transparent round the figure) before anyone shrinks. */
+export const STAGE_OVERLAP = 0.18
+/** The clear space between neighbours that fit with room to spare, a share of the width (less when the room is less). */
+export const STAGE_GAP = 0.06
+/** The margin at each window edge, a share of the width. */
+export const STAGE_MARGIN = 0.02
+/** With both sides, the open middle between them, a share of the width. */
+export const STAGE_MIDDLE = 0.1
 /** With one side alone, someone facing away from the middle turns only once this far past it. */
 export const TURN_MARGIN = 0.1
+
+/**
+ * The name plates' metrics (stage.css draws them from `StageSpot`): the text is `PLATE_FONT` of the window's width or
+ * height (the smaller) at the stage's scale, never below `PLATE_MIN_FONT` px; a plate is `PLATE_EM` of it tall plus its
+ * border; the strip holding them has `PLATE_BOTTOM` of the height below (at least 10px) and `PLATE_TOP` em above.
+ */
+export const PLATE_FONT = { width: 0.0155, height: 0.028 }
+export const PLATE_MIN_FONT = 18
+export const PLATE_EM = 1.75
+export const PLATE_BORDER = 6
+const PLATE_BOTTOM = 0.016
+const PLATE_TOP = 0.45
+const PLATE_ROW_GAP = 0.3
+/** Neighbours closer than this many em of their plates' text would crowd a long name: their plates alternate between two rows. */
+export const PLATE_ROOM_EM = 13
 
 /** Where an insert stands at rest, and which way it faces there. */
 export interface StageSpot {
@@ -234,59 +249,100 @@ export interface StageSpot {
   twoSided: boolean
   /** How large everyone on the stage stands (`stageScale`): one for all, so no one is smaller than the rest. */
   scale: number
-  /**
-   * How wide its art may be, a share of the window's width, one for all: the room its slot leaves, so those standing
-   * apart never overlap (a crowd fans out over it). Art too wide for it (wide art, or a narrow window) stands shorter.
-   */
-  maxWidth: number
+  /** Its art's box: its width a share of the window's, its height a share of the window's (standing on the strip). */
+  width: number
+  height: number
+  /** The strip along the bottom holding the name plates, a share of the window's height: the art stands on it. */
+  strip: number
+  /** Its plate's row in the strip (0 the lower, 1 on a crowded stage), its vertical centre (a share of the height up from the bottom) and the room across it may take (a share of the width; none: no neighbour). */
+  plateRow: number
+  plateY: number
+  plateRoom?: number
+  /** The plates' text size, px. */
+  plateFont: number
 }
 
 /**
- * How large the stage's people stand, given each one's side: full size while it is sparse (up to `STAGE_FULL` on one
- * side alone; with two sides, the most on a side counts double, its span being half the stage), then smaller as it
- * fills, "zooming out" on a smooth curve toward `STAGE_MIN_SCALE`, so a crowd still reads.
+ * How large the stage's people stand, given how far its row overflows its room at full size (`overflow`: the width the
+ * art needs, neighbours overlapping by `STAGE_OVERLAP`, over the width it has; on two sides the fuller side's): full
+ * size while it fits, then "zooming out" on a smooth curve toward `STAGE_MIN_SCALE`, at first about as fast as the row
+ * needs (so it just fits), then easing off, so a crowd fans out more rather than shrinking out of sight.
  */
-export function stageScale(sides: readonly StageSide[]): number {
-  const lefts = sides.filter(s => s === 'left').length
-  const rights = sides.length - lefts
-  const crowd = lefts && rights ? 2 * Math.max(lefts, rights) : sides.length
-  if (crowd <= STAGE_FULL) return 1
-  return STAGE_MIN_SCALE + (1 - STAGE_MIN_SCALE) * Math.exp(-(crowd - STAGE_FULL) / 3)
+export function stageScale(overflow: number): number {
+  if (overflow <= 1) return 1
+  return STAGE_MIN_SCALE + (1 - STAGE_MIN_SCALE) * Math.exp(-(overflow - 1) / (1 - STAGE_MIN_SCALE))
 }
 
 /** The way a side faces: toward the other side. */
 export const sideFacing = (side: StageSide): Facing => side === 'left' ? 'right' : 'left'
 
+/** A plate's text size in px at a scale. */
+const plateFontAt = (f: StageFrame, k: number) => Math.max(PLATE_MIN_FONT, Math.min(PLATE_FONT.width * f.width, PLATE_FONT.height * f.height) * k)
+/** The plate strip's height in px, for its rows at a text size. */
+const stripPx = (f: StageFrame, font: number, rows: number) =>
+  Math.max(10, PLATE_BOTTOM * f.height) + rows * (PLATE_EM * font + PLATE_BORDER) + (rows - 1) * PLATE_ROW_GAP * font + PLATE_TOP * font
+
+/** Boxes of these widths in a room from `a` to `b`: their centres. Fitting, centred with `STAGE_GAP` between (less when tight); else spread edge to edge, overlapping evenly. */
+function row(widths: number[], a: number, b: number): number[] {
+  const room = b - a, total = widths.reduce((s, w) => s + w, 0), m = widths.length
+  const free = room - total
+  const gap = free >= 0 ? Math.min(STAGE_GAP, free / (m + 1)) : m > 1 ? free / (m - 1) : 0
+  let x = free >= 0 ? a + (room - total - (m - 1) * gap) / 2 : m > 1 ? a : a + free / 2
+  return widths.map(w => { const c = x + w / 2; x += w + gap; return c })
+}
+
+/** The width boxes of these widths need side by side, neighbours overlapping by `STAGE_OVERLAP` of the narrower. */
+const need = (widths: number[]) => widths.reduce((s, w, i) => s + w - (i ? STAGE_OVERLAP * Math.min(w, widths[i - 1]) : 0), 0)
+
 /**
- * Where each insert stands, given each one's side in stage order (left to right) and who is speaking. With both sides
- * occupied, the left side's stand between its edge and its inner limit (one in the middle of that span, two at its
- * ends, more spread over it like a fanned deck), the right side's mirrored, the inner ones over the outer ones; each
- * faces its side's way, so the two groups face each other across the open middle. With one side alone, they spread over
- * the whole stage: up to `STAGE_APART` apart, centred, more overlapping over the same span, later ones over earlier
- * ones; each faces the middle (the one in the middle, its side's way). A crowd stands smaller (`stageScale`).
+ * Where each insert stands, given each one's side in stage order (left to right), who is speaking and the window
+ * (`frame`, with the art's aspects). A strip along the bottom holds the name plates; the art stands on it, its full
+ * size `INSERT_HEIGHT` of the room above it, as wide as its aspect makes it. With both sides occupied, each group has its
+ * half (a margin at the edge, `STAGE_MIDDLE` open between them), the inner ones over the outer ones, each facing its
+ * side's way, so the two groups face each other; with one side alone, the whole stage, later ones over earlier ones,
+ * each facing the middle (the one in the middle, its side's way). Everyone stands at full size, side by side with clear
+ * space between them, while they fit (overlapping by up to `STAGE_OVERLAP`); when they no longer do, everyone zooms out
+ * together (`stageScale`), and when even that leaves too little room they fan out over it, overlapping more. Art wider
+ * than its whole room alone (a dragon on a narrow window) makes everyone smaller, so it fits.
  */
-export function stageLayout(sides: readonly StageSide[], speaking?: number): StageSpot[] {
+export function stageLayout(sides: readonly StageSide[], speaking?: number, frame: StageFrame = DEFAULT_FRAME): StageSpot[] {
   const n = sides.length
   const lefts = sides.filter(s => s === 'left').length
   const twoSided = lefts > 0 && lefts < n
-  const scale = stageScale(sides)
-  const rights = n - lefts
-  const maxWidth = twoSided ? (lefts === 1 && rights === 1 ? INSERT_MAX_WIDTH : SIDE_INNER - SIDE_EDGE) : n === 1 ? INSERT_MAX_WIDTH : GAP
-  if (!twoSided) {
-    const gap = n <= STAGE_APART ? GAP : SPAN / (n - 1)
-    return sides.map((side, i) => {
-      const x = 0.5 + (i - (n - 1) / 2) * gap
-      const facing = Math.abs(x - 0.5) < 1e-6 ? sideFacing(side) : x < 0.5 ? 'right' : 'left'
-      return { x, z: i === speaking ? n + 1 : i + 1, side, facing, twoSided, scale, maxWidth }
-    })
-  }
-  // From the edge inward, `k` on a side: the j-th from its edge.
-  const fromEdge = (j: number, k: number) => k === 1 ? (SIDE_EDGE + SIDE_INNER) / 2 : SIDE_EDGE + j * (SIDE_INNER - SIDE_EDGE) / (k - 1)
+  const ratio = frame.width / frame.height
+  const font1 = plateFontAt(frame, 1)
+  const height1 = INSERT_HEIGHT * (1 - stripPx(frame, font1, 1) / frame.height)
+  const full = sides.map((_, i) => height1 * (frame.arts?.[i] ?? ART_ASPECT) / ratio)
+  // Each group: its members (indices) and its room.
+  const groups: { ids: number[]; a: number; b: number }[] = twoSided
+    ? [{ ids: [...Array(lefts).keys()], a: STAGE_MARGIN, b: 0.5 - STAGE_MIDDLE / 2 }, { ids: [...Array(n - lefts).keys()].map(i => i + lefts), a: 0.5 + STAGE_MIDDLE / 2, b: 1 - STAGE_MARGIN }]
+    : [{ ids: [...Array(n).keys()], a: STAGE_MARGIN, b: 1 - STAGE_MARGIN }]
+  const overflow = Math.max(0, ...groups.map(g => need(g.ids.map(i => full[i])) / (g.b - g.a)))
+  const widest = Math.max(0, ...groups.flatMap(g => g.ids.map(i => full[i] / (g.b - g.a))))
+  const scale = Math.min(stageScale(overflow), widest > 1 ? 1 / widest : 1)
+  const xs: number[] = []
+  for (const g of groups) row(g.ids.map(i => full[i] * scale), g.a, g.b).forEach((x, j) => { xs[g.ids[j]] = x })
+  // The plates: one row while neighbours stand apart, else alternating between two.
+  const sorted = [...xs].sort((a, b) => a - b)
+  const apart = (step: number) => Math.min(Infinity, ...sorted.slice(step).map((x, i) => x - sorted[i]))
+  const font = plateFontAt(frame, scale)
+  const crowded = apart(1) * frame.width < PLATE_ROOM_EM * font
+  const rows = crowded ? 2 : 1
+  const strip = stripPx(frame, font, rows) / frame.height
+  const room = crowded ? apart(2) : apart(1)
+  const bottom = Math.max(10, PLATE_BOTTOM * frame.height)
+  const plateH = PLATE_EM * font + PLATE_BORDER
+  const middle = (n - 1) / 2
   return sides.map((side, i) => {
     const j = side === 'left' ? i : n - 1 - i
-    const k = side === 'left' ? lefts : rights
-    const d = fromEdge(j, k)
-    return { x: side === 'left' ? d : 1 - d, z: i === speaking ? n + 1 : j + 1, side, facing: sideFacing(side), twoSided, scale, maxWidth }
+    const plateRow = crowded ? sorted.indexOf(xs[i]) % 2 : 0
+    const facing: Facing = twoSided ? sideFacing(side) : i === middle ? sideFacing(side) : i < middle ? 'right' : 'left'
+    return {
+      x: xs[i], z: i === speaking ? n + 1 : twoSided ? j + 1 : i + 1, side, facing, twoSided, scale,
+      width: full[i] * scale, height: height1 * scale, strip,
+      plateRow, plateY: (bottom + plateRow * (plateH + PLATE_ROW_GAP * font) + plateH / 2) / frame.height,
+      ...(Number.isFinite(room) ? { plateRoom: room } : {}), plateFont: font,
+    }
   })
 }
 

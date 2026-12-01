@@ -1,20 +1,18 @@
-// Theater inserts on the Player window (@common/play-player): full-body portraits standing along the bottom over the
-// background or the map, in stage order, each with a name plate saying the name players know. The stage has two sides:
-// with people on both, each group stands from its edge inward facing the other across an open middle; one side alone
-// spreads over the whole stage facing the middle (`stageLayout`). Up to about four stand apart; more overlap like a
-// fanned deck. One may be speaking: it comes forward a little and the others dim. An insert enters by the edge behind
-// it, already facing the way it walks and will stand; shifting as others come and go it keeps its facing until its
-// resting way changes; leaving it turns to its exit edge, then slides out (`insertFacing`). A turn is a Paper Mario
-// style flip through edge-on (stage.css), at the start of the move. With reduced motion nothing slides or turns.
-// Each stands up to INSERT_HEIGHT of the window tall, as wide as its art's aspect makes it; a crowd stands smaller, all
-// at one scale (`stageScale`), growing and shrinking smoothly as people come and go. Its name plate floats a little
-// above the bottom edge over its feet, in a layer over all the art so a fanned neighbour never hides it; on a crowded
-// stage the plates alternate between two rows, each as wide as its row leaves room for (stage.css: three looks,
-// `data-plate` on <html> picks one, a dev switch).
+// Theater inserts on the Player window (@common/play-player): full-body portraits standing over the background or the
+// map, in stage order, each with a name plate saying the name players know. The stage has two sides: with people on
+// both, each group stands in its half facing the other across an open middle; one side alone spreads over the whole
+// stage facing the middle (`stageLayout`). Everyone stands at full size side by side while they fit; then they zoom out
+// together, then fan out, overlapping. One may be speaking: it comes forward a little and the others dim. An insert
+// enters by the edge behind it, already facing the way it walks and will stand; shifting as others come and go it keeps
+// its facing until its resting way changes; leaving it turns to its exit edge, then slides out (`insertFacing`). A turn
+// is a Paper Mario style flip through edge-on (stage.css), at the start of the move. With reduced motion nothing slides
+// or turns. The name plates stand in a strip along the bottom, each under its figure's feet, never over the art; on a
+// crowded stage they alternate between two rows, each as wide as its row leaves room for. The layout knows each art's
+// aspect (learned as it loads, kept per image) and the window's size, and follows both.
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Facing, PlayerInsert } from '@common/types'
-import { entryEdge, exitEdge, INSERT_HEIGHT, insertFacing, stageLayout, type StageSpot } from '@common/play-player'
+import { entryEdge, exitEdge, insertFacing, stageLayout, type StageSpot } from '@common/play-player'
 import { useImage } from '@renderer/hooks/use-image'
 import './stage.css'
 
@@ -34,14 +32,32 @@ const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce
 /** How long a turn takes, then the slide out (stage.css). */
 const TURN_MS = 200
 const SLIDE_MS = 450
+/** Each image's aspect (width over height), once it has loaded: the layout sizes its box by it. */
+const aspects = new Map<string, number>()
+
+function useWindowSize() {
+  const [size, setSize] = useState({ width: window.innerWidth, height: window.innerHeight })
+  useEffect(() => {
+    const on = () => setSize({ width: window.innerWidth, height: window.innerHeight })
+    window.addEventListener('resize', on)
+    return () => window.removeEventListener('resize', on)
+  }, [])
+  return size
+}
 
 export function Stage({ inserts }: { inserts: PlayerInsert[] }) {
   const [shown, setShown] = useState<Shown[]>([])
+  const [, setLoaded] = useState(0)
   const before = useRef<Shown[]>([])
+  const { width, height } = useWindowSize()
   const key = JSON.stringify(inserts)
-  useEffect(() => {
+  const layout = () => {
     const speaking = inserts.findIndex(i => i.speaking)
-    const lay = stageLayout(inserts.map(i => i.side ?? 'right'), speaking >= 0 ? speaking : undefined)
+    return stageLayout(inserts.map(i => i.side ?? 'right'), speaking >= 0 ? speaking : undefined,
+      { width, height, arts: inserts.map(i => i.imageId ? aspects.get(i.imageId) : undefined) })
+  }
+  useEffect(() => {
+    const lay = layout()
     const was = new Map(before.current.filter(s => !s.leaving).map(s => [s.insert.key, s]))
     const reduced = reducedMotion()
     const turned = (prev: Shown, facing: Facing) => facing !== prev.facing && !reduced
@@ -67,53 +83,36 @@ export function Stage({ inserts }: { inserts: PlayerInsert[] }) {
     return () => window.clearTimeout(t)
   }, [key])
   if (!shown.length) return null
+  // Where each stands now (the art's aspects and the window may have changed since it came on); those leaving keep theirs.
+  const lay = layout()
+  const spotOf = (s: Shown) => { const i = s.leaving ? -1 : inserts.findIndex(x => x.key === s.insert.key); return i >= 0 && lay[i] ? lay[i] : s.spot }
+  const learn = (imageId: string, aspect: number) => { if (aspects.get(imageId) !== aspect) { aspects.set(imageId, aspect); setLoaded(n => n + 1) } }
   const speaker = inserts.some(i => i.speaking)
-  // Everyone at one scale and one width limit (the layout's); those leaving keep the ones they had.
-  const { scale, maxWidth } = (shown.find(s => !s.leaving) ?? shown[0]).spot
-  const vars = { '--scale': scale, '--insert-h': `${INSERT_HEIGHT * 100}vh`, '--insert-max-w': `${maxWidth * 100}vw` } as CSSProperties
-  const plates = platesOf(shown)
   return (
-    <div className={`stage${speaker ? ' has-speaker' : ''}`} aria-label="Stage" style={vars}>
-      {shown.map(s => <Insert key={s.insert.key} shown={s} />)}
+    <div className={`stage${speaker ? ' has-speaker' : ''}`} aria-label="Stage">
+      {shown.map(s => <Insert key={s.insert.key} shown={s} spot={spotOf(s)} learn={learn} />)}
       <div className="stage-plates" aria-hidden>
-        {shown.map(s => <Plate key={s.insert.key} shown={s} {...plates.get(s.insert.key)!} />)}
+        {shown.map(s => <Plate key={s.insert.key} shown={s} spot={spotOf(s)} />)}
       </div>
     </div>
   )
 }
 
-/** Closer than this (a share of the width), neighbours' plates would meet: they alternate between two rows. */
-const PLATE_ROOM = 0.17
-
-/** Each plate's row and the room it has (a share of the window's width), from where its people stand. */
-function platesOf(shown: Shown[]): Map<string, { row: number; room: number }> {
-  const xs = shown.filter(s => !s.leaving).map(s => s.spot.x).sort((a, b) => a - b)
-  const gap = Math.min(...xs.slice(1).map((x, i) => x - xs[i]))
-  const crowded = gap < PLATE_ROOM
-  const room = crowded ? 2 * gap : Infinity
-  return new Map(shown.map(s => {
-    const i = xs.indexOf(s.spot.x)
-    return [s.insert.key, { row: crowded && !s.leaving && i % 2 ? 1 : 0, room }]
-  }))
-}
-
-/** Its name plate, the name players know, kept with it as it walks, turns or leaves. */
-function Plate({ shown: { insert, spot, turning, entering, leaving }, row, room }: { shown: Shown; row: number; room: number }) {
+/** Its name plate, the name players know, in the strip under its feet, kept with it as it walks, turns or leaves. */
+function Plate({ shown: { insert, turning, entering, leaving }, spot }: { shown: Shown; spot: StageSpot }) {
   const edge = leaving ? exitEdge(spot) : entryEdge(spot)
   const cls = ['stage-nameplate', insert.speaking ? 'speaking' : '', entering ? 'entering' : '', leaving ? 'leaving' : '', turning ? 'turning' : ''].filter(Boolean).join(' ')
   return (
-    <div className={cls} data-key={insert.key} data-row={row}
-      style={{ left: `${spot.x * 100}%`, zIndex: spot.z, '--row': row, '--from': edge === 'left' ? '-110vw' : '110vw',
-        ...(Number.isFinite(room) && { '--room': `${room * 100}vw` }) } as CSSProperties}>
+    <div className={cls} data-key={insert.key} data-row={spot.plateRow}
+      style={{ left: `${spot.x * 100}%`, bottom: `${spot.plateY * 100}vh`, fontSize: `${spot.plateFont}px`, zIndex: spot.z, '--from': edge === 'left' ? '-110vw' : '110vw',
+        ...(spot.plateRoom !== undefined && { '--room': `${spot.plateRoom * 100}vw` }) } as CSSProperties}>
       <span className="stage-plate-text">{insert.name}</span>
     </div>
   )
 }
 
-function Insert({ shown: { insert, spot, facing, turns, turning, entering, leaving } }: { shown: Shown }) {
+function Insert({ shown: { insert, facing, turns, turning, entering, leaving }, spot, learn }: { shown: Shown; spot: StageSpot; learn: (imageId: string, aspect: number) => void }) {
   const url = useImage(insert.imageId)
-  // Its box takes its art's aspect (width over height), so the art fills it; a full-body figure's until it loads.
-  const [aspect, setAspect] = useState(0.5)
   const art = insert.facing ?? 'right'
   const flipped = facing !== art
   // It slides in by the edge behind it, out by the nearer one.
@@ -122,11 +121,12 @@ function Insert({ shown: { insert, spot, facing, turns, turning, entering, leavi
     turns ? `turned-${turns % 2}` : '', turning ? 'turning' : ''].filter(Boolean).join(' ')
   return (
     <figure className={cls} data-key={insert.key} data-side={spot.side} data-facing={facing} data-flipped={flipped || undefined}
-      style={{ left: `${spot.x * 100}%`, zIndex: spot.z, '--aspect': aspect, '--from': edge === 'left' ? '-110vw' : '110vw', '--turn-from': flipped ? 1 : -1, '--turn-to': flipped ? -1 : 1 } as CSSProperties}>
+      style={{ left: `${spot.x * 100}%`, width: `${spot.width * 100}vw`, height: `${spot.height * 100}vh`, bottom: `${spot.strip * 100}vh`, zIndex: spot.z,
+        '--from': edge === 'left' ? '-110vw' : '110vw', '--turn-from': flipped ? 1 : -1, '--turn-to': flipped ? -1 : 1 } as CSSProperties}>
       {url ? <img className="stage-art" src={url} alt=""
-        onLoad={e => { const i = e.currentTarget; if (i.naturalWidth && i.naturalHeight) setAspect(i.naturalWidth / i.naturalHeight) }} />
+        onLoad={e => { const i = e.currentTarget; if (insert.imageId && i.naturalWidth && i.naturalHeight) learn(insert.imageId, i.naturalWidth / i.naturalHeight) }} />
         : <span className="stage-art stage-art-none" />}
-      {/* Its caption for assistive technology; the plate players see is drawn over all the art (Plate). */}
+      {/* Its caption for assistive technology; the plate players see is drawn in the strip under it (Plate). */}
       <figcaption className="stage-plate">{insert.name}</figcaption>
     </figure>
   )

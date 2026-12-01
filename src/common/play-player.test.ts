@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Location, Npc, PlayerCharacter } from './types'
 import {
-  applyPlayerAction, autoSide, entryEdge, STAGE_FULL, STAGE_MIN_SCALE, stageScale, exitEdge, focusedTab, insertFacing, insertKey, INSERT_MAX_WIDTH, INSERT_WIDTH, SIDE_EDGE, SIDE_INNER, keepPlayerStates, moved, npcArt, playerInserts, playerShows, sceneOfTab, stageLayout,
-  STAGE_APART, TURN_MARGIN, type StageSide, type TabPlayer,
+  applyPlayerAction, autoSide, entryEdge, STAGE_MIN_SCALE, stageScale, exitEdge, focusedTab, insertFacing, insertKey, INSERT_HEIGHT, keepPlayerStates, moved, npcArt, playerInserts, playerShows, sceneOfTab, stageLayout,
+  PLATE_BORDER, PLATE_EM, STAGE_MARGIN, STAGE_MIDDLE, STAGE_OVERLAP, TURN_MARGIN, type StageSide, type StageSpot, type TabPlayer,
 } from './play-player'
 import type { PlayTabRecord } from './play'
 
@@ -93,86 +93,111 @@ describe('applyPlayerAction', () => {
 
 describe('the stage layout', () => {
   const right = (n: number) => Array<StageSide>(n).fill('right')
-  for (let n = 1; n <= 7; n++) {
-    it(`${n} on one side: across the whole stage, in order, inside the window, toward the middle`, () => {
-      for (const side of ['left', 'right'] as const) {
-        const lay = stageLayout(Array<StageSide>(n).fill(side))
-        const xs = lay.map(p => p.x)
-        // Left to right, symmetric about the middle, every box inside the window.
-        xs.forEach((x, i) => { if (i) expect(x).toBeGreaterThan(xs[i - 1]) })
-        xs.forEach((x, i) => expect(x + xs[n - 1 - i]).toBeCloseTo(1))
-        expect(xs[0] - INSERT_WIDTH / 2).toBeGreaterThanOrEqual(0)
-        expect(xs[n - 1] + INSERT_WIDTH / 2).toBeLessThanOrEqual(1)
-        // Up to four stand apart; more overlap, later ones over earlier ones, each still showing most of a half.
-        const gap = n > 1 ? xs[1] - xs[0] : Infinity
-        if (n <= STAGE_APART) expect(gap).toBeGreaterThanOrEqual(INSERT_WIDTH)
-        else { expect(gap).toBeLessThan(INSERT_WIDTH); expect(gap).toBeGreaterThanOrEqual(INSERT_WIDTH / 2) }
-        expect(lay.map(p => p.z)).toEqual(xs.map((_, i) => i + 1))
-        // Facing the middle; the middle one its side's way.
-        lay.forEach(p => expect(p.facing).toBe(Math.abs(p.x - 0.5) < 1e-9 ? (side === 'left' ? 'right' : 'left') : p.x < 0.5 ? 'right' : 'left'))
-        expect(lay.every(p => !p.twoSided && p.side === side)).toBe(true)
-        if (n % 2) expect(xs[(n - 1) / 2]).toBeCloseTo(0.5)
-      }
-    })
+  const wide = { width: 1600, height: 900 }, square = { width: 1200, height: 900 }
+  // The UI suite's figures (300 by 640), and the default full-body aspect.
+  const frames = [
+    ['16:9', { ...wide, arts: Array(10).fill(300 / 640) }], ['16:9 default', wide],
+    ['4:3', { ...square, arts: Array(10).fill(300 / 640) }], ['4:3 default', square],
+  ] as const
+  const overlapOf = (lay: StageSpot[], i: number) => (lay[i - 1].width + lay[i].width) / 2 - (lay[i].x - lay[i - 1].x)
+  for (const [name, frame] of frames) {
+    for (const side of ['left', 'right'] as const) {
+      it(`one side alone (${side}), 1 to 10, ${name}: in order, in the window, at one scale, apart until it is full`, () => {
+        let last = 1
+        for (let n = 1; n <= 10; n++) {
+          const lay = stageLayout(Array<StageSide>(n).fill(side), undefined, frame)
+          const xs = lay.map(p => p.x)
+          xs.forEach((x, i) => { if (i) expect(x).toBeGreaterThan(xs[i - 1]) })
+          xs.forEach((x, i) => expect(x + xs[n - 1 - i]).toBeCloseTo(1))
+          if (n % 2) expect(xs[(n - 1) / 2]).toBeCloseTo(0.5)
+          lay.forEach(p => { expect(p.x - p.width / 2).toBeGreaterThanOrEqual(-1e-9); expect(p.x + p.width / 2).toBeLessThanOrEqual(1 + 1e-9) })
+          // Everyone at one scale and height, standing on the strip, the plates in it under their feet.
+          expect(new Set(lay.map(p => p.scale)).size).toBe(1)
+          expect(new Set(lay.map(p => p.height)).size).toBe(1)
+          const k = lay[0].scale
+          expect(k).toBeLessThanOrEqual(last); expect(last - k).toBeLessThanOrEqual(0.16); last = k
+          expect(k).toBeGreaterThan(STAGE_MIN_SCALE)
+          lay.forEach(p => {
+            expect(p.height + p.strip).toBeLessThanOrEqual(1)
+            expect(p.plateY * frame.height + (PLATE_EM * p.plateFont + PLATE_BORDER) / 2).toBeLessThanOrEqual(p.strip * frame.height + 1e-6)
+          })
+          // No one overlaps a neighbour by more than the allowed share while everyone stands at full size: they zoom
+          // out before that, and fan out only once zoomed out.
+          for (let i = 1; i < n; i++) if (overlapOf(lay, i) > STAGE_OVERLAP * Math.min(lay[i].width, lay[i - 1].width) + 1e-9) expect(k).toBeLessThan(1)
+          expect(lay.map(p => p.z)).toEqual(xs.map((_, i) => i + 1))
+          lay.forEach((p, i) => expect(p.facing).toBe(n % 2 && i === (n - 1) / 2 ? (side === 'left' ? 'right' : 'left') : p.x < 0.5 ? 'right' : 'left'))
+          expect(lay.every(p => !p.twoSided && p.side === side)).toBe(true)
+        }
+      })
+    }
   }
-  it('more overlap more', () => {
-    const gaps = [5, 6, 7].map(n => { const l = stageLayout(right(n)); return l[1].x - l[0].x })
-    expect(gaps[0]).toBeGreaterThan(gaps[1])
-    expect(gaps[1]).toBeGreaterThan(gaps[2])
-  })
-  it('a crowd stands smaller, everyone at one scale, on a smooth curve to a floor', () => {
-    const scales = Array.from({ length: 10 }, (_, i) => stageScale(right(i + 1)))
-    expect(scales.map(s => +s.toFixed(3))).toEqual([1, 1, 1, 0.909, 0.844, 0.798, 0.764, 0.74, 0.723, 0.711])
-    expect(scales.slice(0, STAGE_FULL)).toEqual([1, 1, 1])
-    scales.forEach((s, i) => { if (i >= STAGE_FULL) { expect(s).toBeLessThan(scales[i - 1]); expect(s).toBeGreaterThan(STAGE_MIN_SCALE) } })
-    // No sudden jump: each one more takes off at most a tenth.
-    scales.forEach((s, i) => { if (i) expect(scales[i - 1] - s).toBeLessThanOrEqual(0.1) })
-    expect(scales[9]).toBeLessThan(0.72)
-    // Everyone on a stage at the same scale, the layout's own.
-    for (let n = 1; n <= 10; n++) {
-      const lay = stageLayout(right(n), 0)
-      expect(new Set(lay.map(p => p.scale)).size).toBe(1)
-      expect(lay[0].scale).toBe(scales[n - 1])
+  it('at 16:9, one to four stand at full height with clear space between them; zooming out starts when the row is full', () => {
+    for (const frame of [frames[0][1], frames[1][1]]) {
+      const full = stageLayout(right(1), undefined, frame)[0].height
+      expect(full).toBeCloseTo(INSERT_HEIGHT * (1 - stageLayout(right(1), undefined, frame)[0].strip), 6)
+      for (let n = 1; n <= 4; n++) {
+        const lay = stageLayout(right(n), undefined, frame)
+        expect(lay[0].scale).toBe(1)
+        expect(lay[0].height).toBe(full)
+        for (let i = 1; i < n; i++) expect(overlapOf(lay, i)).toBeLessThan(-0.005)
+      }
+      expect(stageLayout(right(5), undefined, frame)[0].scale).toBeGreaterThan(0.95)
+      expect(stageLayout(right(7), undefined, frame)[0].scale).toBeLessThan(1)
     }
-    // With two sides, the most on a side counts double (half the stage each): 2 and 2 stand full size, 3 and 1 smaller.
-    expect(stageScale(['left', 'right'])).toBe(1)
-    expect(stageScale(['left', 'right', 'right'])).toBeLessThan(1)
-    expect(stageScale(['left', 'left', 'right', 'right'])).toBe(stageScale(right(4)))
-    expect(stageScale(['left', 'right', 'right', 'right'])).toBe(stageScale(right(6)))
+    // A narrower window fills sooner: three stand full height at 4:3, four zoom out a little.
+    expect(stageLayout(right(3), undefined, square)[0].scale).toBe(1)
+    expect(stageLayout(right(4), undefined, square)[0].scale).toBeLessThan(1)
+    expect(stageLayout(right(4), undefined, square)[0].scale).toBeGreaterThan(0.85)
   })
-  it('art is at most as wide as its slot leaves room for: those standing apart never overlap, every box in the window', () => {
-    const layouts = [...Array.from({ length: 10 }, (_, i) => right(i + 1)), ['left', 'right'], ['left', 'left', 'right'], ['left', 'left', 'right', 'right'],
-      ['left', 'right', 'right', 'right']] as StageSide[][]
-    for (const sides of layouts) {
-      const lay = stageLayout(sides)
-      expect(new Set(lay.map(p => p.maxWidth)).size).toBe(1)
-      const w = lay[0].maxWidth
-      lay.forEach(p => { expect(p.x - w / 2).toBeGreaterThanOrEqual(0); expect(p.x + w / 2).toBeLessThanOrEqual(1) })
-      // Standing apart (up to four on one side alone, two a side), neighbours' boxes never overlap.
-      const lefts = sides.filter(s => s === 'left').length, rights = sides.length - lefts
-      const apart = lefts && rights ? Math.max(lefts, rights) <= 2 : sides.length <= STAGE_APART
-      if (apart) lay.forEach((p, i) => { if (i) expect(p.x - lay[i - 1].x).toBeGreaterThanOrEqual(w - 1e-9) })
-    }
-    expect(stageLayout(right(1))[0].maxWidth).toBe(INSERT_MAX_WIDTH)
-    expect(stageLayout(['left', 'right'])[0].maxWidth).toBe(INSERT_MAX_WIDTH)
+  it('the zoom: full size while the row fits, then a smooth curve toward a floor', () => {
+    expect(stageScale(0.5)).toBe(1)
+    expect(stageScale(1)).toBe(1)
+    // At first about as fast as the row needs (it just fits), then easing off toward the floor.
+    expect(stageScale(1.05)).toBeCloseTo(1 / 1.05, 2)
+    const ks = [1.1, 1.3, 1.6, 2, 3].map(stageScale)
+    ks.forEach((k, i) => { if (i) expect(k).toBeLessThan(ks[i - 1]); expect(k).toBeGreaterThan(STAGE_MIN_SCALE) })
+    expect(stageScale(3)).toBeCloseTo(STAGE_MIN_SCALE, 2)
+  })
+  it('wide art alone fits in the window, standing shorter', () => {
+    const lay = stageLayout(['right'], undefined, { ...square, arts: [3] })
+    expect(lay[0].scale).toBeLessThan(1)
+    expect(lay[0].width).toBeLessThanOrEqual(1 - 2 * STAGE_MARGIN + 1e-9)
+  })
+  it('a crowd\'s plates alternate between two rows, the strip growing for them; a sparse stage keeps one', () => {
+    const one = stageLayout(right(3), undefined, frames[0][1]), ten = stageLayout(right(10), undefined, frames[0][1])
+    expect(one.map(p => p.plateRow)).toEqual([0, 0, 0])
+    expect(ten.map(p => p.plateRow)).toEqual([0, 1, 0, 1, 0, 1, 0, 1, 0, 1])
+    expect(ten[0].strip).toBeGreaterThan(one[0].strip)
+    expect(ten[1].plateY).toBeGreaterThan(ten[0].plateY)
+    // Each row's plates have the room up to their row's next.
+    expect(ten[0].plateRoom).toBeCloseTo(ten[2].x - ten[0].x)
+    expect(one[0].plateRoom).toBeCloseTo(one[1].x - one[0].x)
+    expect(stageLayout(right(1))[0].plateRoom).toBeUndefined()
   })
   it('the speaker comes to the front', () => {
     expect(stageLayout(right(6), 2).map(p => p.z)).toEqual([1, 2, 7, 4, 5, 6])
   })
-  it('two sides face each other across an open middle', () => {
+  it('two sides face each other across an open middle, each group in its half', () => {
     const one = stageLayout(['left', 'right'])
-    expect(one.map(p => [p.x, p.facing])).toEqual([[(SIDE_EDGE + SIDE_INNER) / 2, 'right'], [1 - (SIDE_EDGE + SIDE_INNER) / 2, 'left']])
+    expect(one.map(p => p.facing)).toEqual(['right', 'left'])
+    expect(one[0].x).toBeCloseTo((STAGE_MARGIN + 0.5 - STAGE_MIDDLE / 2) / 2)
+    expect(one[0].x + one[1].x).toBeCloseTo(1)
+    for (const frame of [frames[0][1], frames[2][1]]) {
+      for (const sides of [['left', 'right'], ['left', 'left', 'right'], ['left', 'left', 'right', 'right'], ['left', 'left', 'right', 'right', 'right'], ['left', 'right', 'right', 'right']] as StageSide[][]) {
+        const lay = stageLayout(sides, undefined, frame)
+        expect(lay.every(p => p.twoSided)).toBe(true)
+        expect(new Set(lay.map(p => p.scale)).size).toBe(1)
+        lay.forEach(p => {
+          expect(p.facing).toBe(p.side === 'left' ? 'right' : 'left')
+          if (p.side === 'left') { expect(p.x - p.width / 2).toBeGreaterThanOrEqual(STAGE_MARGIN - 1e-9); expect(p.x + p.width / 2).toBeLessThanOrEqual(0.5 - STAGE_MIDDLE / 2 + 1e-9) }
+          else { expect(p.x - p.width / 2).toBeGreaterThanOrEqual(0.5 + STAGE_MIDDLE / 2 - 1e-9); expect(p.x + p.width / 2).toBeLessThanOrEqual(1 - STAGE_MARGIN + 1e-9) }
+        })
+        for (let i = 1; i < lay.length; i++) if (lay[i].side === lay[i - 1].side && overlapOf(lay, i) > STAGE_OVERLAP * lay[i].width + 1e-9) expect(lay[0].scale).toBeLessThan(1)
+      }
+    }
+    // Two a side at 16:9 stand full size; the inner ones over the outer ones.
     const lay = stageLayout(['left', 'left', 'right', 'right', 'right'])
-    expect(lay.map(p => p.x.toFixed(3))).toEqual([SIDE_EDGE, SIDE_INNER, 1 - SIDE_INNER, 1 - (SIDE_EDGE + SIDE_INNER) / 2, 1 - SIDE_EDGE].map(x => x.toFixed(3)))
-    expect(lay.map(p => p.facing)).toEqual(['right', 'right', 'left', 'left', 'left'])
-    expect(lay.every(p => p.twoSided)).toBe(true)
-    // Two stand apart; the middle between the inner ones' boxes stays open; boxes inside the window.
-    expect(lay[1].x - lay[0].x).toBeGreaterThanOrEqual(INSERT_WIDTH - 1e-9)
-    expect(lay[2].x - lay[1].x - INSERT_WIDTH).toBeGreaterThan(0.05)
-    expect(lay[0].x - INSERT_WIDTH / 2).toBeGreaterThanOrEqual(0)
-    expect(lay[4].x + INSERT_WIDTH / 2).toBeLessThanOrEqual(1)
-    // Crowded, a side fans out over the same span; the inner ones over the outer ones.
-    expect(lay[3].x - lay[2].x).toBeLessThan(INSERT_WIDTH)
+    expect(stageLayout(['left', 'left', 'right', 'right'], undefined, frames[0][1])[0].scale).toBe(1)
     expect(lay.map(p => p.z)).toEqual([1, 2, 3, 2, 1])
     expect(stageLayout(['left', 'left', 'right', 'right', 'right'], 4)[4].z).toBe(6)
   })

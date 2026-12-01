@@ -1,12 +1,10 @@
-/* Theater inserts (Stage.tsx): portraits along the bottom of the Player window, over the background or the map. */
-.stage { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; --scale: 1; }
-/* Its box: up to --insert-h tall (INSERT_HEIGHT of the window, @common/play-player) at the stage's --scale (stageScale),
-   as wide as its art's aspect makes it but at most its slot's room (--insert-max-w, StageSpot.maxWidth: art too wide
-   for it stands shorter), centred on its x, standing on the bottom. */
-.stage-insert { position: absolute; bottom: 0; margin: 0; transform: translateX(-50%); transform-origin: 50% 100%;
-  height: calc(var(--insert-h) * var(--scale));
-  width: min(calc(var(--insert-h) * var(--scale) * var(--aspect, 0.5)), var(--insert-max-w));
-  transition: left 0.35s ease, height 0.35s ease, width 0.35s ease, transform 0.25s ease, filter 0.25s ease; }
+/* Theater inserts (Stage.tsx): portraits over the Player window's background or map, their name plates in a strip
+   along the bottom. */
+.stage { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
+/* Its box (StageSpot: its width and height, standing on the plate strip, centred on its x): its art's aspect at the
+   stage's scale, from @common/play-player's stageLayout. */
+.stage-insert { position: absolute; margin: 0; transform: translateX(-50%); transform-origin: 50% 100%;
+  transition: left 0.35s ease, height 0.35s ease, width 0.35s ease, bottom 0.35s ease, transform 0.25s ease, filter 0.25s ease; }
 .stage-art { width: 100%; height: 100%; object-fit: contain; object-position: 50% 100%; display: block;
   filter: drop-shadow(0 4px 18px var(--player-text-shadow)); }
 /* Facing the other way from its art (Stage.tsx, insertFacing): mirrored. */
@@ -19,43 +17,22 @@
 
 /* The figure's caption, for assistive technology only: players see its name plate (below). */
 .stage-plate { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-/* The name plates: a layer over all the art (a fanned neighbour never hides one), each over its figure's feet, a margin
-   above the window's bottom edge (a crowd's alternating between two rows, each as wide as its row leaves room for:
-   --room); their size follows the stage's scale but never goes below a size read across the table. The line box is
-   trimmed to the capitals and the baseline (text-box), so equal padding centres the name optically; descenders hang
-   into the bottom padding, which leaves them room. Players see them over any art and any scene, so every look carries
-   its own light and dark. */
+/* The name plates: each in the strip under its figure's feet (its vertical centre at StageSpot.plateY; a crowd's
+   alternating between two rows, each as wide as its row leaves room for: --room), its text size the layout's
+   (plateFont: it follows the stage's scale, never below a size read across the table). A dark plaque with a thin gold
+   double rule, its name spaced a little. The line box is trimmed to the capitals and the baseline (text-box), so equal
+   padding centres the name optically; descenders hang into the bottom padding, which leaves them room. It carries its
+   own light and dark, so it reads over any scene. Its height is PLATE_EM of its text plus PLATE_BORDER (play-player). */
 .stage-plates { position: absolute; inset: 0; z-index: 1000; }
-.stage-nameplate { position: absolute; transform: translateX(-50%); margin: 0; width: max-content; max-width: min(32vw, calc(var(--room, 100vw) - 10px)); box-sizing: border-box;
-  bottom: calc(max(12px, 3.2vh) + var(--row, 0) * 2.25em); font: 500 max(18px, calc(min(1.55vw, 2.8vh) * var(--scale))) var(--font-display); white-space: nowrap;
-  transition: left 0.35s ease, bottom 0.25s ease, font-size 0.35s ease, filter 0.25s ease; }
-/* Clipped across only (an ellipsis on a name too long), never below: its descenders hang outside the trimmed box. */
-.stage-plate-text { display: block; overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; line-height: 1.2; text-box: trim-both cap alphabetic; }
-
-/* (a) A dark plaque with a thin gold double rule, its name spaced a little. The default. */
-:root:is([data-plate="a"], :not([data-plate])) .stage-nameplate {
+.stage-nameplate { position: absolute; transform: translate(-50%, 50%); margin: 0; width: max-content; max-width: min(40vw, calc(var(--room, 100vw) - 10px)); box-sizing: border-box;
+  font-family: var(--font-display); white-space: nowrap;
   padding: 0.5em 1.05em 0.52em; color: #f4e7c5; letter-spacing: 0.05em; font-weight: 600;
   background: linear-gradient(rgb(34 26 17 / 94%), rgb(20 15 9 / 95%));
   border: 3px double rgb(207 172 98 / 92%); border-radius: 2px;
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 55%), 0 4px 14px rgb(0 0 0 / 50%); text-shadow: 0 1px 2px rgb(0 0 0 / 70%); }
-
-/* (b) Parchment, the map pins' paper and ink, with an inner hairline frame and a soft shadow. */
-:root[data-plate="b"] .stage-nameplate {
-  padding: 0.55em 1.15em 0.57em; color: #2a2216; font-weight: 600; letter-spacing: 0.01em;
-  background: radial-gradient(ellipse at 50% 40%, #f7f0de, #e9dcbc);
-  border: 1px solid #6b5a3c; border-radius: 2px;
-  box-shadow: inset 0 0 0 3px #f3ead6, inset 0 0 0 4px rgb(107 90 60 / 75%), 0 3px 12px rgb(0 0 0 / 45%), 0 0 0 1px rgb(0 0 0 / 25%); }
-
-/* (c) A ribbon with notched ends, deep red with gold edges (the shape on ::before, so the shadow follows its notches). */
-:root[data-plate="c"] .stage-nameplate {
-  --notch: 0.75em; isolation: isolate; padding: 0.52em 1.7em 0.54em; color: #f7ecd2; font-weight: 600; letter-spacing: 0.04em;
-  text-shadow: 0 1px 2px rgb(0 0 0 / 60%); filter: drop-shadow(0 3px 6px rgb(0 0 0 / 55%)); }
-:root[data-plate="c"] .stage-nameplate::before, :root[data-plate="c"] .stage-nameplate::after { content: ''; position: absolute; z-index: -1;
-  clip-path: polygon(0 0, 100% 0, calc(100% - var(--notch)) 50%, 100% 100%, 0 100%, var(--notch) 50%); }
-/* The gold edge: the ribbon's shape a little larger, under it. */
-:root[data-plate="c"] .stage-nameplate::before { inset: 0; background: #c9a35a; }
-:root[data-plate="c"] .stage-nameplate::after { inset: 2px 3px; background: linear-gradient(#8e2a1e, #6a1c13);
-  clip-path: polygon(0 0, 100% 0, calc(100% - var(--notch) + 1.5px) 50%, 100% 100%, 0 100%, calc(var(--notch) - 1.5px) 50%); }
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 55%), 0 4px 14px rgb(0 0 0 / 50%); text-shadow: 0 1px 2px rgb(0 0 0 / 70%);
+  transition: left 0.35s ease, bottom 0.25s ease, font-size 0.35s ease, filter 0.25s ease; }
+/* Clipped across only (an ellipsis on a name too long), never below: its descenders hang outside the trimmed box. */
+.stage-plate-text { display: block; overflow-x: clip; overflow-y: visible; text-overflow: ellipsis; line-height: 1.2; text-box: trim-both cap alphabetic; }
 
 /* The speaker comes forward a little; the others dim. */
 .stage-insert.speaking { transform: translateX(-50%) scale(1.07); }

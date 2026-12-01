@@ -516,9 +516,9 @@ app.whenReady().then(async () => {
     await until(() => !document.querySelector('.npc-pane .npc-pane-reveal'), 'no reveal toggle without a known-as name')
     await untilPlayer(() => [...document.querySelectorAll('.stage-insert:not(.leaving) .stage-plate')].map(p => p.textContent).join('|') === 'Corvin Hale', 'the real name without a known-as name')
 
-    // ── The stage's look (screenshots for the DM): name plates in their three looks (`data-plate` on <html>, a dev switch;
-    //    a long name with descenders, a known-as name) over a light and a dark scene; large portraits on a sparse stage,
-    //    smaller in a crowd, all at one scale; 16:9 and 4:3 ──
+    // ── The stage's look (screenshots for the DM): the name plate (a long name with descenders, a known-as name) over a
+    //    light and a dark scene; portraits at full height while they fit side by side, smaller in a crowd, all at one
+    //    scale, the plates in a strip under them; 16:9 and 4:3 ──
     {
       const figure = (body, trim) => js(async ([c, t]) => {
         const cv = document.createElement('canvas'); cv.width = 300; cv.height = 640; const g = cv.getContext('2d')
@@ -558,38 +558,51 @@ app.whenReady().then(async () => {
       }
       const size = async (w, h) => { player.setContentSize(w, h); for (let i = 0; i < 30 && (await pjs(() => innerWidth + 'x' + innerHeight)) !== w + 'x' + h; i++) await sleep(100); await sleep(500) }
       const wasSize = player.getContentSize()
-      const boxes = () => pjs(() => JSON.stringify([...document.querySelectorAll('.stage-insert')].map(i => { const r = i.getBoundingClientRect(), p = document.querySelector(`.stage-nameplate[data-key="${i.dataset.key}"]`).getBoundingClientRect(); return { h: r.height, w: r.width, left: r.left, right: r.right, bottom: innerHeight - r.bottom, plate: innerHeight - p.bottom, vh: innerHeight } }))).then(JSON.parse)
+      const boxes = () => pjs(() => JSON.stringify([...document.querySelectorAll('.stage-insert')].map(i => { const r = i.getBoundingClientRect(), p = document.querySelector(`.stage-nameplate[data-key="${i.dataset.key}"]`).getBoundingClientRect(); return { h: r.height, w: r.width, left: r.left, right: r.right, bottom: innerHeight - r.bottom, plateTop: innerHeight - p.top, plate: innerHeight - p.bottom, vh: innerHeight, side: i.dataset.side } }))).then(JSON.parse)
+      // The plates stand in the strip under the art: none over any figure's box, none over another, none off the window.
+      const platesClear = async what => {
+        const bad = await pjs(() => {
+          const art = [...document.querySelectorAll('.stage-insert')].map(i => i.getBoundingClientRect())
+          const pl = [...document.querySelectorAll('.stage-nameplate')].map(p => p.getBoundingClientRect())
+          const meet = (a, b) => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5
+          return pl.flatMap((p, i) => [...art.filter(a => meet(a, p)).map(() => 'over art'), ...pl.slice(i + 1).filter(q => meet(p, q)).map(() => 'over a plate'), ...(p.bottom > innerHeight || p.left < 0 || p.right > innerWidth ? ['off the window'] : [])])
+        })
+        if (bad.length) fail(`Name plates (${what}): ${bad.join(', ')}`)
+      }
       await size(1600, 900)
       await showOn(light)
       await stageOf(3)
-      // A sparse stage: each nearly the window's height, standing on the bottom; the plate a margin above the edge.
+      // A sparse stage: each at the full height (0.88 of the room above the plate strip), standing on the strip, its
+      // plate under its feet, a margin above the bottom edge.
       { const b = await boxes()
-        if (!b.every(x => Math.abs(x.h - 0.88 * x.vh) < 2 && Math.abs(x.bottom) < 1 && x.plate >= 12)) fail('The portraits are not 88% of the window tall on the bottom, plates lifted: ' + JSON.stringify(b)) }
+        if (!b.every(x => Math.abs(x.h - b[0].h) < 1 && x.h > 0.8 * x.vh && x.bottom > 40 && x.bottom < 0.1 * x.vh && x.plateTop <= x.bottom + 0.5 && x.plate >= 10)) fail('The portraits are not at full height on the strip, their plates under them: ' + JSON.stringify(b)) }
+      await platesClear('three')
       if (await pjs(() => [...document.querySelectorAll('.stage-plate')].map(p => p.textContent).join('|')) !== 'Lucian Groy|the grey-eyed widow|Sister Ygraine') fail('The plates: ' + await pjs(() => document.body.innerText))
-      for (const plate of ['a', 'b', 'c']) {
-        await pjs(`() => { document.documentElement.dataset.plate = '${plate}' }`)
-        for (const [bg, url] of [['light', light], ['dark', dark]]) {
-          await showOn(url)
-          await sleep(500)
-          await shoot(`out/stage-plate-${plate}-${bg}.png`, `out/stage-plate-${plate}-${bg}-zoom.png`)
-        }
+      for (const [bg, url] of [['light', light], ['dark', dark]]) {
+        await showOn(url)
+        await sleep(500)
+        await shoot(`out/stage-plate-on-${bg}-scene.png`, `out/stage-plate-on-${bg}-scene-zoom.png`)
       }
-      await pjs(() => { delete document.documentElement.dataset.plate })
       await showOn(light)
-      // A crowd stands smaller, all at one scale (stageScale); 1, 2, 4, 6 and 10 at 16:9 and 4:3, and two sides.
+      // Full height while they fit side by side, then smaller, all at one scale; 1, 2, 4, 6 and 10 at 16:9 and 4:3, and two sides.
       for (const [w, h, tag] of [[1600, 900, '16x9'], [1200, 900, '4x3']]) {
         await size(w, h)
-        for (const n of [1, 2, 4, 6, 10]) { await stageOf(n); await shoot(`out/stage-${n}-${tag}.png`) }
+        let full = 0
+        for (const n of [1, 2, 4, 6, 10]) {
+          await stageOf(n); await shoot(`out/stage-${n}-${tag}.png`)
+          await platesClear(`${n} at ${tag}`)
+          const b = await boxes()
+          if (n === 1) full = b[0].h
+          if (new Set(b.map(x => Math.round(x.h))).size !== 1) fail(`${n} at ${tag} are not at one size: ` + JSON.stringify(b))
+          if (tag === '16x9' && n <= 4 && (Math.abs(b[0].h - full) > 1 || b.some((x, i) => i && x.left < b[i - 1].right + 8))) fail(`${n} at 16:9 are not at full height with space between them: ` + JSON.stringify(b))
+          if (n === 10 && !(b[0].h < 0.75 * full)) fail('Ten are not zoomed out: ' + JSON.stringify(b))
+        }
         await stageOf(4, ['left', 'left', 'right', 'right']); await shoot(`out/stage-2v2-${tag}.png`)
+        await platesClear(`two a side at ${tag}`)
+        { const b = await boxes()
+          const innerLeft = Math.max(...b.filter(x => x.side === 'left').map(x => x.right)), innerRight = Math.min(...b.filter(x => x.side !== 'left').map(x => x.left))
+          if (new Set(b.map(x => Math.round(x.h))).size !== 1 || !(innerRight - innerLeft > 0.08 * w) || (tag === '16x9' && Math.abs(b[0].h - full) > 1)) fail(`Two and two at ${tag} are not at one size, the middle open: ` + JSON.stringify(b)) }
       }
-      { const b = await boxes()
-        if (new Set(b.map(x => Math.round(x.h))).size !== 1 || !(b[0].h < 0.88 * 0.909 * b[0].vh + 1) || b.some((x, i) => i && x.left < b[i - 1].right - 0.5)) fail('Two and two are not at one smaller size, apart: ' + JSON.stringify(b)) }
-      await stageOf(10)
-      { const b = await boxes()
-        if (new Set(b.map(x => Math.round(x.h))).size !== 1 || Math.abs(b[0].h - 0.711 * 0.88 * b[0].vh) > 3) fail('Ten are not at one crowd scale: ' + JSON.stringify(b)) }
-      // Their plates over all the art, in two rows, none over another.
-      { const overlaps = await pjs(() => { const r = [...document.querySelectorAll('.stage-nameplate')].map(p => p.getBoundingClientRect()); return r.flatMap((a, i) => r.slice(i + 1).filter(b => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5)).length })
-        if (overlaps) fail('Crowded name plates overlap: ' + overlaps) }
       await size(...wasSize)
       await js(() => window.api.play.player({ kind: 'clear-stage' }))
       await js(ids => Promise.all(ids.map(id => window.api.entity.delete('npc', id))), extras.map(n => n.id))

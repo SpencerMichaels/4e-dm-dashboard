@@ -561,7 +561,8 @@ app.whenReady().then(async () => {
     await untilStage(moved6, 'Ctrl+Z after x')
     await js(() => document.querySelector('.play-clear-stage').click())
     await untilStage('', 'Clear stage')
-    // Four stand apart, two a side.
+    // Four stand side by side, two a side: boxes overlapping by at most STAGE_OVERLAP (0.18) of the narrower (the art is mostly
+    // transparent round the figure).
     for (const [row, now] of [['.play-cast-npc[data-row="npc:host"]', 'Maud Callow'], ['.play-cast-npc[data-row="npc:spy"]', 'the hooded stranger|Maud Callow'],
       ['.play-cast-pc[data-row="pc:brannoc"]', 'the hooded stranger|Maud Callow|Brannoc'], ['.play-cast-pc[data-row="pc:vela"]', 'Vela|the hooded stranger|Maud Callow|Brannoc']]) {
       await shiftClick(row)
@@ -569,7 +570,7 @@ app.whenReady().then(async () => {
     }
     await sleep(800)
     const four = await pw.webContents.executeJavaScript(`JSON.stringify([...document.querySelectorAll('.stage-insert:not(.leaving)')].map(i => { const r = i.getBoundingClientRect(); return [r.left, r.right] }))`).then(JSON.parse)
-    if (four.some((b, i) => i && b[0] < four[i - 1][1] - 0.5)) fail('Four on stage overlap: ' + JSON.stringify(four))
+    if (four.some((b, i) => i && four[i - 1][1] - b[0] > 0.18 * Math.min(b[1] - b[0], four[i - 1][1] - four[i - 1][0]) + 0.5)) fail('Four on stage overlap: ' + JSON.stringify(four))
     await sleep(700)
     await playerShot('out/dashboard-stage-player-4.png')
     // A Cast row's menu: Stage left / Stage right (the side it stands on checked), Off stage while on it.
