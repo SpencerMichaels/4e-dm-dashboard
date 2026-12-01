@@ -82,8 +82,9 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
           {/* On the focused dashboard tab's stage (theater inserts, @common/play-player), named as players know it; again takes it off. */}
           <button className="sb-icon-btn npc-pane-show" aria-pressed={onStage} aria-label={onStage ? 'Take off stage' : 'Put on stage'} title={onStage ? 'On stage (click: take off)' : 'Put on stage'}
             onClick={() => void window.api.play.player({ kind: 'stage', who: `npc:${npc.id}` }, focused?.id)}><Icon name="monitor" /></button>
-          {!viewOnly && <button className="sb-icon-btn npc-pane-dead" aria-pressed={!!npc.dead} aria-label="Dead" title={deadTitle}
-            onClick={() => save({ dead: npc.dead ? undefined : true })}><Icon name="skull" /></button>}
+          {/* Dead is state, not detail: a toggle on Home too (shared/view-only.tsx). */}
+          <button className="sb-icon-btn npc-pane-dead" aria-pressed={!!npc.dead} aria-label="Dead" title={deadTitle}
+            onClick={() => save({ dead: npc.dead ? undefined : true })}><Icon name="skull" /></button>
           {onDelete && <button className="sb-icon-btn npc-pane-delete" aria-label="Delete NPC" title="Delete NPC (Del)" onClick={onDelete}><Icon name="trash" /></button>}
           {/* Last, so having a known-as name moves no other icon. Revealed everywhere at once (every combat too: main follows the record). */}
           <RevealButton of={npc} className="sb-icon-btn npc-pane-reveal" onToggle={revealed => save({ nameRevealed: revealed || undefined })} />

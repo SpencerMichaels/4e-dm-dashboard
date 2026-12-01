@@ -40,6 +40,7 @@ import { MapTools, useMapView, type Pos } from './use-map-view'
 import { EncounterCell, PcChips, draggedPc, movePcs, pinPcs, useActivePcs, useEncounterFacts, useUnfoundWorth, worthText } from './location-places'
 import { ConnectedTo, ConnectionActionsContext, ConnectionLayer } from './location-connections'
 import { AreaLayer, GridLines, MeasureLayer, SeedMarks, blockText, paintPreview, type MeasureState } from './location-areas'
+import { useViewOnly } from '../shared/view-only'
 
 export type { Pos }
 
@@ -124,8 +125,8 @@ export interface PlacesProps {
   onNewAt: (pos: Pos) => void
   onNewPlace: () => void
   onSetMap: (patch: MapPatch) => void
-  /** Turn the map a quarter turn clockwise. */
-  onRotate: () => void
+  /** Turn the map a quarter turn clockwise (none on Home: a map's rotation is detail, for the Location page). */
+  onRotate?: () => void
   shift: boolean
   onBack?: () => void
   /** The connection shown in the pane (highlighted on the map). */
@@ -150,6 +151,7 @@ export function PlacesBox(props: PlacesProps) {
   const map = hasMap(here)
   const showTable = !map || view === 'table'
   const unplaced = places.filter(p => !p.mapPos)
+  const viewOnly = useViewOnly()
   return (
     <div className={`stat-block-4e location-places-box${here.up ? ' has-up' : ''}`} style={{ position: 'relative', flex: '1 1 0', minHeight: 0, overflow: 'hidden' }}>
       {showTable
@@ -171,7 +173,7 @@ export function PlacesBox(props: PlacesProps) {
         {map && !showTable && unplaced.length > 0 && <span className="location-tray">
           <span style={{ color: 'var(--muted)' }}>Unplaced:</span>
           {unplaced.map(p => (
-            <span key={p.id} className="location-tray-place" draggable data-id={p.id} title="Drag onto the map"
+            <span key={p.id} className="location-tray-place" draggable={!viewOnly} data-id={p.id} title={viewOnly ? p.name || 'Unnamed location' : 'Drag onto the map'}
               onDragStart={e => { trayDrag.id = p.id; e.dataTransfer.setData('text/plain', p.name); e.dataTransfer.effectAllowed = 'move' }}
               onDragEnd={() => { trayDrag.id = null }}
               onClick={() => props.onSelect(p.id)} onDoubleClick={() => props.onOpen(p.id)}
@@ -212,6 +214,8 @@ const trayDrag: { id: string | null } = { id: null }
 function PlaceMap(props: PlacesProps) {
   const { here, places, selectedId, onSelect, onOpen, onMenu, onMapMenu, placing, seeding, onMoved, onNewAt, onSave, shift, painting } = props
   const grid = here.mapGrid
+  // On Home (the Map window) the map is for viewing: no pin moved, dropped from the tray or linked (shared/view-only.tsx).
+  const viewOnly = useViewOnly()
   const url = useImage(here.mapImageId)
   const loaded = useImageSize(url)
   const size = here.mapImageId ? loaded : SKETCH_SIZE
@@ -238,7 +242,7 @@ function PlaceMap(props: PlacesProps) {
   const [linking, setLinking] = useState<{ from: Location; to: Pos; over: string | null } | null>(null)
   const quietMenu = useRef(0)
   const startLink = (e: React.PointerEvent, place: Location): boolean => {
-    if (e.button !== 2 || !e.shiftKey || !shown || !size) return false
+    if (viewOnly || e.button !== 2 || !e.shiftKey || !shown || !size) return false
     e.preventDefault()
     e.stopPropagation()
     const start = { x: e.clientX, y: e.clientY }
@@ -276,7 +280,7 @@ function PlaceMap(props: PlacesProps) {
     return true
   }
   const startMove = (e: React.PointerEvent, place: Location) => {
-    if (!e.shiftKey || e.button !== 0 || !place.mapPos || !shown || !size) return
+    if (viewOnly || !e.shiftKey || e.button !== 0 || !place.mapPos || !shown || !size) return
     e.preventDefault()
     e.stopPropagation()
     // The marker's centre (the place's point) follows the pointer, in the map's own window.

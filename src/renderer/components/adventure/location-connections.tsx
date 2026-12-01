@@ -264,6 +264,8 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, sele
   onFollow: (id: string) => void
 }) {
   const { lines, stubs } = useMapConnections(parentId)
+  // On Home (the Map window) lines are for viewing: no arc bent (shared/view-only.tsx).
+  const viewOnly = useViewOnly()
   const locations = useAdventureStore(s => s.locations)
   // The connection whose new label is being typed (double click on a line without one).
   const [labelling, setLabelling] = useState<string | null>(null)
@@ -288,7 +290,7 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, sele
     return [{ c, pa, pb, arc, p, q, ctl, mid: project(arcPoint(pa, pb, arc, img)), shown: trimCurve(p, ctl ?? { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, q, MARKER_RADIUS) }]
   })
   const startBend = (e: React.PointerEvent, c: Connection, pa: Pt, pb: Pt) => {
-    if (e.button !== 0 || !e.shiftKey) return
+    if (viewOnly || e.button !== 0 || !e.shiftKey) return
     e.preventDefault()
     e.stopPropagation()
     const r = svg.current!.getBoundingClientRect()

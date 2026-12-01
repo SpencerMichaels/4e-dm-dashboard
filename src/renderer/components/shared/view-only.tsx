@@ -1,9 +1,11 @@
 // Home is for viewing (the DM, 2026-12-01): on the play dashboard, its panels, Notes and their windows, the app's panes
 // (an event's, an NPC's, a place's summary, a creature's stat block, a PC's sheet) show no editing controls: no ⋯ menus
 // of editing actions, image editors, pickers or add buttons. Each instead has one `arrow-right` icon, "Open its page",
-// opening the full reference page for it in the main window, where it is edited. What is play stays (Done, the stage,
-// reveals, Start combat, links). Text stays editable in place by double click, which shows no control. The dashboard
-// and its windows provide it; a pane reads it with `useViewOnly`.
+// opening the full reference page for it in the main window, where it is edited. State vs detail (the DM, 2026-12-01):
+// changing an entity's state is play and stays (Dead, conditions, Done, Found, reveals, the stage, Start combat, where
+// PCs are, links); changing its detail is editing and goes (art, attitude, its place, a map's rotation and pins, level
+// marks, menus of edits). Text stays editable in place by double click, which shows no control. The dashboard and its
+// windows provide it; a pane reads it with `useViewOnly`.
 
 import { createContext, useContext } from 'react'
 import { useUiStore, type ViewMode } from '../../stores/ui-store'
