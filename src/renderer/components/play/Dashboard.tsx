@@ -1,11 +1,13 @@
-// Home, once an adventure is open: the play dashboard (the "Play Dashboard and Theater Inserts" proposal, step 4).
+// Home, once an adventure is open: the play dashboard (the "Play Dashboard and Theater Inserts" proposal, steps 4-6).
 // Location-first: a tab per group of active PCs at one place (@common/play, derived from where they are: any move
 // anywhere reshapes them), with the party together one tab and no tab bar. A tab shows its place, what can happen there
 // (Events), what the DM opened (Notes), where its group can go (Nearby), who is in the scene (Cast) and what players
 // see (Player window), every panel on one screen that never scrolls (panels scroll inside), every panel able to pop
 // out; the map and the Party panel live in windows of their own (Map, m; Party, p). Ctrl+Tab, Ctrl+Shift+Tab and
-// Ctrl+1-9 switch tabs; / or Ctrl+P is the quick search (CommandPalette, play results first); Ctrl+Z undoes the last
-// Done or reveal made here; Esc steps back (Cast's pane, then Notes). Combat steps aside the dashboard, as before.
+// Ctrl+1-9 switch tabs; / or Ctrl+P is the quick search (CommandPalette, play results first); the focused tab's stage
+// (theater inserts, @common/play-player): 1-9 makes that insert speak, Shift+1-9 takes it off, x clears it; Ctrl+Z undoes
+// the last Done, reveal or stage change made here; Esc steps back (Cast's pane, then Notes). Combat steps aside the
+// dashboard, as before.
 
 import { useEffect, useRef } from 'react'
 import { useAdventureStore } from '../../stores/adventure-store'
@@ -17,6 +19,7 @@ import { combatTitleText, useCombatTitle } from '../combat/combat-title'
 import { PcChip } from '../adventure/location-pin'
 import { Icon } from '../shared/Icon'
 import { tabName } from '@common/play'
+import type { StageWho } from '@common/play-player'
 import { CastPanel, EventsPanel, NearbyPanel, NotesPanel, PlacePanel, PlayerPanel, handledHere } from './panels'
 import '../creature/statblock.css'
 import '../adventure/location-map.css'
@@ -41,6 +44,10 @@ export function Dashboard() {
     ...Array.from({ length: 9 }, (_, i) => ({ key: String(i + 1), ctrl: true, handler: () => { const t = play().tabs[i]; if (t) play().focus(t.id) } })),
     { key: 'm', handler: () => play().pop('map') },
     { key: 'p', handler: () => play().pop('party') },
+    // The stage (theater inserts): 1-9 that insert speaks, Shift+1-9 takes it off (by the physical key), x clears it.
+    ...Array.from({ length: 9 }, (_, i) => ({ key: String(i + 1), handler: () => speakSlot(i) })),
+    ...Array.from({ length: 9 }, (_, i) => ({ key: String(i + 1), code: `Digit${i + 1}`, shift: true, handler: () => unstageSlot(i) })),
+    { key: 'x', handler: clearStage },
     { key: 'z', ctrl: true, handler: () => void undoLast() },
   ])
   // Esc steps back: Cast's pane, then Notes. Its own listener: the app's Esc (closing the command palette) marks every
@@ -104,37 +111,45 @@ export function Dashboard() {
   )
 }
 
-/** Puts back the last Done or reveal made on Home (Ctrl+Z). */
+/** Puts back the last Done, reveal or stage change made on Home (Ctrl+Z). */
 async function undoLast() {
   const entry = usePlayStore.getState().popUndo()
   if (!entry) return
-  undoing.push(entry.kind === 'done' ? `done:${entry.eventId}` : `reveal:${entry.npcId}`)
+  undoing.push(entry.kind === 'done' ? `done:${entry.eventId}` : entry.kind === 'reveal' ? `reveal:${entry.npcId}` : `stage:${entry.tabId}`)
   const s = useAdventureStore.getState()
   const at = new Date().toISOString()
   if (entry.kind === 'done') {
     const ev = s.events.find(e => e.id === entry.eventId)
     if (ev) await window.api.entity.save('event', { ...ev, done: entry.was || undefined, updatedAt: at })
-  } else {
+  } else if (entry.kind === 'reveal') {
     const n = s.npcs.find(x => x.id === entry.npcId)
     if (n) await window.api.entity.save('npc', { ...n, nameRevealed: entry.was || undefined, updatedAt: at })
-  }
+  } else if (s.adventure?.play?.tabs.some(t => t.id === entry.tabId)) {
+    await window.api.play.player({ kind: 'set-stage', stage: entry.stage, speaking: entry.speaking }, entry.tabId)
+  } else undid(`stage:${entry.tabId}`)
 }
 
 /** The changes an undo made, not to be recorded as ones to undo when they come back. */
 const undoing: string[] = []
 const undid = (key: string) => { const i = undoing.indexOf(key); if (i < 0) return false; undoing.splice(i, 1); return true }
 
+type Seen = { id: string | null; done: Map<string, boolean>; revealed: Map<string, boolean>; stages: Map<string, { stage: StageWho[]; speaking?: StageWho }> }
+const stageText = (x: { stage: StageWho[]; speaking?: StageWho } | undefined) => JSON.stringify([x?.stage ?? [], x?.speaking ?? null])
+
 /**
- * Records, while Home shows, each event's Done toggled and each NPC's name revealed or hidden (in a row, a pane in
- * Notes or Cast, anywhere on the dashboard), for Ctrl+Z.
+ * Records, while Home shows, each event's Done toggled, each NPC's name revealed or hidden (in a row, a pane in Notes or
+ * Cast, anywhere on the dashboard) and each tab's stage changed, for Ctrl+Z.
  */
 function useHomeUndo() {
   const adventureId = useAdventureStore(s => s.adventureId)
-  const seen = useRef<{ id: string | null; done: Map<string, boolean>; revealed: Map<string, boolean> } | null>(null)
+  const seen = useRef<Seen | null>(null)
   useEffect(() => {
-    const snapshot = () => {
+    const snapshot = (): Seen => {
       const s = useAdventureStore.getState()
-      return { id: s.adventureId, done: new Map(s.events.map(e => [e.id, !!e.done])), revealed: new Map(s.npcs.map(n => [n.id, !!n.nameRevealed])) }
+      return {
+        id: s.adventureId, done: new Map(s.events.map(e => [e.id, !!e.done])), revealed: new Map(s.npcs.map(n => [n.id, !!n.nameRevealed])),
+        stages: new Map((s.adventure?.play?.tabs ?? []).map(t => [t.id, { stage: t.player?.stage ?? [], speaking: t.player?.speaking }])),
+      }
     }
     seen.current = snapshot()
     return useAdventureStore.subscribe(() => {
@@ -145,6 +160,36 @@ function useHomeUndo() {
       const play = usePlayStore.getState()
       for (const [id, done] of now.done) if (before.done.has(id) && before.done.get(id) !== done && !undid(`done:${id}`)) play.pushUndo({ kind: 'done', eventId: id, was: !done })
       for (const [id, revealed] of now.revealed) if (before.revealed.has(id) && before.revealed.get(id) !== revealed && !undid(`reveal:${id}`)) play.pushUndo({ kind: 'reveal', npcId: id, was: !revealed })
+      for (const [id, stage] of now.stages) {
+        const was = before.stages.get(id)
+        if (was && stageText(was) !== stageText(stage) && !undid(`stage:${id}`)) play.pushUndo({ kind: 'stage', tabId: id, stage: was.stage, ...(was.speaking ? { speaking: was.speaking } : {}) })
+      }
     })
   }, [adventureId])
+}
+
+/** The focused tab and its stage, now. */
+function focusedStage() {
+  const p = usePlayStore.getState()
+  const tab = p.tabs.find(t => t.id === p.focused) ?? p.tabs[0]
+  const player = tab ? useAdventureStore.getState().adventure?.play?.tabs.find(t => t.id === tab.id)?.player : undefined
+  return { tab, stage: player?.stage ?? [], speaking: player?.speaking }
+}
+
+/** Insert n (0-based) of the focused tab's stage speaks (again: nobody speaks). */
+function speakSlot(i: number) {
+  const { tab, stage } = focusedStage()
+  if (tab && stage[i]) void window.api.play.player({ kind: 'speak', who: stage[i] }, tab.id)
+}
+
+/** Takes insert n (0-based) of the focused tab's stage off it. */
+function unstageSlot(i: number) {
+  const { tab, stage } = focusedStage()
+  if (tab && stage[i]) void window.api.play.player({ kind: 'unstage', who: stage[i] }, tab.id)
+}
+
+/** Clears the focused tab's stage. */
+function clearStage() {
+  const { tab, stage } = focusedStage()
+  if (tab && stage.length) void window.api.play.player({ kind: 'clear-stage' }, tab.id)
 }

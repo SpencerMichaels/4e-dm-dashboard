@@ -9,6 +9,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Npc } from '@common/types'
 import { useAdventureStore } from '../../stores/adventure-store'
+import { useFocusedTab, useStage } from '../../stores/play-store'
 import { useLiveRecord } from '../treasure/treasure-data'
 import { CreatureImageEditor } from '../shared/CreatureImageEditor'
 import { InPlaceText } from '../shared/InPlaceText'
@@ -57,6 +58,9 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const [picking, setPicking] = useState(false)
   const creature = useCreatureControls(npc, save)
+  // The Player window's stage is the focused dashboard tab's.
+  const focused = useFocusedTab()
+  const onStage = useStage(focused?.id).stage.includes(`npc:${npc.id}`)
   // One picker at a time: the creature's closes the place's.
   useEffect(() => { if (creature.picking) setPicking(false) }, [creature.picking])
   const deadTitle = npc.dead ? 'Dead (click: alive)' : 'Alive (click: dead)'
@@ -67,9 +71,9 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
           autoEdit={autoRename} onEditEnd={onRenameEnd} onCommit={name => { if (name) save({ name }) }} />
         <span className="sb-header-actions" style={{ marginLeft: 2, marginRight: hiddenAs(npc) ? 0 : undefined }}>
           {onPopout && <PopoutButton onClick={onPopout} />}
-          {/* Its portrait (else its token) and name as players know it, over the focused tab's background (@common/play-player). */}
-          <button className="sb-icon-btn npc-pane-show" aria-label="Show on Player window" title="Show on Player window"
-            onClick={() => void window.api.play.player({ kind: 'portrait', npcId: npc.id })}><Icon name="monitor" /></button>
+          {/* On the focused dashboard tab's stage (theater inserts, @common/play-player), named as players know it; again takes it off. */}
+          <button className="sb-icon-btn npc-pane-show" aria-pressed={onStage} aria-label={onStage ? 'Take off stage' : 'Put on stage'} title={onStage ? 'On stage (click: take off)' : 'Put on stage'}
+            onClick={() => void window.api.play.player({ kind: 'stage', who: `npc:${npc.id}` }, focused?.id)}><Icon name="monitor" /></button>
           <button className="sb-icon-btn npc-pane-dead" aria-pressed={!!npc.dead} aria-label="Dead" title={deadTitle}
             onClick={() => save({ dead: npc.dead ? undefined : true })}><Icon name="skull" /></button>
           {onDelete && <button className="sb-icon-btn npc-pane-delete" aria-label="Delete NPC" title="Delete NPC (Del)" onClick={onDelete}><Icon name="trash" /></button>}

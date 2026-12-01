@@ -2,10 +2,12 @@ import { ipcMain } from 'electron'
 import { CMD, SYNC } from '@common/ipc-channels'
 import dnd4e from '../../common/rules/dnd4e'
 import { withConditionText } from '@common/rules/condition-text'
-import { applyPlayerAction, focusedTab, sceneOfTab, type PlayerAction, type TabPlayer } from '@common/play-player'
+import { applyPlayerAction, focusedTab, npcArt, sceneOfTab, type PlayerAction, type StageArt, type StageWho, type TabPlayer } from '@common/play-player'
+import { encounterRowName } from '@common/npcs'
+import { adventureSources, resolveRow, rowKnownAs } from '../combat/encounter-combatants'
 import { broadcastToAll, getDmWindow, getPlayerWindow, createPlayerWindow } from '../windows'
 import * as store from '../data/adventure-store'
-import type { Location, Npc, PlayerCharacter, SceneState } from '@common/types'
+import type { Encounter, Location, Npc, PlayerCharacter, SceneState } from '@common/types'
 import { broadcastAdventureState } from './adventure-handlers'
 
 // What the Player window shows (@common/play-player): the focused dashboard tab's state, or the fight while a combat
@@ -103,7 +105,31 @@ async function storyScene(): Promise<SceneState> {
   const [locations, pcs, npcs] = await Promise.all([
     store.listEntities<Location>('location'), store.listEntities<PlayerCharacter>('player-character'), store.listEntities<Npc>('npc'),
   ])
-  return sceneOfTab(player, { locations, pcs, npcs })
+  return sceneOfTab(player, { locations, pcs, npcs, stageArt: await stageArt(player.stage ?? [], npcs) })
+}
+
+/**
+ * The art of what is on stage that needs the adventure's creatures: an encounter creature (its row resolved as combat
+ * would: its art, its name and known-as name), and an NPC with a creature (its portrait, else its creature's art).
+ */
+async function stageArt(stage: readonly StageWho[], npcs: readonly Npc[]): Promise<((who: StageWho) => StageArt | undefined) | undefined> {
+  const npcOf = (who: StageWho) => who.startsWith('npc:') ? npcs.find(n => `npc:${n.id}` === who) : undefined
+  if (!stage.some(w => w.startsWith('creature:') || npcOf(w)?.creature)) return undefined
+  const [encounters, sources] = await Promise.all([store.listEntities<Encounter>('encounter'), adventureSources()])
+  const arts = new Map<StageWho, StageArt>()
+  for (const who of stage) {
+    const npc = npcOf(who)
+    if (npc?.creature) {
+      const row = resolveRow({ npcId: npc.id, count: 1 }, sources)
+      arts.set(who, npcArt(npc, row ?? undefined))
+    } else if (who.startsWith('creature:')) {
+      const [, encounterId, index] = who.split(':')
+      const ec = encounters.find(e => e.id === encounterId)?.creatures[Number(index)]
+      const row = ec && resolveRow(ec, sources)
+      if (ec && row) arts.set(who, { name: encounterRowName(ec, row), ...rowKnownAs(ec, row), imageId: row.imageId ?? row.tokenImageId, facing: row.imageId ? row.facing : undefined })
+    }
+  }
+  return who => arts.get(who)
 }
 
 let refreshing: Promise<void> = Promise.resolve()

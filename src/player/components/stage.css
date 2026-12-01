@@ -1,0 +1,22 @@
+/* Theater inserts (Stage.tsx): portraits along the bottom of the Player window, over the background or the map. */
+.stage { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
+/* Its box: INSERT_WIDTH by INSERT_HEIGHT of the window (@common/play-player), centred on its x, standing on the bottom. */
+.stage-insert { position: absolute; bottom: 0; width: 22%; height: 80%; margin: 0; transform: translateX(-50%); transform-origin: 50% 100%;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+  transition: left 0.35s ease, transform 0.25s ease, filter 0.25s ease; }
+.stage-art { flex: 1 1 auto; min-height: 0; width: 100%; object-fit: contain; object-position: 50% 100%; display: block;
+  filter: drop-shadow(0 4px 18px var(--player-text-shadow)); }
+.stage-art-none { flex: 1 1 auto; }
+.stage-plate { flex-shrink: 0; margin-top: -0.2em; max-width: 140%; padding: 0.05em 0.6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font: 600 clamp(14px, 1.5vw, 30px) / 1.35 var(--font-display); color: #f3ead6; background: rgb(20 16 10 / 82%); border: 1px solid #a8977a; border-radius: 2px; }
+/* The speaker comes forward a little; the others dim. */
+.stage-insert.speaking { transform: translateX(-50%) scale(1.07); }
+.stage.has-speaker .stage-insert:not(.speaking) { filter: brightness(0.5) saturate(0.6); }
+/* In from the nearer edge, out to it. */
+.stage-insert.entering { animation: stage-in 0.45s ease-out; }
+.stage-insert.leaving { animation: stage-out 0.45s ease-in forwards; }
+@keyframes stage-in { from { translate: var(--from) 0; } }
+@keyframes stage-out { to { translate: var(--from) 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .stage-insert, .stage-insert.entering, .stage-insert.leaving { animation: none; transition: none; }
+}

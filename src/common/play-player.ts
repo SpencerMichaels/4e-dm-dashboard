@@ -1,15 +1,23 @@
-// What players see for each dashboard tab (the "Play Dashboard and Theater Inserts" proposal, build step 5): a tab owns
-// its Player window state, saved with it in adventure.json (`PlayTabRecord.player`), and the Player window shows the
-// focused tab's. Main is the source of truth: it keeps which tab has focus (session state, sent by the DM window), applies
-// the DM's actions to that tab's state (Show on Player window, Show map, ...) and builds the `SceneState` players get
-// from it (`sceneOfTab`). Revealed pins and rooms are the places' own, so they are shared by every tab. Pure, shared by
-// main and the renderer.
+// What players see for each dashboard tab (the "Play Dashboard and Theater Inserts" proposal, build steps 5 and 6): a
+// tab owns its Player window state, saved with it in adventure.json (`PlayTabRecord.player`), and the Player window shows
+// the focused tab's. Main is the source of truth: it keeps which tab has focus (session state, sent by the DM window),
+// applies the DM's actions to that tab's state (Show on Player window, Show map, the stage) and builds the `SceneState`
+// players get from it (`sceneOfTab`). Revealed pins and rooms are the places' own, so they are shared by every tab.
+// The stage (theater inserts): full-body portraits along the bottom of the Player window, any number (past about four
+// they overlap like a fanned deck), one maybe speaking, each turned toward the middle (`stageLayout`). Pure, shared by
+// main and both renderers.
 
-import type { Location, Npc, PlayerCharacter, SceneState } from './types'
+import type { Facing, Location, Npc, PlayerCharacter, PlayerInsert, SceneState } from './types'
 import type { PlayTabRecord } from './play'
 import { placesIn, playerMap } from './location-map'
 import { withPlayerAreas } from './location-areas'
-import { playerName } from './known-as'
+import { playerName, type KnownAs } from './known-as'
+
+/**
+ * Who stands on the stage: "npc:<id>", "pc:<id>", or an encounter's creature row, "creature:<encounterId>:<row index>"
+ * (the dashboard's Cast rows' keys).
+ */
+export type StageWho = string
 
 /** A tab's Player window state. Everything is optional: an empty state shows players nothing. */
 export interface TabPlayer {
@@ -17,29 +25,58 @@ export interface TabPlayer {
   show?: string
   /** The place whose map is shown instead (Show map on Player window). */
   map?: string
-  /** An NPC's portrait shown alone (the NPC pane's Show on Player window), over the background. */
-  portrait?: string
+  /** Who is on stage, in order (left to right). */
+  stage?: StageWho[]
+  /** Who of them is speaking. */
+  speaking?: StageWho
 }
 
 /** What the DM does to a tab's Player window state. */
 export type PlayerAction =
   | { kind: 'show'; locationId: string }
   | { kind: 'map'; locationId: string }
-  | { kind: 'portrait'; npcId: string }
+  /** On stage (at the end), or off it when there. */
+  | { kind: 'stage'; who: StageWho }
+  | { kind: 'unstage'; who: StageWho }
+  /** That one speaks; again (or null): nobody speaks. */
+  | { kind: 'speak'; who: StageWho | null }
+  | { kind: 'clear-stage' }
+  /** Moves an insert to index `to` (in the stage without it). */
+  | { kind: 'move-insert'; who: StageWho; to: number }
+  /** The stage as it was (Ctrl+Z on Home). */
+  | { kind: 'set-stage'; stage: StageWho[]; speaking?: StageWho }
 
 /** A tab's state after an action (undefined when nothing is left in it). */
 export function applyPlayerAction(state: TabPlayer | undefined, action: PlayerAction): TabPlayer | undefined {
-  const s: TabPlayer = { ...state }
+  const s: TabPlayer = { ...state, stage: [...state?.stage ?? []] }
+  const stage = s.stage!
   switch (action.kind) {
-    // A place shown replaces its map and a portrait; a map replaces a portrait (the background stays for when it goes).
-    case 'show': s.show = action.locationId; delete s.map; delete s.portrait; break
-    case 'map': s.map = action.locationId; delete s.portrait; break
-    case 'portrait': s.portrait = action.npcId; delete s.map; break
+    // A place shown replaces its map (the stage stays: it stands over either).
+    case 'show': s.show = action.locationId; delete s.map; break
+    case 'map': s.map = action.locationId; break
+    case 'stage': {
+      const i = stage.indexOf(action.who)
+      if (i >= 0) stage.splice(i, 1); else stage.push(action.who)
+      break
+    }
+    case 'unstage': { const i = stage.indexOf(action.who); if (i >= 0) stage.splice(i, 1); break }
+    case 'speak': s.speaking = action.who && action.who !== s.speaking && stage.includes(action.who) ? action.who : undefined; break
+    case 'clear-stage': stage.length = 0; break
+    case 'move-insert': {
+      const i = stage.indexOf(action.who)
+      if (i < 0) break
+      stage.splice(i, 1)
+      stage.splice(Math.max(0, Math.min(stage.length, action.to)), 0, action.who)
+      break
+    }
+    case 'set-stage': stage.splice(0, stage.length, ...action.stage); s.speaking = action.speaking; break
   }
+  if (s.speaking && !stage.includes(s.speaking)) delete s.speaking
   return tidy(s)
 }
 
 const tidy = (s: TabPlayer): TabPlayer | undefined => {
+  if (!s.stage?.length) delete s.stage
   for (const k of Object.keys(s) as (keyof TabPlayer)[]) if (s[k] === undefined) delete s[k]
   return Object.keys(s).length ? s : undefined
 }
@@ -66,16 +103,100 @@ export function keepPlayerStates(incoming: readonly PlayTabRecord[], stored: rea
   })
 }
 
-/** What a scene is built from: the adventure's places, PCs and NPCs. */
+// ── The stage ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** An insert's box, as a fraction of the window's width (its height is `INSERT_HEIGHT` of the window's). */
+export const INSERT_WIDTH = 0.22
+export const INSERT_HEIGHT = 0.8
+/** Up to this many stand apart; more overlap, the span staying the same. */
+export const STAGE_APART = 4
+/** Centres one gap apart while they stand apart; the outermost centres of a crowded stage. */
+const GAP = 0.24
+const SPAN = GAP * (STAGE_APART - 1)
+
+/**
+ * Where each of `n` inserts stands: its centre (`x`, 0-1 across the window) and its stacking order (`z`: later ones over
+ * earlier ones, the speaker over all). Up to `STAGE_APART` stand apart, centred; past that they overlap progressively
+ * over the same span, like a fanned deck of cards, each still recognisable.
+ */
+export function stageLayout(n: number, speaking?: number): { x: number; z: number }[] {
+  const gap = n <= STAGE_APART ? GAP : SPAN / (n - 1)
+  return Array.from({ length: n }, (_, i) => ({ x: 0.5 + (i - (n - 1) / 2) * gap, z: i === speaking ? n + 1 : i + 1 }))
+}
+
+/** Which way an insert at `x` faces: toward the middle (left of centre right, right of centre left), in the middle as drawn. */
+export function facingAt(x: number, art: Facing = 'right'): Facing {
+  if (Math.abs(x - 0.5) < 1e-6) return art
+  return x < 0.5 ? 'right' : 'left'
+}
+
+/** Whether an insert at `x` is drawn mirrored (its art faces away from the middle). */
+export const flippedAt = (x: number, art: Facing = 'right') => facingAt(x, art) !== art
+
+/** What an insert shows, before its name is made player-safe. */
+export interface StageArt extends KnownAs {
+  name: string
+  imageId?: string
+  facing?: Facing
+}
+
+/** A stage key players may see: no name or record id in it, stable for the same `who`. */
+export function insertKey(who: StageWho): string {
+  let h = 0x811c9dc5
+  for (let i = 0; i < who.length; i++) h = Math.imul(h ^ who.charCodeAt(i), 0x01000193)
+  return 'i' + (h >>> 0).toString(36)
+}
+
+/** The stage as players see it: each insert named as they know it (the known-as name until the reveal); unknown ones left out. */
+export function playerInserts(stage: readonly StageWho[], speaking: StageWho | undefined, artOf: (who: StageWho) => StageArt | undefined): PlayerInsert[] {
+  return stage.flatMap(who => {
+    const art = artOf(who)
+    if (!art) return []
+    return [{
+      key: insertKey(who), name: playerName(art),
+      ...(art.imageId ? { imageId: art.imageId } : {}),
+      ...(art.facing === 'left' ? { facing: 'left' as const } : {}),
+      ...(who === speaking ? { speaking: true } : {}),
+    }]
+  })
+}
+
+/** An NPC's art on stage: its portrait (else its creature's art, `creature`, else either token) and its facing. */
+export function npcArt(npc: Npc, creature?: { imageId?: string; tokenImageId?: string; facing?: Facing }): StageArt {
+  const imageId = npc.imageId ?? creature?.imageId ?? npc.tokenImageId ?? creature?.tokenImageId
+  const facing = npc.imageId ? npc.facing : creature?.imageId ? creature.facing : npc.facing
+  return { name: npc.name, knownAs: npc.knownAs, nameRevealed: npc.nameRevealed, imageId, facing }
+}
+
+/** A PC's art on stage: its portrait (else its token). */
+export const pcArt = (pc: PlayerCharacter): StageArt => ({ name: pc.name, imageId: pc.imageId ?? pc.tokenImageId, facing: pc.facing })
+
+// ── The scene ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** What a scene is built from: the adventure's places, PCs and NPCs, and the art of encounter creatures on stage. */
 export interface SceneWorld {
   locations: readonly Location[]
   pcs: readonly PlayerCharacter[]
   npcs: readonly Npc[]
+  /** An insert's art main resolved (an encounter creature's; an NPC's with its creature's art). */
+  stageArt?: (who: StageWho) => StageArt | undefined
+}
+
+/** An insert's art from the world: main's resolution first, else the NPC's or PC's own. */
+function artIn(world: SceneWorld) {
+  return (who: StageWho): StageArt | undefined => {
+    const resolved = world.stageArt?.(who)
+    if (resolved) return resolved
+    const [kind, id] = who.split(':')
+    if (kind === 'npc') { const n = world.npcs.find(x => x.id === id); return n && npcArt(n) }
+    if (kind === 'pc') { const p = world.pcs.find(x => x.id === id); return p && pcArt(p) }
+    return undefined
+  }
 }
 
 /**
  * What players see for a tab's state: the place shown (its banner and name), else nothing; its map instead when one is
- * shown (only what players may see: `playerMap`, `withPlayerAreas`); an NPC's portrait over the background, named as
+ * shown (only what players may see: `playerMap`, `withPlayerAreas`); the stage over either, each insert named as
  * players know it (never the real name before the reveal).
  */
 export function sceneOfTab(player: TabPlayer | undefined, world: SceneWorld): SceneState {
@@ -89,7 +210,7 @@ export function sceneOfTab(player: TabPlayer | undefined, world: SceneWorld): Sc
     // A map whose places or blocks have areas shows only the revealed ones' squares (@common/location-areas).
     scene.map = withPlayerAreas(playerMap(world.locations, world.pcs, mapOf), placesIn(world.locations, mapOf.id), mapOf.mapImageId ? mapOf.mapGrid : undefined, mapOf.mapBlocks ?? [])
   }
-  const npc = player?.portrait ? world.npcs.find(n => n.id === player.portrait) : undefined
-  if (npc) scene.portrait = { name: playerName(npc), imageId: npc.imageId ?? npc.tokenImageId, npcId: npc.id }
+  const stage = player?.stage?.length ? playerInserts(player.stage, player.speaking, artIn(world)) : []
+  if (stage.length) scene.stage = stage
   return scene
 }

@@ -11,12 +11,26 @@ export interface SceneState {
   mapOf?: { locationId: string }
   map?: PlayerMap
   /**
-   * An NPC's portrait (the NPC pane's Show on Player window): its full-body portrait (else its token) and its name,
-   * nothing else, centered over the scene's background. Main keeps the background shown before; showing a location or
-   * a map replaces it. With `npcId`, main names it as players know the NPC (@common/known-as: its known-as name until
-   * the reveal), whatever name the DM window sent, and renames it when the NPC changes.
+   * Theater inserts (@common/play-player): full-body portraits standing along the bottom over the background or the
+   * map, in stage order, each named as players know it (never the real name before the reveal). Outside combat only.
    */
-  portrait?: { name: string; imageId?: string; npcId?: string }
+  stage?: PlayerInsert[]
+}
+
+/** Which way a portrait faces as drawn. */
+export type Facing = 'left' | 'right'
+
+/** One portrait on the stage, as players see it. */
+export interface PlayerInsert {
+  /** Who it is, opaque (no name in it): stable while it stays on stage, for its animations. */
+  key: string
+  /** The name players know. */
+  name: string
+  imageId?: string
+  /** Which way its art faces as drawn (default right); the stage turns it toward the middle. */
+  facing?: Facing
+  /** It is speaking: it comes forward, the others dim. */
+  speaking?: boolean
 }
 
 /** A map as players see it (location-map.ts `playerMap`): its image, and only the pins revealed or with PCs there. */
@@ -46,6 +60,3 @@ export interface PlayerPin {
   /** The PCs there (`inside`: in a place inside it). */
   pcs: { id: string; name: string; color?: string; imageId?: string; inside: boolean }[]
 }
-
-/** Which way a portrait faces as drawn. */
-export type Facing = 'left' | 'right'

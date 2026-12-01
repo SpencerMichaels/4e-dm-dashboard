@@ -1,15 +1,22 @@
 import type { SceneState } from '@common/types'
 import { useImage } from '@renderer/hooks/use-image'
 import { PlayerMap } from './PlayerMap'
+import { Stage } from './Stage'
 
 interface Props {
   scene: SceneState
 }
 
+/** What players see outside combat (the focused dashboard tab's): a place's banner and name, or a map, and the stage over either. */
 export function StoryDisplay({ scene }: Props) {
   const bgUrl = useImage(scene.backgroundImageId)
-  const portraitUrl = useImage(scene.portrait?.imageId)
-  if (scene.map) return <PlayerMap map={scene.map} />
+  const stage = scene.stage ?? []
+  if (scene.map) return (
+    <div style={{ position: 'relative', height: '100vh', overflow: 'hidden' }}>
+      <PlayerMap map={scene.map} />
+      <Stage inserts={stage} />
+    </div>
+  )
 
   return (
     <div style={{
@@ -17,14 +24,15 @@ export function StoryDisplay({ scene }: Props) {
       display: 'flex',
       flexDirection: 'column',
       alignItems: 'center',
-      justifyContent: 'center',
+      // With people on stage, the title goes to the top, clear of them.
+      justifyContent: stage.length ? 'flex-start' : 'center',
       background: 'var(--background)',
       color: 'var(--text)',
       position: 'relative',
       overflow: 'hidden',
     }}>
       {bgUrl && (
-        <div style={{
+        <div className="player-background" style={{
           position: 'absolute', inset: 0,
           backgroundImage: `url(${bgUrl})`,
           backgroundSize: 'cover',
@@ -32,25 +40,20 @@ export function StoryDisplay({ scene }: Props) {
         }} />
       )}
 
-      {/* An NPC's portrait, centered, its name under it. */}
-      {scene.portrait && (
-        <figure className="player-portrait" style={{ zIndex: 1, margin: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '1.5vh', maxHeight: '92vh' }}>
-          {portraitUrl && <img src={portraitUrl} alt="" style={{ maxHeight: '78vh', maxWidth: '80vw', objectFit: 'contain', filter: 'drop-shadow(0 4px 24px var(--player-text-shadow))' }} />}
-          <figcaption style={{ fontSize: '3rem', fontWeight: 700, textAlign: 'center', textShadow: '0 2px 20px var(--player-text-shadow)' }}>{scene.portrait.name}</figcaption>
-        </figure>
-      )}
-
-      {!scene.portrait && scene.title && (
+      {scene.title && (
         <h1 style={{
-          fontSize: '4rem',
+          fontSize: stage.length ? '2.6rem' : '4rem',
           fontWeight: 700,
           textAlign: 'center',
           textShadow: '0 2px 20px var(--player-text-shadow)',
+          margin: stage.length ? '3vh 0 0' : undefined,
           zIndex: 1,
         }}>
           {scene.title}
         </h1>
       )}
+
+      <Stage inserts={stage} />
     </div>
   )
 }

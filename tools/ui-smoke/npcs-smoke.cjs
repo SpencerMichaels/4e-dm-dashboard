@@ -6,9 +6,9 @@
 // Delete (the key and the trash, after the app's confirm; an NPC's own creature goes with it), and a
 // deleted location's NPCs moving to the place holding it, and NPCs in combat (the builder's NPCs tab adding a row, the
 // combatant's name, portrait and background with the creature's token as fallback, the Player window, End Combat's Dead
-// or Knocked out), the NPC pane's portrait on the Player window, and the NPC pane popped out into its own window (the
+// or Knocked out), the NPC pane's monitor putting it on the focused tab's stage and taking it off (and its Faces ← / →), and the NPC pane popped out into its own window (the
 // placeholder, following the list, another NPC in place with Esc back, a place link opening Locations in the main
-// window, closing it), and a known-as name (typed in place, shown after the real name, the Player window's portrait saying
+// window, closing it), and a known-as name (typed in place, shown after the real name, the Player window's name plate saying
 // it until the reveal, revealed and hidden again). Invented content only. Windows are hidden and render
 // offscreen. Run with `npm run test:ui -- npcs` (or `npm run build` and electron on this file).
 process.env.FOUR_E_HIDDEN_WINDOWS = '1'
@@ -432,40 +432,45 @@ app.whenReady().then(async () => {
     await waitNpc('Corvin Hale', n => n.dead === true, 'Dead marking the NPC dead')
     await until(() => !document.querySelector('.dialog-shell') && ![...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'End Combat'), 'the combat ended')
 
-    // ── The monitor in the NPC's pane shows its portrait and name on the Player window, nothing else ──
+    // ── The monitor in the NPC's pane puts it on the focused tab's stage (theater inserts) and takes it off ──
     await nav('NPCs')
     await until(() => !!document.querySelector('.npc-row[data-id="corvin"]'), 'Corvin in the list')
     await js(() => document.querySelector('.npc-row[data-id="corvin"]').click())
     await until(() => document.querySelector('.npc-pane .npc-pane-name')?.textContent === 'Corvin Hale' && !!document.querySelector('.npc-pane .npc-pane-show'), 'Corvin\'s pane with its monitor')
-    if (await js(() => document.querySelector('.npc-pane .npc-pane-show').title) !== 'Show on Player window') fail('The monitor\'s tooltip is wrong')
-    // Over the background shown now (a location's banner), in place of its title.
+    const monitor = () => js(() => { const b = document.querySelector('.npc-pane .npc-pane-show'); return `${b.title}|${b.getAttribute('aria-label')}|${b.getAttribute('aria-pressed')}` })
+    if (await monitor() !== 'Put on stage|Put on stage|false') fail('The monitor is not Put on stage: ' + await monitor())
+    // Over the place shown (a location's banner).
     const harbour = await js(async () => { const c = document.createElement('canvas'); c.width = 800; c.height = 450; const g = c.getContext('2d'); const grad = g.createLinearGradient(0, 0, 0, 450); grad.addColorStop(0, '#7a9bb5'); grad.addColorStop(1, '#2d4a5e'); g.fillStyle = grad; g.fillRect(0, 0, 800, 450); return window.api.image.saveData(c.toDataURL('image/png').split(',')[1], 'png') })
     await js(b => window.api.entity.get('location', 'town').then(t => window.api.entity.save('location', { ...t, sceneImageId: b, updatedAt: new Date().toISOString() })).then(() => window.api.play.player({ kind: 'show', locationId: 'town' })), harbour)
     await untilPlayer(() => document.body.innerText.includes('Harrowmere'), 'the town')
     await js(() => document.querySelector('.npc-pane .npc-pane-show').click())
-    await untilPlayer(() => document.querySelector('.player-portrait figcaption')?.textContent === 'Corvin Hale' && document.querySelector('.player-portrait img')?.complete === true && !document.body.innerText.includes('Harrowmere'), 'the NPC\'s portrait')
-    const scene = await js(() => window.api.play.player({ kind: 'portrait', npcId: 'corvin' }))
-    if (scene.backgroundImageId !== harbour || scene.locationId !== 'town') fail('The portrait did not keep the background: ' + JSON.stringify(scene))
-    await sleep(300)
-    await screenshot('out/npcs-pane-monitor.png')
-    await untilPlayer(() => document.querySelector('.player-portrait img')?.complete === true, 'the portrait image again')
+    await untilPlayer(() => [...document.querySelectorAll('.stage-insert:not(.leaving) .stage-plate')].map(p => p.textContent).join('|') === 'Corvin Hale' && document.querySelector('.stage-insert img')?.complete === true && document.body.innerText.includes('Harrowmere'), 'the NPC on stage over the town')
+    await until(() => document.querySelector('.npc-pane .npc-pane-show')?.getAttribute('aria-pressed') === 'true' && document.querySelector('.npc-pane .npc-pane-show').title === 'On stage (click: take off)', 'the monitor pressed')
     if (await pjs(() => /Hostile|smuggler|Moss Troll/.test(document.body.innerText))) fail('The Player window shows more than the portrait and name')
-    await sleep(300)
+    await sleep(600)
+    await screenshot('out/npcs-pane-monitor.png')
     let frame = null
     const onPaint = (_e, _dirty, image) => { frame = image }
     player.webContents.on('paint', onPaint)
     player.webContents.invalidate()
     for (let i = 0; i < 50 && !frame; i++) await sleep(100)
     player.webContents.off('paint', onPaint)
-    if (frame && !frame.isEmpty()) writeFileSync(join(process.cwd(), 'out/npcs-player-portrait.png'), frame.toPNG())
-    // Showing a location replaces it.
-    await js(() => window.api.play.player({ kind: 'show', locationId: 'town' }))
-    await untilPlayer(() => !document.querySelector('.player-portrait') && document.body.innerText.includes('Harrowmere'), 'the location in place of the portrait')
-    // So does a map.
-    await js(() => document.querySelector('.npc-pane .npc-pane-show').click())
-    await untilPlayer(() => !!document.querySelector('.player-portrait'), 'the portrait again')
+    if (frame && !frame.isEmpty()) writeFileSync(join(process.cwd(), 'out/npcs-player-stage.png'), frame.toPNG())
+    // Over a map too.
     await js(async () => window.api.play.player({ kind: 'map', locationId: (await window.api.adventure.list()).find(a => a.lastOpenedAt).rootLocationId }))
-    await untilPlayer(() => !document.querySelector('.player-portrait') && !!document.querySelector('.player-map'), 'the map in place of the portrait')
+    await untilPlayer(() => !!document.querySelector('.player-map') && !!document.querySelector('.stage-insert'), 'the stage over the map')
+    await js(() => window.api.play.player({ kind: 'show', locationId: 'town' }))
+    // The monitor again takes it off.
+    await js(() => document.querySelector('.npc-pane .npc-pane-show').click())
+    await untilPlayer(() => !document.querySelector('.stage-insert'), 'the NPC off the stage')
+    await until(() => document.querySelector('.npc-pane .npc-pane-show')?.getAttribute('aria-pressed') === 'false', 'the monitor not pressed')
+    // Which way the portrait faces is the art's own (Faces ← / → beside the portrait and token); right by default.
+    if (await js(() => [...document.querySelectorAll('.npc-pane .image-facing-btn')].map(b => `${b.getAttribute('aria-label')}:${b.getAttribute('aria-pressed')}`).join()) !== 'Faces left:false,Faces right:true') fail('The facing buttons are wrong')
+    await js(() => document.querySelector('.npc-pane .image-facing-left').click())
+    await waitNpc('Corvin Hale', n => n.facing === 'left', 'Corvin facing left')
+    await until(() => document.querySelector('.npc-pane .image-facing-left')?.getAttribute('aria-pressed') === 'true', 'Faces left pressed')
+    await js(() => document.querySelector('.npc-pane .image-facing-right').click())
+    await waitNpc('Corvin Hale', n => n.facing === undefined, 'Corvin facing right again (stored as none)')
 
     // ── Known as (@common/known-as): typed in place in the pane; the DM sees the real name, then the known-as name muted
     //    (header and list); the Player window's portrait says the known-as name, never the real one, until the eye-off
@@ -482,13 +487,13 @@ app.whenReady().then(async () => {
       if (look !== 'italic Players know them as the hooded stranger') fail('The known-as name is not muted italic with its tooltip: ' + look) }
     const revealAt = await js(() => JSON.stringify(document.querySelector('.npc-pane .npc-pane-reveal').getBoundingClientRect()))
     await js(() => document.querySelector('.npc-pane .npc-pane-show').click())
-    await untilPlayer(() => document.querySelector('.player-portrait figcaption')?.textContent === 'the hooded stranger', 'the known-as name on the portrait')
+    await untilPlayer(() => [...document.querySelectorAll('.stage-insert:not(.leaving) .stage-plate')].map(p => p.textContent).join('|') === 'the hooded stranger', 'the known-as name on its name plate')
     if (await pjs(() => document.documentElement.outerHTML.includes('Corvin'))) fail('The real name reached the Player window before the reveal')
     await sleep(300)
     await screenshot('out/npcs-known-as.png')
     await js(() => document.querySelector('.npc-pane .npc-pane-reveal').click())
     await waitNpc('Corvin Hale', n => n.nameRevealed === true, 'the name revealed')
-    await untilPlayer(() => document.querySelector('.player-portrait figcaption')?.textContent === 'Corvin Hale', 'the real name once revealed')
+    await untilPlayer(() => [...document.querySelectorAll('.stage-insert:not(.leaving) .stage-plate')].map(p => p.textContent).join('|') === 'Corvin Hale', 'the real name once revealed')
     await until(() => !document.querySelector('.npc-pane .sb-header .known-as') && !!document.querySelector('.npc-row[data-id="corvin"] .known-as.reserved')
       && document.querySelector('.npc-pane .npc-pane-reveal')?.getAttribute('aria-pressed') === 'false'
       && document.querySelector('.npc-pane .npc-pane-known-as-text.revealed')?.textContent === 'the hooded stranger', 'only the real name once revealed, the known-as name kept muted in its line')
@@ -497,14 +502,14 @@ app.whenReady().then(async () => {
     await screenshot('out/npcs-known-as-revealed.png')
     await js(() => document.querySelector('.npc-pane .npc-pane-reveal').click())
     await waitNpc('Corvin Hale', n => !n.nameRevealed, 'the name hidden again')
-    await untilPlayer(() => document.querySelector('.player-portrait figcaption')?.textContent === 'the hooded stranger', 'the known-as name again')
+    await untilPlayer(() => [...document.querySelectorAll('.stage-insert:not(.leaving) .stage-plate')].map(p => p.textContent).join('|') === 'the hooded stranger', 'the known-as name again')
     // Cleared: no known-as name, no toggle.
     await mouse('.npc-pane .npc-pane-known-as-text', 'dblclick')
     await until(() => document.activeElement?.getAttribute('aria-label') === 'Known as', 'the known-as name editable again')
     await js(() => { document.execCommand('delete'); document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
     await waitNpc('Corvin Hale', n => n.knownAs === undefined, 'the known-as name cleared')
     await until(() => !document.querySelector('.npc-pane .npc-pane-reveal'), 'no reveal toggle without a known-as name')
-    await untilPlayer(() => document.querySelector('.player-portrait figcaption')?.textContent === 'Corvin Hale', 'the real name without a known-as name')
+    await untilPlayer(() => [...document.querySelectorAll('.stage-insert:not(.leaving) .stage-plate')].map(p => p.textContent).join('|') === 'Corvin Hale', 'the real name without a known-as name')
 
     // ── Pop-out (step 9 of the Story and NPCs plan): the NPC pane into an OS window of its own; the page's pane a
     // placeholder; the window following the list's selection; its links (another NPC in place with Esc back, a place

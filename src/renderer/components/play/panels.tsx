@@ -9,12 +9,14 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { Encounter, Location, StoryEvent } from '@common/types'
 import { groupHistory, mapHolder, NEARBY_GROUPS, tabCast, tabEvents, tabName, tabNearby, type CastRow, type NearbyKind, type PlayTabRecord } from '@common/play'
+import { INSERT_HEIGHT, INSERT_WIDTH, stageLayout } from '@common/play-player'
+import { hiddenAs } from '@common/known-as'
 import { placeKey, placeLabel } from '@common/location-map'
 import { eventLabel } from '@common/story-events'
 import { isActivePc } from '@common/rules/party'
 import { attitudeOf } from '@common/npcs'
 import { useAdventureStore } from '../../stores/adventure-store'
-import { usePlayStore, useTabPlayer, useTabView, type CastShown, type PanelId } from '../../stores/play-store'
+import { usePlayStore, useStage, useTabPlayer, useTabView, type CastShown, type PanelId } from '../../stores/play-store'
 import { useUiStore } from '../../stores/ui-store'
 import { useImage } from '../../hooks/use-image'
 import { useStory } from '../../hooks/use-story'
@@ -138,8 +140,8 @@ export function TabCombat({ tab, children }: { tab: PlayTabRecord; children: Rea
   return <StartCombatContext.Provider value={start}>{children}</StartCombatContext.Provider>
 }
 
-/** A list's j/k (and the arrows), Enter and Ctrl+Enter, while it has focus. */
-function listKeys(ids: string[], selected: string | undefined, select: (id: string) => void, open: (id: string) => void, ctrlOpen?: (id: string) => void) {
+/** A list's j/k (and the arrows), Enter, Ctrl+Enter and Shift+Enter, while it has focus. */
+function listKeys(ids: string[], selected: string | undefined, select: (id: string) => void, open: (id: string) => void, ctrlOpen?: (id: string) => void, shiftOpen?: (id: string) => void) {
   return (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget || e.altKey || e.metaKey) return
     const i = selected ? ids.indexOf(selected) : -1
@@ -147,7 +149,7 @@ function listKeys(ids: string[], selected: string | undefined, select: (id: stri
     else if (!e.ctrlKey && (e.key === 'k' || e.key === 'ArrowUp')) { e.preventDefault(); if (ids.length) select(ids[Math.max(0, i - 1)]) }
     else if (e.key === 'Enter' && selected && ids.includes(selected)) {
       e.preventDefault()
-      if (e.ctrlKey) ctrlOpen?.(selected); else if (!e.shiftKey) open(selected)
+      if (e.ctrlKey) ctrlOpen?.(selected); else if (e.shiftKey) shiftOpen?.(selected); else open(selected)
     }
   }
 }
@@ -453,13 +455,37 @@ export function NearbyPanel({ tab }: { tab: PlayTabRecord }) {
 
 // ── Cast ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** A Cast row's key, also who it is on the stage (@common/play-player `StageWho`). */
 const castKey = (r: CastRow) => r.kind === 'creature' ? `creature:${r.encounterId}:${r.index}` : `${r.kind}:${r.id}`
+
+/** Puts someone on the tab's stage, or takes them off. */
+const toggleStage = (tabId: string, who: string) => void window.api.play.player({ kind: 'stage', who }, tabId)
+
+/** A row's token, with its stage slot as a badge at its bottom left while it is on stage. */
+function StageToken({ slot, children }: { slot: number; children: React.ReactNode }) {
+  return (
+    <span className="play-token">
+      {children}
+      {slot >= 0 && <span className="play-slot-no" title={`On stage, slot ${slot + 1} (${slot + 1}: speaking, Shift+${slot + 1}: off)`}>{slot + 1}</span>}
+    </span>
+  )
+}
+
+/** The speaking toggle of a row on stage (its column stays empty off stage). */
+function SpeakCell({ tabId, who, slot, speaking }: { tabId: string; who: string; slot: number; speaking: boolean }) {
+  return <span className="play-cell">{slot >= 0 && (
+    <button className="play-icon-btn play-speak" aria-pressed={speaking} aria-label="Speaking" title={`${speaking ? 'Speaking (click: nobody speaks)' : 'Speak'} (${slot + 1})`}
+      onClick={e => { e.stopPropagation(); void window.api.play.player({ kind: 'speak', who }, tabId) }} onDoubleClick={e => e.stopPropagation()}>
+      <Icon name="message-square" /></button>
+  )}</span>
+}
 
 /**
  * Who is in the scene: NPCs (usually here or inside, linked in the notes, in the encounter, added), the encounter's
- * creatures, this group's PCs; why each is there in its tooltip. Columns: token, name (and the name players know),
- * attitude, the reveal (an NPC with a known-as name), × (an NPC added). Double click (or Enter) shows an NPC's pane, or
- * a creature's stat block, in the panel (Esc back); a PC's, the Party window.
+ * creatures, this group's PCs; why each is there in its tooltip. Columns: token (with its stage slot as a badge while on
+ * stage), name (and the name players know), attitude, the reveal (an NPC with a known-as name), speaking (on stage), ×
+ * (an NPC added). Shift+click (or Shift+Enter) puts someone on the tab's stage or takes them off. Double click (or
+ * Enter) shows an NPC's pane, or a creature's stat block, in the panel (Esc back); a PC's, the Party window.
  */
 export function CastPanel({ tab }: { tab: PlayTabRecord }) {
   const facts = useTabFacts(tab)
@@ -467,6 +493,7 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
   const npcs = useAdventureStore(s => s.npcs)
   const pcs = useAdventureStore(s => s.playerCharacters)
   const encounters = useAdventureStore(s => s.encounters)
+  const { stage, speaking } = useStage(tab.id)
   const box = useRef<HTMLDivElement>(null)
   useScrollToSelected(box, view.cast)
   const fights = facts?.fights ?? []
@@ -497,19 +524,26 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
       <Band>{label}</Band>
       <div className="striped-rows">{these.map(r => {
         const key = castKey(r)
+        const slot = stage.indexOf(key)
         const common = {
-          role: 'listitem', 'data-row': key, 'aria-selected': view.cast === key, title: r.why.join(' · '),
-          onClick: () => select(key), onDoubleClick: () => open(key),
+          role: 'listitem', 'data-row': key, 'data-slot': slot >= 0 ? slot + 1 : undefined, 'aria-selected': view.cast === key,
+          title: r.why.join(' · '),
+          // Shift+click stages (no text selection); a plain click selects.
+          onMouseDown: (e: React.MouseEvent) => { if (e.shiftKey) e.preventDefault() },
+          onClick: (e: React.MouseEvent) => { select(key); if (e.shiftKey) toggleStage(tab.id, key) },
+          onDoubleClick: (e: React.MouseEvent) => { if (!e.shiftKey) open(key) },
         }
+        const speak = <SpeakCell tabId={tab.id} who={key} slot={slot} speaking={speaking === key} />
         if (r.kind === 'npc') {
           const n = npcs.find(x => x.id === r.id)
           if (!n) return null
           return (
             <div key={key} {...common} className={`sb-list-row play-row play-cast-row play-cast-npc${n.dead ? ' dead' : ''}`}>
-              <CombatToken name={n.name || '?'} imageId={n.imageId} tokenImageId={n.tokenImageId} hp={1} maxHp={1} size={24} hideHpRing />
+              <StageToken slot={slot}><CombatToken name={n.name || '?'} imageId={n.imageId} tokenImageId={n.tokenImageId} hp={1} maxHp={1} size={24} hideHpRing /></StageToken>
               <span className="play-cast-name">{n.name || 'Unnamed'} <KnownAsName of={n} className="play-known-as" /></span>
               <span>{n.attitude && attitudeOf(n.attitude) ? <AttitudePill attitude={n.attitude} /> : null}</span>
               <span className="play-cell"><RevealButton of={n} className="play-icon-btn play-reveal" onToggle={revealed => reveal(n.id, revealed)} /></span>
+              {speak}
               <span className="play-cell">{r.added && <button className="play-icon-btn play-uncast" aria-label="Remove from cast" title="Remove from cast"
                 onClick={e => { e.stopPropagation(); remove(n.id) }} onDoubleClick={e => e.stopPropagation()}><Icon name="x" /></button>}</span>
             </div>
@@ -517,16 +551,17 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
         }
         if (r.kind === 'creature') {
           const e = encounters.find(x => x.id === r.encounterId)
-          return <CreatureRow key={key} rowProps={common} encounter={fights.find(f => f.id === r.encounterId) ?? e} index={r.index} count={r.count} />
+          return <CreatureRow key={key} rowProps={common} encounter={fights.find(f => f.id === r.encounterId) ?? e} index={r.index} count={r.count} slot={slot} speak={speak} />
         }
         const pc = pcs.find(p => p.id === r.id)
         if (!pc) return null
         return (
           <div key={key} {...common} className="sb-list-row play-row play-cast-row play-cast-pc">
-            <CombatToken name={pc.name || '?'} imageId={pc.imageId} tokenImageId={pc.tokenImageId} hp={1} maxHp={1} size={24} hideHpRing={!!pc.color} solidRingColor={pc.color} />
+            <StageToken slot={slot}><CombatToken name={pc.name || '?'} imageId={pc.imageId} tokenImageId={pc.tokenImageId} hp={1} maxHp={1} size={24} hideHpRing={!!pc.color} solidRingColor={pc.color} /></StageToken>
             <span className="play-cast-name">{pc.name || 'Unnamed'}{pc.playerName && <span className="play-muted"> ({pc.playerName})</span>}</span>
             <span />
             <span className="play-cell" />
+            {speak}
             <span className="play-cell" />
           </div>
         )
@@ -534,7 +569,8 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
     </div>
   }
   return (
-    <Panel id="cast" right={<span title="j / k move, Enter opens">{rows.length}</span>} bodyRef={box} onKeyDown={listKeys(ids, view.cast, select, open)}>
+    <Panel id="cast" right={<span title="j / k move, Enter opens; Shift+click or Shift+Enter puts someone on stage or takes them off">{rows.length}</span>} bodyRef={box}
+      onKeyDown={listKeys(ids, view.cast, select, open, undefined, key => toggleStage(tab.id, key))}>
       <div className="play-rows" role="list">
         {band('npc', 'NPCs')}
         {band('creature', 'Creatures')}
@@ -545,17 +581,18 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
 }
 
 /** An encounter creature's row: its token, its name (as the builder names it: an override, else its creature's), its count. */
-function CreatureRow({ rowProps, encounter, index, count }: { rowProps: Record<string, unknown>; encounter: Encounter | undefined; index: number; count: number }) {
+function CreatureRow({ rowProps, encounter, index, count, slot, speak }: { rowProps: Record<string, unknown>; encounter: Encounter | undefined; index: number; count: number; slot: number; speak: React.ReactNode }) {
   const previews = useRowPreviews(encounter?.creatures ?? [])
   const p = previews?.[index]
   const ec = encounter?.creatures[index]
   const name = (p && ec && encounterRowName(ec, p)) || ec?.overrideName || (previews ? 'Missing creature' : 'Loading…')
   return (
     <div {...rowProps} className="sb-list-row play-row play-cast-row play-cast-creature">
-      <CombatToken name={name} imageId={p?.imageId} tokenImageId={p?.tokenImageId} hp={1} maxHp={1} size={24} hideHpRing />
+      <StageToken slot={slot}><CombatToken name={name} imageId={p?.imageId} tokenImageId={p?.tokenImageId} hp={1} maxHp={1} size={24} hideHpRing /></StageToken>
       <span className="play-cast-name">{count > 1 ? `${count}× ` : ''}{name}{p?.monster && <span className="play-muted"> · L{p.monster.level} {p.monster.role ?? ''}</span>}</span>
       <span />
       <span className="play-cell" />
+      {speak}
       <span className="play-cell" />
     </div>
   )
@@ -564,12 +601,20 @@ function CreatureRow({ rowProps, encounter, index, count }: { rowProps: Record<s
 /** The Cast panel showing an NPC's pane, or a creature's stat block, in place of its list: Esc (or the back arrow) goes back. */
 function CastShownPanel({ tab, shown, onBack }: { tab: PlayTabRecord; shown: CastShown; onBack: () => void }) {
   const encounter = useAdventureStore(s => shown.kind === 'creature' ? s.encounters.find(e => e.id === shown.encounterId) : undefined)
+  const { stage } = useStage(tab.id)
   const npcOpen = (kind: string, id: string) => {
     if (kind === 'npc') { usePlayStore.getState().setView(tab.id, { castShown: { kind: 'npc', id } }); return true }
     return notesOpener(tab.id)(kind, id)
   }
+  // A creature's stage toggle (an NPC's is its pane's monitor).
+  const who = shown.kind === 'creature' ? `creature:${shown.encounterId}:${shown.index}` : undefined
+  const onStage = !!who && stage.includes(who)
   return (
-    <Panel id="cast" actions={<button className="sb-icon-btn play-cast-back" aria-label="Back" title="Back (Esc)" onClick={onBack}><Icon name="arrow-left" /></button>}
+    <Panel id="cast" actions={<>
+      <button className="sb-icon-btn play-cast-back" aria-label="Back" title="Back (Esc)" onClick={onBack}><Icon name="arrow-left" /></button>
+      {who && <button className="sb-icon-btn play-cast-stage" aria-pressed={onStage} aria-label={onStage ? 'Take off stage' : 'Put on stage'}
+        title={onStage ? 'On stage (click: take off)' : 'Put on stage (the Player window, for this tab)'} onClick={() => toggleStage(tab.id, who)}><Icon name="monitor" /></button>}
+    </>}
       onKeyDown={e => { if (e.key === 'Escape' && !e.defaultPrevented) { handle(e); onBack() } }}>
       <div className="play-cast-shown">
         <EntityOpenContext.Provider value={npcOpen}>
@@ -597,38 +642,119 @@ function CreatureBlock({ encounter, index }: { encounter: Encounter | undefined;
 /**
  * What players see for the focused tab (@common/play-player: each tab keeps its own, and the Player window shows the
  * focused one's), as a live thumbnail of the Player window: taken every second or so while the panel shows, and soon
- * after what it shows changes. At the right, what the tab shows (a place, a map), in words.
+ * after what it shows changes. Over it the stage's inserts, where they stand (`stageLayout`), each with its slot number:
+ * drag one to reorder. Under it how many are on stage and Clear stage (x). At the right, what the tab shows (a place,
+ * a map), in words.
  */
 export function PlayerPanel({ tab }: { tab: PlayTabRecord }) {
   const [shot, setShot] = useState<string | null | undefined>(undefined)
+  const [aspect, setAspect] = useState(16 / 9)
   const player = useTabPlayer(tab.id)
   const locations = useAdventureStore(s => s.locations)
-  const npcs = useAdventureStore(s => s.npcs)
   useEffect(() => {
     let live = true
     const take = () => void window.api.playerWindow.thumbnail().then(s => { if (live) setShot(s) }).catch(() => {})
     take()
     const t = window.setInterval(take, 1200)
-    // A new scene: a fresh picture once it has drawn.
-    const off = window.api.on.sceneState(() => window.setTimeout(take, 250))
+    // A new scene: a fresh picture once it has drawn (and an insert has slid in).
+    const off = window.api.on.sceneState(() => { window.setTimeout(take, 250); window.setTimeout(take, 700) })
     return () => { live = false; window.clearInterval(t); off() }
   }, [])
   const place = (id: string | undefined) => { const l = id ? locations.find(x => x.id === id) : undefined; return l ? placeLabel(l, locations) : undefined }
   const map = place(player?.map)
   const shown = place(player?.show)
-  const portrait = player?.portrait ? npcs.find(n => n.id === player.portrait) : undefined
-  const what = map ? `Map: ${map}` : portrait ? portrait.name || 'Unnamed' : shown ?? 'Nothing shown'
-  const whatTitle = map ? `This tab shows players the map of ${map}` : portrait ? `This tab shows players ${portrait.name || 'an NPC'}'s portrait${shown ? ` over ${shown}` : ''}`
-    : shown ? `This tab shows players ${shown}` : 'This tab shows players nothing yet: Show on Player window on a place sends it here'
+  const what = map ? `Map: ${map}` : shown ?? 'Nothing shown'
+  const whatTitle = map ? `This tab shows players the map of ${map}` : shown ? `This tab shows players ${shown}`
+    : 'This tab shows players nothing yet: Show on Player window on a place sends it here'
+  const stage = player?.stage ?? []
+  // The picture's own shape (the Player window's), so the inserts' boxes sit on the portraits.
+  const wide = aspect >= 16 / 9
   return (
     <Panel id="player" right={<span className="play-player-what" title={whatTitle}>{what}</span>}
       actions={<button className="sb-icon-btn play-player-show" aria-label="Show the Player window" title="Show the Player window (it opens if closed)"
         onClick={() => void window.api.playerWindow.show()}><Icon name="monitor" /></button>}>
       <div className="play-thumb" title="What players see now">
-        {shot ? <img src={shot} alt="The Player window" />
-          : <span className="play-thumb-none">{shot === null ? 'Closed' : ''}</span>}
+        <div className="play-thumb-frame" style={{ aspectRatio: String(aspect), ...(wide ? { width: '100%' } : { height: '100%' }) }}>
+          {shot ? <img src={shot} alt="The Player window" onLoad={e => { const i = e.currentTarget; if (i.naturalWidth && i.naturalHeight) setAspect(i.naturalWidth / i.naturalHeight) }} />
+            : <span className="play-thumb-none">{shot === null ? 'Closed' : ''}</span>}
+          <StagePreview tabId={tab.id} stage={stage} speaking={player?.speaking} />
+        </div>
+      </div>
+      <div className="play-stage-foot">
+        <span className="play-muted" title="Shift+click someone in Cast to put them on stage; 1-9 makes one speak, Shift+1-9 takes one off">
+          {stage.length ? `${stage.length} on stage` : 'Nobody on stage'}</span>
+        <button className="btn btn-sm play-clear-stage" disabled={!stage.length} title="Clear stage (x)"
+          onClick={() => void window.api.play.player({ kind: 'clear-stage' }, tab.id)}>Clear stage</button>
       </div>
     </Panel>
+  )
+}
+
+/** The name the DM knows someone on stage by (the real one, with the known-as name players see). */
+function useStageNames() {
+  const npcs = useAdventureStore(s => s.npcs)
+  const pcs = useAdventureStore(s => s.playerCharacters)
+  const encounters = useAdventureStore(s => s.encounters)
+  return (who: string) => {
+    const [kind, id, index] = who.split(':')
+    if (kind === 'npc') { const n = npcs.find(x => x.id === id); return n ? [n.name || 'Unnamed', hiddenAs(n) && `players: ${hiddenAs(n)}`].filter(Boolean).join(', ') : 'Missing NPC' }
+    if (kind === 'pc') return pcs.find(x => x.id === id)?.name || 'Missing PC'
+    const ec = encounters.find(e => e.id === id)?.creatures[Number(index)]
+    return ec?.overrideName || ec?.knownAs || 'A creature'
+  }
+}
+
+/**
+ * The stage over the thumbnail: a box where each insert stands, its slot number at its foot; drag one sideways to
+ * reorder (an accent line marks where it goes; Esc cancels).
+ */
+function StagePreview({ tabId, stage, speaking }: { tabId: string; stage: string[]; speaking?: string }) {
+  const box = useRef<HTMLDivElement>(null)
+  const nameOf = useStageNames()
+  const [drag, setDrag] = useState<{ who: string; x0: number; at: number; moved: boolean } | null>(null)
+  const dragRef = useRef(drag)
+  dragRef.current = drag
+  const lay = stageLayout(stage.length, speaking ? stage.indexOf(speaking) : undefined)
+  // Where a dragged insert would go: its index among the others, by where their centres are.
+  const others = (who: string) => stageLayout(stage.length).filter((_, j) => stage[j] !== who).map(p => p.x)
+  const slotAt = (fraction: number, who: string) => others(who).filter(x => x < fraction).length
+  useEffect(() => {
+    if (!drag) return
+    const win = box.current?.ownerDocument.defaultView ?? window
+    const fraction = (clientX: number) => { const r = box.current!.getBoundingClientRect(); return (clientX - r.left) / Math.max(1, r.width) }
+    const move = (e: PointerEvent) => { const d = dragRef.current; if (d) setDrag({ ...d, at: fraction(e.clientX), moved: d.moved || Math.abs(e.clientX - d.x0) > 3 }) }
+    const up = (e: PointerEvent) => {
+      const d = dragRef.current
+      setDrag(null)
+      if (!d?.moved && Math.abs(e.clientX - (d?.x0 ?? e.clientX)) <= 3) return
+      const to = slotAt(fraction(e.clientX), d!.who)
+      if (to !== stage.indexOf(d!.who)) void window.api.play.player({ kind: 'move-insert', who: d!.who, to }, tabId)
+    }
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); setDrag(null) } }
+    win.addEventListener('pointermove', move)
+    win.addEventListener('pointerup', up)
+    win.addEventListener('keydown', key, true)
+    return () => { win.removeEventListener('pointermove', move); win.removeEventListener('pointerup', up); win.removeEventListener('keydown', key, true) }
+  }, [drag?.who, stage.join()])
+  // The drop line: between the two others the dragged one would go between.
+  let line: number | undefined
+  if (drag?.moved) {
+    const xs = others(drag.who)
+    const to = slotAt(drag.at, drag.who)
+    line = !xs.length ? undefined : to === 0 ? xs[0] - INSERT_WIDTH / 2 : to >= xs.length ? xs[xs.length - 1] + INSERT_WIDTH / 2 : (xs[to - 1] + xs[to]) / 2
+  }
+  return (
+    <div ref={box} className="play-stage-preview">
+      {stage.map((who, i) => (
+        <div key={who} className={`play-insert${who === speaking ? ' speaking' : ''}${drag?.who === who && drag.moved ? ' dragging' : ''}`} data-who={who} data-slot={i + 1}
+          title={`${i + 1}. ${nameOf(who)}${who === speaking ? ' (speaking)' : ''}: drag to reorder; ${i + 1} speaks, Shift+${i + 1} takes off`}
+          style={{ left: `${(lay[i].x - INSERT_WIDTH / 2) * 100}%`, width: `${INSERT_WIDTH * 100}%`, height: `${INSERT_HEIGHT * 100}%`, zIndex: lay[i].z }}
+          onPointerDown={e => { if (e.button !== 0) return; e.preventDefault(); const r = box.current!.getBoundingClientRect(); setDrag({ who, x0: e.clientX, at: (e.clientX - r.left) / r.width, moved: false }) }}>
+          <span className="play-slot-no">{i + 1}</span>
+        </div>
+      ))}
+      {line !== undefined && <div className="play-stage-drop" style={{ left: `${line * 100}%` }} />}
+    </div>
   )
 }
 
