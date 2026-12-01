@@ -1,9 +1,12 @@
 // The Story page's panes besides an event's (EventPane.tsx): the adventure's (nothing selected in the Parts table: its
-// levels, the party size it's designed for and its first level, each changed by double click, and where the story is)
+// name, banner and description (moved from Home when it became the play dashboard, 2026-11-30), its levels, the party
+// size it's designed for and its first level, each changed by double click, and where the story is; a one-shot, which
+// has no adventure pane, shows the description in its Part's pane)
 // and a Part's (a Part selected in the Parts table, or a Part's storyline with no event selected: its name and notes
 // edited in place, its level, the places and NPCs its events link, its quests, its treasure plan).
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useImage } from '../../hooks/use-image'
 import type { PartInfo } from '@common/story'
 import { designedPartySize, partLabel, partTitle, partOwnName } from '@common/story'
 import { eventsOfPart, linkedByEvents, storyParts, whereOfEvents } from '@common/story-events'
@@ -58,8 +61,36 @@ export function renamePart(info: PartInfo, text: string) {
   void savePart({ ...info.part, name: text.replace(/^Part\s+\d+\s*:\s*/i, '').trim() })
 }
 
+/**
+ * The adventure's description, a note like a location's (Markdown shown formatted; @ links an entity), edited in place
+ * by double click; saved after a pause (each save rebroadcasts the whole adventure).
+ */
+export function AdventureDescription({ description, className }: { description: string; className?: string }) {
+  const [text, setText] = useState(description)
+  const sent = useRef(description)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => { if (description !== sent.current) { sent.current = description; setText(description) } }, [description])
+  const flush = () => { clearTimeout(timer.current); if (text !== sent.current) { sent.current = text; void window.api.adventure.update({ description: text }) } }
+  const latestFlush = useRef(flush)
+  latestFlush.current = flush
+  useEffect(() => () => latestFlush.current(), [])
+  const change = (markdown: string) => {
+    setText(markdown)
+    clearTimeout(timer.current)
+    timer.current = setTimeout(() => latestFlush.current(), 500)
+  }
+  return (
+    <Description value={text} onChange={change} className={`location-summary-prose adventure-description${className ? ' ' + className : ''}`} label="Description"
+      placeholder="Describe the adventure: its premise, its threads, what the party is after. @ links a location, an encounter, a creature…" />
+  )
+}
+
+const pickBanner = async () => { const id = await window.api.image.importDialog(); if (id) await window.api.adventure.update({ bannerImageId: id }) }
+
 export function AdventurePane() {
   const adventure = useAdventureStore(s => s.adventure)
+  const banner = useImage(adventure?.bannerImageId)
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const events = useAdventureStore(s => s.events)
   const links = useAdventureStore(s => s.eventLinks)
   const active = useActivePcs().length
@@ -70,9 +101,20 @@ export function AdventurePane() {
   return (
     <div className="stat-block-4e location-summary story-adventure-pane" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
       <div className="sb-header" style={{ gap: 6 }}>
-        <span className="sb-name">{adventure?.name ?? 'Adventure'}</span>
+        <InPlaceText className="sb-name story-adventure-name" value={adventure?.name ?? ''} shown={adventure?.name || 'Adventure'} label="Adventure name"
+          title="Double click to rename" style={{ flex: '0 1 auto', minWidth: 0 }} onCommit={n => { if (n) void window.api.adventure.update({ name: n }) }} />
+        <span className="sb-header-actions" style={{ marginLeft: 2 }}>
+          <button className="sb-icon-btn story-adventure-more" aria-label="More" aria-haspopup="menu" title="The banner image"
+            onMouseDown={e => e.stopPropagation()} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4 }) }}><Icon name="ellipsis" /></button>
+        </span>
         <span style={{ marginLeft: 'auto', fontWeight: 'normal', fontSize: 'var(--font-size-xs)', whiteSpace: 'nowrap' }}>{levelsText(story.levels.minLevel, story.levels.maxLevel)}</span>
       </div>
+      {menu && <Menu x={menu.x} y={menu.y} label="Banner" onClose={() => setMenu(null)} items={[
+        { label: banner ? 'Replace banner' : 'Add banner', icon: 'image', title: 'The adventure\'s banner image (decoration here)', onSelect: () => void pickBanner() },
+        ...(banner ? [{ label: 'Remove banner', icon: 'image-off', onSelect: () => void window.api.adventure.update({ bannerImageId: undefined }) }] : []),
+      ]} />}
+      {banner && <div className="location-summary-art story-adventure-banner" style={{ backgroundImage: `url("${banner}")` }} />}
+      <AdventureDescription description={adventure?.description ?? ''} />
       <div className="location-facts-lines">
         <Fact kind="size" icon="users" label="Party size">
           Designed for&nbsp;<InPlaceText className="story-party-size" value={String(size)} label="Party size"
@@ -134,6 +176,7 @@ export function PartPane({ info, onOpen, onPopout, oneShot }: { info: PartInfo; 
         </span>
       </div>
       {menu && <Menu x={menu.x} y={menu.y} onClose={() => setMenu(null)} label="Part" items={markMenuItems('part', part.id, part.levelMark, 'pane')} />}
+      {oneShot && <AdventureDescription description={adventure?.description ?? ''} className="story-one-shot-description" />}
       <Description className="location-summary-prose story-part-notes" value={part.notes ?? ''} onChange={notes => void savePart({ ...latestPart(part.id) ?? part, notes })}
         empty="No notes" label="Notes" placeholder="What this Part is about. @ links places, NPCs, events…" />
       <div className="location-facts-lines">
