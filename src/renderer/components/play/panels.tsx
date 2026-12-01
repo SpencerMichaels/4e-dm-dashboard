@@ -226,7 +226,8 @@ function PlaceBody({ stored, tab, fold }: { stored: Location; tab: PlayTabRecord
   // The map players would see: its own, else the one holding it.
   const holder = [mapHolder(locations, place.id)].find(h => { const l = h && locations.find(x => x.id === h.holderId); return !!(l?.mapImageId || l?.mapSketch) })
   // What this tab shows players (@common/play-player: it follows the group): pressed while it is this place or its map.
-  const shows = playerShows(useTabPlayer(tab.id), tab.placeId, locations)
+  const events = useAdventureStore(s => s.events)
+  const shows = playerShows(useTabPlayer(tab.id), tab.placeId, locations, events)
   const showsBanner = shows.banner === place.id
   const showsMap = !!holder && shows.map === holder.holderId
   return (
@@ -905,20 +906,24 @@ function PcBlock({ id, tabId }: { id: string; tabId?: string }) {
  * focused one's), as a live miniature of the Player window (PlayerMiniature: its own components, fed the same
  * player-safe state, at its size and scaled down; while it is closed, what it would show). Over it the stage's inserts,
  * where they stand (`useStageLayout`, as on the Player window), each with its slot number: drag one to reorder. Clear
- * stage (x) is an icon in the title bar. At the right, what the tab shows (a place, a map), in words.
+ * stage (x) is an icon in the title bar. At the right, what the tab shows (a place, a map, an event's banner), in words.
  */
 export function PlayerPanel({ tab }: { tab: PlayTabRecord }) {
   const view = usePlayerView()
   const player = useTabPlayer(tab.id)
   const locations = useAdventureStore(s => s.locations)
   const place = (id: string | undefined) => { const l = id ? locations.find(x => x.id === id) : undefined; return l ? placeLabel(l, locations) : undefined }
-  const shows = playerShows(player, tab.placeId, locations)
+  const events = useAdventureStore(s => s.events)
+  const shows = playerShows(player, tab.placeId, locations, events)
   const map = place(shows.map)
   const shown = place(shows.banner)
-  const what = map ? `Map: ${map}` : shown ?? 'Nothing shown'
+  const ev = shows.event ? events.find(e => e.id === shows.event) : undefined
+  const event = ev && (ev.name || 'Unnamed event')
+  const what = map ? `Map: ${map}` : event ? `Event: ${event}` : shown ?? 'Nothing shown'
   const until = shows.following ? ', following the group as it moves' : ', until the group moves (then it follows the group again)'
   const closed = view && !view.size ? 'Closed: what it would show. ' : ''
-  const whatTitle = closed + (map ? `This tab shows players the map of ${map}${until}` : shown ? `This tab shows players ${shown}${until}`
+  const whatTitle = closed + (map ? `This tab shows players the map of ${map}${until}` : event ? `This tab shows players the banner of the event ${event}${until}`
+    : shown ? `This tab shows players ${shown}${until}`
     : 'This tab shows players nothing yet: Show on Player window on a place sends it here')
   const stage = player?.stage ?? []
   return (

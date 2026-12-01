@@ -2,7 +2,10 @@ import type { Cell, MapGrid } from '../map-grid'
 export interface SceneState {
   mode: 'story' | 'combat'
   locationId?: string
-  /** The shown place's banner; never its name (it may give away what is there, or be the DM's alone). */
+  /**
+   * The shown place's banner, or a story event's (its image alone); never a name (it may give away what is there, or be
+   * the DM's alone).
+   */
   backgroundImageId?: string
   /**
    * Show a place's map (the location page's Show map): the location whose map it is (the adventure's root for its top

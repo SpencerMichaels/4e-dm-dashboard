@@ -33,6 +33,8 @@ import { SectionHeader } from '../adventure/location-rows'
 import { PlacePicker } from '../adventure/place-picker'
 import { typingIn } from './story-page'
 import { OpenPageButton, useViewOnly } from '../shared/view-only'
+import { useFocusedTab, useTabPlayer } from '../../stores/play-store'
+import { playerShows } from '@common/play-player'
 
 export function Fact({ kind, icon, label, children }: { kind: string; icon: string; label: string; children: React.ReactNode }) {
   return (
@@ -74,6 +76,9 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
   const events = useAdventureStore(s => s.events)
   const links = useAdventureStore(s => s.eventLinks)
   const art = useImage(ev.bannerImageId)
+  // Showing it to players is play, not editing (Home too): the focused dashboard tab's Player window shows its banner.
+  const tab = useFocusedTab()
+  const shown = playerShows(useTabPlayer(tab?.id), tab?.placeId, locations, events).event === ev.id
   const traps = useTraps(ev.traps ?? [])
   const part = story.byId(ev.partId)
   const where = whereOf(ev, locations)
@@ -115,6 +120,9 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
           {host}
           {onPopout && <PopoutButton onClick={onPopout} />}
           {viewOnly && <OpenPageButton view={{ type: 'story', eventId: ev.id }} title="Open it on the Story page" className="story-event-page" />}
+          {ev.bannerImageId && <button className="sb-icon-btn story-event-show" aria-label="Show on Player window" aria-pressed={shown}
+            title={shown ? 'Its banner is on the Player window, until the group moves (then it follows the group again)' : 'Show its banner on the Player window (for this tab, until the group moves)'}
+            onClick={() => void window.api.play.player({ kind: 'event', eventId: ev.id }, tab?.id)}><Icon name="monitor" /></button>}
           {!viewOnly && <button className="sb-icon-btn story-event-more" aria-label="More" aria-haspopup="menu" title="Connect, When, level mark, banner, move, delete"
             onMouseDown={e => e.stopPropagation()} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.left, r.bottom + 4) }}><Icon name="ellipsis" /></button>}
           <button className="sb-icon-btn story-event-done" aria-pressed={!!ev.done} aria-label={ev.done ? 'Done' : 'Not done'}

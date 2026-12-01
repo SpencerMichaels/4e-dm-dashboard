@@ -106,7 +106,7 @@ export function registerAdventureHandlers(): void {
     if (adventureId && isRecordType(entityType)) authoringEntryChanged(adventureId, entity.id)
     if (entityType === 'creature') invalidateCreatureIndex()
     broadcastEntityUpdate(entityType)
-    if (entityType === 'location' || entityType === 'player-character') void refreshScene()
+    if (entityType === 'location' || entityType === 'player-character' || entityType === 'event') void refreshScene()
     // Its known-as name or reveal: every combatant and the Player window's portrait follow at once.
     if (entityType === 'npc') await npcChanged(entity as Npc)
     return entity
@@ -171,7 +171,7 @@ export function registerAdventureHandlers(): void {
     if (adventure && isRecordType(entityType)) authoringEntryDeleted(adventure, entityId)
     if (entityType === 'creature') invalidateCreatureIndex()
     broadcastEntityUpdate(entityType)
-    if (entityType === 'location') void refreshScene()
+    if (entityType === 'location' || entityType === 'event') void refreshScene()
   })
 
   ipcMain.handle(CMD.LIBRARY_STATE, async () => {

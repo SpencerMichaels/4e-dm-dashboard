@@ -7,7 +7,7 @@ import { encounterRowName } from '@common/npcs'
 import { adventureSources, resolveRow, rowKnownAs } from '../combat/encounter-combatants'
 import { broadcastToAll, getDmWindow, getPlayerWindow, createPlayerWindow } from '../windows'
 import * as store from '../data/adventure-store'
-import type { Encounter, Location, Npc, PlayerCharacter, SceneState } from '@common/types'
+import type { Encounter, Location, Npc, PlayerCharacter, SceneState, StoryEvent } from '@common/types'
 import { broadcastAdventureState } from './adventure-handlers'
 
 // What the Player window shows (@common/play-player): the focused dashboard tab's state, or the fight while a combat
@@ -102,10 +102,11 @@ async function storyScene(): Promise<SceneState> {
   const tab = tabs?.length ? focusedTab(tabs, focusedId) : undefined
   const player = tabs?.length ? tab?.player : loosePlayer
   if (!player) return { mode: 'story' }
-  const [locations, pcs, npcs] = await Promise.all([
+  const [locations, pcs, npcs, events] = await Promise.all([
     store.listEntities<Location>('location'), store.listEntities<PlayerCharacter>('player-character'), store.listEntities<Npc>('npc'),
+    player.event ? store.listEntities<StoryEvent>('event') : Promise.resolve([] as StoryEvent[]),
   ])
-  return sceneOfTab(player, { locations, pcs, npcs, stageArt: await stageArt(player.stage ?? [], npcs) }, tab?.placeId)
+  return sceneOfTab(player, { locations, pcs, npcs, events, stageArt: await stageArt(player.stage ?? [], npcs) }, tab?.placeId)
 }
 
 /**
@@ -136,8 +137,8 @@ let refreshing: Promise<void> = Promise.resolve()
 
 /**
  * Rebuilds what the Player window shows (the fight's scene while a combat runs, else the focused tab's) and sends it
- * when it changed: after a tab's state or focus changed, and after a place, a PC, an NPC or the adventure changed (a
- * map's pins, a banner, a name revealed). One at a time, so the last change is the one shown.
+ * when it changed: after a tab's state or focus changed, and after a place, a PC, an NPC, a story event or the adventure
+ * changed (a map's pins, a banner, a name revealed). One at a time, so the last change is the one shown.
  */
 export function refreshScene(): Promise<void> {
   refreshing = refreshing.then(async () => {
