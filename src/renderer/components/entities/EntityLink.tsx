@@ -127,7 +127,8 @@ export function EntityChip({ kind, id, label, editable }: { kind: EntityKind; id
 }
 
 /** An entity link's hover card: under the link, kept inside the window (popup-place.ts). */
-export function HoverCard({ anchor, children }: { anchor: Anchor; children: React.ReactNode }) {
-  const place = usePopupPlace<HTMLDivElement>(anchor)
+/** `beside`: next to the anchor instead of under it (for a row as wide as its panel). */
+export function HoverCard({ anchor, beside, children }: { anchor: Anchor; beside?: boolean; children: React.ReactNode }) {
+  const place = usePopupPlace<HTMLDivElement>(anchor, beside)
   return <div ref={place.ref} className="stat-block-4e entity-card" role="tooltip" style={place.style}>{children}</div>
 }

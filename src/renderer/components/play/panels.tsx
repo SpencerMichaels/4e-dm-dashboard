@@ -558,7 +558,7 @@ export function NearbyPanel({ tab }: { tab: PlayTabRecord }) {
       </div>
       {menu && <Menu x={menu.x} y={menu.y} label="Place" items={menu.items} onClose={() => setMenu(null)} />}
       {hover && Card && hoverInfo && box.current && (
-        <HoverCard anchor={hover.rect}>
+        <HoverCard anchor={hover.rect} beside>
           <div className="sb-header"><span className="sb-name"><RefName name={hoverInfo.name} refKey={hoverInfo.refKey} /></span><span style={{ fontWeight: 'normal' }}>Location</span></div>
           <Card info={hoverInfo} />
         </HoverCard>
