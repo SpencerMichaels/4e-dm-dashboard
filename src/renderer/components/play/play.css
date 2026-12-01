@@ -33,6 +33,10 @@
    empty (2026-12-01: Place never takes the column); Place folded (z, a click on its title bar), its title bar alone and Notes everything. Only the boundary moves. */
 .play-main { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; min-width: 0; }
 .play-main > .play-slot-place { flex: 0 1 auto; max-height: 40%; min-height: min(64px, 40%); }
+/* Its scrollbar's room always kept: Place takes the height of its text as wrapped without a scrollbar, so a scrollbar
+   left on after it was capped (a taller window, a zoom) narrowed the text a line longer than that and it scrolled by
+   about a line under 40% (2026-12-01). With the gutter kept the text wraps the same either way. */
+.play-main > .play-slot-place .play-panel-body { scrollbar-gutter: stable; }
 .play-main > .play-slot-notes { flex: 1 1 0; }
 .play-main.place-folded > .play-slot-place .play-panel-body { display: none; }
 .play-main.place-folded > .play-slot-place { flex: 0 0 auto; max-height: none; min-height: 0; }

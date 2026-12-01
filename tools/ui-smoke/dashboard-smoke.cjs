@@ -885,6 +885,47 @@ app.whenReady().then(async () => {
     win.setContentSize(1366, 768)
     await sleep(300)
 
+    // ── Place exactly as tall as its content whatever it ends in (a list, a heading; an encounter section after it), also
+    // when it only just fits under 40% after being capped: its scrollbar, staying on, narrowed the text by a line's worth
+    // of wrapping, so Place, sized to the text as it wraps without one, scrolled by about a line (2026-12-01) ──
+    {
+      await notesShows('meet')
+      await js(e => window.api.entity.save('encounter', e), { id: 'inn-sizing', name: 'Dockhands', tags: [], creatures: [{ compendiumId: 'monster9003', count: 1 }], locationId: 'inn', createdAt: now, updatedAt: now })
+      const para = i => `Paragraph ${i}: tar barrels line the wall, a ship's bell hangs over the bar, and the landlord counts coins under a lamp that swings with every gust off the water.`
+      // Wrapped lines of every length, so a few pixels less width wraps some line a line longer.
+      const items = '- a rope ladder down to the jetty, slick with weed and creaking under anyone heavier than a child\n- a locked sea chest under the stairs, its brass corners green with age and its lid scored by knives\n- the cellar trapdoor, chained shut since the last flood, though the chain is new and the padlock oiled\n- a gull nesting in the rafters, which screams at anyone who goes near the strongbox behind the bar\n- a notice board of ships wanted and crews needed, half its notices torn down by a careful hand'
+      const endings = {
+        list: [para(1), items].join('\n\n'),
+        heading: [para(1), items, '### Development'].join('\n\n'),
+      }
+      const measure = () => js(() => {
+        const sec = document.querySelector('.play-place'), body = sec.querySelector('.play-panel-body'), bar = sec.querySelector('.sb-header')
+        return { main: document.querySelector('.play-main').getBoundingClientRect().height, sec: sec.getBoundingClientRect().height, bar: bar.getBoundingClientRect().height, sh: body.scrollHeight, ch: body.clientHeight, cw: body.clientWidth, ow: body.offsetWidth }
+      })
+      wc.setZoomLevel(1) // fractional CSS pixels, as at the DM's zoom
+      for (const [ending, text] of Object.entries(endings)) {
+        await describe(text)
+        await until(t => document.querySelector('.play-place .play-place-notes')?.textContent.includes(t), 'the inn described ending in a ' + ending, ending === 'list' ? 'chained shut' : 'Development')
+        await until(() => !!document.querySelector('.play-place .play-sections .location-section-header'), 'the inn\'s encounter section')
+        for (let w = 1250; w <= 1460; w += 7) {
+          // Its height with room to spare, then a window where 40% of the column only just holds it: first capped, then that.
+          win.setContentSize(w, 2400); await sleep(150)
+          const free = await measure()
+          const content = free.bar + free.sh + 2
+          const zf = wc.getZoomFactor(), h = Math.ceil(((content + 1) / 0.4 + 2400 / zf - free.main) * zf)
+          for (const hh of [1080, h - 120]) { win.setContentSize(w, hh); await sleep(150) }
+          win.setContentSize(w, h); await sleep(200)
+          const s = await measure()
+          if (s.sec < content - 1 || s.sh > s.ch + 1 || Math.abs(s.sec - (s.bar + s.sh + 2)) > 2) fail(`Place does not size to its content (ending in a ${ending}, an encounter after it) at ${w}×${h}, after being capped: ` + JSON.stringify({ content, ...s }))
+        }
+      }
+      win.setContentSize(1366, 768)
+      wc.setZoomLevel(0)
+      await js(() => window.api.entity.delete('encounter', 'inn-sizing'))
+      await describe(innSaved.description)
+      await until(() => document.querySelector('.play-place .play-place-notes')?.textContent.includes('warm common room') && !document.querySelector('.play-place .play-sections .location-section-header'), 'the inn as it was')
+    }
+
     // ── The lists panel pops out whole (a placeholder stays), its tabs working there; the Map window ──
     await list('cast')
     const castWin = await popped(() => js(() => document.querySelector('.play-cast .pane-popout').click()))
