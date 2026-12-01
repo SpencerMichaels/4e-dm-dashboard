@@ -84,6 +84,8 @@ export interface EncounterRowPreview {
   entityId?: string
   imageId?: string
   tokenImageId?: string
+  /** Which way its art (imageId) faces (default right). */
+  facing?: import('./scene').Facing
   /** A row naming an NPC: the NPC, and its name (the row's name before a rename). */
   npcId?: string
   npcName?: string

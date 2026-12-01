@@ -46,3 +46,6 @@ export interface PlayerPin {
   /** The PCs there (`inside`: in a place inside it). */
   pcs: { id: string; name: string; color?: string; imageId?: string; inside: boolean }[]
 }
+
+/** Which way a portrait faces as drawn. */
+export type Facing = 'left' | 'right'

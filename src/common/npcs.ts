@@ -1,7 +1,7 @@
 // NPCs (docs/story-and-npcs-plan.md): their attitudes, who is where, and a new one.
 
 import type { Monster } from '@kit'
-import type { EncounterCreature, Npc, NpcAttitude, NpcCreature } from './types'
+import type { EncounterCreature, Facing, Npc, NpcAttitude, NpcCreature } from './types'
 import { markdownText } from './utils/markdown-excerpt'
 
 /**
@@ -84,13 +84,15 @@ export function npcCreatureRef(c: NpcCreature): Pick<EncounterCreature, 'creatur
  * An NPC row's creature as the NPC: its name, its background (as the creature's description, plain text), its portrait
  * and its token, each one it lacks falling back to the creature's, never a blank. The stat block stays the creature's.
  */
-export function asNpc<T extends { monster: Monster; imageId?: string; tokenImageId?: string }>(base: T, npc: Npc): T & { npcId: string; npcName: string; knownAs?: string; nameRevealed?: boolean } {
+export function asNpc<T extends { monster: Monster; imageId?: string; tokenImageId?: string; facing?: Facing }>(base: T, npc: Npc): T & { npcId: string; npcName: string; knownAs?: string; nameRevealed?: boolean } {
   const background = markdownText(npc.background)
   return {
     ...base,
     monster: background ? { ...base.monster, description: background } : base.monster,
     imageId: npc.imageId ?? base.imageId,
     tokenImageId: npc.tokenImageId ?? base.tokenImageId,
+    // Its facing goes with the art shown: the NPC's portrait's, else the creature's.
+    facing: npc.imageId ? npc.facing : base.imageId ? base.facing : npc.facing,
     npcId: npc.id,
     npcName: npc.name.trim() || base.monster.name,
     knownAs: npc.knownAs?.trim() || undefined,

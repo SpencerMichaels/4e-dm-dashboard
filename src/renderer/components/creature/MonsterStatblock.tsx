@@ -14,5 +14,6 @@ export function MonsterStatblock({ value, draft, art, onArtChange }: StatblockPr
   const creature = kitViewCreature(value, undefined, { ...art })
   return <Dnd4eCreatureViewer creature={draft ? withDraftNodes(creature, draft) : creature} tooltip={tooltip}
     onImageChange={onArtChange && (imageId => onArtChange({ imageId }))}
-    onTokenChange={onArtChange && ((tokenImageId, tokenCrop) => onArtChange({ tokenImageId, tokenCrop }))} />
+    onTokenChange={onArtChange && ((tokenImageId, tokenCrop) => onArtChange({ tokenImageId, tokenCrop }))}
+    onFacingChange={onArtChange && (facing => onArtChange({ facing }))} />
 }

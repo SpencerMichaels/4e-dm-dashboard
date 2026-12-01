@@ -240,6 +240,8 @@ export interface Npc {
   imageId?: string
   tokenImageId?: string
   tokenCrop?: { x: number; y: number; size: number }
+  /** Which way the portrait faces (default right): the stage turns it toward the middle (@common/play-player). */
+  facing?: import('./scene').Facing
   /** Where they usually are (a place). */
   locationId?: string
   attitude?: NpcAttitude

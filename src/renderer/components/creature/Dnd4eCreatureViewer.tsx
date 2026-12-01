@@ -64,6 +64,8 @@ interface Props {
   compendiumId?: string
   onImageChange?: (imageId: string) => void  // If provided, show editable drop box
   onTokenChange?: (tokenImageId: string, crop: { x: number; y: number; size: number }) => void  // If provided, show editable token crop box
+  /** Which way its art faces, when the image is editable (@common/play-player: the stage turns it toward the middle). */
+  onFacingChange?: (facing: import('@common/types').Facing | undefined) => void
   onClone?: () => void  // If provided, show clone-to-custom icon in header
   onEdit?: () => void  // If provided, show edit icon in header (for custom creatures)
   onPopout?: () => void // If provided, show popout button in header
@@ -71,7 +73,7 @@ interface Props {
   onTemplateChipClick?: (templateName: string) => void
 }
 
-export function Dnd4eCreatureViewer({ creature, tooltip: tip, compendiumId: compendiumIdProp, onImageChange, onTokenChange, onClone, onEdit, onPopout, templateChips, onTemplateChipClick }: Props) {
+export function Dnd4eCreatureViewer({ creature, tooltip: tip, compendiumId: compendiumIdProp, onImageChange, onTokenChange, onFacingChange, onClone, onEdit, onPopout, templateChips, onTemplateChipClick }: Props) {
   const tooltip = tip ?? (() => '')
   const [copiedIdx, setCopiedIdx] = useState<number | null>(null)
 
@@ -88,6 +90,7 @@ export function Dnd4eCreatureViewer({ creature, tooltip: tip, compendiumId: comp
   const effectiveImageId = creature.imageId ?? ann?.imageId
   const effectiveTokenImageId = creature.tokenImageId ?? ann?.tokenImageId
   const effectiveTokenCrop = creature.tokenCrop ?? ann?.tokenCrop
+  const effectiveFacing = creature.facing ?? ann?.facing
   const imageUrl = useImage(effectiveImageId)
   const showImageEditor = !!onImageChange
   const level = (sb.level as number) ?? 1
@@ -338,7 +341,7 @@ export function Dnd4eCreatureViewer({ creature, tooltip: tip, compendiumId: comp
         }}>
           <CreatureImageEditor imageId={effectiveImageId} tokenImageId={effectiveTokenImageId}
             tokenCrop={effectiveTokenCrop}
-            onImageChange={onImageChange!} onTokenChange={onTokenChange} />
+            onImageChange={onImageChange!} onTokenChange={onTokenChange} facing={effectiveFacing} onFacingChange={onFacingChange} />
         </div>
       ) : imageUrl && (
         <div style={{

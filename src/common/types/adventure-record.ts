@@ -7,6 +7,8 @@ export interface RecordArt {
   tokenImageId?: string
   /** Last crop region used to make the token, so re-cropping starts there. */
   tokenCrop?: { x: number; y: number; size: number }
+  /** Which way the artwork faces (default right): the stage turns it toward the middle (@common/play-player). */
+  facing?: import('./scene').Facing
 }
 
 /**

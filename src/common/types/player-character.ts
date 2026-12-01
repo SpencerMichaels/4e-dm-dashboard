@@ -5,6 +5,8 @@ export interface PlayerCharacter {
   imageId?: string
   tokenImageId?: string
   tokenCrop?: { x: number; y: number; size: number }  // Last crop region used to generate the token
+  /** Which way the portrait faces (default right): the stage turns it toward the middle (@common/play-player). */
+  facing?: import('./scene').Facing
   color?: string                  // Characteristic chip color (CSS color string)
   active?: boolean                // Whether this PC counts toward the active party (default true)
   level?: number                  // The PC's level when no sheet is imported (a sheet's level wins; see pcLevel in src/common/rules/party.ts)

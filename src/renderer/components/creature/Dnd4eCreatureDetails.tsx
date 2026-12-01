@@ -561,6 +561,8 @@ export function Dnd4eCreatureDetails({ creature, onSave: save, config, compact, 
           tokenCrop={creature.tokenCrop}
           onImageChange={imageId => save({ ...creature, imageId })}
           onTokenChange={(tokenImageId, crop) => save({ ...creature, tokenImageId, tokenCrop: crop })}
+          facing={creature.facing}
+          onFacingChange={(facing: Creature['facing']) => save({ ...creature, facing })}
         />
       </div>}
 

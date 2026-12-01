@@ -45,7 +45,7 @@ function byRef<T extends { ref: string }>(list: T[], ref: string, name: (t: T) =
   return list.find(t => t.ref === ref) ?? list.find(t => name(t) === ref)
 }
 
-type RowBase = { monster: Monster; entityId?: string; imageId?: string; tokenImageId?: string; npcId?: string; npcName?: string; knownAs?: string; nameRevealed?: boolean }
+type RowBase = { monster: Monster; entityId?: string; imageId?: string; tokenImageId?: string; facing?: import('@common/types').Facing; npcId?: string; npcName?: string; knownAs?: string; nameRevealed?: boolean }
 
 /**
  * The row's creature before adjustments, with the images combat shows for it. A row naming an NPC is its creature (linked
@@ -60,12 +60,12 @@ function rowBase(ec: EncounterCreature, s: EncounterSources): RowBase | null {
   }
   if (ec.creatureId || ec.libraryId) {
     const r = ec.creatureId ? s.creatures.find(x => x.id === ec.creatureId) : s.library?.creatures.find(x => x.id === ec.libraryId)
-    return r ? { monster: structuredClone(r.content), entityId: r.id, imageId: r.art?.imageId, tokenImageId: r.art?.tokenImageId } : null
+    return r ? { monster: structuredClone(r.content), entityId: r.id, imageId: r.art?.imageId, tokenImageId: r.art?.tokenImageId, facing: r.art?.facing } : null
   }
   if (!ec.compendiumId) return null
   const monster = s.published(ec.compendiumId)
   const ann = s.annotations[ec.compendiumId]
-  return monster ? { monster, entityId: ec.compendiumId, imageId: ann?.imageId, tokenImageId: ann?.tokenImageId } : null
+  return monster ? { monster, entityId: ec.compendiumId, imageId: ann?.imageId, tokenImageId: ann?.tokenImageId, facing: ann?.facing } : null
 }
 
 export type RowTheme = { name: string; attackPower: string; utilityPower: string; skillChoice?: number } | null

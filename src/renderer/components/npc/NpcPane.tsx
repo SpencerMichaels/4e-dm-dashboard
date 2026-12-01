@@ -82,7 +82,8 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
       <div className="npc-pane-top">
         <div className="npc-pane-images">
           <CreatureImageEditor imageId={npc.imageId} tokenImageId={npc.tokenImageId} tokenCrop={npc.tokenCrop}
-            onImageChange={imageId => save({ imageId })} onTokenChange={(tokenImageId, tokenCrop) => save({ tokenImageId, tokenCrop })} />
+            onImageChange={imageId => save({ imageId })} onTokenChange={(tokenImageId, tokenCrop) => save({ tokenImageId, tokenCrop })}
+            facing={npc.facing} onFacingChange={facing => save({ facing })} />
         </div>
         <div className="npc-pane-facts">
           <div className="npc-pane-fact">

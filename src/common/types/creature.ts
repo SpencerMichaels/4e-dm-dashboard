@@ -9,6 +9,8 @@ export interface Creature {
   imageId?: string              // Full-body artwork
   tokenImageId?: string         // Circular token (optional override — defaults to cropped imageId)
   tokenCrop?: { x: number; y: number; size: number }  // Last crop region used to generate the token (so re-crop starts from previous position)
+  /** Which way the artwork faces (default right): the stage turns it toward the middle (@common/play-player). */
+  facing?: import('./scene').Facing
   statBlock: Record<string, unknown>  // Schema-driven by system plugin
   createdAt: string
   updatedAt: string

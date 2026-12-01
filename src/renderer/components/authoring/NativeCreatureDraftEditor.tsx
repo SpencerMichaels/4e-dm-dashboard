@@ -26,9 +26,9 @@ export function NativeCreatureDraftEditor({ draft, status, apply, art, onArtChan
   // Artwork goes to the entry; everything else into the draft.
   const view: Creature = onArtChange ? { ...creature, ...art } : creature
   const save = (next: Creature) => {
-    if (onArtChange && (next.imageId !== view.imageId || next.tokenImageId !== view.tokenImageId || next.tokenCrop !== view.tokenCrop))
-      onArtChange({ imageId: next.imageId, tokenImageId: next.tokenImageId, tokenCrop: next.tokenCrop })
-    edit({ ...next, imageId: creature.imageId, tokenImageId: creature.tokenImageId, tokenCrop: creature.tokenCrop })
+    if (onArtChange && (next.imageId !== view.imageId || next.tokenImageId !== view.tokenImageId || next.tokenCrop !== view.tokenCrop || next.facing !== view.facing))
+      onArtChange({ imageId: next.imageId, tokenImageId: next.tokenImageId, tokenCrop: next.tokenCrop, facing: next.facing })
+    edit({ ...next, imageId: creature.imageId, tokenImageId: creature.tokenImageId, tokenCrop: creature.tokenCrop, facing: creature.facing })
   }
   return <>
     {notice}

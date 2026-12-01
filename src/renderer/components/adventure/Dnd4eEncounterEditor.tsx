@@ -934,6 +934,12 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
                       await window.api.annotation.save(entityKey, { ...(annotations[entityKey] ?? {}), tokenImageId, tokenCrop: crop })
                     } : undefined
                 }
+                onFacingChange={isCustom
+                  ? async (facing) => { await saveCreatureArt(targetEc!.creatureId!, { facing }) }
+                  : entityKey ? async (facing) => {
+                      await window.api.annotation.save(entityKey, { ...(annotations[entityKey] ?? {}), facing })
+                    } : undefined
+                }
               />
             }
           }
@@ -965,6 +971,15 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
                   : previewId ? async (tokenImageId, crop) => {
                       const existing = annotations[previewId] ?? {}
                       await window.api.annotation.save(previewId, { ...existing, tokenImageId, tokenCrop: crop })
+                    } : undefined
+                }
+                onFacingChange={previewIsCustom
+                  ? async (facing) => {
+                      setPreviewCreature({ ...previewCreature, facing })
+                      await saveCreatureArt(previewId!, { facing })
+                    }
+                  : previewId ? async (facing) => {
+                      await window.api.annotation.save(previewId, { ...(annotations[previewId] ?? {}), facing })
                     } : undefined
                 }
               />

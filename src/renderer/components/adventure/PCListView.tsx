@@ -255,6 +255,8 @@ function PcDetail({ pc, onImport, onDelete }: { pc: PlayerCharacter; onImport: (
             tokenCrop={pc.tokenCrop}
             onImageChange={(imageId) => update({ imageId })}
             onTokenChange={(tokenImageId, crop) => update({ tokenImageId, tokenCrop: crop })}
+            facing={pc.facing}
+            onFacingChange={facing => update({ facing })}
           />
         </div>
         <div className="pc-sheet" style={{ flex: '1 1 220px', minWidth: 0 }}>
