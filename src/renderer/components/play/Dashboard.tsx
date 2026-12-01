@@ -19,7 +19,7 @@ import { combatTitleText, useCombatTitle } from '../combat/combat-title'
 import { PcChip } from '../adventure/location-pin'
 import { Icon } from '../shared/Icon'
 import { tabName } from '@common/play'
-import type { StageWho } from '@common/play-player'
+import { sideOf, type StageSide, type StageWho } from '@common/play-player'
 import { CastPanel, EventsPanel, NearbyPanel, NotesPanel, PlacePanel, PlayerPanel, handledHere } from './panels'
 import '../creature/statblock.css'
 import '../adventure/location-map.css'
@@ -125,7 +125,7 @@ async function undoLast() {
     const n = s.npcs.find(x => x.id === entry.npcId)
     if (n) await window.api.entity.save('npc', { ...n, nameRevealed: entry.was || undefined, updatedAt: at })
   } else if (s.adventure?.play?.tabs.some(t => t.id === entry.tabId)) {
-    await window.api.play.player({ kind: 'set-stage', stage: entry.stage, speaking: entry.speaking }, entry.tabId)
+    await window.api.play.player({ kind: 'set-stage', stage: entry.stage, speaking: entry.speaking, sides: entry.sides }, entry.tabId)
   } else undid(`stage:${entry.tabId}`)
 }
 
@@ -133,8 +133,9 @@ async function undoLast() {
 const undoing: string[] = []
 const undid = (key: string) => { const i = undoing.indexOf(key); if (i < 0) return false; undoing.splice(i, 1); return true }
 
-type Seen = { id: string | null; done: Map<string, boolean>; revealed: Map<string, boolean>; stages: Map<string, { stage: StageWho[]; speaking?: StageWho }> }
-const stageText = (x: { stage: StageWho[]; speaking?: StageWho } | undefined) => JSON.stringify([x?.stage ?? [], x?.speaking ?? null])
+type StageNow = { stage: StageWho[]; speaking?: StageWho; sides?: Record<StageWho, StageSide> }
+type Seen = { id: string | null; done: Map<string, boolean>; revealed: Map<string, boolean>; stages: Map<string, StageNow> }
+const stageText = (x: StageNow | undefined) => JSON.stringify([x?.stage ?? [], x?.speaking ?? null, (x?.stage ?? []).map(w => sideOf(x, w))])
 
 /**
  * Records, while Home shows, each event's Done toggled, each NPC's name revealed or hidden (in a row, a pane in Notes or
@@ -148,7 +149,7 @@ function useHomeUndo() {
       const s = useAdventureStore.getState()
       return {
         id: s.adventureId, done: new Map(s.events.map(e => [e.id, !!e.done])), revealed: new Map(s.npcs.map(n => [n.id, !!n.nameRevealed])),
-        stages: new Map((s.adventure?.play?.tabs ?? []).map(t => [t.id, { stage: t.player?.stage ?? [], speaking: t.player?.speaking }])),
+        stages: new Map((s.adventure?.play?.tabs ?? []).map(t => [t.id, { stage: t.player?.stage ?? [], speaking: t.player?.speaking, sides: t.player?.sides }])),
       }
     }
     seen.current = snapshot()
@@ -162,7 +163,7 @@ function useHomeUndo() {
       for (const [id, revealed] of now.revealed) if (before.revealed.has(id) && before.revealed.get(id) !== revealed && !undid(`reveal:${id}`)) play.pushUndo({ kind: 'reveal', npcId: id, was: !revealed })
       for (const [id, stage] of now.stages) {
         const was = before.stages.get(id)
-        if (was && stageText(was) !== stageText(stage) && !undid(`stage:${id}`)) play.pushUndo({ kind: 'stage', tabId: id, stage: was.stage, ...(was.speaking ? { speaking: was.speaking } : {}) })
+        if (was && stageText(was) !== stageText(stage) && !undid(`stage:${id}`)) play.pushUndo({ kind: 'stage', tabId: id, stage: was.stage, ...(was.speaking ? { speaking: was.speaking } : {}), ...(was.sides ? { sides: was.sides } : {}) })
       }
     })
   }, [adventureId])

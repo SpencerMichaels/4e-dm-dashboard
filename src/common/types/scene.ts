@@ -27,8 +27,10 @@ export interface PlayerInsert {
   /** The name players know. */
   name: string
   imageId?: string
-  /** Which way its art faces as drawn (default right); the stage turns it toward the middle. */
+  /** Which way its art faces as drawn (default right); the stage mirrors it to face the way it stands or walks. */
   facing?: Facing
+  /** The side of the stage it stands on (default right). */
+  side?: 'left' | 'right'
   /** It is speaking: it comes forward, the others dim. */
   speaking?: boolean
 }

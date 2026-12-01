@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { useMemo } from 'react'
 import type { PlayTabRecord } from '@common/play'
-import type { StageWho, TabPlayer } from '@common/play-player'
+import type { StageSide, StageWho, TabPlayer } from '@common/play-player'
 import { useAdventureStore } from './adventure-store'
 
 /** The dashboard's panels (each can pop out), and its two pop-outs of their own (the map and the Party panel). */
@@ -25,8 +25,8 @@ export interface TabView {
 
 /** What Ctrl+Z on Home puts back: a Done toggle, a reveal or a stage change made there. */
 export type UndoEntry = { kind: 'done'; eventId: string; was: boolean } | { kind: 'reveal'; npcId: string; was: boolean }
-  /** A tab's stage as it was (who, in order, and who was speaking). */
-  | { kind: 'stage'; tabId: string; stage: StageWho[]; speaking?: StageWho }
+  /** A tab's stage as it was (who, in order, their sides, and who was speaking). */
+  | { kind: 'stage'; tabId: string; stage: StageWho[]; speaking?: StageWho; sides?: Record<StageWho, StageSide> }
 
 /**
  * The play dashboard's state in the DM window (components/play/): the tabs derived from where the PCs are
@@ -135,8 +135,8 @@ export function useTabPlayer(tabId: string | undefined): TabPlayer | undefined {
   return useAdventureStore(s => tabId ? s.adventure?.play?.tabs.find(t => t.id === tabId)?.player : undefined)
 }
 
-/** A tab's stage: who is on it, in order, and who is speaking. */
-export function useStage(tabId: string | undefined): { stage: StageWho[]; speaking?: StageWho } {
+/** A tab's stage: who is on it, in order (left to right), the side each stands on, and who is speaking. */
+export function useStage(tabId: string | undefined): { stage: StageWho[]; sides?: Record<StageWho, StageSide>; speaking?: StageWho } {
   const player = useTabPlayer(tabId)
-  return useMemo(() => ({ stage: player?.stage ?? [], speaking: player?.speaking }), [player?.stage, player?.speaking])
+  return useMemo(() => ({ stage: player?.stage ?? [], sides: player?.sides, speaking: player?.speaking }), [player?.stage, player?.sides, player?.speaking])
 }

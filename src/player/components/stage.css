@@ -6,17 +6,25 @@
   transition: left 0.35s ease, transform 0.25s ease, filter 0.25s ease; }
 .stage-art { flex: 1 1 auto; min-height: 0; width: 100%; object-fit: contain; object-position: 50% 100%; display: block;
   filter: drop-shadow(0 4px 18px var(--player-text-shadow)); }
+/* Facing the other way from its art (Stage.tsx, insertFacing): mirrored. */
+.stage-insert[data-flipped] .stage-art { transform: scaleX(-1); }
+/* A turn: through edge-on, Paper Mario style, with a slight squash (two names, so the next turn plays again). */
+.stage-insert.turned-0 .stage-art { animation: stage-turn-0 0.2s ease-in-out; }
+.stage-insert.turned-1 .stage-art { animation: stage-turn-1 0.2s ease-in-out; }
+@keyframes stage-turn-0 { from { transform: scale(var(--turn-from), 1); } 50% { transform: scale(0, 0.96); } to { transform: scale(var(--turn-to), 1); } }
+@keyframes stage-turn-1 { from { transform: scale(var(--turn-from), 1); } 50% { transform: scale(0, 0.96); } to { transform: scale(var(--turn-to), 1); } }
 .stage-art-none { flex: 1 1 auto; }
 .stage-plate { flex-shrink: 0; margin-top: -0.2em; max-width: 140%; padding: 0.05em 0.6em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font: 600 clamp(14px, 1.5vw, 30px) / 1.35 var(--font-display); color: #f3ead6; background: rgb(20 16 10 / 82%); border: 1px solid #a8977a; border-radius: 2px; }
 /* The speaker comes forward a little; the others dim. */
 .stage-insert.speaking { transform: translateX(-50%) scale(1.07); }
 .stage.has-speaker .stage-insert:not(.speaking) { filter: brightness(0.5) saturate(0.6); }
-/* In from the nearer edge, out to it. */
+/* In by the edge behind it, out by the nearer one: after turning to face it, when it does (TURN_MS, SLIDE_MS in Stage.tsx). */
 .stage-insert.entering { animation: stage-in 0.45s ease-out; }
-.stage-insert.leaving { animation: stage-out 0.45s ease-in forwards; }
+.stage-insert.leaving { animation: stage-out 0.45s ease-in both; }
+.stage-insert.leaving.turning { animation-delay: 0.2s; }
 @keyframes stage-in { from { translate: var(--from) 0; } }
 @keyframes stage-out { to { translate: var(--from) 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .stage-insert, .stage-insert.entering, .stage-insert.leaving { animation: none; transition: none; }
+  .stage-insert, .stage-insert.entering, .stage-insert.leaving, .stage-insert .stage-art { animation: none !important; transition: none; }
 }

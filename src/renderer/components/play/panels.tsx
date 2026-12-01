@@ -9,7 +9,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { Encounter, Location, StoryEvent } from '@common/types'
 import { groupHistory, mapHolder, NEARBY_GROUPS, tabCast, tabEvents, tabName, tabNearby, type CastRow, type NearbyKind, type PlayTabRecord } from '@common/play'
-import { INSERT_HEIGHT, INSERT_WIDTH, playerShows, stageLayout } from '@common/play-player'
+import { INSERT_HEIGHT, INSERT_WIDTH, playerShows, sideOf, stageLayout, type StageSide } from '@common/play-player'
 import { hiddenAs } from '@common/known-as'
 import { placeKey, placeLabel } from '@common/location-map'
 import { eventLabel } from '@common/story-events'
@@ -464,8 +464,15 @@ export function NearbyPanel({ tab }: { tab: PlayTabRecord }) {
 /** A Cast row's key, also who it is on the stage (@common/play-player `StageWho`). */
 const castKey = (r: CastRow) => r.kind === 'creature' ? `creature:${r.encounterId}:${r.index}` : `${r.kind}:${r.id}`
 
-/** Puts someone on the tab's stage, or takes them off. */
+/** Puts someone on the tab's stage (on the side with fewer people), or takes them off. */
 const toggleStage = (tabId: string, who: string) => void window.api.play.player({ kind: 'stage', who }, tabId)
+
+/** A Cast row's menu: the side of the stage it stands on (moving it there from the other), or off it. */
+const stageMenu = (tabId: string, who: string, side: StageSide | undefined): MenuItem[] => [
+  { label: 'Stage left', checked: side === 'left', title: 'On the left side of the stage, facing right', onSelect: () => void window.api.play.player({ kind: 'stage', who, side: 'left' }, tabId) },
+  { label: 'Stage right', checked: side === 'right', title: 'On the right side of the stage, facing left', onSelect: () => void window.api.play.player({ kind: 'stage', who, side: 'right' }, tabId) },
+  ...(side ? [{ label: 'Off stage', icon: 'x', hint: 'Shift+click', separated: true, onSelect: () => void window.api.play.player({ kind: 'unstage', who }, tabId) }] : []),
+]
 
 /** A row's token, with its stage slot as a badge at its bottom left while it is on stage. */
 function StageToken({ slot, children }: { slot: number; children: React.ReactNode }) {
@@ -499,7 +506,8 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
   const npcs = useAdventureStore(s => s.npcs)
   const pcs = useAdventureStore(s => s.playerCharacters)
   const encounters = useAdventureStore(s => s.encounters)
-  const { stage, speaking } = useStage(tab.id)
+  const { stage, speaking, sides } = useStage(tab.id)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   const box = useRef<HTMLDivElement>(null)
   useScrollToSelected(box, view.cast)
   const fights = facts?.fights ?? []
@@ -538,6 +546,7 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
           onMouseDown: (e: React.MouseEvent) => { if (e.shiftKey) e.preventDefault() },
           onClick: (e: React.MouseEvent) => { select(key); if (e.shiftKey) toggleStage(tab.id, key) },
           onDoubleClick: (e: React.MouseEvent) => { if (!e.shiftKey) open(key) },
+          onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); select(key); setMenu({ x: e.clientX, y: e.clientY, items: stageMenu(tab.id, key, slot >= 0 ? sideOf({ sides }, key) : undefined) }) },
         }
         const speak = <SpeakCell tabId={tab.id} who={key} slot={slot} speaking={speaking === key} />
         if (r.kind === 'npc') {
@@ -582,6 +591,7 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
         {band('creature', 'Creatures')}
         {band('pc', 'PCs')}
       </div>
+      {menu && <Menu x={menu.x} y={menu.y} label="Stage" items={menu.items} onClose={() => setMenu(null)} />}
     </Panel>
   )
 }
@@ -685,7 +695,7 @@ export function PlayerPanel({ tab }: { tab: PlayTabRecord }) {
         <div className="play-thumb-frame" style={{ aspectRatio: String(aspect), ...(wide ? { width: '100%' } : { height: '100%' }) }}>
           {shot ? <img src={shot} alt="The Player window" onLoad={e => { const i = e.currentTarget; if (i.naturalWidth && i.naturalHeight) setAspect(i.naturalWidth / i.naturalHeight) }} />
             : <span className="play-thumb-none">{shot === null ? 'Closed' : ''}</span>}
-          <StagePreview tabId={tab.id} stage={stage} speaking={player?.speaking} />
+          <StagePreview tabId={tab.id} stage={stage} sides={player?.sides} speaking={player?.speaking} />
         </div>
       </div>
       <div className="play-stage-foot">
@@ -714,18 +724,24 @@ function useStageNames() {
 
 /**
  * The stage over the thumbnail: a box where each insert stands, its slot number at its foot; drag one sideways to
- * reorder (an accent line marks where it goes; Esc cancels).
+ * reorder (an accent line marks where it goes; Esc cancels), across the middle to move it to the other side.
  */
-function StagePreview({ tabId, stage, speaking }: { tabId: string; stage: string[]; speaking?: string }) {
+function StagePreview({ tabId, stage, sides: sideMap, speaking }: { tabId: string; stage: string[]; sides?: Record<string, StageSide>; speaking?: string }) {
   const box = useRef<HTMLDivElement>(null)
   const nameOf = useStageNames()
   const [drag, setDrag] = useState<{ who: string; x0: number; at: number; moved: boolean } | null>(null)
   const dragRef = useRef(drag)
   dragRef.current = drag
-  const lay = stageLayout(stage.length, speaking ? stage.indexOf(speaking) : undefined)
-  // Where a dragged insert would go: its index among the others, by where their centres are.
-  const others = (who: string) => stageLayout(stage.length).filter((_, j) => stage[j] !== who).map(p => p.x)
+  const sides = stage.map(w => sideOf({ sides: sideMap }, w))
+  const lay = stageLayout(sides, speaking ? stage.indexOf(speaking) : undefined)
+  // Where a dragged insert would go: its index among the others, by where their centres are; dropped across the middle
+  // from where it stands, onto the side of the half it lands in.
+  const others = (who: string) => lay.filter((_, j) => stage[j] !== who).map(p => p.x)
   const slotAt = (fraction: number, who: string) => others(who).filter(x => x < fraction).length
+  const sideAt = (fraction: number, who: string): StageSide => {
+    const i = stage.indexOf(who)
+    return (lay[i].x < 0.5) !== (fraction < 0.5) ? (fraction < 0.5 ? 'left' : 'right') : sides[i]
+  }
   useEffect(() => {
     if (!drag) return
     const win = box.current?.ownerDocument.defaultView ?? window
@@ -735,15 +751,16 @@ function StagePreview({ tabId, stage, speaking }: { tabId: string; stage: string
       const d = dragRef.current
       setDrag(null)
       if (!d?.moved && Math.abs(e.clientX - (d?.x0 ?? e.clientX)) <= 3) return
-      const to = slotAt(fraction(e.clientX), d!.who)
-      if (to !== stage.indexOf(d!.who)) void window.api.play.player({ kind: 'move-insert', who: d!.who, to }, tabId)
+      const at = fraction(e.clientX)
+      const to = slotAt(at, d!.who), side = sideAt(at, d!.who)
+      if (to !== stage.indexOf(d!.who) || side !== sides[stage.indexOf(d!.who)]) void window.api.play.player({ kind: 'move-insert', who: d!.who, to, side }, tabId)
     }
     const key = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); e.preventDefault(); setDrag(null) } }
     win.addEventListener('pointermove', move)
     win.addEventListener('pointerup', up)
     win.addEventListener('keydown', key, true)
     return () => { win.removeEventListener('pointermove', move); win.removeEventListener('pointerup', up); win.removeEventListener('keydown', key, true) }
-  }, [drag?.who, stage.join()])
+  }, [drag?.who, stage.join(), sides.join()])
   // The drop line: between the two others the dragged one would go between.
   let line: number | undefined
   if (drag?.moved) {
@@ -754,8 +771,8 @@ function StagePreview({ tabId, stage, speaking }: { tabId: string; stage: string
   return (
     <div ref={box} className="play-stage-preview">
       {stage.map((who, i) => (
-        <div key={who} className={`play-insert${who === speaking ? ' speaking' : ''}${drag?.who === who && drag.moved ? ' dragging' : ''}`} data-who={who} data-slot={i + 1}
-          title={`${i + 1}. ${nameOf(who)}${who === speaking ? ' (speaking)' : ''}: drag to reorder; ${i + 1} speaks, Shift+${i + 1} takes off`}
+        <div key={who} className={`play-insert${who === speaking ? ' speaking' : ''}${drag?.who === who && drag.moved ? ' dragging' : ''}`} data-who={who} data-slot={i + 1} data-side={sides[i]}
+          title={`${i + 1}. ${nameOf(who)}${who === speaking ? ' (speaking)' : ''}, stage ${sides[i]}: drag to reorder, across the middle to the other side; ${i + 1} speaks, Shift+${i + 1} takes off`}
           style={{ left: `${(lay[i].x - INSERT_WIDTH / 2) * 100}%`, width: `${INSERT_WIDTH * 100}%`, height: `${INSERT_HEIGHT * 100}%`, zIndex: lay[i].z }}
           onPointerDown={e => { if (e.button !== 0) return; e.preventDefault(); const r = box.current!.getBoundingClientRect(); setDrag({ who, x0: e.clientX, at: (e.clientX - r.left) / r.width, moved: false }) }}>
           <span className="play-slot-no">{i + 1}</span>

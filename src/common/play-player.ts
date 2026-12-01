@@ -3,9 +3,10 @@
 // the focused tab's. Main is the source of truth: it keeps which tab has focus (session state, sent by the DM window),
 // applies the DM's actions to that tab's state (Show on Player window, Show map, the stage) and builds the `SceneState`
 // players get from it (`sceneOfTab`). Revealed pins and rooms are the places' own, so they are shared by every tab.
-// The stage (theater inserts): full-body portraits along the bottom of the Player window, any number (past about four
-// they overlap like a fanned deck), one maybe speaking, each turned toward the middle (`stageLayout`). Pure, shared by
-// main and both renderers.
+// The stage (theater inserts): full-body portraits along the bottom of the Player window, any number, one maybe
+// speaking, on two sides (two groups facing each other across an open middle; one side alone spreads over the whole
+// stage, facing the middle: `stageLayout`), each entering already facing the way it walks and turning (`insertFacing`)
+// only when its resting way changes. Pure, shared by main and both renderers.
 
 import type { Facing, Location, Npc, PlayerCharacter, PlayerInsert, SceneState } from './types'
 import { mapHolder, type PlayTabRecord } from './play'
@@ -34,13 +35,18 @@ export interface TabPlayer {
   show?: string
   /** Older files: the place whose map was shown, read as `view` "map" with `at`. */
   map?: string
-  /** Who is on stage, in order (left to right). */
+  /** Who is on stage, in order (left to right: the left side's, from its edge inward, then the right side's). */
   stage?: StageWho[]
+  /** The side each of them stands on, kept only for the left (missing, as in older files: the right). */
+  sides?: Record<StageWho, StageSide>
   /** Who of them is speaking. */
   speaking?: StageWho
 }
 
 export type PlayerView = 'banner' | 'map'
+
+/** A side of the stage: its group stands from that edge inward, facing the other side. */
+export type StageSide = 'left' | 'right'
 
 /** A state in the current shape (an older file's `show` and `map` read as `view` and `at`). */
 function current(state: TabPlayer | undefined): TabPlayer {
@@ -86,16 +92,29 @@ export type PlayerAction =
   | { kind: 'show'; locationId: string }
   /** The map that shows this place (its own, else the closest up): the group's own place follows the group. */
   | { kind: 'map'; locationId: string }
-  /** On stage (at the end), or off it when there. */
-  | { kind: 'stage'; who: StageWho }
+  /**
+   * With a `side`: on stage there, at that side's edge (moved there from the other side; already there, nothing). Without:
+   * on stage on the side with fewer people (a tie: the right), or off it when there.
+   */
+  | { kind: 'stage'; who: StageWho; side?: StageSide }
   | { kind: 'unstage'; who: StageWho }
   /** That one speaks; again (or null): nobody speaks. */
   | { kind: 'speak'; who: StageWho | null }
   | { kind: 'clear-stage' }
-  /** Moves an insert to index `to` (in the stage without it). */
-  | { kind: 'move-insert'; who: StageWho; to: number }
+  /** Moves an insert to index `to` (in the stage without it), onto `side` when given. */
+  | { kind: 'move-insert'; who: StageWho; to: number; side?: StageSide }
   /** The stage as it was (Ctrl+Z on Home). */
-  | { kind: 'set-stage'; stage: StageWho[]; speaking?: StageWho }
+  | { kind: 'set-stage'; stage: StageWho[]; speaking?: StageWho; sides?: Record<StageWho, StageSide> }
+
+/** The side someone on stage stands on (older files: the right). */
+export const sideOf = (state: Pick<TabPlayer, 'sides'> | undefined, who: StageWho): StageSide => state?.sides?.[who] ?? 'right'
+
+/** The side someone put on stage without one goes to: the one with fewer people, the right on a tie. */
+export function autoSide(state: Pick<TabPlayer, 'stage' | 'sides'> | undefined): StageSide {
+  const stage = state?.stage ?? []
+  const left = stage.filter(w => sideOf(state, w) === 'left').length
+  return left < stage.length - left ? 'left' : 'right'
+}
 
 /**
  * A tab's state after an action (undefined when nothing is left in it). `placeId` is where the tab's group is: showing
@@ -104,6 +123,9 @@ export type PlayerAction =
 export function applyPlayerAction(state: TabPlayer | undefined, action: PlayerAction, placeId?: string): TabPlayer | undefined {
   const s: TabPlayer = { ...current(state), stage: [...state?.stage ?? []] }
   const stage = s.stage!
+  const sides: Record<StageWho, StageSide> = Object.fromEntries(stage.map(w => [w, sideOf(state, w)]))
+  // On a side at its edge: the left's first, the right's last.
+  const enter = (who: StageWho, side: StageSide) => { sides[who] = side; if (side === 'left') stage.unshift(who); else stage.push(who) }
   switch (action.kind) {
     // The stage stays: it stands over either.
     case 'show': case 'map':
@@ -112,7 +134,9 @@ export function applyPlayerAction(state: TabPlayer | undefined, action: PlayerAc
       break
     case 'stage': {
       const i = stage.indexOf(action.who)
-      if (i >= 0) stage.splice(i, 1); else stage.push(action.who)
+      if (i >= 0 && !action.side) stage.splice(i, 1)
+      else if (i < 0) enter(action.who, action.side ?? autoSide({ stage, sides }))
+      else if (sides[action.who] !== action.side) { stage.splice(i, 1); enter(action.who, action.side!) }
       break
     }
     case 'unstage': { const i = stage.indexOf(action.who); if (i >= 0) stage.splice(i, 1); break }
@@ -123,16 +147,24 @@ export function applyPlayerAction(state: TabPlayer | undefined, action: PlayerAc
       if (i < 0) break
       stage.splice(i, 1)
       stage.splice(Math.max(0, Math.min(stage.length, action.to)), 0, action.who)
+      if (action.side) sides[action.who] = action.side
       break
     }
-    case 'set-stage': stage.splice(0, stage.length, ...action.stage); s.speaking = action.speaking; break
+    case 'set-stage':
+      stage.splice(0, stage.length, ...action.stage); s.speaking = action.speaking
+      for (const w of stage) sides[w] = action.sides?.[w] ?? 'right'
+      break
   }
   if (s.speaking && !stage.includes(s.speaking)) delete s.speaking
+  // Left to right: the left side's, then the right side's, each keeping its order.
+  stage.splice(0, stage.length, ...stage.filter(w => sides[w] === 'left'), ...stage.filter(w => sides[w] !== 'left'))
+  const lefts = stage.filter(w => sides[w] === 'left')
+  s.sides = lefts.length ? Object.fromEntries(lefts.map(w => [w, 'left' as const])) : undefined
   return tidy(s)
 }
 
 const tidy = (s: TabPlayer): TabPlayer | undefined => {
-  if (!s.stage?.length) delete s.stage
+  if (!s.stage?.length) { delete s.stage; delete s.sides }
   for (const k of Object.keys(s) as (keyof TabPlayer)[]) if (s[k] === undefined) delete s[k]
   return Object.keys(s).length ? s : undefined
 }
@@ -165,30 +197,87 @@ export function keepPlayerStates(incoming: readonly PlayTabRecord[], stored: rea
 /** An insert's box, as a fraction of the window's width (its height is `INSERT_HEIGHT` of the window's). */
 export const INSERT_WIDTH = 0.22
 export const INSERT_HEIGHT = 0.8
-/** Up to this many stand apart; more overlap, the span staying the same. */
+/** With one side alone: up to this many stand apart; more overlap, the span staying the same. */
 export const STAGE_APART = 4
 /** Centres one gap apart while they stand apart; the outermost centres of a crowded stage. */
 const GAP = 0.24
 const SPAN = GAP * (STAGE_APART - 1)
+/**
+ * With both sides: each side's centres lie between its edge's and its inner limit's (from the left edge; mirrored on
+ * the right): two stand apart, more overlap; the middle between the inner limits' boxes stays open.
+ */
+export const SIDE_EDGE = 0.13
+export const SIDE_INNER = 0.35
+/** With one side alone, someone facing away from the middle turns only once this far past it. */
+export const TURN_MARGIN = 0.1
+
+/** Where an insert stands at rest, and which way it faces there. */
+export interface StageSpot {
+  /** Its centre, 0-1 across the window. */
+  x: number
+  /** Its stacking order (the speaker over all). */
+  z: number
+  side: StageSide
+  /** The way it faces at rest: its side's way (toward the other side); with one side alone, toward the middle. */
+  facing: Facing
+  /** Both sides have people (each faces the other); else one side alone spreads over the whole stage. */
+  twoSided: boolean
+}
+
+/** The way a side faces: toward the other side. */
+export const sideFacing = (side: StageSide): Facing => side === 'left' ? 'right' : 'left'
 
 /**
- * Where each of `n` inserts stands: its centre (`x`, 0-1 across the window) and its stacking order (`z`: later ones over
- * earlier ones, the speaker over all). Up to `STAGE_APART` stand apart, centred; past that they overlap progressively
- * over the same span, like a fanned deck of cards, each still recognisable.
+ * Where each insert stands, given each one's side in stage order (left to right) and who is speaking. With both sides
+ * occupied, the left side's stand between its edge and its inner limit (one in the middle of that span, two at its
+ * ends, more spread over it like a fanned deck), the right side's mirrored, the inner ones over the outer ones; each
+ * faces its side's way, so the two groups face each other across the open middle. With one side alone, they spread over
+ * the whole stage: up to `STAGE_APART` apart, centred, more overlapping over the same span, later ones over earlier
+ * ones; each faces the middle (the one in the middle, its side's way).
  */
-export function stageLayout(n: number, speaking?: number): { x: number; z: number }[] {
-  const gap = n <= STAGE_APART ? GAP : SPAN / (n - 1)
-  return Array.from({ length: n }, (_, i) => ({ x: 0.5 + (i - (n - 1) / 2) * gap, z: i === speaking ? n + 1 : i + 1 }))
+export function stageLayout(sides: readonly StageSide[], speaking?: number): StageSpot[] {
+  const n = sides.length
+  const lefts = sides.filter(s => s === 'left').length
+  const twoSided = lefts > 0 && lefts < n
+  if (!twoSided) {
+    const gap = n <= STAGE_APART ? GAP : SPAN / (n - 1)
+    return sides.map((side, i) => {
+      const x = 0.5 + (i - (n - 1) / 2) * gap
+      const facing = Math.abs(x - 0.5) < 1e-6 ? sideFacing(side) : x < 0.5 ? 'right' : 'left'
+      return { x, z: i === speaking ? n + 1 : i + 1, side, facing, twoSided }
+    })
+  }
+  // From the edge inward, `k` on a side: the j-th from its edge.
+  const fromEdge = (j: number, k: number) => k === 1 ? (SIDE_EDGE + SIDE_INNER) / 2 : SIDE_EDGE + j * (SIDE_INNER - SIDE_EDGE) / (k - 1)
+  const rights = n - lefts
+  return sides.map((side, i) => {
+    const j = side === 'left' ? i : n - 1 - i
+    const k = side === 'left' ? lefts : rights
+    const d = fromEdge(j, k)
+    return { x: side === 'left' ? d : 1 - d, z: i === speaking ? n + 1 : j + 1, side, facing: sideFacing(side), twoSided }
+  })
 }
 
-/** Which way an insert at `x` faces: toward the middle (left of centre right, right of centre left), in the middle as drawn. */
-export function facingAt(x: number, art: Facing = 'right'): Facing {
-  if (Math.abs(x - 0.5) < 1e-6) return art
-  return x < 0.5 ? 'right' : 'left'
-}
+/** The edge an insert enters by: behind it, so it walks the way it faces. */
+export const entryEdge = (spot: Pick<StageSpot, 'facing'>): StageSide => spot.facing === 'right' ? 'left' : 'right'
 
-/** Whether an insert at `x` is drawn mirrored (its art faces away from the middle). */
-export const flippedAt = (x: number, art: Facing = 'right') => facingAt(x, art) !== art
+/** The edge an insert leaves by: the nearer one (in the middle: its side's). */
+export const exitEdge = (spot: Pick<StageSpot, 'x' | 'side'>): StageSide => Math.abs(spot.x - 0.5) < 1e-6 ? spot.side : spot.x < 0.5 ? 'left' : 'right'
+
+/**
+ * Which way an insert faces as it moves to `spot` (in stage order, it walks the way it faces): entering, its resting way
+ * from the start (it comes in by the edge behind it, `entryEdge`), so it never turns on arrival; shifting as others come
+ * and go (`kept`: the way it faced), its way until its resting way changes: with both sides, as soon as it does (it
+ * changed side, or the stage became two-sided); with one side alone, only once it stands more than `TURN_MARGIN` past
+ * the middle facing away from it; leaving, toward the edge it leaves by (`exitEdge`). With reduced motion nothing slides
+ * or turns: its resting way.
+ */
+export function insertFacing(phase: 'enter' | 'stay' | 'leave', spot: Omit<StageSpot, 'z'>, kept?: Facing, reducedMotion = false): Facing {
+  if (reducedMotion || phase === 'enter') return spot.facing
+  if (phase === 'leave') return exitEdge(spot)
+  if (!kept || kept === spot.facing || spot.twoSided) return spot.facing
+  return Math.abs(spot.x - 0.5) > TURN_MARGIN ? spot.facing : kept
+}
 
 /** What an insert shows, before its name is made player-safe. */
 export interface StageArt extends KnownAs {
@@ -204,8 +293,12 @@ export function insertKey(who: StageWho): string {
   return 'i' + (h >>> 0).toString(36)
 }
 
-/** The stage as players see it: each insert named as they know it (the known-as name until the reveal); unknown ones left out. */
-export function playerInserts(stage: readonly StageWho[], speaking: StageWho | undefined, artOf: (who: StageWho) => StageArt | undefined): PlayerInsert[] {
+/**
+ * The stage as players see it: each insert named as they know it (the known-as name until the reveal), with its side
+ * (`sides`, the right when missing); unknown ones left out.
+ */
+export function playerInserts(stage: readonly StageWho[], speaking: StageWho | undefined, artOf: (who: StageWho) => StageArt | undefined,
+  sides?: Record<StageWho, StageSide>): PlayerInsert[] {
   return stage.flatMap(who => {
     const art = artOf(who)
     if (!art) return []
@@ -214,6 +307,7 @@ export function playerInserts(stage: readonly StageWho[], speaking: StageWho | u
       ...(art.imageId ? { imageId: art.imageId } : {}),
       ...(art.facing === 'left' ? { facing: 'left' as const } : {}),
       ...(who === speaking ? { speaking: true } : {}),
+      ...(sideOf({ sides }, who) === 'left' ? { side: 'left' as const } : {}),
     }]
   })
 }
@@ -268,7 +362,7 @@ export function sceneOfTab(player: TabPlayer | undefined, world: SceneWorld, pla
     // A map whose places or blocks have areas shows only the revealed ones' squares (@common/location-areas).
     scene.map = withPlayerAreas(playerMap(world.locations, world.pcs, mapOf), placesIn(world.locations, mapOf.id), mapOf.mapImageId ? mapOf.mapGrid : undefined, mapOf.mapBlocks ?? [])
   }
-  const stage = player?.stage?.length ? playerInserts(player.stage, player.speaking, artIn(world)) : []
+  const stage = player?.stage?.length ? playerInserts(player.stage, player.speaking, artIn(world), player.sides) : []
   if (stage.length) scene.stage = stage
   return scene
 }

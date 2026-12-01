@@ -3,7 +3,8 @@
 // switches the Player window; saved with the tab, back after combat, gone with a closed tab), "Came from" moving them back and the tabs merging,
 // the events at a place (and inside it) listed and opened in Notes, Done and Ctrl+Z, an event pulled in from the quick
 // search, the cast's reveal toggle (and Ctrl+Z), theater inserts (Shift+click and Shift+Enter in Cast, 1-9 speaking,
-// Shift+digit and x, six overlapping and facing the middle, a known-as name plate then revealed, a drag reordering in the
+// Shift+digit and x, two sides facing each other (Stage left / right from a row's menu, a drag across the middle),
+// six fanning out per side, entering already facing the way they walk, turning to leave, a known-as name plate then revealed, a drag reordering in the
 // Player window panel, combat hiding the stage, Ctrl+Z), Start combat from a tab joining only its group with its place's banner
 // behind the fight, the tabs unchanged after it, the page never scrolling at 1366×768 (and 1920×1080, light and dark),
 // a panel popped out, the Party and Map windows, and the Player window following the group as it moves (The party is
@@ -288,33 +289,45 @@ app.whenReady().then(async () => {
     }
     const waitNode = async (fn, what) => { for (let i = 0; i < 60; i++) { if (await fn()) return; await sleep(100) } fail('Timed out waiting for ' + what + ': ' + JSON.stringify(await onStage())) }
     const shiftClick = sel => js(s => { const el = document.querySelector(s); el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, shiftKey: true })); el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true })) }, sel)
-    // Shift+click on Maud's row puts her on stage; her token gets slot 1, the row no tint.
+    // An insert's state on the Player window: entering, its slide's edge, its facing, its art's transform, turned (a flip class).
+    const insertState = name => pw.webContents.executeJavaScript(`(() => { const i = [...document.querySelectorAll('.stage-insert')].find(x => x.querySelector('.stage-plate')?.textContent === ${JSON.stringify(name)}); const img = i?.querySelector('img'); return i && img ? [i.classList.contains('entering'), i.style.getPropertyValue('--from'), i.dataset.side, i.dataset.facing, getComputedStyle(img).transform, /turn/.test(i.className)].join() : '' })()`)
+    const untilInsert = async name => { for (let i = 0; i < 60 && !(await insertState(name)); i++) await sleep(25); return insertState(name) }
+    const flips = () => pw.webContents.executeJavaScript(`[...document.querySelectorAll('.stage-insert')].filter(i => /turn/.test(i.className)).map(i => i.querySelector('.stage-plate').textContent).join('|')`)
+    // Shift+click on Maud's row puts her on stage (alone: the right side, in the middle); her token gets slot 1, the row no tint.
     await shiftClick('.play-cast-npc[data-row="npc:host"]')
+    // Mid-entry she already faces the way she walks in from the right: left, her art mirrored, no flip.
+    if (await untilInsert('Maud Callow') !== 'true,110vw,right,left,matrix(-1, 0, 0, 1, 0, 0),false') fail('Entering from the right, Maud does not already face left: ' + await insertState('Maud Callow'))
     await untilStage('Maud Callow', 'Shift+click')
     await until(() => document.querySelector('.play-cast-npc[data-row="npc:host"] .play-slot-no')?.textContent === '1', 'slot 1 on Maud\'s token')
-    // Shift+Enter on the selected row (j/k in Cast): the stranger, his name plate the known-as name.
+    // Shift+Enter on the selected row (j/k in Cast): the stranger, on the side with fewer people (the left), his name
+    // plate the known-as name; he walks in from the left facing right, as drawn.
     await js(() => document.querySelector('.play-cast-npc[data-row="npc:spy"]').click())
     await keyOn('.play-cast .play-panel-body', 'Enter', { shiftKey: true })
-    await untilStage('Maud Callow|the hooded stranger', 'Shift+Enter')
+    if (await untilInsert('the hooded stranger') !== 'true,-110vw,left,right,none,false') fail('Entering from the left, he does not already face right: ' + await insertState('the hooded stranger'))
+    await untilStage('the hooded stranger|Maud Callow', 'Shift+Enter')
     // No row tint: Maud's row (on stage) has the background Brannoc's (off stage, the same stripe) has.
     const bg = sel => js(s => getComputedStyle(document.querySelector(s)).backgroundColor, sel)
     if (await bg('.play-cast-npc[data-row="npc:host"]') !== await bg('.play-cast-pc[data-row="pc:brannoc"]')) fail('A row on stage is tinted')
     if (await pw.webContents.executeJavaScript('document.documentElement.outerHTML.includes("Sefton")')) fail('The real name reached the Player window before the reveal')
-    // The speaking toggle sits in a fixed column: at the same x on every row on stage.
-    // A creature with art, then the three PCs: six on stage.
-    await shiftClick('.play-cast-creature')
-    for (const id of ['brannoc', 'ilsa', 'vela']) await shiftClick(`.play-cast-pc[data-row="pc:${id}"]`)
-    await untilStage('Maud Callow|the hooded stranger|Gutter Knifer|Brannoc|Ilsa|Vela', 'six on stage')
-    if (await stageOf() !== JSON.stringify(['npc:host', 'npc:spy', 'creature:ambush-fight:0', 'pc:brannoc', 'pc:ilsa', 'pc:vela'])) fail('The tab\'s stage is not saved with it: ' + await stageOf())
+    // A creature with art, then the three PCs, each on the side with fewer people (a tie: the right), at its edge: six.
+    const six = 'Vela|Brannoc|the hooded stranger|Maud Callow|Gutter Knifer|Ilsa'
+    for (const [sel, now] of [['.play-cast-creature', 'the hooded stranger|Maud Callow|Gutter Knifer'], ['.play-cast-pc[data-row="pc:brannoc"]', 'Brannoc|the hooded stranger|Maud Callow|Gutter Knifer'],
+      ['.play-cast-pc[data-row="pc:ilsa"]', 'Brannoc|the hooded stranger|Maud Callow|Gutter Knifer|Ilsa'], ['.play-cast-pc[data-row="pc:vela"]', six]]) {
+      await shiftClick(sel)
+      await untilStage(now, sel + ' on stage')
+    }
+    if (await stageOf() !== JSON.stringify(['pc:vela', 'pc:brannoc', 'npc:spy', 'npc:host', 'creature:ambush-fight:0', 'pc:ilsa'])) fail('The tab\'s stage is not saved with it: ' + await stageOf())
     if (await js(() => new Set([...document.querySelectorAll('.play-cast-row .play-speak')].map(b => Math.round(b.getBoundingClientRect().left))).size) !== 1) fail('The speaking toggles are not in one column')
     if (await js(() => document.querySelectorAll('.play-cast-row .play-speak').length) !== 6) fail('Not every row on stage has its speaking toggle')
-    // The fifth and sixth overlap like a fanned deck (every neighbour does with six), the later one over the earlier.
+    // Three a side: each side fans out (neighbours overlap, the inner one over the outer), the middle stays open.
     await sleep(800)
     const boxes = await pw.webContents.executeJavaScript(`JSON.stringify([...document.querySelectorAll('.stage-insert:not(.leaving)')].map(i => { const r = i.getBoundingClientRect(); return [r.left, r.right, +i.style.zIndex] }))`).then(JSON.parse)
-    if (!(boxes[5][0] < boxes[4][1] && boxes[4][0] < boxes[3][1] && boxes[5][2] > boxes[4][2])) fail('The fifth and sixth don\'t overlap like a fanned deck: ' + JSON.stringify(boxes))
-    // Each faces the middle: left of centre faces right (Maud, drawn right: as drawn), right of centre left (Ilsa mirrored; Vela, drawn left: as drawn).
+    if (!(boxes[1][0] < boxes[0][1] && boxes[5][0] < boxes[4][1] && boxes[1][2] > boxes[0][2] && boxes[4][2] > boxes[5][2] && boxes[2][1] < boxes[3][0])) fail('The two sides don\'t fan out with the middle open: ' + JSON.stringify(boxes))
+    // The two groups face each other: the left side right, the right side left; mirrored (*) where that is not the art's
+    // own way (Vela's is left). Nobody turned: each came in facing its way, and Maud kept hers moving to the right side.
     const facing = (await onStage()).map(([n, f, flipped]) => `${n}:${f}${flipped ? '*' : ''}`).join(' ')
-    if (facing !== 'Maud Callow:right the hooded stranger:right Gutter Knifer:right Brannoc:left* Ilsa:left* Vela:left') fail('The inserts don\'t face the middle: ' + facing)
+    if (facing !== 'Vela:right* Brannoc:right the hooded stranger:right Maud Callow:left* Gutter Knifer:left* Ilsa:left*') fail('The two sides don\'t face each other: ' + facing)
+    if (await flips()) fail('Someone turned on the way in: ' + await flips())
     await sleep(700)
     const playerShot = async path => {
       let f = null
@@ -325,23 +338,28 @@ app.whenReady().then(async () => {
       if (f && !f.isEmpty()) writeFileSync(join(process.cwd(), path), f.toPNG())
     }
     await playerShot('out/dashboard-stage-player-6.png')
-    // 2 makes the stranger speak (he comes forward, the others dim); 2 again: nobody.
-    await press('2')
-    await waitNode(async () => (await onStage()).map(x => x[3]).join() === 'false,true,false,false,false,false', 'the stranger speaking')
+    // 3 makes the stranger speak (he comes forward, the others dim); 3 again: nobody.
+    await press('3')
+    await waitNode(async () => (await onStage()).map(x => x[3]).join() === 'false,false,true,false,false,false', 'the stranger speaking')
     await until(() => document.querySelector('.play-cast-npc[data-row="npc:spy"] .play-speak')?.getAttribute('aria-pressed') === 'true', 'his speaking toggle pressed')
     await sleep(500)
     await playerShot('out/dashboard-stage-player-speaking.png')
     await screenshot('out/dashboard-stage.png')
-    await press('2')
+    await press('3')
     await waitNode(async () => !(await onStage()).some(x => x[3]), 'nobody speaking')
-    // Shift+1 (the physical key: "!") takes Maud off; five left, the middle one as drawn.
-    await js(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '!', code: 'Digit1', shiftKey: true, bubbles: true, cancelable: true })))
-    await untilStage('the hooded stranger|Gutter Knifer|Brannoc|Ilsa|Vela', 'Shift+1')
-    if ((await onStage())[2].join() !== 'Brannoc,right,false,false') fail('The middle one of five is not as drawn: ' + JSON.stringify(await onStage()))
-    // Ctrl+Z puts her back.
+    // Shift+4 (the physical key: "$") takes Maud off: she turns to the right edge she leaves by, then slides out; the
+    // others on her side keep facing left.
+    await js(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '$', code: 'Digit4', shiftKey: true, bubbles: true, cancelable: true })))
+    const leaving = () => pw.webContents.executeJavaScript(`(() => { const i = document.querySelector('.stage-insert.leaving'); return i ? [i.querySelector('.stage-plate').textContent, i.dataset.facing, i.classList.contains('turning'), i.style.getPropertyValue('--from')].join() : '' })()`)
+    for (let i = 0; i < 40 && !(await leaving()); i++) await sleep(25)
+    if (await leaving() !== 'Maud Callow,right,true,110vw') fail('Leaving by the right, Maud does not turn to face right: ' + await leaving())
+    await untilStage('Vela|Brannoc|the hooded stranger|Gutter Knifer|Ilsa', 'Shift+4')
+    if ((await onStage()).slice(3).map(x => x[1]).join() !== 'left,left') fail('Her side turned as she left: ' + JSON.stringify(await onStage()))
+    // Ctrl+Z puts her back, on her side.
     await press('z', { ctrlKey: true })
-    await untilStage('Maud Callow|the hooded stranger|Gutter Knifer|Brannoc|Ilsa|Vela', 'Ctrl+Z after Shift+1')
-    // Dragging a portrait in the Player window panel reorders: Maud to the end.
+    await untilStage(six, 'Ctrl+Z after Shift+4')
+    // Dragging a portrait in the Player window panel across the middle moves it to the other side: Vela to the right
+    // end; she turns to face left (her art's own way).
     const drag = await js(() => { const p = document.querySelector('.play-stage-preview').getBoundingClientRect(), a = document.querySelector('.play-insert[data-slot="1"]').getBoundingClientRect(); return { x: a.left + a.width / 2, y: a.top + a.height / 2, to: p.right - 2 } })
     await js(d => document.querySelector('.play-insert[data-slot="1"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: d.x, clientY: d.y, pointerId: 1 })), drag)
     await sleep(150)
@@ -349,18 +367,21 @@ app.whenReady().then(async () => {
     await sleep(150)
     if (!(await js(() => !!document.querySelector('.play-stage-drop')))) fail('No drop line while dragging a portrait')
     await js(d => window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, clientX: d.to, clientY: d.y, pointerId: 1 })), drag)
-    await untilStage('the hooded stranger|Gutter Knifer|Brannoc|Ilsa|Vela|Maud Callow', 'dragging Maud to the end')
-    await until(() => document.querySelector('.play-cast-npc[data-row="npc:host"] .play-slot-no')?.textContent === '6', 'Maud\'s badge now 6')
+    const moved6 = 'Brannoc|the hooded stranger|Maud Callow|Gutter Knifer|Ilsa|Vela'
+    await untilStage(moved6, 'dragging Vela across the middle to the right end')
+    await until(() => document.querySelector('.play-cast-pc[data-row="pc:vela"] .play-slot-no')?.textContent === '6' && document.querySelector('.play-insert[data-who="pc:vela"]')?.dataset.side === 'right', 'Vela\'s badge now 6, on the right in the preview')
+    // Once the turn (through edge-on) is over, she stands as drawn.
+    await waitNode(async () => await insertState('Vela') === 'false,110vw,right,left,none,true', 'Vela turned to face left on the right side: ' + await insertState('Vela'))
     // The reveal: his plate then says his name.
     await js(() => document.querySelector('.play-cast-npc[data-row="npc:spy"] .play-reveal').click())
-    await untilStage('Sefton Vane|Gutter Knifer|Brannoc|Ilsa|Vela|Maud Callow', 'the revealed name on his plate')
+    await untilStage('Brannoc|Sefton Vane|Maud Callow|Gutter Knifer|Ilsa|Vela', 'the revealed name on his plate')
     await press('z', { ctrlKey: true })
-    await untilStage('the hooded stranger|Gutter Knifer|Brannoc|Ilsa|Vela|Maud Callow', 'Ctrl+Z hiding his name again')
+    await untilStage(moved6, 'Ctrl+Z hiding his name again')
     // Combat hides the stage; End combat brings it back.
     await js(() => window.api.combat.init('ambush-fight', { pcIds: ['brannoc', 'ilsa', 'vela'], placeId: 'inn' }))
     await waitNode(async () => !(await onStage()).length && await pw.webContents.executeJavaScript('!document.querySelector(".stage")'), 'the stage gone in combat')
     await js(() => window.api.combat.end())
-    await untilStage('the hooded stranger|Gutter Knifer|Brannoc|Ilsa|Vela|Maud Callow', 'the stage back after the fight')
+    await untilStage(moved6, 'the stage back after the fight')
     await nav('Home')
     await until(() => !!document.querySelector('.play-cast'), 'Home again')
     // x clears it (Clear stage is the button); Ctrl+Z puts it back; Clear stage clears it.
@@ -368,17 +389,35 @@ app.whenReady().then(async () => {
     await untilStage('', 'x clearing the stage')
     await until(() => document.querySelector('.play-clear-stage')?.disabled === true && document.querySelector('.play-stage-foot').textContent.includes('Nobody on stage'), 'Clear stage disabled')
     await press('z', { ctrlKey: true })
-    await untilStage('the hooded stranger|Gutter Knifer|Brannoc|Ilsa|Vela|Maud Callow', 'Ctrl+Z after x')
+    await untilStage(moved6, 'Ctrl+Z after x')
     await js(() => document.querySelector('.play-clear-stage').click())
     await untilStage('', 'Clear stage')
-    // Four stand apart.
-    for (const row of ['.play-cast-npc[data-row="npc:host"]', '.play-cast-npc[data-row="npc:spy"]', '.play-cast-pc[data-row="pc:brannoc"]', '.play-cast-pc[data-row="pc:vela"]']) await shiftClick(row)
-    await untilStage('Maud Callow|the hooded stranger|Brannoc|Vela', 'four on stage')
+    // Four stand apart, two a side.
+    for (const [row, now] of [['.play-cast-npc[data-row="npc:host"]', 'Maud Callow'], ['.play-cast-npc[data-row="npc:spy"]', 'the hooded stranger|Maud Callow'],
+      ['.play-cast-pc[data-row="pc:brannoc"]', 'the hooded stranger|Maud Callow|Brannoc'], ['.play-cast-pc[data-row="pc:vela"]', 'Vela|the hooded stranger|Maud Callow|Brannoc']]) {
+      await shiftClick(row)
+      await untilStage(now, row + ' on stage')
+    }
     await sleep(800)
     const four = await pw.webContents.executeJavaScript(`JSON.stringify([...document.querySelectorAll('.stage-insert:not(.leaving)')].map(i => { const r = i.getBoundingClientRect(); return [r.left, r.right] }))`).then(JSON.parse)
     if (four.some((b, i) => i && b[0] < four[i - 1][1] - 0.5)) fail('Four on stage overlap: ' + JSON.stringify(four))
     await sleep(700)
     await playerShot('out/dashboard-stage-player-4.png')
+    // A Cast row's menu: Stage left / Stage right (the side it stands on checked), Off stage while on it.
+    const rowMenu = async sel => { await mouse(sel, 'contextmenu', { button: 2 }); await until(() => !!document.querySelector('[role="menu"]'), 'the stage menu'); return js(() => [...document.querySelectorAll('[role="menu"] button')].map(b => b.textContent.trim() + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join('|')) }
+    const pick = label => js(l => [...document.querySelectorAll('[role="menu"] button')].find(b => b.textContent.trim().startsWith(l)).click(), label)
+    const maudMenu = await rowMenu('.play-cast-npc[data-row="npc:host"]')
+    if (!/^Stage left\|Stage right\*\|Off stage/.test(maudMenu)) fail('Maud\'s stage menu: ' + maudMenu)
+    await pick('Stage left')
+    await untilStage('Maud Callow|Vela|the hooded stranger|Brannoc', 'Stage left moving Maud to the left edge')
+    await waitNode(async () => (await onStage())[0][1] === 'right', 'Maud facing right on the left side')
+    if (!/^Stage left\|Stage right$/.test(await rowMenu('.play-cast-pc[data-row="pc:ilsa"]'))) fail('Ilsa\'s stage menu (off stage)')
+    await pick('Stage right')
+    await untilStage('Maud Callow|Vela|the hooded stranger|Brannoc|Ilsa', 'Stage right putting Ilsa at the right edge')
+    if (await insertState('Ilsa') !== 'true,110vw,right,left,matrix(-1, 0, 0, 1, 0, 0),false') fail('Ilsa did not walk in from the right facing left: ' + await insertState('Ilsa'))
+    await rowMenu('.play-cast-npc[data-row="npc:host"]')
+    await pick('Off stage')
+    await untilStage('Vela|the hooded stranger|Brannoc|Ilsa', 'Off stage')
     await js(() => document.querySelector('.play-clear-stage').click())
     await untilStage('', 'Clear stage again')
     // The search's place: Enter opens it for reference; nobody moves.
@@ -467,7 +506,7 @@ app.whenReady().then(async () => {
 
     const confirms = await js(() => window.__confirms)
     if (confirms.length) fail('Unexpected confirms: ' + confirms.join(' | '))
-    console.log('DASHBOARD_SMOKE_OK: the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, six overlapping, facing the middle, a hidden name plate then revealed, a drag reordering, combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc), Done and reveal undone by Ctrl+Z, a pulled event from the quick search, a place opened for reference, no scrolling at 1366×768 and 1920×1080, a panel popped out, the Party and Map windows; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
+    console.log('DASHBOARD_SMOKE_OK: the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, two sides facing each other, Stage left / right, a drag across the middle, six fanning out, entering already facing their way, turning to leave, a hidden name plate then revealed, a drag reordering, combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc), Done and reveal undone by Ctrl+Z, a pulled event from the quick search, a place opened for reference, no scrolling at 1366×768 and 1920×1080, a panel popped out, the Party and Map windows; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
     clearTimeout(timeout)
     finish(0)
   } catch (e) {

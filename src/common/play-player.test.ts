@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Location, Npc, PlayerCharacter } from './types'
 import {
-  applyPlayerAction, facingAt, flippedAt, focusedTab, insertKey, INSERT_WIDTH, keepPlayerStates, moved, npcArt, playerInserts, playerShows, sceneOfTab, stageLayout,
-  STAGE_APART, type TabPlayer,
+  applyPlayerAction, autoSide, entryEdge, exitEdge, focusedTab, insertFacing, insertKey, INSERT_WIDTH, SIDE_EDGE, SIDE_INNER, keepPlayerStates, moved, npcArt, playerInserts, playerShows, sceneOfTab, stageLayout,
+  STAGE_APART, TURN_MARGIN, type StageSide, type TabPlayer,
 } from './play-player'
 import type { PlayTabRecord } from './play'
 
@@ -41,12 +41,37 @@ describe('applyPlayerAction', () => {
     expect(applyPlayerAction(undefined, { kind: 'show', locationId: 'chapel' })).toEqual({ view: 'banner', at: 'chapel' })
     expect(applyPlayerAction({ stage: ['pc:vela'] }, { kind: 'clear-stage' })).toBeUndefined()
   })
-  it('puts someone on stage at the end, or takes them off', () => {
+  it('puts someone on stage on the side with fewer people (a tie: the right), at its edge, or takes them off', () => {
     let s = applyPlayerAction(undefined, { kind: 'stage', who: 'npc:spy' })
+    expect(s).toEqual({ stage: ['npc:spy'] })
     s = applyPlayerAction(s, { kind: 'stage', who: 'pc:vela' })
-    expect(s).toEqual({ stage: ['npc:spy', 'pc:vela'] })
-    expect(applyPlayerAction(s, { kind: 'stage', who: 'npc:spy' })).toEqual({ stage: ['pc:vela'] })
-    expect(applyPlayerAction(s, { kind: 'unstage', who: 'pc:vela' })).toEqual({ stage: ['npc:spy'] })
+    expect(s).toEqual({ stage: ['pc:vela', 'npc:spy'], sides: { 'pc:vela': 'left' } })
+    s = applyPlayerAction(s, { kind: 'stage', who: 'npc:host' })
+    s = applyPlayerAction(s, { kind: 'stage', who: 'pc:brannoc' })
+    // Newcomers at their side's edge: the left's first, the right's last; slots count left to right.
+    expect(s).toEqual({ stage: ['pc:brannoc', 'pc:vela', 'npc:spy', 'npc:host'], sides: { 'pc:brannoc': 'left', 'pc:vela': 'left' } })
+    expect(applyPlayerAction(s, { kind: 'stage', who: 'npc:spy' })).toEqual({ stage: ['pc:brannoc', 'pc:vela', 'npc:host'], sides: { 'pc:brannoc': 'left', 'pc:vela': 'left' } })
+    expect(applyPlayerAction(s, { kind: 'unstage', who: 'pc:vela' })).toEqual({ stage: ['pc:brannoc', 'npc:spy', 'npc:host'], sides: { 'pc:brannoc': 'left' } })
+    expect(autoSide(undefined)).toBe('right')
+    expect(autoSide({ stage: ['a', 'b'], sides: { a: 'left' } })).toBe('right')
+    expect(autoSide({ stage: ['a', 'b'] })).toBe('left')
+  })
+  it('Stage left and Stage right put someone on that side at its edge, moving them from the other; already there, nothing', () => {
+    const s: TabPlayer = { stage: ['a', 'b', 'c'], sides: { a: 'left' } }
+    expect(applyPlayerAction(s, { kind: 'stage', who: 'c', side: 'left' })).toEqual({ stage: ['c', 'a', 'b'], sides: { c: 'left', a: 'left' } })
+    expect(applyPlayerAction(s, { kind: 'stage', who: 'a', side: 'right' })).toEqual({ stage: ['b', 'c', 'a'] })
+    expect(applyPlayerAction(s, { kind: 'stage', who: 'b', side: 'right' })).toEqual(s)
+    expect(applyPlayerAction(s, { kind: 'stage', who: 'd', side: 'right' })).toEqual({ stage: ['a', 'b', 'c', 'd'], sides: { a: 'left' } })
+  })
+  it('a drag across the middle moves an insert to the other side; the left side\'s always come first', () => {
+    const s: TabPlayer = { stage: ['a', 'b', 'c', 'd'], sides: { a: 'left', b: 'left' } }
+    // a dropped between c and d, on the right.
+    expect(applyPlayerAction(s, { kind: 'move-insert', who: 'a', to: 2, side: 'right' })).toEqual({ stage: ['b', 'c', 'a', 'd'], sides: { b: 'left' } })
+    // d dropped in the open middle, on the left: the left side's inner end.
+    expect(applyPlayerAction(s, { kind: 'move-insert', who: 'd', to: 2, side: 'left' })).toEqual({ stage: ['a', 'b', 'd', 'c'], sides: { a: 'left', b: 'left', d: 'left' } })
+    // Reordered within its side.
+    expect(applyPlayerAction(s, { kind: 'move-insert', who: 'a', to: 1 })).toEqual({ stage: ['b', 'a', 'c', 'd'], sides: s.sides })
+    expect(applyPlayerAction(undefined, { kind: 'set-stage', stage: ['x', 'y'], sides: { y: 'left' } })).toEqual({ stage: ['y', 'x'], sides: { y: 'left' } })
   })
   it('one speaks; again, or someone off stage, nobody; taken off, they stop', () => {
     const s: TabPlayer = { stage: ['npc:spy', 'pc:vela'] }
@@ -67,42 +92,91 @@ describe('applyPlayerAction', () => {
 })
 
 describe('the stage layout', () => {
+  const right = (n: number) => Array<StageSide>(n).fill('right')
   for (let n = 1; n <= 7; n++) {
-    it(`${n} on stage: in order, inside the window, toward the middle`, () => {
-      const lay = stageLayout(n)
-      const xs = lay.map(p => p.x)
-      // Left to right, symmetric about the middle, every box inside the window.
-      xs.forEach((x, i) => { if (i) expect(x).toBeGreaterThan(xs[i - 1]) })
-      xs.forEach((x, i) => expect(x + xs[n - 1 - i]).toBeCloseTo(1))
-      expect(xs[0] - INSERT_WIDTH / 2).toBeGreaterThanOrEqual(0)
-      expect(xs[n - 1] + INSERT_WIDTH / 2).toBeLessThanOrEqual(1)
-      // Up to four stand apart; more overlap, later ones over earlier ones, each still showing most of a half.
-      const gap = n > 1 ? xs[1] - xs[0] : Infinity
-      if (n <= STAGE_APART) expect(gap).toBeGreaterThanOrEqual(INSERT_WIDTH)
-      else { expect(gap).toBeLessThan(INSERT_WIDTH); expect(gap).toBeGreaterThanOrEqual(INSERT_WIDTH / 2) }
-      expect(lay.map(p => p.z)).toEqual(xs.map((_, i) => i + 1))
-      // Facing: left of centre faces right, right of centre faces left, the middle one as drawn.
-      xs.forEach(x => {
-        if (x < 0.5 - 1e-9) { expect(facingAt(x, 'left')).toBe('right'); expect(facingAt(x)).toBe('right') }
-        else if (x > 0.5 + 1e-9) { expect(facingAt(x, 'right')).toBe('left'); expect(facingAt(x, 'left')).toBe('left') }
-        else { expect(facingAt(x, 'left')).toBe('left'); expect(facingAt(x, 'right')).toBe('right') }
-      })
-      if (n % 2) expect(xs[(n - 1) / 2]).toBeCloseTo(0.5)
+    it(`${n} on one side: across the whole stage, in order, inside the window, toward the middle`, () => {
+      for (const side of ['left', 'right'] as const) {
+        const lay = stageLayout(Array<StageSide>(n).fill(side))
+        const xs = lay.map(p => p.x)
+        // Left to right, symmetric about the middle, every box inside the window.
+        xs.forEach((x, i) => { if (i) expect(x).toBeGreaterThan(xs[i - 1]) })
+        xs.forEach((x, i) => expect(x + xs[n - 1 - i]).toBeCloseTo(1))
+        expect(xs[0] - INSERT_WIDTH / 2).toBeGreaterThanOrEqual(0)
+        expect(xs[n - 1] + INSERT_WIDTH / 2).toBeLessThanOrEqual(1)
+        // Up to four stand apart; more overlap, later ones over earlier ones, each still showing most of a half.
+        const gap = n > 1 ? xs[1] - xs[0] : Infinity
+        if (n <= STAGE_APART) expect(gap).toBeGreaterThanOrEqual(INSERT_WIDTH)
+        else { expect(gap).toBeLessThan(INSERT_WIDTH); expect(gap).toBeGreaterThanOrEqual(INSERT_WIDTH / 2) }
+        expect(lay.map(p => p.z)).toEqual(xs.map((_, i) => i + 1))
+        // Facing the middle; the middle one its side's way.
+        lay.forEach(p => expect(p.facing).toBe(Math.abs(p.x - 0.5) < 1e-9 ? (side === 'left' ? 'right' : 'left') : p.x < 0.5 ? 'right' : 'left'))
+        expect(lay.every(p => !p.twoSided && p.side === side)).toBe(true)
+        if (n % 2) expect(xs[(n - 1) / 2]).toBeCloseTo(0.5)
+      }
     })
   }
   it('more overlap more', () => {
-    const gaps = [5, 6, 7].map(n => { const l = stageLayout(n); return l[1].x - l[0].x })
+    const gaps = [5, 6, 7].map(n => { const l = stageLayout(right(n)); return l[1].x - l[0].x })
     expect(gaps[0]).toBeGreaterThan(gaps[1])
     expect(gaps[1]).toBeGreaterThan(gaps[2])
   })
   it('the speaker comes to the front', () => {
-    expect(stageLayout(6, 2).map(p => p.z)).toEqual([1, 2, 7, 4, 5, 6])
+    expect(stageLayout(right(6), 2).map(p => p.z)).toEqual([1, 2, 7, 4, 5, 6])
   })
-  it('a portrait is mirrored when its art faces away from the middle', () => {
-    expect(flippedAt(0.2, 'right')).toBe(false)
-    expect(flippedAt(0.2, 'left')).toBe(true)
-    expect(flippedAt(0.8, 'right')).toBe(true)
-    expect(flippedAt(0.5, 'left')).toBe(false)
+  it('two sides face each other across an open middle', () => {
+    const one = stageLayout(['left', 'right'])
+    expect(one.map(p => [p.x, p.facing])).toEqual([[(SIDE_EDGE + SIDE_INNER) / 2, 'right'], [1 - (SIDE_EDGE + SIDE_INNER) / 2, 'left']])
+    const lay = stageLayout(['left', 'left', 'right', 'right', 'right'])
+    expect(lay.map(p => p.x.toFixed(3))).toEqual([SIDE_EDGE, SIDE_INNER, 1 - SIDE_INNER, 1 - (SIDE_EDGE + SIDE_INNER) / 2, 1 - SIDE_EDGE].map(x => x.toFixed(3)))
+    expect(lay.map(p => p.facing)).toEqual(['right', 'right', 'left', 'left', 'left'])
+    expect(lay.every(p => p.twoSided)).toBe(true)
+    // Two stand apart; the middle between the inner ones' boxes stays open; boxes inside the window.
+    expect(lay[1].x - lay[0].x).toBeGreaterThanOrEqual(INSERT_WIDTH - 1e-9)
+    expect(lay[2].x - lay[1].x - INSERT_WIDTH).toBeGreaterThan(0.05)
+    expect(lay[0].x - INSERT_WIDTH / 2).toBeGreaterThanOrEqual(0)
+    expect(lay[4].x + INSERT_WIDTH / 2).toBeLessThanOrEqual(1)
+    // Crowded, a side fans out over the same span; the inner ones over the outer ones.
+    expect(lay[3].x - lay[2].x).toBeLessThan(INSERT_WIDTH)
+    expect(lay.map(p => p.z)).toEqual([1, 2, 3, 2, 1])
+    expect(stageLayout(['left', 'left', 'right', 'right', 'right'], 4)[4].z).toBe(6)
+  })
+  it('an insert enters by the edge behind it, already facing its resting way: never a turn on arrival', () => {
+    for (const lay of [stageLayout(['left', 'right', 'right']), stageLayout(right(5)), stageLayout(['left'])]) {
+      for (const spot of lay) {
+        const facing = insertFacing('enter', spot)
+        expect(facing).toBe(spot.facing)
+        expect(entryEdge({ facing })).toBe(facing === 'right' ? 'left' : 'right')
+      }
+    }
+  })
+  it('shifting as others come and go, it keeps its facing until its resting way changes', () => {
+    // Alone on the right, in the middle: it faces left. A second on the left: it stands on the right, still facing left.
+    const alone = stageLayout(['right'])[0]
+    expect(insertFacing('enter', alone)).toBe('left')
+    expect(insertFacing('stay', stageLayout(['left', 'right'])[1], 'left')).toBe('left')
+    // Moved to the other side, it turns.
+    expect(insertFacing('stay', stageLayout(['left', 'right'])[0], 'left')).toBe('right')
+    // One side alone: facing away from the middle, it turns only past the margin.
+    const six = stageLayout(right(6))
+    expect(six[2].x).toBeGreaterThan(0.5 - TURN_MARGIN)
+    expect(insertFacing('stay', six[2], 'left')).toBe('left')
+    expect(six[1].x).toBeLessThan(0.5 - TURN_MARGIN)
+    expect(insertFacing('stay', six[1], 'left')).toBe('right')
+    expect(insertFacing('stay', six[4], 'left')).toBe('left')
+  })
+  it('leaving, it turns to the edge it leaves by: the nearer one, in the middle its side\'s', () => {
+    const lay = stageLayout(['left', 'right'])
+    expect(insertFacing('leave', lay[0], 'right')).toBe('left')
+    expect(insertFacing('leave', lay[1], 'left')).toBe('right')
+    expect(exitEdge(stageLayout(['left'])[0])).toBe('left')
+    expect(exitEdge(stageLayout(['right'])[0])).toBe('right')
+  })
+  it('with reduced motion nothing slides or turns: each faces its resting way', () => {
+    const lay = stageLayout(['left', 'right'])
+    for (const phase of ['enter', 'stay', 'leave'] as const) {
+      expect(insertFacing(phase, lay[0], 'left', true)).toBe('right')
+      expect(insertFacing(phase, lay[1], 'right', true)).toBe('left')
+    }
   })
 })
 
@@ -127,6 +201,10 @@ describe('the stage on the Player window', () => {
     expect(scene.stage).toEqual([{ key: insertKey('creature:e:0'), name: 'a shadowy figure', imageId: 'troll.png', facing: 'left' }])
     expect(JSON.stringify(scene)).not.toContain('Troll')
     expect(playerInserts(['creature:e:0'], undefined, () => ({ name: 'Moss Troll' }))[0].name).toBe('Moss Troll')
+  })
+  it('each insert says its side (the right unsaid)', () => {
+    const scene = sceneOfTab({ stage: ['pc:vela', 'npc:host'], sides: { 'pc:vela': 'left' } }, world)
+    expect(scene.stage?.map(i => [i.name, i.side])).toEqual([['Vela', 'left'], ['Maud Callow', undefined]])
   })
   it('stands over a map too', () => {
     const scene = sceneOfTab({ map: 'town', stage: ['pc:vela'] }, world)
