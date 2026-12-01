@@ -63,6 +63,7 @@
   cursor: pointer;
   width: 100%;
   text-align: left;
+  white-space: nowrap; /* no wrapping while the sidebar's width animates */
 }
 
 .item:hover {
@@ -88,16 +89,19 @@
   flex-shrink: 0;
 }
 
+/* Its left edge is the rail's centre less half the toggle (44px rail, 8px padding, 22px toggle: 11px), so the
+   collapse button and the rail's expand button are in the same place. */
 .actionRow {
   flex-shrink: 0;
   display: flex;
   gap: var(--space-1);
-  padding: var(--space-2);
+  padding: var(--space-2) 3px;
   border-top: 1px solid var(--border);
 }
 
 .iconBtn {
   flex: 1;
+  min-width: 0;
   padding: var(--space-1) var(--space-2);
   border-radius: var(--radius-sm);
   color: var(--text-secondary);
@@ -109,4 +113,34 @@
 .iconBtn:hover {
   background: var(--hover);
   color: var(--text);
+}
+
+/* Collapse / expand: the same size in both states (its icon sits on a text line, as its siblings' glyphs do). */
+.toggle {
+  flex: 0 0 22px;
+  padding: var(--space-1) 0;
+}
+
+.toggle svg {
+  vertical-align: -0.125em;
+}
+
+/* The rail (collapsed): the pages as icons, sections apart by a rule instead of their titles. */
+.railSection {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-bottom: var(--space-2);
+  margin-bottom: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.railSection:last-child {
+  border-bottom: none;
+}
+
+.railItem {
+  justify-content: center;
+  padding: var(--space-2) 0;
 }

@@ -243,6 +243,70 @@ app.whenReady().then(async () => {
     win.setContentSize(w0, h0)
     console.log('Sidebar: the icon row stays and the pages scroll at 125% and 150%')
 
+    // Collapsing: the footer's first button makes the sidebar a rail of page icons, its expand button in the same
+    // place; the rail's icons navigate; Ctrl+B toggles; the choice is remembered; the audit passes in both states.
+    const toggleAt = () => js(() => { const b = document.querySelector('[data-sidebar-actions] button'), r = b.getBoundingClientRect(); return { label: b.getAttribute('aria-label'), x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height), side: Math.round(b.closest('[data-sidebar-actions]').parentElement.parentElement.getBoundingClientRect().width) } })
+    const sidebarShots = async state => {
+      for (const theme of ['light', 'dark']) {
+        await js(t => window.api.settings.setTheme(t), theme)
+        await until(t => document.documentElement.dataset.theme === t, 'the ' + theme + ' theme', theme)
+        await sleep(300)
+        await screenshot(`out/buttons-sidebar-${state}-${theme}.png`)
+      }
+      await js(() => window.api.settings.setTheme('system'))
+    }
+    await clickButton('Home')
+    await sleep(300)
+    const open = await toggleAt()
+    if (open.label !== 'Collapse sidebar') throw new Error('No collapse button first in the sidebar footer: ' + JSON.stringify(open))
+    await sidebarShots('expanded')
+    await js(() => document.querySelector('[data-sidebar-actions] button[aria-label="Collapse sidebar"]').click())
+    await until(() => !!document.querySelector('[data-sidebar-actions] button[aria-label="Expand sidebar"]'), 'the rail')
+    await sleep(400) // the width's transition
+    const rail = await toggleAt()
+    if (rail.side > 50) throw new Error(`The rail is ${rail.side}px wide`)
+    if (rail.x !== open.x || rail.y !== open.y || rail.w !== open.w || rail.h !== open.h) throw new Error(`The expand button is not where the collapse button was: ${JSON.stringify({ open, rail })}`)
+    if (await js(() => localStorage.getItem('sidebar-collapsed')) !== '1') throw new Error('The collapsed sidebar was not remembered')
+    const railPages = await js(() => [...document.querySelectorAll('[data-sidebar-scroll] nav button')].map(b => b.getAttribute('aria-label') + '|' + b.title + '|' + b.textContent.trim()))
+    for (const page of ['Home', 'Locations', 'Story', 'NPCs', 'Rewards', 'PCs', 'Creatures', 'Themes', 'Active combat']) {
+      if (!railPages.some(p => p.startsWith(page + '|'))) throw new Error(`The rail has no ${page}: ${railPages.join(', ')}`)
+    }
+    if (railPages.some(p => /[A-Za-z]/.test(p.split('|')[2]))) throw new Error('The rail shows labels: ' + railPages.join(', '))
+    await js(() => document.querySelector('[data-sidebar-scroll] button[aria-label="Rewards"]').click())
+    await until(() => !!document.querySelector('.rewards-level') && !!document.querySelector('[data-sidebar-scroll] button[aria-label="Rewards"][class*="active"]'), 'Rewards from the rail, highlighted')
+    await js(() => document.querySelector('[data-sidebar-scroll] button[aria-label="Locations"]').click())
+    await until(() => !!document.querySelector('.location-page'), 'Locations from the rail')
+    await audit('sidebar rail (locations)')
+    await js(() => document.querySelector('[data-sidebar-scroll] button[aria-label="Home"]').click())
+    await until(() => !!document.querySelector('[data-sidebar-scroll] button[aria-label="Home"][class*="active"]'), 'Home from the rail')
+    await audit('sidebar rail (home)')
+    await sidebarShots('rail')
+    // The rail at 150% in 1366x768: its icons scroll, the expand button stays in the window.
+    win.setContentSize(1366, 768)
+    wc.setZoomFactor(1.5)
+    await sleep(500)
+    const zoomed = await js(() => { const b = document.querySelector('[data-sidebar-actions] button').getBoundingClientRect(), box = document.querySelector('[data-sidebar-scroll]'); return { bottom: b.bottom, height: innerHeight, overflow: box.scrollHeight > box.clientHeight } })
+    await screenshot('out/buttons-sidebar-rail-zoom-150.png')
+    if (zoomed.bottom > zoomed.height + 1) throw new Error('The expand button is out of the window at 150%: ' + JSON.stringify(zoomed))
+    if (!zoomed.overflow) throw new Error('The rail should overflow and scroll at 150% in 1366x768: ' + JSON.stringify(zoomed))
+    wc.setZoomFactor(1)
+    win.setContentSize(w0, h0)
+    await sleep(300)
+    await js(() => document.querySelector('[data-sidebar-actions] button[aria-label="Expand sidebar"]').click())
+    await until(() => !!document.querySelector('[data-sidebar-actions] button[aria-label="Collapse sidebar"]') && document.body.innerText.includes('Close Adventure'), 'the sidebar expanded again')
+    await sleep(400)
+    const again = await toggleAt()
+    if (again.x !== open.x || again.side !== open.side) throw new Error(`Expanding did not restore the sidebar: ${JSON.stringify({ open, again })}`)
+    // Ctrl+B: to the rail and back.
+    const ctrlB = () => { wc.sendInputEvent({ type: 'keyDown', keyCode: 'B', modifiers: ['control'] }); wc.sendInputEvent({ type: 'keyUp', keyCode: 'B', modifiers: ['control'] }) }
+    await js(() => document.activeElement?.blur())
+    ctrlB()
+    await until(() => !!document.querySelector('[data-sidebar-actions] button[aria-label="Expand sidebar"]'), 'Ctrl+B collapsing the sidebar')
+    ctrlB()
+    await until(() => !!document.querySelector('[data-sidebar-actions] button[aria-label="Collapse sidebar"]'), 'Ctrl+B expanding the sidebar')
+    if (await js(() => localStorage.getItem('sidebar-collapsed')) !== '0') throw new Error('The expanded sidebar was not remembered')
+    console.log('Sidebar: collapses to a rail and back, by its button and Ctrl+B, the button in one place')
+
     clearTimeout(timeout)
     if (found.size) {
       console.error(`Buttons that read as plain text (${found.size}):\n` + [...found].map(([line, views]) => `${line} (${views.join(', ')})`).join('\n'))

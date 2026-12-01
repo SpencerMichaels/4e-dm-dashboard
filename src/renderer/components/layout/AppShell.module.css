@@ -15,10 +15,10 @@
   overflow: hidden;
 }
 
+/* Collapsed to the rail of page icons (Sidebar.tsx). */
 .sidebar.collapsed {
-  width: 0;
-  min-width: 0;
-  border-right: none;
+  width: 44px;
+  min-width: 44px;
 }
 
 .content {

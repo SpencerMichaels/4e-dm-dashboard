@@ -32,6 +32,7 @@ export interface UiState {
   themePreference: ThemePreference
   /** Theme currently shown (<html data-theme>) */
   resolvedTheme: ResolvedTheme
+  /** The sidebar as a slim rail of page icons (Ctrl+B, or its footer button); remembered in localStorage. */
   sidebarCollapsed: boolean
   commandPaletteOpen: boolean
   systemPlugin: any | null  // Serialized plugin data from main
@@ -51,13 +52,18 @@ export interface UiState {
   setReorderMode: (on: boolean) => void
 }
 
+// The sidebar's state is a per-window convenience: localStorage, which may be empty or throw (a fresh profile, tests).
+const SIDEBAR_KEY = 'sidebar-collapsed'
+const storedSidebar = (): boolean => { try { return localStorage.getItem(SIDEBAR_KEY) === '1' } catch { return false } }
+const storeSidebar = (collapsed: boolean) => { try { localStorage.setItem(SIDEBAR_KEY, collapsed ? '1' : '0') } catch { /* a convenience */ } }
+
 export const useUiStore = create<UiState>()((set, get) => ({
   view: { type: 'home' },
   agentConnection: false,
   setAgentConnection: (on) => { void window.api.settings.setAgentConnection(on) },
   themePreference: DEFAULT_THEME_PREFERENCE,
   resolvedTheme: 'light',
-  sidebarCollapsed: false,
+  sidebarCollapsed: storedSidebar(),
   commandPaletteOpen: false,
   systemPlugin: null,
   skipAutoOpen: false,
@@ -71,7 +77,11 @@ export const useUiStore = create<UiState>()((set, get) => ({
   toggleTheme: () => {
     window.api.settings.setTheme(nextThemePreference(get().themePreference))
   },
-  toggleSidebar: () => set((s) => ({ sidebarCollapsed: !s.sidebarCollapsed })),
+  toggleSidebar: () => {
+    const collapsed = !get().sidebarCollapsed
+    storeSidebar(collapsed)
+    set({ sidebarCollapsed: collapsed })
+  },
   setCommandPaletteOpen: (open) => set({ commandPaletteOpen: open }),
   setSystemPlugin: (plugin) => set({ systemPlugin: plugin }),
   setSkipAutoOpen: (skip) => set({ skipAutoOpen: skip }),

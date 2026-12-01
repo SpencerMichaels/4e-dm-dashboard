@@ -6,6 +6,7 @@ import { useCombatStore } from '../../stores/combat-store'
 import { locationsStart, storyPart } from '@common/story-events'
 import { storyOf } from '@common/story'
 import { placeView } from '../adventure/open-place'
+import { Icon } from '../shared/Icon'
 import styles from './Sidebar.module.css'
 
 interface NavItem {
@@ -67,8 +68,8 @@ const browseItem: NavItem = { icon: '📂', label: 'Browse...', view: { type: 'h
 // Smallest header font, as a fraction of its CSS size, before a long name is ellipsized.
 const MIN_HEADER_SCALE = 0.7
 
-/** Shrinks a one-line element's font until its text fits its width, down to minScale of the CSS size. */
-function useFitText<T extends HTMLElement>(text: string, minScale: number) {
+/** Shrinks a one-line element's font until its text fits its width, down to minScale of the CSS size; `shown` refits when it is drawn again (the rail has no header). */
+function useFitText<T extends HTMLElement>(text: string, minScale: number, shown = true) {
   const ref = useRef<T>(null)
   useLayoutEffect(() => {
     const el = ref.current
@@ -87,7 +88,7 @@ function useFitText<T extends HTMLElement>(text: string, minScale: number) {
     observer.observe(el)
     void document.fonts.ready.then(fit) // the display font may load after the first measurement
     return () => observer.disconnect()
-  }, [text, minScale])
+  }, [text, minScale, shown])
   return ref
 }
 
@@ -97,7 +98,7 @@ interface SidebarProps {
 }
 
 export function Sidebar({ onShowHotkeys, onShowSettings }: SidebarProps) {
-  const { view, setView, toggleTheme, themePreference, setCommandPaletteOpen } = useUiStore()
+  const { view, setView, toggleTheme, themePreference, setCommandPaletteOpen, sidebarCollapsed: collapsed, toggleSidebar } = useUiStore()
   const combat = useCombatStore((s) => s.combat)
 
   const isActive = (navView: ViewMode) => {
@@ -116,12 +117,63 @@ export function Sidebar({ onShowHotkeys, onShowSettings }: SidebarProps) {
   const resetAdventure = useAdventureStore((s) => s.reset)
   const setSkipAutoOpen = useUiStore((s) => s.setSkipAutoOpen)
   const headerText = adventureId ? adventureName ?? '' : 'DM Dashboard'
-  const headerRef = useFitText<HTMLSpanElement>(headerText, MIN_HEADER_SCALE)
+  const headerRef = useFitText<HTMLSpanElement>(headerText, MIN_HEADER_SCALE, !collapsed)
 
   const closeAdventure = () => {
     resetAdventure()
     setSkipAutoOpen(true)
     setView({ type: 'home' })
+  }
+
+  // First in the icon row, in the same place expanded and as the rail's foot (AppShell keeps the row's left edge).
+  const toggle = (
+    <button
+      className={`${styles.iconBtn} ${styles.toggle}`}
+      onClick={toggleSidebar}
+      aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+      title={collapsed ? 'Expand sidebar (Ctrl+B)' : 'Collapse sidebar (Ctrl+B)'}
+    >
+      <Icon name={collapsed ? 'panel-left-open' : 'panel-left-close'} />
+    </button>
+  )
+  const pages = (section: (typeof navSections)[number]) => section.adventure && !adventureId ? [browseItem] : section.items
+
+  // Collapsed: a rail of the same pages as icons, their names in tooltips; it scrolls as the sidebar does.
+  if (collapsed) {
+    return (
+      <div className={`${styles.sidebar} ${styles.rail}`}>
+        <div className={styles.scroller} data-sidebar-scroll>
+          {navSections.map((section) => (
+            <nav key={section.title} className={styles.railSection} aria-label={section.title}>
+              {pages(section).map((item) => (
+                <button
+                  key={item.label}
+                  className={`${styles.item} ${styles.railItem} ${isActive(item.view) ? styles.active : ''}`}
+                  onClick={() => setView(entryView(item.view))}
+                  aria-label={item.label}
+                  title={item.label}
+                >
+                  <span className={styles.itemIcon}>{item.icon}</span>
+                </button>
+              ))}
+            </nav>
+          ))}
+          {combat && (
+            <nav className={styles.railSection} aria-label="Active combat">
+              <button
+                className={`${styles.item} ${styles.railItem} ${view.type === 'combat' ? styles.active : ''}`}
+                onClick={() => setView({ type: 'combat' })}
+                aria-label="Active combat"
+                title={`Active combat: Round ${combat.round}, Turn ${combat.turnIndex + 1}`}
+              >
+                <span className={styles.itemIcon}>⚔️</span>
+              </button>
+            </nav>
+          )}
+        </div>
+        <div className={styles.actionRow} data-sidebar-actions>{toggle}</div>
+      </div>
+    )
   }
 
   return (
@@ -135,7 +187,7 @@ export function Sidebar({ onShowHotkeys, onShowSettings }: SidebarProps) {
       {navSections.map((section) => (
         <nav key={section.title} className={styles.section} aria-label={section.title}>
           <div className={styles.sectionTitle}>{section.title}</div>
-          {(section.adventure && !adventureId ? [browseItem] : section.items).map((item) => (
+          {pages(section).map((item) => (
             <button
               key={item.label}
               className={`${styles.item} ${isActive(item.view) ? styles.active : ''}`}
@@ -172,6 +224,7 @@ export function Sidebar({ onShowHotkeys, onShowSettings }: SidebarProps) {
       </div>
 
       <div className={styles.actionRow} data-sidebar-actions>
+        {toggle}
         <button className={styles.iconBtn} onClick={() => window.api.playerWindow.show()} title="Show player window">👁</button>
         <button className={styles.iconBtn} onClick={() => setCommandPaletteOpen(true)} title="Command palette (Ctrl+P)">/</button>
         <button className={styles.iconBtn} onClick={toggleTheme} title={`Theme: ${THEME_PREFERENCE_LABELS[themePreference]} (click to cycle)`}>◐</button>
