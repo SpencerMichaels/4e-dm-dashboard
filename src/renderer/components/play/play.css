@@ -62,9 +62,10 @@
 .play-hidden { color: var(--muted); display: inline-flex; }
 .play-nearby-row .party-chips-inline { padding-left: 0; }
 
-.play-cast-row { grid-template-columns: 24px minmax(0, 1fr) 12px; user-select: none; }
-/* An NPC's attitude: a dot in its pill's colour (the word in its tooltip). */
-.play-attitude { width: 8px; height: 8px; }
+/* The name takes what it needs; why it is there fills the rest at the right, muted, and gives way first. */
+.play-cast-row { grid-template-columns: 24px minmax(0, max-content) minmax(0, 1fr); user-select: none; }
+.play-cast-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.play-cast-why { color: var(--muted); font-size: 11px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .play-cast-row.dead .play-cast-name { color: var(--muted); text-decoration: line-through; }
 .play-cast-name .known-as { margin-left: 4px; }
 

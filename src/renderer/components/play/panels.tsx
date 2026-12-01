@@ -15,7 +15,6 @@ import { hiddenAs } from '@common/known-as'
 import { placeKey, placeLabel } from '@common/location-map'
 import { eventLabel } from '@common/story-events'
 import { isActivePc } from '@common/rules/party'
-import { attitudeOf } from '@common/npcs'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { togglePinned, unpinNote, usePins, usePlayStore, useStage, useTabPlayer, useTabView, type NotesEntry, type PanelId } from '../../stores/play-store'
 import { useUiStore } from '../../stores/ui-store'
@@ -643,16 +642,11 @@ function StageToken({ slot, children }: { slot: number; children: React.ReactNod
   )
 }
 
-/** An NPC's attitude on a Cast row: a dot in its pill's colour, the word in its tooltip (none while not set). */
-function AttitudeDot({ attitude }: { attitude: Npc['attitude'] }) {
-  const a = attitude ? attitudeOf(attitude) : undefined
-  return <span className="play-cell">{a && <span className={`play-dot play-attitude npc-attitude-${a.id}`} title={a.label} aria-label={a.label} style={{ background: `var(${a.token})` }} />}</span>
-}
 
 /**
  * Who is in the scene: NPCs (usually here or inside, linked in the notes, in the encounter, added), the encounter's
- * creatures, this group's PCs; why each is there in its tooltip. Columns: token (with its stage slot as a badge while on
- * stage), name (and the name players know), an NPC's attitude as a dot; no icons, so names get the row's width (the
+ * creatures, this group's PCs. Columns: token (with its stage slot as a badge while on stage), name (and the name players
+ * know), and at the right, muted, why it is there ("Here", "In Cellar"; 2026-12-01: no attitude, the pane has it); no icons (the
  * reveal and speaking are the stage portraits', a right click there). Shift+click (or Shift+Enter) puts someone on the
  * tab's stage or takes them off. Double click (or Enter) opens them in Notes (an NPC's pane, a creature's stat block, a
  * PC's sheet; Esc there steps back), the list staying. A right click: Open, Stage left / right, Off stage, Remove from
@@ -688,7 +682,6 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
         const slot = stage.indexOf(key)
         const common = {
           role: 'listitem', 'data-row': key, 'data-slot': slot >= 0 ? slot + 1 : undefined, 'aria-selected': view.cast === key,
-          title: r.why,
           // Shift+click stages (no text selection); a plain click selects.
           onMouseDown: (e: React.MouseEvent) => { if (e.shiftKey) e.preventDefault() },
           onClick: (e: React.MouseEvent) => { select(key); if (e.shiftKey) toggleStage(tab.id, key) },
@@ -702,13 +695,13 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
             <div key={key} {...common} className={`sb-list-row play-row play-cast-row play-cast-npc${n.dead ? ' dead' : ''}`}>
               <StageToken slot={slot}><CombatToken name={n.name || '?'} imageId={n.imageId} tokenImageId={n.tokenImageId} hp={1} maxHp={1} size={24} hideHpRing /></StageToken>
               <span className="play-cast-name">{n.name || 'Unnamed'} <KnownAsName of={n} className="play-known-as" /></span>
-              <AttitudeDot attitude={n.attitude} />
+              <span className="play-cast-why">{r.why}</span>
             </div>
           )
         }
         if (r.kind === 'creature') {
           const e = encounters.find(x => x.id === r.encounterId)
-          return <CreatureRow key={key} rowProps={common} encounter={fights.find(f => f.id === r.encounterId) ?? e} index={r.index} count={r.count} slot={slot} />
+          return <CreatureRow key={key} rowProps={common} why={r.why} encounter={fights.find(f => f.id === r.encounterId) ?? e} index={r.index} count={r.count} slot={slot} />
         }
         const pc = pcs.find(p => p.id === r.id)
         if (!pc) return null
@@ -716,7 +709,7 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
           <div key={key} {...common} className="sb-list-row play-row play-cast-row play-cast-pc">
             <StageToken slot={slot}><CombatToken name={pc.name || '?'} imageId={pc.imageId} tokenImageId={pc.tokenImageId} hp={1} maxHp={1} size={24} hideHpRing={!!pc.color} solidRingColor={pc.color} /></StageToken>
             <span className="play-cast-name">{pc.name || 'Unnamed'}{pc.playerName && <span className="play-muted"> ({pc.playerName})</span>}</span>
-            <span className="play-cell" />
+            <span />
           </div>
         )
       })}</div>
@@ -740,7 +733,7 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
 }
 
 /** An encounter creature's row: its token, its name (as the builder names it: an override, else its creature's), its count. */
-function CreatureRow({ rowProps, encounter, index, count, slot }: { rowProps: Record<string, unknown>; encounter: Encounter | undefined; index: number; count: number; slot: number }) {
+function CreatureRow({ rowProps, encounter, index, count, slot, why }: { why: string; rowProps: Record<string, unknown>; encounter: Encounter | undefined; index: number; count: number; slot: number }) {
   const previews = useRowPreviews(encounter?.creatures ?? [])
   const p = previews?.[index]
   const ec = encounter?.creatures[index]
@@ -749,7 +742,7 @@ function CreatureRow({ rowProps, encounter, index, count, slot }: { rowProps: Re
     <div {...rowProps} className="sb-list-row play-row play-cast-row play-cast-creature">
       <StageToken slot={slot}><CombatToken name={name} imageId={p?.imageId} tokenImageId={p?.tokenImageId} hp={1} maxHp={1} size={24} hideHpRing /></StageToken>
       <span className="play-cast-name">{count > 1 ? `${count}× ` : ''}{name}{p?.monster && <span className="play-muted"> · L{p.monster.level} {p.monster.role ?? ''}</span>}</span>
-      <span className="play-cell" />
+      <span className="play-cast-why">{why}</span>
     </div>
   )
 }
