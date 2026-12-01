@@ -411,6 +411,8 @@ app.whenReady().then(async () => {
     if (!(await js(() => document.querySelector('.play-place .location-encounter-name')?.textContent.includes('Bell guardians')))) fail('The chapel\'s encounter is not in its Place panel')
     await js(() => document.querySelector('.play-place .location-encounter-start').click())
     await until(() => !!document.querySelector('input') && document.body.innerText.includes('Roll Initiative'), 'the combat page')
+    // A tab with PCs starts with its group without asking.
+    if (await js(() => !!document.querySelector('.play-combat-pcs'))) fail('A tab with PCs asked which PCs join')
     await sleep(800)
     const player = BrowserWindow.getAllWindows().find(w => w.webContents.getURL().includes('player'))
     if (!player) fail('No Player window for the fight')
@@ -957,6 +959,35 @@ app.whenReady().then(async () => {
     }
     await screenshot('out/dashboard-no-pc-tab.png')
     const millTab = await focusedTabId()
+
+    // ── Start combat from a tab with no PCs asks which PCs join: all active ticked, each where it is now ──
+    await js(e => window.api.entity.save('encounter', e), { id: 'mill-fight', name: 'Mill rats', tags: [], creatures: [{ compendiumId: 'monster9003', count: 1 }], locationId: 'oldmill', createdAt: now, updatedAt: now })
+    await until(() => !!document.querySelector('.play-place .location-encounter-start'), 'the mill\'s encounter in its Place panel')
+    await click('.play-place .location-encounter-start')
+    await until(() => document.querySelectorAll('.play-combat-pcs .play-combat-pc').length === 3, 'the dialog asking which PCs join')
+    const askRows = () => js(() => [...document.querySelectorAll('.play-combat-pc')].map(r => (r.querySelector('input').checked ? '+' : '-') + r.querySelector('.play-combat-pc-name').textContent + ' @ ' + r.querySelector('.play-combat-pc-where').textContent).join('|'))
+    if (await askRows() !== '+Brannoc @ Tidewatch Inn (H1)|+Ilsa @ Tidewatch Inn (H1)|+Vela @ Tidewatch Inn (H1)') fail('The PCs the dialog lists: ' + await askRows())
+    await screenshot('out/dashboard-combat-pcs.png')
+    // Cancel (Esc) starts nothing.
+    await press('Escape')
+    await until(() => !document.querySelector('.play-combat-pcs'), 'the dialog closed by Esc')
+    await sleep(300)
+    if (!(await js(() => !!document.querySelector('.play-dashboard') && !document.body.innerText.includes('Roll Initiative')))) fail('Cancel started the combat')
+    // Untick Vela; Enter starts with the others.
+    await click('.play-place .location-encounter-start')
+    await until(() => document.querySelectorAll('.play-combat-pc').length === 3, 'the dialog again')
+    await js(() => document.querySelector('.play-combat-pc[data-pc="vela"] input').click())
+    await until(() => !document.querySelector('.play-combat-pc[data-pc="vela"] input').checked, 'Vela unticked')
+    await press('Enter')
+    await until(() => !document.querySelector('.play-combat-pcs') && document.body.innerText.includes('Roll Initiative'), 'the combat page')
+    await until(() => { const t = document.querySelector('[class*="_main_"]')?.innerText ?? ''; return /Brannoc/.test(t) && /Ilsa/.test(t) && /Mire Rat/.test(t) }, 'Brannoc, Ilsa and the rat rolling initiative')
+    await sleep(500)
+    if (await js(() => /Vela/.test(document.querySelector('[class*="_main_"]').innerText))) fail('Vela, unticked, joined the fight')
+    await js(() => window.api.combat.end())
+    await js(() => window.api.entity.delete('encounter', 'mill-fight'))
+    await nav('Home')
+    await until(id => document.querySelector('.play-tab[aria-selected="true"]')?.dataset.tab === id && !document.querySelector('.play-place .location-encounter'), 'the mill tab again after the fight, its encounter gone', millTab)
+
     await press('1', { ctrlKey: true })
     await until(() => document.querySelector('.play-place .sb-name')?.textContent === 'Tidewatch Inn (H1)', 'the inn tab again')
     if (await notesShow() !== innNotes) fail('Opening an event elsewhere changed the PCs\' tab\'s Notes: ' + innNotes + ' → ' + await notesShow())
@@ -1012,7 +1043,7 @@ app.whenReady().then(async () => {
 
     const confirms = await js(() => window.__confirms)
     if (confirms.length) fail('Unexpected confirms: ' + confirms.join(' | '))
-    console.log('DASHBOARD_SMOKE_OK: tabs with no PCs (an event set elsewhere opening a focused tab on its place, the PCs\' tab untouched, opened again focusing it, × closing it, the search\'s place elsewhere opening one, the party moving there merging into its tab, a PC joining one, out/dashboard-no-pc-tab.png, out/dashboard-merged.png), arriving opening the one open event there (none with two), pinned notes shared by the tabs (the pin, the Pinned menu with recently viewed, Delete unpinning, Alt+1-9), two notes popped out into windows staying on them while Notes shows a third, surviving another page (out/dashboard-pins.png, out/dashboard-note-window.png), the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, two sides facing each other, Stage left / right, a drag across the middle, six fanning out, entering already facing their way, turning to leave, a hidden name plate then revealed, a drag reordering, clicks on its portraits (speak, Shift+click off, double click opening in Notes, a drag never a click), combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc; each note shown as Notes itself, one title bar with the Notes icons first: out/dashboard-notes-event.png, out/dashboard-notes-pc.png, out/dashboard-notes-creature.png), Done and reveal undone by Ctrl+Z, Cast rows opening in Notes (no icons on them, why at the right, Mentioned only from the event open in Notes or a pulled event, a long name whole; an added NPC removed by its menu and by Del; the reveal from a stage portrait\'s menu: out/dashboard-portrait-menu.png, out/dashboard-cast-long-name.png), a pulled event from the quick search, a place opened for reference, Home for viewing (no editing controls in Notes for an event, an NPC, a place, a creature or a PC; one arrow each opening its page; a long event name keeping the Notes title bar one line: out/dashboard-notes-long-name-1366.png, out/dashboard-notes-long-name-1920.png; double click still editing the place\'s notes), no scrolling at 1366×768 and 1920×1080, the lists panel as tabs ([ and ], p, a condition added from Party) popped out whole, Place and Notes stacked or side by side, the Dead toggle on Home, the Map window for viewing; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
+    console.log('DASHBOARD_SMOKE_OK: tabs with no PCs (an event set elsewhere opening a focused tab on its place, the PCs\' tab untouched, opened again focusing it, × closing it, the search\'s place elsewhere opening one, the party moving there merging into its tab, a PC joining one, out/dashboard-no-pc-tab.png, out/dashboard-merged.png), arriving opening the one open event there (none with two), pinned notes shared by the tabs (the pin, the Pinned menu with recently viewed, Delete unpinning, Alt+1-9), two notes popped out into windows staying on them while Notes shows a third, surviving another page (out/dashboard-pins.png, out/dashboard-note-window.png), the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, two sides facing each other, Stage left / right, a drag across the middle, six fanning out, entering already facing their way, turning to leave, a hidden name plate then revealed, a drag reordering, clicks on its portraits (speak, Shift+click off, double click opening in Notes, a drag never a click), combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner; from a tab with no PCs a dialog asking which join, Esc starting nothing, an unticked PC left out: out/dashboard-combat-pcs.png), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc; each note shown as Notes itself, one title bar with the Notes icons first: out/dashboard-notes-event.png, out/dashboard-notes-pc.png, out/dashboard-notes-creature.png), Done and reveal undone by Ctrl+Z, Cast rows opening in Notes (no icons on them, why at the right, Mentioned only from the event open in Notes or a pulled event, a long name whole; an added NPC removed by its menu and by Del; the reveal from a stage portrait\'s menu: out/dashboard-portrait-menu.png, out/dashboard-cast-long-name.png), a pulled event from the quick search, a place opened for reference, Home for viewing (no editing controls in Notes for an event, an NPC, a place, a creature or a PC; one arrow each opening its page; a long event name keeping the Notes title bar one line: out/dashboard-notes-long-name-1366.png, out/dashboard-notes-long-name-1920.png; double click still editing the place\'s notes), no scrolling at 1366×768 and 1920×1080, the lists panel as tabs ([ and ], p, a condition added from Party) popped out whole, Place and Notes stacked or side by side, the Dead toggle on Home, the Map window for viewing; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
     clearTimeout(timeout)
     finish(0)
   } catch (e) {

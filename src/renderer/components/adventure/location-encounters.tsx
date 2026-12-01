@@ -31,9 +31,10 @@ const cap = (s: string) => s ? s[0].toUpperCase() + s.slice(1) : s
 
 /**
  * How Start combat starts an encounter here: by default every active PC joins and main picks the background; the
- * dashboard's tabs (components/play/) start it for their group at their place.
+ * dashboard's tabs (components/play/) start it for their group at their place. false: the DM cancelled (a tab with no
+ * PCs asks who joins) and nothing started.
  */
-export const StartCombatContext = createContext<((encounter: Encounter) => Promise<void>) | null>(null)
+export const StartCombatContext = createContext<((encounter: Encounter) => Promise<void | false>) | null>(null)
 
 /** An encounter's difficulty for the party it's planned for, a pill in the builder's difficulty bar color for it (DMG p. 56). */
 export function DifficultyPill({ difficulty }: { difficulty: { label: string; color: string } }) {
@@ -152,7 +153,7 @@ export function EncounterSection({ location, event, editing, collapsed, onToggle
   const frame = frames.runLevel(e)
   const size = frames.partySize
   const start = async () => {
-    if (startHere) await startHere(e)
+    if (startHere) { if (await startHere(e) === false) return }
     else await window.api.combat.init(e.id)
     setView({ type: 'combat' })
   }

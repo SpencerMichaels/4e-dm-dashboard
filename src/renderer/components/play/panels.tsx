@@ -46,6 +46,7 @@ import { kitViewCreature } from '../creature/kit-view'
 import { useGlossary } from '../compendium/use-glossary'
 import { PcSheetRows, sheetSubtitle } from '../adventure/PcSheet'
 import { encounterRowName } from '@common/npcs'
+import { CombatPcsDialog } from './combat-pcs'
 
 /** Inside a pop-out window: the panel is there, so it has no pop-out icon of its own. */
 export const InWindowContext = createContext(false)
@@ -156,9 +157,20 @@ export function useTabFacts(tab: PlayTabRecord | undefined) {
 
 /** Start combat from a tab: only its group joins, and the fight is at its place (its banner the Player window's background). */
 export function TabCombat({ tab, children }: { tab: PlayTabRecord; children: React.ReactNode }) {
-  // A tab with no PCs: every active PC joins, as from anywhere else.
-  const start = async (e: Encounter) => { await window.api.combat.init(e.id, { pcIds: tab.noPcs ? undefined : tab.pcs, placeId: tab.placeId }) }
-  return <StartCombatContext.Provider value={start}>{children}</StartCombatContext.Provider>
+  // A tab with no PCs asks which active PCs join (combat-pcs.tsx); Cancel starts nothing (false).
+  const [asking, setAsking] = useState<{ resolve: (pcIds: string[] | null) => void } | null>(null)
+  const start = async (e: Encounter) => {
+    const pcIds = tab.noPcs ? await new Promise<string[] | null>(resolve => setAsking({ resolve })) : tab.pcs
+    setAsking(null)
+    if (!pcIds) return false
+    await window.api.combat.init(e.id, { pcIds, placeId: tab.placeId })
+  }
+  return (
+    <StartCombatContext.Provider value={start}>
+      {children}
+      {asking && <CombatPcsDialog onStart={ids => asking.resolve(ids)} onCancel={() => asking.resolve(null)} />}
+    </StartCombatContext.Provider>
+  )
 }
 
 /** A list's j/k (and the arrows), Enter, Ctrl+Enter and Shift+Enter, while it has focus. */
