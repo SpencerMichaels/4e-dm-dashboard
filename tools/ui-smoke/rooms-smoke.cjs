@@ -155,15 +155,15 @@ app.whenReady().then(async () => {
     if (await js(() => !!document.querySelector('.location-map .location-grid'))) fail('The grid shows while not painting')
     await shot(win, 'out/rooms-found.png')
 
-    // ── Blocks are nowhere but on the map: not in the Locations table, nor Home's Recently changed ──
+    // ── Blocks are nowhere but on the map: not in the Locations table, nor on Home's dashboard ──
     await js(() => document.querySelector('.location-view-toggle').click())
     await until(() => document.querySelectorAll('.location-table .location-row').length === 3, 'the table of the three rooms')
     if (await js(() => /Passage|Block/.test(document.querySelector('.location-table').textContent))) fail('A block shows in the Locations table')
     await js(() => document.querySelector('.location-view-toggle').click())
     await until(() => !!document.querySelector('.location-map .location-map-image'), 'the map again')
     await nav('Home')
-    await until(() => !!document.querySelector('.home-recent') && /Guard Room/.test(document.querySelector('.home-recent').textContent), 'Home\'s Recently changed')
-    if (await js(() => /Passage|Block/.test(document.querySelector('.home-recent').textContent))) fail('A block shows in Home\'s Recently changed: ' + await js(() => document.querySelector('.home-recent').textContent))
+    await until(() => !!document.querySelector('.play-dashboard .play-nearby-row'), 'Home\'s dashboard, its Nearby listing the places')
+    if (await js(() => /Passage|Block/.test(document.querySelector('.play-dashboard').textContent))) fail('A block shows on Home\'s dashboard: ' + await js(() => document.querySelector('.play-nearby').textContent))
     await nav('Locations')
     await until(() => document.querySelectorAll('.location-map .map-area').length >= 7, 'the crypt\'s map again')
 

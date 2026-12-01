@@ -20,6 +20,7 @@ const SUITES = {
   npcs: 'tools/ui-smoke/npcs-smoke.cjs',
   story: 'tools/ui-smoke/story-smoke.cjs',
   rooms: 'tools/ui-smoke/rooms-smoke.cjs',
+  dashboard: 'tools/ui-smoke/dashboard-smoke.cjs',
 }
 const names = process.argv.slice(2)
 const unknown = names.filter(n => !SUITES[n])

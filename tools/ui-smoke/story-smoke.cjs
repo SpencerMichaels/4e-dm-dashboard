@@ -67,6 +67,16 @@ app.whenReady().then(async () => {
     const until = async (fn, what, ...args) => { for (let i = 0; i < 80; i++) { if (await js(fn, ...args)) return; await sleep(100) } await screenshot('out/story-smoke-failure.png'); throw new Error('Timed out waiting for ' + what + '\n' + (await js(() => document.body.innerText)).slice(0, 1500)) }
     const fail = message => { throw new Error(message) }
     const nav = label => js(l => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith(l)).click(), label)
+    // Home's Party panel (with where the party and the story are) is a window of its own on the dashboard (Party, or p).
+    const partyHelpers = popoutHelpers(BrowserWindow, sleep)
+    const partyWindow = async () => {
+      await nav('Home')
+      await until(() => !!document.querySelector('.play-dashboard .play-party'), 'the dashboard')
+      const w = await partyHelpers.popped(() => js(() => document.querySelector('.play-dashboard .play-party').click()))
+      await partyHelpers.puntil(w, () => !!document.querySelector('.home-party'), 'the Party window')
+      return w
+    }
+    const closeWindow = async w => { w.close(); await sleep(400) }
     const mouse = (sel, type, opts = {}) => js((s, t, o) => { const el = document.querySelector(s); const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, ...o })) }, sel, type, opts)
     const typeInPlace = text => js(t => { const el = document.activeElement; document.execCommand('insertText', false, t); el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) }, text)
     const menuItem = label => js(l => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent.startsWith(l)).click(), label)
@@ -157,9 +167,10 @@ app.whenReady().then(async () => {
     // level and size and adds a Part, which makes it an ordinary adventure. Home's Party line names no Part. ──
     await js((p, n) => window.api.entity.save('event', { id: 'toll', partId: p, number: '1', name: 'The bell tolls', notes: '', createdAt: n, updatedAt: n }), first.id, now)
     await js(p => window.api.entity.save('player-character', p), { id: 'oona', name: 'Oona', playerName: '', level: 1, active: true, locationId: 'chapel', createdAt: now, updatedAt: now })
-    await nav('Home')
-    await until(() => !!document.querySelector('.home-party-where .home-party-places'), "Home's Party line")
-    if (await js(() => !!document.querySelector('.home-story-part'))) fail("Home names a one-shot's Part")
+    { const w = await partyWindow()
+      await partyHelpers.puntil(w, () => !!document.querySelector('.home-party-where .home-party-places'), "the Party's where line")
+      if (await partyHelpers.pjs(w, () => !!document.querySelector('.home-story-part'))) fail("The Party names a one-shot's Part")
+      await closeWindow(w) }
     await nav('Story')
     await until(() => document.querySelector('.story-part-page .story-bar .story-adventure-name')?.textContent === 'Bell of Harrowmere', "the one-shot's Part, named by the adventure")
     if (await js(() => !!document.querySelector('.story-up, .story-path, .story-parts'))) fail('A one-shot shows a way up to the Parts')
@@ -209,8 +220,9 @@ app.whenReady().then(async () => {
     await until(() => document.querySelectorAll('.story-part-row').length === 2, 'the Parts table')
     await js(() => document.querySelectorAll('.story-part-row')[1].click())
     await until(() => document.querySelectorAll('.story-part-row').length === 2 && document.querySelector('.story-part-pane .story-part-pane-name')?.textContent === 'Part 2', 'the new Part, selected')
-    await nav('Home')
-    await until(() => document.querySelector('.home-story-part')?.textContent === 'Part 1', "Home's Part with two")
+    { const w = await partyWindow()
+      await partyHelpers.puntil(w, () => document.querySelector('.home-story-part')?.textContent === 'Part 1', "the Party's Part with two")
+      await closeWindow(w) }
     await js(() => window.api.entity.delete('event', 'toll'))
     await js(() => window.api.entity.delete('player-character', 'oona'))
     await nav('Story')
@@ -819,16 +831,14 @@ app.whenReady().then(async () => {
     // abbey's page with it selected.
     await nav('Locations')
     await until(() => document.querySelector('.location-banner .location-name')?.textContent === 'Saltmarsh Abbey' && document.querySelector('.location-summary .location-summary-name')?.textContent === 'Old Chapel', 'Locations at the frontier event\'s place')
-    // Home: the current Part in the Party panel's "where" line, a link to it.
-    await nav('Home')
-    // Two Parts are under way (the nave in Part 1, the ossuary, with nothing before it, in Part 2): Home names both, each a link.
-    await until(() => [...document.querySelectorAll('.home-party-where .home-story-part')].map(a => a.textContent).join() === 'Part 1,Part 2', "Home's two current Parts")
-    await sleep(200)
-    await screenshot('out/story-home-part.png')
-    await js(() => document.querySelector('.home-story-part').click())
-    await until(() => document.querySelector('.story-bar .story-title')?.textContent === 'Part 1: The Old Chapel', "Home's link to the Part")
-    await nav('Home')
-    await until(() => !!document.querySelector('.home-story-part'), 'Home again')
+    // The Party window (Home's dashboard): the current Part in its "where" line, a link to it.
+    // Two Parts are under way (the nave in Part 1, the ossuary, with nothing before it, in Part 2): it names both, each a link.
+    { const w = await partyWindow()
+      await partyHelpers.puntil(w, () => [...document.querySelectorAll('.home-party-where .home-story-part')].map(a => a.textContent).join() === 'Part 1,Part 2', "the Party's two current Parts")
+      await partyHelpers.pshot(w, 'out/story-home-part.png')
+      await partyHelpers.pjs(w, () => document.querySelector('.home-story-part').click())
+      await until(() => document.querySelector('.story-bar .story-title')?.textContent === 'Part 1: The Old Chapel', "the Party's link to the Part")
+      await closeWindow(w) }
     // The sidebar's Story: the same Part, still a table (remembered); the toggle shows the graph, remembered too.
     await nav('Story')
     await until(() => document.querySelector('.story-bar .story-title')?.textContent === 'Part 1: The Old Chapel' && !!document.querySelector('.story-event-row'), 'Story on the current Part, as a table')
@@ -1150,8 +1160,9 @@ app.whenReady().then(async () => {
     if (await js(() => document.querySelectorAll('.story-arc-row').length)) fail('One Arc has a header row')
     // Every Part holding a frontier event is pinned.
     if (await js(() => document.querySelectorAll('.story-part-now').length) !== 2) fail('Both Parts under way are not pinned')
-    await nav('Home')
-    await until(() => [...document.querySelectorAll('.home-party-where .home-story-part')].map(a => a.textContent).join() === 'Part 1,Part 2', "Home naming both Parts")
+    { const w = await partyWindow()
+      await partyHelpers.puntil(w, () => [...document.querySelectorAll('.home-party-where .home-story-part')].map(a => a.textContent).join() === 'Part 1,Part 2', "the Party naming both Parts")
+      await closeWindow(w) }
     await nav('Story')
     await until(() => document.querySelector('.story-bar .story-title')?.textContent === 'Part 1', 'Story on the first of them')
     await js(() => document.querySelector('.story-up').click())

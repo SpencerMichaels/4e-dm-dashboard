@@ -1,6 +1,6 @@
 // NPCs, end to end: the NPCs page (+ NPC with its name typed in place, the attitude menu, the place picker, a note,
 // dead ones greyed), "NPCs here" on the Location page (a place's summary and the location's own pane), a click on an
-// NPC's link showing its pane in place of the pane it is in (Esc back) there and on the Home board, an @ link to an
+// NPC's link showing its pane in place of the pane it is in (Esc back) there and in the adventure's description, an @ link to an
 // NPC with its hover card, "New NPC: <name>" from @, its creature (a published one picked, its stat block opened, Edit
 // making it the NPC's own copy, which the Creatures page does not list, Remove deleting it, New making a blank own one),
 // Delete (the key and the trash, after the app's confirm; an NPC's own creature goes with it), and a
@@ -233,16 +233,17 @@ app.whenReady().then(async () => {
     await key('Escape')
     await until(() => !!document.querySelector('.location-here') && !document.querySelector('.npc-pane'), 'Esc back to the location')
 
-    // ── The Home board: a link in its description shows the NPC's pane in its place ──
+    // ── The adventure's description (on the Story page since Home became the play dashboard; a one-shot's in its Part's
+    // pane): a link in it shows the NPC's pane in its place ──
     await js(md => window.api.adventure.update({ description: md }), `The reeve, [Maud Callow](npc:${maud.id}), runs the town.`)
-    await nav('Home')
-    await until(() => !!document.querySelector('.home-description .entity-link[data-entity-kind="npc"]'), 'the Home description\'s link')
-    await js(() => document.querySelector('.home-description .entity-link[data-entity-kind="npc"]').click())
-    await until(() => document.querySelector('.home-npc .npc-pane .npc-pane-name')?.textContent === 'Maud Callow' && !document.querySelector('.home-description'), 'Maud\'s pane in place of the description')
+    await nav('Story')
+    await until(() => !!document.querySelector('.adventure-description .entity-link[data-entity-kind="npc"]'), 'the adventure description\'s link')
+    await js(() => document.querySelector('.adventure-description .entity-link[data-entity-kind="npc"]').click())
+    await until(() => document.querySelector('.npc-pane .npc-pane-name')?.textContent === 'Maud Callow' && !document.querySelector('.adventure-description'), 'Maud\'s pane in place of the description')
     await sleep(200)
     await screenshot('out/npcs-home.png')
     await key('Escape')
-    await until(() => !!document.querySelector('.home-description') && !document.querySelector('.npc-pane'), 'Esc back to the description')
+    await until(() => !!document.querySelector('.adventure-description') && !document.querySelector('.npc-pane'), 'Esc back to the description')
 
     // ── Its creature: + Creature picks a published one (click previews, double click picks), the line opens its stat
     // block, Edit makes it the NPC's own copy (listed nowhere else), Remove deletes its own one after the confirm ──

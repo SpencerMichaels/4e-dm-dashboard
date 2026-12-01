@@ -35,15 +35,18 @@ export function PoppedPlaceholder({ onBack }: { onBack: () => void }) {
  * The pane in its OS window (`popKey`: the window's name, and where its bounds are remembered). `onKey` takes the
  * window's own keys (true: taken, not sent on to the DM window); `onClosed` runs when the DM closes the window.
  */
-export function PoppedPane({ popKey, title, onClosed, onKey, className, children }: {
+export function PoppedPane({ popKey, title, onClosed, onKey, className, children, width = 480, height = 760 }: {
   popKey: string
   title: string
+  /** Its first size (later, where the DM left it). */
+  width?: number
+  height?: number
   onClosed: () => void
   onKey?: (e: KeyboardEvent) => boolean
   className?: string
   children: ReactNode
 }) {
-  const container = usePopoutWindow(popKey, true, { title, width: 480, height: 760, onClosed, onKey })
+  const container = usePopoutWindow(popKey, true, { title, width, height, onClosed, onKey })
   const win = container?.ownerDocument.defaultView
   if (!container || !win) return null
   return createPortal(

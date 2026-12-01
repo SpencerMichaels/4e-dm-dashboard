@@ -10,6 +10,7 @@ const { app, BrowserWindow } = require('electron')
 const { mkdtempSync, mkdirSync, writeFileSync } = require('fs')
 const { tmpdir } = require('os')
 const { join, resolve } = require('path')
+const { popoutHelpers } = require('./popout-helpers.cjs')
 const root = mkdtempSync(join(tmpdir(), '4e-locations-ui-'))
 app.setPath('appData', root)
 mkdirSync(join(root, 'user'))
@@ -966,15 +967,21 @@ app.whenReady().then(async () => {
     await until(() => window.api.entity.list('connection').then(cs => cs.length === 0), 'the abbey\'s connection deleted with it')
     await until(() => !document.querySelector('.map-connection-stub'), 'the stub gone')
 
-    // ── Home shows where the party is, the path of places a link each; split, each PC's place ──
+    // ── The Party window (Home's dashboard: Party, or p) shows where the party is, the path of places a link each; split,
+    // each PC's place ──
+    const party = popoutHelpers(BrowserWindow, sleep)
     await nav('Home')
-    await until(() => document.querySelector('.home-party-where .home-party-places')?.textContent === 'Drowned Bell › Harrowmere', 'where the party is on Home (the path from the root)')
+    await until(() => !!document.querySelector('.play-dashboard .play-party'), 'the dashboard')
+    const partyWin = await party.popped(() => js(() => document.querySelector('.play-dashboard .play-party').click()))
+    await party.puntil(partyWin, () => document.querySelector('.home-party-where .home-party-places')?.textContent === 'Drowned Bell › Harrowmere', 'where the party is (the path from the root)')
     await js(() => window.api.entity.get('player-character', 'ilsa').then(p => window.api.entity.save('player-character', { ...p, locationId: 'nave' })))
-    await until(() => document.querySelector('.home-party-where .home-party-places')?.textContent === 'Brannoc: Harrowmere · Ilsa: Nave', 'each PC\'s place on Home when the party is split')
-    if (await js(() => { const main = document.querySelector('.home-board').parentElement; return main.scrollHeight > main.clientHeight })) fail('The session board scrolls with where the party is')
-    await sleep(300)
-    await screenshot('out/locations-home.png')
-    await js(() => [...document.querySelectorAll('.home-party-where .home-party-place')].find(a => a.textContent === 'Nave').click())
+    await party.puntil(partyWin, () => document.querySelector('.home-party-where .home-party-places')?.textContent === 'Brannoc: Harrowmere · Ilsa: Nave', 'each PC\'s place when the party is split')
+    // The dashboard: a tab for each group.
+    await until(() => document.querySelectorAll('.play-tab').length === 2, 'a tab for each group on the dashboard')
+    if (await js(() => { const main = document.querySelector('.play-dashboard').parentElement; return main.scrollHeight > main.clientHeight })) fail('The dashboard scrolls with a split party')
+    await party.pshot(partyWin, 'out/locations-home.png')
+    await party.pjs(partyWin, () => [...document.querySelectorAll('.home-party-where .home-party-place')].find(a => a.textContent === 'Nave').click())
+    partyWin.close()
     // The Nave is a room: its link opens the chapel's page with it selected.
     await onPage('Old Chapel')
     await until(() => document.querySelector('.location-summary .location-summary-name')?.textContent === 'Nave' && document.querySelector('.location-map .map-pin.selected')?.dataset.id === 'nave', 'the Nave selected on the chapel\'s map')

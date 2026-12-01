@@ -93,6 +93,8 @@ export function useMapView(box: React.RefObject<HTMLDivElement | null>, size: Si
     e.preventDefault()
     e.stopPropagation()
     const start = { x: e.clientX, y: e.clientY, view: shown }
+    // The map's own window (a popped-out map's, or the DM window's).
+    const win = (e.currentTarget as HTMLElement).ownerDocument.defaultView ?? window
     panned.current = false
     setPanning(true)
     const move = (ev: PointerEvent) => {
@@ -103,14 +105,14 @@ export function useMapView(box: React.RefObject<HTMLDivElement | null>, size: Si
     }
     const up = (ev: PointerEvent) => {
       if (ev.button !== e.button) return
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
+      win.removeEventListener('pointermove', move)
+      win.removeEventListener('pointerup', up)
       setPanning(false)
       // The click a pan ends in (if any: none for the middle button, or when released off the box) comes before this.
       setTimeout(() => { panned.current = false })
     }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    win.addEventListener('pointermove', move)
+    win.addEventListener('pointerup', up)
   }
   /** After a Ctrl+drag, the click it ends in does nothing on the map (for the capture phase). */
   const onClickCapture = (e: React.MouseEvent) => { if (panned.current) { panned.current = false; e.stopPropagation(); e.preventDefault() } }

@@ -81,7 +81,7 @@ app.whenReady().then(async () => {
     await sleep(300)
 
     await clickButton('Home')
-    await until(() => !!document.querySelector('.home-party'), 'home')
+    await until(() => !!document.querySelector('.play-dashboard .play-place'), 'home')
     await audit('home')
     // Settings, then again with the agent connection on (it shows Copy connection path).
     await openDialog('Settings', 'settings')

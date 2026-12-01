@@ -14,6 +14,9 @@ import { NpcFatesHost } from '../npc/npc-fates'
 import { NpcPopout } from '../npc/NpcPopout'
 import { StoryPopout } from '../story/StoryPopout'
 import { CombatPopouts } from '../combat/CombatPanels'
+import { PlayPopouts } from '../play/PlayPopouts'
+import { usePlaySync } from '../play/play-sync'
+import { usePlayStore } from '../../stores/play-store'
 import { usePopoutStore } from '../../stores/popout-store'
 import { useAdventureStore } from '../../stores/adventure-store'
 import styles from './AppShell.module.css'
@@ -23,6 +26,8 @@ import type { Draft } from '@common/authoring/types'
 
 export function AppShell() {
   useIpcSync()
+  // The dashboard's tabs follow where the PCs are, whatever page moves them.
+  usePlaySync()
   const [showHotkeys, setShowHotkeys] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
 
@@ -32,7 +37,7 @@ export function AppShell() {
   const adventureId = useAdventureStore(s => s.adventureId)
   const storyPopped = usePopoutStore(s => s.storyPopped)
   const npcPopped = usePopoutStore(s => s.npcPopped)
-  useEffect(() => usePopoutStore.getState().closeAll(), [adventureId])
+  useEffect(() => { usePopoutStore.getState().closeAll(); usePlayStore.setState({ popped: {} }) }, [adventureId])
   // Workshop drafts: keep the list current (compendium rows, sidebar counts); an agent's open_review
   // opens the draft on its kind's compendium page (no id: the creatures page).
   useEffect(() => {
@@ -96,6 +101,7 @@ export function AppShell() {
       {adventureId && storyPopped && <StoryPopout />}
       {adventureId && npcPopped && <NpcPopout />}
       <CombatPopouts />
+      {adventureId && <PlayPopouts />}
     </div>
   )
 }

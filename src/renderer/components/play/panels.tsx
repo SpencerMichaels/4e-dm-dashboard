@@ -1,0 +1,617 @@
+// The dashboard's panels (Dashboard.tsx lays them out; PlayPopouts.tsx shows any of them in a window of its own), each
+// a stat block panel with a short noun for a title and same-size icons after it: Place (where the tab's group is: its
+// banner, its description edited in place, its encounter with Start combat, its traps and treasure), Events (what can
+// happen here, and the events pulled in), Notes (the event opened, an NPC, or a place opened for reference: the app's
+// own panes), Nearby (where the group can go: Came from first), Cast (who is in the scene) and Player window (what
+// players see now). Every panel shows the focused tab. Lists: click selects, double click (or Enter) opens, j/k move
+// while the list has focus; a row's controls sit in fixed columns.
+
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import type { Encounter, Location, StoryEvent } from '@common/types'
+import { groupHistory, mapHolder, NEARBY_GROUPS, tabCast, tabEvents, tabName, tabNearby, type CastRow, type NearbyKind, type PlayTabRecord } from '@common/play'
+import { placeKey, placeLabel } from '@common/location-map'
+import { eventLabel } from '@common/story-events'
+import { isActivePc } from '@common/rules/party'
+import { attitudeOf } from '@common/npcs'
+import { useAdventureStore } from '../../stores/adventure-store'
+import { usePlayStore, useTabView, type CastShown, type PanelId } from '../../stores/play-store'
+import { useUiStore } from '../../stores/ui-store'
+import { useImage } from '../../hooks/use-image'
+import { useStory } from '../../hooks/use-story'
+import { Icon } from '../shared/Icon'
+import { PopoutButton } from '../shared/popped-pane'
+import { KnownAsName, RevealButton } from '../shared/known-as'
+import { ConfirmDialog } from '../shared/ConfirmDialog'
+import { EntityOpenContext } from '../entities/entity-open'
+import { entityKind } from '../entities/entity-kinds'
+import { HoverCard } from '../entities/EntityLink'
+import { RefName } from '../entities/place-ref'
+import { Description, PlaceReference } from '../adventure/location-pane'
+import { EncounterSection, StartCombatContext, useRowPreviews } from '../adventure/location-encounters'
+import { LocationTraps, SectionHeader } from '../adventure/location-rows'
+import { TreasureList, usePlaceTreasure } from '../adventure/LocationTreasure'
+import { movePcs, useEncounterFacts, useUnfoundWorth, worthText } from '../adventure/location-places'
+import { PcChip } from '../adventure/location-pin'
+import { Menu, type MenuItem } from '../adventure/location-menus'
+import { openPlace } from '../adventure/open-place'
+import { useLiveRecord, useParty } from '../treasure/treasure-data'
+import { useEncounterXp } from '../rewards/encounter-xp'
+import { moveGroup } from './play-actions'
+import { CombatToken } from '../combat/CombatToken'
+import { NpcPane } from '../npc/NpcPane'
+import { AttitudePill } from '../npc/npc-attitude'
+import { EventPane } from '../story/EventPane'
+import { EventConnectPicker, eventMenu } from '../story/story-menus'
+import { Dnd4eCreatureViewer } from '../creature/Dnd4eCreatureViewer'
+import { kitViewCreature } from '../creature/kit-view'
+import { useGlossary } from '../compendium/use-glossary'
+import { encounterRowName } from '@common/npcs'
+
+/** Inside a pop-out window: the panel is there, so it has no pop-out icon of its own. */
+export const InWindowContext = createContext(false)
+
+export const PANEL_TITLES: Record<PanelId, string> = { place: 'Place', events: 'Events', notes: 'Notes', nearby: 'Nearby', cast: 'Cast', player: 'Player window' }
+
+/** A panel: its title bar (the title, the pop-out icon and `actions` after it, `right` at the right) and its body, which scrolls. */
+export function Panel({ id, title, actions, right, children, onKeyDown, bodyRef }: {
+  id: PanelId
+  title?: React.ReactNode
+  actions?: React.ReactNode
+  right?: React.ReactNode
+  children: React.ReactNode
+  onKeyDown?: (e: React.KeyboardEvent<HTMLDivElement>) => void
+  bodyRef?: React.Ref<HTMLDivElement>
+}) {
+  const inWindow = useContext(InWindowContext)
+  const popped = usePlayStore(s => !!s.popped[id])
+  if (popped && !inWindow) return (
+    <section className={`stat-block-4e play-panel play-${id} play-placeholder`} data-panel={id}>
+      <div className="sb-header"><span className="sb-name">{PANEL_TITLES[id]}</span></div>
+      <div className="play-panel-body play-placeholder-body">
+        <span>In its own window</span>
+        <button className="btn btn-sm play-bring-back" title="Close its window and show it here" onClick={() => usePlayStore.getState().unpop(id)}>Bring it back</button>
+      </div>
+    </section>
+  )
+  return (
+    <section className={`stat-block-4e play-panel play-${id}`} data-panel={id}>
+      <div className="sb-header">
+        <span className="sb-name play-panel-title">{title ?? PANEL_TITLES[id]}</span>
+        <span className="sb-header-actions">
+          {!inWindow && <PopoutButton onClick={() => usePlayStore.getState().pop(id)} />}
+          {actions}
+        </span>
+        {right !== undefined && <span className="play-panel-right">{right}</span>}
+      </div>
+      <div ref={bodyRef} className="play-panel-body" tabIndex={onKeyDown ? 0 : undefined} onKeyDown={onKeyDown}>{children}</div>
+    </section>
+  )
+}
+
+/** A key a panel took itself (its Esc): the dashboard's own Esc leaves it be. */
+const HANDLED = Symbol('play-handled')
+export const handledHere = (e: KeyboardEvent) => !!(e as unknown as Record<symbol, boolean>)[HANDLED]
+const handle = (e: React.KeyboardEvent) => { e.preventDefault(); (e.nativeEvent as unknown as Record<symbol, boolean>)[HANDLED] = true }
+
+/** A band naming a group of rows (NPCs, Creatures, PCs; Connected, Inside, …). */
+const Band = ({ children }: { children: React.ReactNode }) => <div className="play-band">{children}</div>
+
+/** Everything a tab shows, derived from the adventure (@common/play). */
+export function useTabFacts(tab: PlayTabRecord | undefined) {
+  const locations = useAdventureStore(s => s.locations)
+  const events = useAdventureStore(s => s.events)
+  const encounters = useAdventureStore(s => s.encounters)
+  const npcs = useAdventureStore(s => s.npcs)
+  const pcs = useAdventureStore(s => s.playerCharacters)
+  const connections = useAdventureStore(s => s.connections)
+  const parts = useAdventureStore(s => s.parts)
+  const arcs = useAdventureStore(s => s.arcs)
+  return useMemo(() => {
+    if (!tab) return null
+    const place = locations.find(l => l.id === tab.placeId)
+    const rows = tabEvents(events, locations, tab.placeId, tab.pulled ?? [], parts, arcs)
+    const pulled = rows.filter(r => r.pulled).map(r => r.event.id)
+    // The place's encounter, and the pulled events' (they happen here now).
+    const fights = [
+      ...encounters.filter(e => e.locationId === tab.placeId),
+      ...encounters.filter(e => e.eventId && pulled.includes(e.eventId)),
+    ]
+    const cast = tabCast({
+      placeId: tab.placeId, locations, npcs, placeNotes: place?.description ?? '', events: rows.map(r => r.event),
+      encounters: fights, pcs: tab.pcs, added: tab.cast,
+    })
+    const group = pcs.filter(p => tab.pcs.includes(p.id))
+    const history = groupHistory(group, locations, tab.placeId)
+    const castNpcs = cast.flatMap(r => r.kind === 'npc' ? npcs.filter(n => n.id === r.id) : [])
+    const nearby = tabNearby({
+      placeId: tab.placeId, locations, connections, history,
+      notes: [place?.description ?? '', ...rows.map(r => r.event.notes)], castNpcs,
+    })
+    return { place, events: rows, fights, cast, history, nearby, name: tabName(tab, pcs, locations) }
+  }, [tab, locations, events, encounters, npcs, pcs, connections, parts, arcs])
+}
+
+
+/** Start combat from a tab: only its group joins, and the fight is at its place (its banner the Player window's background). */
+export function TabCombat({ tab, children }: { tab: PlayTabRecord; children: React.ReactNode }) {
+  const start = async (e: Encounter) => { await window.api.combat.init(e.id, { pcIds: tab.pcs, placeId: tab.placeId }) }
+  return <StartCombatContext.Provider value={start}>{children}</StartCombatContext.Provider>
+}
+
+/** A list's j/k (and the arrows), Enter and Ctrl+Enter, while it has focus. */
+function listKeys(ids: string[], selected: string | undefined, select: (id: string) => void, open: (id: string) => void, ctrlOpen?: (id: string) => void) {
+  return (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget || e.altKey || e.metaKey) return
+    const i = selected ? ids.indexOf(selected) : -1
+    if (!e.ctrlKey && (e.key === 'j' || e.key === 'ArrowDown')) { e.preventDefault(); if (ids.length) select(ids[Math.min(ids.length - 1, i + 1)]) }
+    else if (!e.ctrlKey && (e.key === 'k' || e.key === 'ArrowUp')) { e.preventDefault(); if (ids.length) select(ids[Math.max(0, i - 1)]) }
+    else if (e.key === 'Enter' && selected && ids.includes(selected)) {
+      e.preventDefault()
+      if (e.ctrlKey) ctrlOpen?.(selected); else if (!e.shiftKey) open(selected)
+    }
+  }
+}
+
+/** Keeps the selected row in view (j/k). */
+function useScrollToSelected(box: React.RefObject<HTMLDivElement | null>, selected: string | undefined) {
+  useEffect(() => { box.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(selected ?? '')}"]`)?.scrollIntoView({ block: 'nearest' }) }, [selected])
+}
+
+// ── Place ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Where the group is: its banner, its description (double click edits it), its encounter (the Location page's section:
+ * the builder, and Start combat for this group here), its traps, its treasure. Its name (and key) in the title; after
+ * it, the Map window (m) and its page.
+ */
+export function PlacePanel({ tab }: { tab: PlayTabRecord }) {
+  const stored = useAdventureStore(s => s.locations.find(l => l.id === tab.placeId))
+  if (!stored) return <Panel id="place"><div className="play-empty">This place no longer exists</div></Panel>
+  return <PlaceBody key={stored.id} stored={stored} tab={tab} />
+}
+
+function PlaceBody({ stored, tab }: { stored: Location; tab: PlayTabRecord }) {
+  const [place, save] = useLiveRecord(stored, 'location')
+  const locations = useAdventureStore(s => s.locations)
+  const art = useImage(place.sceneImageId)
+  const treasure = usePlaceTreasure({ locationId: place.id })
+  const worth = worthText(useUnfoundWorth().get(place.id))
+  const open = notesOpener(tab.id)
+  return (
+    <Panel id="place"
+      title={<RefName name={place.name || 'Unnamed location'} refKey={placeKey(place, locations) || undefined} />}
+      actions={<>
+        <button className="sb-icon-btn play-map-open" aria-label="Map" title="Its map, in its own window (m)" onClick={() => usePlayStore.getState().pop('map')}><Icon name="map" /></button>
+        <button className="sb-icon-btn play-place-page" aria-label="Open its page" title="Open it on the Locations page" onClick={() => openPlace(place.id)}><Icon name="arrow-right" /></button>
+      </>}>
+      <EntityOpenContext.Provider value={open}>
+        <TabCombat tab={tab}>
+          {art && <div className="location-summary-art play-place-art" style={{ backgroundImage: `url("${art}")` }} />}
+          <Description className="location-summary-prose play-place-notes" value={place.description} onChange={description => save({ description })} />
+          <div className="play-sections">
+            <EncounterSection location={place} editing={false} />
+            {!!place.traps?.length && (
+              <div className="stat-block-4e play-traps">
+                <SectionHeader title="Traps" />
+                <LocationTraps location={place} onLocation={save} editing={false} />
+              </div>
+            )}
+            {treasure.length > 0 && (
+              <div className="stat-block-4e play-treasure">
+                <SectionHeader title="Treasure">{worth && <span className="play-section-right" title="Not yet found">{worth}</span>}</SectionHeader>
+                <TreasureList place={{ locationId: place.id }} selectedId={null} onSelect={() => {}} />
+              </div>
+            )}
+          </div>
+        </TabCombat>
+      </EntityOpenContext.Provider>
+    </Panel>
+  )
+}
+
+/** Links in the dashboard only show things: an NPC, an event or a place in this tab's Notes; anything else opens its page. */
+export function notesOpener(tabId: string) {
+  return (kind: string, id: string) => {
+    if (kind !== 'npc' && kind !== 'event' && kind !== 'location') return false
+    usePlayStore.getState().openNotes(tabId, { kind: kind === 'location' ? 'place' : kind, id })
+    return true
+  }
+}
+
+// ── Events ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** Done, or not: saved at once (Ctrl+Z on Home puts it back). */
+export const setDone = (ev: StoryEvent, done: boolean) => {
+  const now = useAdventureStore.getState().events.find(e => e.id === ev.id) ?? ev
+  return window.api.entity.save('event', { ...now, done: done || undefined, updatedAt: new Date().toISOString() })
+}
+
+/**
+ * What can happen here: the events whose Where is this place or a place inside it, then those pulled into the tab
+ * (marked, × lets one go). Each row: number, name (where inside, its When), its encounter's level and difficulty, Done.
+ */
+export function EventsPanel({ tab }: { tab: PlayTabRecord }) {
+  const facts = useTabFacts(tab)
+  const view = useTabView(tab.id)
+  const locations = useAdventureStore(s => s.locations)
+  const box = useRef<HTMLDivElement>(null)
+  useScrollToSelected(box, view.event)
+  if (!facts) return null
+  const ids = facts.events.map(r => r.event.id)
+  const select = (id: string) => usePlayStore.getState().setView(tab.id, { event: id })
+  const open = (id: string) => { select(id); usePlayStore.getState().openNotes(tab.id, { kind: 'event', id }) }
+  const letGo = (id: string) => usePlayStore.getState().patchTab(tab.id, { pulled: (tab.pulled ?? []).filter(x => x !== id) })
+  const name = (id: string) => { const l = locations.find(x => x.id === id); return l ? placeLabel(l, locations) : '?' }
+  return (
+    <Panel id="events" right={<span title="j / k move, Enter opens">{ids.length}</span>} bodyRef={box} onKeyDown={listKeys(ids, view.event, select, open)}>
+      {!ids.length && <div className="play-empty" title="Events happen here when their Where is this place or a place inside it; the quick search (/) pulls one in">Nothing here</div>}
+      <div className="striped-rows play-rows" role="list">
+        {facts.events.map(({ event: e, at, pulled }) => (
+          <div key={e.id} role="listitem" data-row={e.id} className={`sb-list-row play-row play-event${e.done ? ' done' : ''}`} aria-selected={view.event === e.id}
+            title={[eventLabel(e), at && `in ${name(at)}`, pulled && 'pulled into this tab', e.when && `When: ${e.when}`].filter(Boolean).join(' · ')}
+            onClick={() => select(e.id)} onDoubleClick={() => open(e.id)}>
+            <span className="play-event-number">{e.number}</span>
+            <span className="play-event-name">
+              {pulled && <span className="play-pulled" title="Pulled into this tab"><Icon name="arrow-down-to-line" label="Pulled in" /></span>}
+              {e.name || 'Unnamed event'}
+              {at && <span className="play-muted"> · in {name(at)}</span>}
+              {e.when && <span className="play-muted play-when"> · {e.when}</span>}
+            </span>
+            <EventEncounter eventId={e.id} />
+            <span className="play-cell" onClick={x => x.stopPropagation()} onDoubleClick={x => x.stopPropagation()}>
+              <input type="checkbox" className="play-done" checked={!!e.done} aria-label="Done" title={e.done ? 'Done (click to undo)' : 'Done'} onChange={() => void setDone(e, !e.done)} />
+            </span>
+            <span className="play-cell" onDoubleClick={x => x.stopPropagation()}>
+              {pulled && <button className="play-icon-btn play-let-go" aria-label="Let it go" title="Let it go (out of this tab)" onClick={x => { x.stopPropagation(); letGo(e.id) }}><Icon name="x" /></button>}
+            </span>
+          </div>
+        ))}
+      </div>
+    </Panel>
+  )
+}
+
+/** An event's encounter at a glance: a dot in its difficulty's color and its level. */
+function EventEncounter({ eventId }: { eventId: string }) {
+  const xp = useEncounterXp()
+  const party = useParty()
+  const f = useEncounterFacts({ eventId }, xp, party)
+  if (!f) return <span />
+  return (
+    <span className="play-encounter" title={`${f.alone ? 'Skill challenge' : 'Encounter'}${f.level != null ? `: level ${f.level}` : ''}${f.difficulty ? `, ${f.difficulty.label}` : ''}${f.encounter.done ? ' (done)' : ''}`}>
+      {f.difficulty && <span className="play-dot" style={{ background: f.difficulty.color }} />}
+      {f.alone ? 'SC' : f.level != null ? `L${f.level}` : ''}
+    </span>
+  )
+}
+
+// ── Notes ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * The event opened (its pane, as the Story page's: Done, its menu, Where, Leads to…), an NPC's pane, or a place opened
+ * for reference (its summary, with the map pin that moves the group there). Links in it only show things here; Esc
+ * (or the back arrow) steps back.
+ */
+export function NotesPanel({ tab }: { tab: PlayTabRecord }) {
+  const view = useTabView(tab.id)
+  const top = view.notes[view.notes.length - 1]
+  const events = useAdventureStore(s => s.events)
+  const story = useStory()
+  const open = notesOpener(tab.id)
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const [connecting, setConnecting] = useState(false)
+  const [whenId, setWhenId] = useState<string | null>(null)
+  const [deleting, setDeleting] = useState<StoryEvent | null>(null)
+  useEffect(() => { setConnecting(false); setMenu(null) }, [top?.kind, top?.id])
+  const back = () => { if (connecting) setConnecting(false); else usePlayStore.getState().backNotes(tab.id) }
+  const event = top?.kind === 'event' ? events.find(e => e.id === top.id) : undefined
+  const moveHere = top?.kind === 'place' && top.id !== tab.placeId && tab.pcs.length > 0 && (
+    <button className="sb-icon-btn play-move-here" aria-label="Move here" title="Move this group here (Ctrl+Enter)" onClick={() => moveGroup(tab, top.id)}><Icon name="map-pin" /></button>
+  )
+  const body = !top ? <div className="play-empty" title="Double click an event, a place in Nearby, or someone in Cast; links in it show here">Nothing open</div>
+    : top.kind === 'npc' ? <NpcPane key={top.id} id={top.id} onGone={back} />
+    : top.kind === 'place' ? <PlaceReference key={top.id} id={top.id} onOpen={id => openPlace(id)} actions={moveHere} />
+    : !event ? <div className="play-empty">This event no longer exists</div>
+    : connecting ? <EventConnectPicker from={event} onDone={() => setConnecting(false)} />
+    : <EventPane key={event.id} event={event} onGo={id => open('event', id)} onMenu={(x, y) => setMenu({ x, y })}
+        editWhen={whenId === event.id} onWhenEnd={() => setWhenId(null)} />
+  return (
+    <Panel id="notes" actions={view.notes.length > 0 && <button className="sb-icon-btn play-notes-back" aria-label="Back" title="Back (Esc)" onClick={back}><Icon name="arrow-left" /></button>}
+      onKeyDown={e => {
+        if (e.defaultPrevented) return
+        if (e.key === 'Escape') { handle(e); back() }
+        // A place opened for reference: Ctrl+Enter moves the group there.
+        else if (e.key === 'Enter' && e.ctrlKey && top?.kind === 'place') { e.preventDefault(); moveGroup(tab, top.id) }
+      }}>
+      <div className="play-notes-body" data-notes={top ? `${top.kind}:${top.id}` : ''}>
+        <EntityOpenContext.Provider value={open}><TabCombat tab={tab}>{body}</TabCombat></EntityOpenContext.Provider>
+      </div>
+      {menu && event && <Menu x={menu.x} y={menu.y} onClose={() => setMenu(null)} label="Event" items={eventMenu(event, story, {
+        connect: () => setConnecting(true),
+        when: id => setWhenId(id),
+        remove: ev => setDeleting(ev),
+        moved: () => {},
+      }, 'pane')} />}
+      {deleting && <ConfirmDialog message={`Delete "${deleting.name || 'Unnamed event'}"? Its links go too; its encounter and treasure stay, in no event.`}
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => { const ev = deleting; setDeleting(null); void window.api.entity.delete('event', ev.id).then(() => usePlayStore.getState().backNotes(tab.id)) }} />}
+    </Panel>
+  )
+}
+
+// ── Nearby ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const NEARBY_ICONS: Record<NearbyKind, string> = { 'came-from': 'undo-2', connection: 'link', inside: 'layers', linked: 'file-text', npc: 'user', map: 'map' }
+
+/** The Move PCs ▸ submenu, as the Location page's: All PCs, then each PC not there with where they are. */
+export function movePcsItems(placeId: string, pcs: { id: string; name: string; color?: string; locationId?: string }[], locations: Location[]): MenuItem[] {
+  const away = pcs.filter(pc => pc.locationId !== placeId)
+  const where = (pc: { locationId?: string }) => { const l = pc.locationId ? locations.find(x => x.id === pc.locationId) : undefined; return l ? placeLabel(l, locations) : undefined }
+  if (!away.length) return []
+  return [{
+    label: 'Move PCs', icon: 'users', title: 'Double click: all PCs', onDoubleClick: () => void movePcs(pcs.map(pc => pc.id), placeId),
+    submenu: [
+      { label: 'All PCs', icon: 'users', onSelect: () => void movePcs(pcs.map(pc => pc.id), placeId) },
+      ...away.map((pc, i): MenuItem => ({ label: pc.name || '?', dot: pc.color ?? 'var(--muted)', hint: where(pc) ? `in ${where(pc)}` : undefined, separated: i === 0, onSelect: () => void movePcs([pc.id], placeId) })),
+    ],
+  }]
+}
+
+/**
+ * Where the group can go: Came from first (the place it left last; earlier ones behind the history icon), then the
+ * connections, the places inside, those the notes link, where the cast's NPCs usually are, and the neighbours on the
+ * same map. The map pin in each row (or Ctrl+Enter) moves the group there; double click (or Enter) opens it in Notes
+ * for reference; a right click, Move PCs ▸.
+ */
+export function NearbyPanel({ tab }: { tab: PlayTabRecord }) {
+  const facts = useTabFacts(tab)
+  const view = useTabView(tab.id)
+  const locations = useAdventureStore(s => s.locations)
+  const pcs = useAdventureStore(s => s.playerCharacters)
+  const active = pcs.filter(isActivePc)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  const [hover, setHover] = useState<{ id: string; rect: DOMRect } | null>(null)
+  const timer = useRef<number | undefined>(undefined)
+  const box = useRef<HTMLDivElement>(null)
+  useScrollToSelected(box, view.nearby)
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+  const kind = entityKind('location')
+  const hoverInfo = kind?.useInfo(hover?.id ?? '')
+  if (!facts) return null
+  const rows = facts.nearby
+  const ids = rows.map(r => r.id)
+  const select = (id: string) => usePlayStore.getState().setView(tab.id, { nearby: id })
+  const open = (id: string) => { select(id); usePlayStore.getState().openNotes(tab.id, { kind: 'place', id }) }
+  const move = (id: string) => moveGroup(tab, id)
+  const group = tab.pcs.map(id => pcs.find(p => p.id === id)?.name || '?').join(', ')
+  const earlier = facts.history.slice(1)
+  const label = (id: string) => { const l = locations.find(x => x.id === id); return l ? placeLabel(l, locations) : '?' }
+  const rowMenu = (id: string, x: number, y: number) => setMenu({ x, y, items: [
+    { label: 'Open', icon: 'file-text', hint: 'Enter', title: 'Show it in Notes for reference: nobody moves', onSelect: () => open(id) },
+    ...(tab.pcs.length ? [{ label: `Move ${group}`, icon: 'map-pin', hint: 'Ctrl+Enter', onSelect: () => move(id) } as MenuItem] : []),
+    ...movePcsItems(id, active, locations),
+  ] })
+  const Card = kind?.Card
+  const groups = NEARBY_GROUPS.filter(g => g.kind !== 'came-from' && rows.some(r => r.kind === g.kind))
+  const row = (r: (typeof rows)[number]) => {
+    const l = locations.find(x => x.id === r.id)
+    const here = active.filter(p => p.locationId === r.id)
+    return (
+      <div key={r.id} role="listitem" data-row={r.id} className={`sb-list-row play-row play-nearby-row play-nearby-${r.kind}`} aria-selected={view.nearby === r.id}
+        title={r.why.join(' · ')}
+        onClick={() => select(r.id)} onDoubleClick={() => open(r.id)}
+        onContextMenu={e => { e.preventDefault(); rowMenu(r.id, e.clientX, e.clientY) }}
+        onMouseEnter={e => { const rect = e.currentTarget.getBoundingClientRect(); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setHover({ id: r.id, rect }), 400) }}
+        onMouseLeave={() => { window.clearTimeout(timer.current); setHover(null) }}>
+        <span className="play-row-icon"><Icon name={NEARBY_ICONS[r.kind]} /></span>
+        <span className="play-nearby-name">
+          {r.kind === 'came-from' && <span className="play-muted">Came from: </span>}
+          {l ? <RefName name={l.name || 'Unnamed location'} refKey={placeKey(l, locations) || undefined} /> : '?'}
+          {r.kind !== 'came-from' && r.why[0] !== NEARBY_GROUPS.find(g => g.kind === r.kind)?.label && <span className="play-muted"> · {r.why[0]}</span>}
+        </span>
+        <span className="party-chips-inline">{here.map(pc => <PcChip key={pc.id} pc={{ id: pc.id, name: pc.name || '?', color: pc.color, imageId: pc.tokenImageId, inside: false }} />)}</span>
+        <span className="play-cell">{l && !l.revealed && <span className="play-hidden" title="Hidden from players"><Icon name="eye-off" label="Hidden" /></span>}</span>
+        <span className="play-cell">
+          {tab.pcs.length > 0 && <button className="play-icon-btn play-move" aria-label="Move here" title={`Move ${group} here (Ctrl+Enter)`}
+            onClick={e => { e.stopPropagation(); move(r.id) }} onDoubleClick={e => e.stopPropagation()}><Icon name="map-pin" /></button>}
+        </span>
+      </div>
+    )
+  }
+  return (
+    <Panel id="nearby"
+      actions={<button className="sb-icon-btn play-history" aria-label="Where they were" aria-haspopup="menu" disabled={!earlier.length}
+        title={earlier.length ? 'Where this group was before, newest first' : 'Nowhere earlier'}
+        onMouseDown={e => e.stopPropagation()}
+        onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4, items: earlier.map(id => ({ label: label(id), icon: 'map-pin', title: 'Show it in Notes (the map pin there moves them)', onSelect: () => open(id) })) }) }}>
+        <Icon name="rotate-ccw-clock" /></button>}
+      bodyRef={box} onKeyDown={listKeys(ids, view.nearby, select, open, move)}>
+      {!rows.length && <div className="play-empty">Nowhere nearby</div>}
+      <div className="play-rows" role="list">
+        {rows.filter(r => r.kind === 'came-from').length > 0 && <div className="striped-rows">{rows.filter(r => r.kind === 'came-from').map(row)}</div>}
+        {groups.map(g => <div key={g.kind}>
+          <Band>{g.label}</Band>
+          <div className="striped-rows">{rows.filter(r => r.kind === g.kind).map(row)}</div>
+        </div>)}
+      </div>
+      {menu && <Menu x={menu.x} y={menu.y} label="Place" items={menu.items} onClose={() => setMenu(null)} />}
+      {hover && Card && hoverInfo && box.current && (
+        <HoverCard anchor={hover.rect}>
+          <div className="sb-header"><span className="sb-name"><RefName name={hoverInfo.name} refKey={hoverInfo.refKey} /></span><span style={{ fontWeight: 'normal' }}>Location</span></div>
+          <Card info={hoverInfo} />
+        </HoverCard>
+      )}
+    </Panel>
+  )
+}
+
+// ── Cast ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const castKey = (r: CastRow) => r.kind === 'creature' ? `creature:${r.encounterId}:${r.index}` : `${r.kind}:${r.id}`
+
+/**
+ * Who is in the scene: NPCs (usually here or inside, linked in the notes, in the encounter, added), the encounter's
+ * creatures, this group's PCs; why each is there in its tooltip. Columns: token, name (and the name players know),
+ * attitude, the reveal (an NPC with a known-as name), × (an NPC added). Double click (or Enter) shows an NPC's pane, or
+ * a creature's stat block, in the panel (Esc back); a PC's, the Party window.
+ */
+export function CastPanel({ tab }: { tab: PlayTabRecord }) {
+  const facts = useTabFacts(tab)
+  const view = useTabView(tab.id)
+  const npcs = useAdventureStore(s => s.npcs)
+  const pcs = useAdventureStore(s => s.playerCharacters)
+  const encounters = useAdventureStore(s => s.encounters)
+  const box = useRef<HTMLDivElement>(null)
+  useScrollToSelected(box, view.cast)
+  const fights = facts?.fights ?? []
+  if (!facts) return null
+  const shown = view.castShown
+  const setShown = (s: CastShown | undefined) => usePlayStore.getState().setView(tab.id, { castShown: s })
+  if (shown) return <CastShownPanel tab={tab} shown={shown} onBack={() => setShown(undefined)} />
+  const rows = facts.cast
+  const ids = rows.map(castKey)
+  const select = (key: string) => usePlayStore.getState().setView(tab.id, { cast: key })
+  const open = (key: string) => {
+    select(key)
+    const r = rows.find(x => castKey(x) === key)
+    if (!r) return
+    if (r.kind === 'npc') setShown({ kind: 'npc', id: r.id })
+    else if (r.kind === 'creature') setShown({ kind: 'creature', encounterId: r.encounterId, index: r.index })
+    else usePlayStore.getState().pop('party')
+  }
+  const remove = (id: string) => usePlayStore.getState().patchTab(tab.id, { cast: (tab.cast ?? []).filter(x => x !== id) })
+  const reveal = (id: string, revealed: boolean) => {
+    const n = useAdventureStore.getState().npcs.find(x => x.id === id)
+    if (n) void window.api.entity.save('npc', { ...n, nameRevealed: revealed || undefined, updatedAt: new Date().toISOString() })
+  }
+  const band = (kind: CastRow['kind'], label: string) => {
+    const these = rows.filter(r => r.kind === kind)
+    if (!these.length) return null
+    return <div key={kind}>
+      <Band>{label}</Band>
+      <div className="striped-rows">{these.map(r => {
+        const key = castKey(r)
+        const common = {
+          role: 'listitem', 'data-row': key, 'aria-selected': view.cast === key, title: r.why.join(' · '),
+          onClick: () => select(key), onDoubleClick: () => open(key),
+        }
+        if (r.kind === 'npc') {
+          const n = npcs.find(x => x.id === r.id)
+          if (!n) return null
+          return (
+            <div key={key} {...common} className={`sb-list-row play-row play-cast-row play-cast-npc${n.dead ? ' dead' : ''}`}>
+              <CombatToken name={n.name || '?'} imageId={n.imageId} tokenImageId={n.tokenImageId} hp={1} maxHp={1} size={24} hideHpRing />
+              <span className="play-cast-name">{n.name || 'Unnamed'} <KnownAsName of={n} className="play-known-as" /></span>
+              <span>{n.attitude && attitudeOf(n.attitude) ? <AttitudePill attitude={n.attitude} /> : null}</span>
+              <span className="play-cell"><RevealButton of={n} className="play-icon-btn play-reveal" onToggle={revealed => reveal(n.id, revealed)} /></span>
+              <span className="play-cell">{r.added && <button className="play-icon-btn play-uncast" aria-label="Remove from cast" title="Remove from cast"
+                onClick={e => { e.stopPropagation(); remove(n.id) }} onDoubleClick={e => e.stopPropagation()}><Icon name="x" /></button>}</span>
+            </div>
+          )
+        }
+        if (r.kind === 'creature') {
+          const e = encounters.find(x => x.id === r.encounterId)
+          return <CreatureRow key={key} rowProps={common} encounter={fights.find(f => f.id === r.encounterId) ?? e} index={r.index} count={r.count} />
+        }
+        const pc = pcs.find(p => p.id === r.id)
+        if (!pc) return null
+        return (
+          <div key={key} {...common} className="sb-list-row play-row play-cast-row play-cast-pc">
+            <CombatToken name={pc.name || '?'} imageId={pc.imageId} tokenImageId={pc.tokenImageId} hp={1} maxHp={1} size={24} hideHpRing={!!pc.color} solidRingColor={pc.color} />
+            <span className="play-cast-name">{pc.name || 'Unnamed'}{pc.playerName && <span className="play-muted"> ({pc.playerName})</span>}</span>
+            <span />
+            <span className="play-cell" />
+            <span className="play-cell" />
+          </div>
+        )
+      })}</div>
+    </div>
+  }
+  return (
+    <Panel id="cast" right={<span title="j / k move, Enter opens">{rows.length}</span>} bodyRef={box} onKeyDown={listKeys(ids, view.cast, select, open)}>
+      <div className="play-rows" role="list">
+        {band('npc', 'NPCs')}
+        {band('creature', 'Creatures')}
+        {band('pc', 'PCs')}
+      </div>
+    </Panel>
+  )
+}
+
+/** An encounter creature's row: its token, its name (as the builder names it: an override, else its creature's), its count. */
+function CreatureRow({ rowProps, encounter, index, count }: { rowProps: Record<string, unknown>; encounter: Encounter | undefined; index: number; count: number }) {
+  const previews = useRowPreviews(encounter?.creatures ?? [])
+  const p = previews?.[index]
+  const ec = encounter?.creatures[index]
+  const name = (p && ec && encounterRowName(ec, p)) || ec?.overrideName || (previews ? 'Missing creature' : 'Loading…')
+  return (
+    <div {...rowProps} className="sb-list-row play-row play-cast-row play-cast-creature">
+      <CombatToken name={name} imageId={p?.imageId} tokenImageId={p?.tokenImageId} hp={1} maxHp={1} size={24} hideHpRing />
+      <span className="play-cast-name">{count > 1 ? `${count}× ` : ''}{name}{p?.monster && <span className="play-muted"> · L{p.monster.level} {p.monster.role ?? ''}</span>}</span>
+      <span />
+      <span className="play-cell" />
+      <span className="play-cell" />
+    </div>
+  )
+}
+
+/** The Cast panel showing an NPC's pane, or a creature's stat block, in place of its list: Esc (or the back arrow) goes back. */
+function CastShownPanel({ tab, shown, onBack }: { tab: PlayTabRecord; shown: CastShown; onBack: () => void }) {
+  const encounter = useAdventureStore(s => shown.kind === 'creature' ? s.encounters.find(e => e.id === shown.encounterId) : undefined)
+  const npcOpen = (kind: string, id: string) => {
+    if (kind === 'npc') { usePlayStore.getState().setView(tab.id, { castShown: { kind: 'npc', id } }); return true }
+    return notesOpener(tab.id)(kind, id)
+  }
+  return (
+    <Panel id="cast" actions={<button className="sb-icon-btn play-cast-back" aria-label="Back" title="Back (Esc)" onClick={onBack}><Icon name="arrow-left" /></button>}
+      onKeyDown={e => { if (e.key === 'Escape' && !e.defaultPrevented) { handle(e); onBack() } }}>
+      <div className="play-cast-shown">
+        <EntityOpenContext.Provider value={npcOpen}>
+          {shown.kind === 'npc'
+            ? <NpcPane key={shown.id} id={shown.id} onGone={onBack} />
+            : <CreatureBlock encounter={encounter} index={shown.index} />}
+        </EntityOpenContext.Provider>
+      </div>
+    </Panel>
+  )
+}
+
+function CreatureBlock({ encounter, index }: { encounter: Encounter | undefined; index: number }) {
+  const previews = useRowPreviews(encounter?.creatures ?? [])
+  const { tooltip } = useGlossary()
+  const p = previews?.[index]
+  const ec = encounter?.creatures[index]
+  if (!p || !ec) return <div className="play-empty">{previews ? 'Missing creature' : 'Loading…'}</div>
+  return <div className="stat-block-4e play-creature"><Dnd4eCreatureViewer creature={kitViewCreature(p.monster, p.attribution, { id: 'selected', name: encounterRowName(ec, p) })}
+    tooltip={tooltip} compendiumId={ec.compendiumId} /></div>
+}
+
+// ── Player window ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+/** What the Player window shows now, as a live thumbnail (taken every second or so while the panel shows). */
+export function PlayerPanel() {
+  const [shot, setShot] = useState<string | null | undefined>(undefined)
+  useEffect(() => {
+    let live = true
+    const take = () => void window.api.playerWindow.thumbnail().then(s => { if (live) setShot(s) }).catch(() => {})
+    take()
+    const t = window.setInterval(take, 1200)
+    return () => { live = false; window.clearInterval(t) }
+  }, [])
+  return (
+    <Panel id="player" actions={<button className="sb-icon-btn play-player-show" aria-label="Show the Player window" title="Show the Player window (it opens if closed)"
+      onClick={() => void window.api.playerWindow.show()}><Icon name="monitor" /></button>}>
+      <div className="play-thumb" title="What players see now">
+        {shot ? <img src={shot} alt="The Player window" />
+          : <span className="play-thumb-none">{shot === null ? 'Closed' : ''}</span>}
+      </div>
+    </Panel>
+  )
+}
+
+/** The Map window: the map showing the tab's place (its own, else the one holding it, with it selected). */
+export function useTabMap(tab: PlayTabRecord | undefined) {
+  const locations = useAdventureStore(s => s.locations)
+  return tab ? mapHolder(locations, tab.placeId) : undefined
+}
+

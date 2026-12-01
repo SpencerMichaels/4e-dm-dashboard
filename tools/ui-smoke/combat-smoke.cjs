@@ -7,6 +7,7 @@ const { app, BrowserWindow } = require('electron')
 const { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, readdirSync } = require('fs')
 const { tmpdir } = require('os')
 const { join, resolve } = require('path')
+const { popoutHelpers } = require('./popout-helpers.cjs')
 const root = mkdtempSync(join(tmpdir(), '4e-combat-ui-'))
 app.setPath('appData', root)
 mkdirSync(join(root, 'user'))
@@ -120,87 +121,30 @@ app.whenReady().then(async () => {
     // A second PC without a sheet, two levels below the hero: the party level stays the hero's (the higher on a tie) and both pages flag it.
     await js(p => window.api.entity.save('player-character', p), { id: 'squire', name: 'Squire', playerName: 'Guest', level: 2, createdAt: now, updatedAt: now })
     await sleep(300)
+    // Home is the play dashboard; its Party panel is a window of its own (Party, or p).
     await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim().endsWith('Home')).click())
-    await until(() => document.querySelectorAll('.home-party .level-warning svg').length === 1, "the session board with the squire's level warning")
-    if (!/levels? (below|above) the party: see Making Things Level \(DMG2 p\. 34\)$/.test(await js(() => document.querySelector('.home-party .level-warning').title))) throw new Error('The level warning does not say what to do: ' + await js(() => document.querySelector('.home-party .level-warning').title))
-    if (!await js(() => document.querySelector('.home-party .sb-name').textContent === 'Party (Level 4)')) throw new Error('The party heading does not show the party level')
-    if (!await js(() => document.querySelector('.home-party .sb-header').textContent.endsWith('2 Players'))) throw new Error('The party heading does not show the player count')
+    await until(() => !!document.querySelector('.play-dashboard .play-party'), 'the dashboard')
+    if (await js(() => { const main = document.querySelector('.play-dashboard').parentElement; return main.scrollHeight > main.clientHeight })) throw new Error('The dashboard scrolls')
     await screenshot('out/home.png')
-    // The session board is one page: its scroll container (the main area) never scrolls.
-    if (await js(() => { const main = document.querySelector('.home-board').parentElement; return main.scrollHeight > main.clientHeight })) throw new Error('The session board scrolls')
-    // Recently changed shows at most five rows per kind, and the description takes the height it leaves: Recently changed
-    // still sits at the bottom of the main area.
-    await js(async now => { for (let i = 0; i < 8; i++) await window.api.entity.save('location', { id: `extra-${i}`, name: `Extra ${i}`, description: '', createdAt: now, updatedAt: now }) }, new Date().toISOString())
-    await until(() => [...document.querySelectorAll('.home-recent-kind')].some(k => k.textContent.includes('Extra 4')), 'the extra locations in Recently changed')
-    if (await js(() => [...document.querySelectorAll('.home-recent-kind')].some(k => k.querySelectorAll('.sb-list-row').length > 5))) throw new Error('Recently changed shows more than five rows of a kind')
-    if (await js(() => { const main = document.querySelector('.home-board').parentElement; const kind = document.querySelector('.home-recent-kind'); return main.getBoundingClientRect().bottom - kind.getBoundingClientRect().bottom > 48 })) throw new Error('Recently changed is not at the bottom of the page')
-    if (await js(() => { const desc = document.querySelector('.home-description'), recent = document.querySelector('.home-recent'); return recent.getBoundingClientRect().top - desc.getBoundingClientRect().bottom > 48 })) throw new Error('The description does not take the height Recently changed leaves')
-    for (let i = 0; i < 8; i++) await js(id => window.api.entity.delete('location', id), `extra-${i}`)
-    // An adventure banner image: flush with the main area's edges, at most 180px, giving up its height before the board scrolls.
-    const bannerImage = await js(async () => { const c = document.createElement('canvas'); c.width = 600; c.height = 200; const g = c.getContext('2d'); g.fillStyle = '#6b4a8a'; g.fillRect(0, 0, 600, 200); return window.api.image.saveData(c.toDataURL('image/png').split(',')[1], 'png') })
-    await js(id => window.api.adventure.update({ bannerImageId: id }), bannerImage)
-    await until(() => { const b = document.querySelector('.home-banner'); return !!b && getComputedStyle(b).backgroundImage.startsWith('url(') }, 'the adventure banner')
-    await sleep(200)
-    await screenshot('out/home-banner.png')
-    const banner = await js(() => { const main = document.querySelector('.home-board').parentElement; const m = main.getBoundingClientRect(), b = document.querySelector('.home-banner').getBoundingClientRect(); return { height: b.height, flush: [b.left - m.left, b.top - m.top, m.left + main.clientWidth - b.right].map(Math.round).join(','), scrolls: main.scrollHeight > main.clientHeight, name: document.querySelector('.home-banner h1').textContent } })
-    if (banner.flush !== '0,0,0') throw new Error('The adventure banner has padding around it (left, top, right): ' + banner.flush)
-    if (banner.height < 32 || banner.height > 180) throw new Error('The adventure banner is not between 32 and 180px tall: ' + banner.height)
-    if (banner.scrolls) throw new Error('The session board scrolls with a banner')
-    if (!banner.name) throw new Error('The adventure banner does not show the adventure name')
-    // ⋯ sits right after the name; Home has no edit mode.
-    if (await js(() => { const h = document.querySelector('.home-banner h1').getBoundingClientRect(), e = document.querySelector('.home-banner button[aria-label="More"]').getBoundingClientRect(); return e.left - h.right < 0 || e.left - h.right > 16 })) throw new Error('The adventure banner\'s ⋯ is not right after the name')
-    if (await js(() => !!document.querySelector('.home-board button[aria-label="Edit"]'))) throw new Error('The session board still has Edit')
-    // A short window: the banner shrinks (to a bar at most) rather than the board scrolling.
-    const [winW, winH] = win.getContentSize()
-    win.setContentSize(winW, 300)
-    await until(h => document.querySelector('.home-banner').getBoundingClientRect().height < h, 'the banner shrunk', banner.height)
-    await sleep(500)
-    await screenshot('out/home-banner-short.png')
-    if (await js(() => { const main = document.querySelector('.home-board').parentElement; return main.scrollHeight > main.clientHeight || document.querySelector('.home-banner').getBoundingClientRect().height < 32 })) throw new Error('The session board scrolls in a short window, or the banner is under 32px')
-    win.setContentSize(winW, winH)
-    await until(h => document.querySelector('.home-banner').getBoundingClientRect().height === h, 'the banner back at full height', banner.height)
-    // The adventure's description, left of the party (which sits at the right): double click edits it in place, which
-    // moves nothing (the banner, ⋯ and the party stay where they were).
-    if (await js(() => document.querySelector('.home-description .location-description-empty')?.textContent) !== 'No description') throw new Error('An empty adventure description does not say so')
-    if (await js(() => { const main = document.querySelector('.home-board').parentElement, party = document.querySelector('.home-party'), d = document.querySelector('.home-description'); return Math.abs(main.getBoundingClientRect().left + main.clientWidth - party.getBoundingClientRect().right) > 30 || d.getBoundingClientRect().right > party.getBoundingClientRect().left })) throw new Error('The party is not at the right with the description beside it')
-    const homeLayout = () => js(() => [document.querySelector('.home-banner'), document.querySelector('.home-banner button[aria-label="More"]'), document.querySelector('.home-description'), document.querySelector('.home-party'), document.querySelector('.home-recent')]
-      .map(el => { const r = el.getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(',') }).join(' '))
-    const homeBefore = await homeLayout()
-    const dblclickAt = sel => js(s => { const el = document.querySelector(s); const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, clientX: r.left + 10, clientY: r.top + 10 })) }, sel)
-    await dblclickAt('.home-description')
-    await until(() => document.querySelector('.home-description .notes-prose')?.getAttribute('contenteditable') === 'true', 'the description editor')
-    await sleep(200)
-    if (await homeLayout() !== homeBefore) throw new Error('Editing the description moved the board: ' + homeBefore + ' -> ' + await homeLayout())
-    await screenshot('out/home-description-edit.png')
-    await js(() => { const p = document.querySelector('.home-description .notes-prose'); p.focus(); document.execCommand('insertText', false, 'The smoke over the city. ') })
-    await until(() => window.api.adventure.list().then(cs => cs.some(c => (c.description ?? '').includes('The smoke over the city.'))), 'the description saved after a pause')
-    // A click elsewhere keeps it, read only again.
-    await js(() => document.querySelector('.home-party').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))
-    await until(() => document.querySelector('.home-description .notes-prose')?.getAttribute('contenteditable') === 'false' && document.querySelector('.home-description').textContent.includes('The smoke over the city.'), 'the description read only')
-    await sleep(300)
-    await screenshot('out/home-description.png')
-    // A long description scrolls inside its box: the board still fits.
-    await js(() => window.api.adventure.update({ description: Array.from({ length: 60 }, (_, i) => `Paragraph ${i + 1}.`).join('\n\n') }))
-    await until(() => document.querySelector('.home-description').textContent.includes('Paragraph 60.'), 'the long description')
-    if (await js(() => { const main = document.querySelector('.home-board').parentElement, d = document.querySelector('.home-description'); return main.scrollHeight > main.clientHeight || d.scrollHeight <= d.clientHeight })) throw new Error('A long adventure description makes the board taller, or does not scroll inside its box')
-    await js(() => window.api.adventure.update({ description: '' }))
-    // Double click the name to rename the adventure.
-    await dblclickAt('.home-banner h1 span')
-    await until(() => document.activeElement?.getAttribute('aria-label') === 'Adventure name', 'the adventure name being edited')
-    const adventureName = await js(() => document.activeElement.textContent)
-    await js(() => { const el = document.activeElement; document.execCommand('insertText', false, 'Renamed Adventure'); el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) })
-    await until(() => window.api.adventure.list().then(cs => cs.some(c => c.name === 'Renamed Adventure')), 'the adventure renamed')
-    await until(() => document.querySelector('.home-banner h1').textContent === 'Renamed Adventure', 'the new name shown')
-    await js(n => window.api.adventure.update({ name: n }), adventureName)
-    // ⋯ (or a right click on the banner): Replace banner, Remove banner.
-    await js(() => { const b = document.querySelector('.home-banner'); const r = b.getBoundingClientRect(); b.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 40, clientY: r.top + 20, button: 2 })) })
-    await until(() => [...document.querySelectorAll('.location-menu [role="menuitem"]')].map(b => b.textContent).join() === 'Replace banner,Remove banner', 'the banner menu')
-    await js(() => [...document.querySelectorAll('.location-menu [role="menuitem"]')].find(b => b.textContent === 'Remove banner').click())
-    await until(() => !document.querySelector('.home-banner') && !!document.querySelector('.home-heading button[aria-label="More"]'), 'the name heading again')
-    await js(() => document.querySelector('.home-heading button[aria-label="More"]').click())
-    await until(() => [...document.querySelectorAll('.location-menu [role="menuitem"]')].map(b => b.textContent).join() === 'Add banner', 'the heading\'s menu')
-    await js(() => window.dispatchEvent(new MouseEvent('mousedown')))
-    await until(() => !document.querySelector('.location-menu'), 'the menu closed')
+    const partyHelpers = popoutHelpers(BrowserWindow, sleep)
+    const partyWindow = async () => {
+      await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim().endsWith('Home')).click())
+      await until(() => !!document.querySelector('.play-dashboard .play-party'), 'the dashboard')
+      const w = await partyHelpers.popped(() => js(() => document.querySelector('.play-dashboard .play-party').click()))
+      await partyHelpers.puntil(w, () => !!document.querySelector('.home-party'), 'the Party window')
+      return w
+    }
+    {
+      const w = await partyWindow()
+      const pjs = (fn, ...args) => partyHelpers.pjs(w, fn, ...args)
+      await partyHelpers.puntil(w, () => document.querySelectorAll('.home-party .level-warning svg').length === 1, "the Party window with the squire's level warning")
+      if (!/levels? (below|above) the party: see Making Things Level \(DMG2 p\. 34\)$/.test(await pjs(() => document.querySelector('.home-party .level-warning').title))) throw new Error('The level warning does not say what to do: ' + await pjs(() => document.querySelector('.home-party .level-warning').title))
+      if (!await pjs(() => document.querySelector('.home-party .sb-name').textContent === 'Party (Level 4)')) throw new Error('The party heading does not show the party level')
+      if (!await pjs(() => document.querySelector('.home-party .sb-header').textContent.endsWith('2 Players'))) throw new Error('The party heading does not show the player count')
+      await partyHelpers.pshot(w, 'out/home-party.png')
+      w.close()
+      await sleep(400)
+    }
     await js(() => [...document.querySelectorAll('nav button')].find(b => /(^|[^A-Za-z])PCs$/.test(b.textContent.trim())).click())
     // The PCs page is the character library: no party level or level warnings (those are the Home board's).
     await until(() => document.querySelectorAll('.pc-library .pc-row').length === 2, 'the PCs page rows')
@@ -986,7 +930,11 @@ app.whenReady().then(async () => {
     // ── Home board: the hero's lasting conditions, with this encounter's on top; the disease opens the conditions dialog,
     // the hero contracts it, then a failed Endurance check worsens it ──
     await js(id => window.api.combat.addCondition(id, { conditionId: 'dazed', duration: { type: 'save-ends' } }), heroC.id)
-    await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim().endsWith('Home')).click())
+    const partyWin = await partyWindow()
+    const mainJs = js
+    { const js = (fn, ...args) => partyHelpers.pjs(partyWin, fn, ...args)
+    const until = (fn, what, ...args) => partyHelpers.puntil(partyWin, fn, what, ...args)
+    const screenshot = path => partyHelpers.pshot(partyWin, path)
     await until(() => !!document.querySelector('.home-party .home-pc-disease'), 'the disease on the party row')
     if (!(await js(() => [...document.querySelectorAll('.home-party .home-pc-effect')].map(b => b.textContent).join() === 'Smoke Curse'))) throw new Error('The lasting effect is not on the party row once')
     if (!(await js(() => !!document.querySelector('.home-party .home-pc-conditions span[title="Dazed: this encounter only"]')))) throw new Error('The encounter\'s condition is not on the party row')
@@ -998,18 +946,21 @@ app.whenReady().then(async () => {
     await sleep(100)
     await js(() => { const i = document.querySelector('.pc-disease input[aria-label="Endurance check result"]'); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
     await until(() => document.querySelector('.pc-disease')?.innerText.includes('Stage 2'), 'stage 2 after a failed check')
-    heroRecord = await js(() => window.api.entity.get('player-character', 'hero'))
+    heroRecord = await mainJs(() => window.api.entity.get('player-character', 'hero'))
     if (heroDiseases(heroRecord)[0].stage !== 2) throw new Error('Stage not saved: ' + JSON.stringify(heroRecord.conditions))
     // One search adds a standard condition (or a disease, or names an effect).
     await js(() => { const i = document.querySelector('.add-condition input'); i.focus(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'weak'); i.dispatchEvent(new Event('input', { bubbles: true })) })
     await until(() => document.querySelector('.condition-search-results button')?.innerText.startsWith('Weakened'), 'Weakened offered first')
     await js(() => document.querySelector('.condition-search-results button').click())
     await until(() => !!document.querySelector('.pc-status'), 'the weakened row')
-    heroRecord = await js(() => window.api.entity.get('player-character', 'hero'))
+    heroRecord = await mainJs(() => window.api.entity.get('player-character', 'hero'))
     if (!heroRecord.conditions.some(c => c.kind === 'condition' && c.conditionId === 'weakened')) throw new Error('Weakened not saved: ' + JSON.stringify(heroRecord.conditions))
     await screenshot('out/pc-diseases.png')
     await js(() => [...document.querySelectorAll('.dialog-shell button')].find(b => b.textContent === 'Done').click())
     await until(() => !document.querySelector('.pc-disease') && document.querySelector('.home-pc-disease')?.innerText.includes('stage 2'), 'the dialog closed, the row at stage 2')
+    }
+    partyWin.close()
+    await sleep(400)
     // The PCs page: the sheet's class in the row (no mark dropdown), its class mark in the pane.
     await js(() => [...document.querySelectorAll('nav button')].find(b => /(^|[^A-Za-z])PCs$/.test(b.textContent.trim())).click())
     await until(() => !!document.querySelector('.pc-detail'), 'the PCs page')
@@ -1027,8 +978,8 @@ app.whenReady().then(async () => {
     const idol = { id: 'smoke-idol', createdAt: now, updatedAt: now, money: { text: 'a soot idol', gp: 40 }, locationId: 'vault' }
     for (const t of [loot, idol]) await js(r => window.api.entity.save('treasure', r), t)
     await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Home')).click())
-    await until(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Resume'), 'the Resume button')
-    await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Resume').click())
+    await until(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Resume combat'), 'the Resume combat button')
+    await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Resume combat').click())
     await until(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'End Combat'), 'the combat view')
     if (!(await js(() => document.querySelector('.pinned-cards')?.innerText.includes('Sweeping Cut')))) throw new Error('The pinned card was lost on the way to Home and back')
     // Popped out again: ending the combat closes its window.
@@ -1107,7 +1058,7 @@ app.whenReady().then(async () => {
 
     const confirms = await js(() => window.__confirms)
     clearTimeout(timeout)
-    console.log('COMBAT_SMOKE_OK: a Library creature resolving live in an encounter row, legacy creature converted on open, encounter row preview (template, level adjustment), the session board and level warnings, combat start in main with kit combatants (elite captain, troll regeneration, grouped minions), combat panel, recharge prompt, live pinned card (kept across pages, cleared with its combat), location trap stat blocks and search, rewards (an encounter planned for a level and a party size, a major quest with its XP and a reward treasure, ending a combat marking its encounter done (earned XP), a skill challenge on a location (a new adventure challenge following the party, edited in place, its own encounter, counted on Rewards, run to success and reset), a skill challenge in the fight (from the Skill challenges tab, one line, its statblock with DCs at the party level, complexity warning, counted in combat), the builder\'s Traps and Items tabs (preview, double click adds; treasure without a place picker), treasure added on a location, the Rewards overview: a row per Part with XP per PC, found / placed / budget and encounters done / planned, each cell\'s tooltip, the potion warning, the Part link, the pane\'s Found and Done (granting the reward); the Part\'s pane on the Story page: DMG slots for a party of one, a quest, Suggest, RC rolls), location traps joining the encounter, encounter diseases, disease name in a power applied to a PC like a condition, the PCs library (search, sort, detail pane), PC lasting conditions (carried into combat, the encounter\'s on top on the Home board, disease stages, adding a condition), PC sheet import (row defenses, panel, PCs page), pinned cards popped out to an OS window (kept across pages, back on closing it, closed by End Combat), trap rows with XP and preview, hidden trap with initiative, triggered trap (Trigger, Disable), trap countermeasures from content-repo clauses (checks, action, part, strip actions, a skill challenge disabling the trap, logged), click-to-apply from effect clauses (a save ends both group highlighted and applied together), a known-as name (typed from a builder row\'s menu, the Player window\'s initiative saying it until the reveal, revealed and hidden again); confirms: ' + confirms.length + '; screenshots out/home.png, out/pcs-levels.png, out/combat-encounter-preview.png, out/combat-panel.png, out/combat-trap.png, out/combat-trap-countermeasures.png, out/combat-save-group.png, out/location-traps.png, out/treasure-dmg.png, out/rewards-overview.png, out/treasure-rc.png, out/combat-disease.png, out/pc-diseases.png, out/combat-pc-sheet.png, out/popout-pinned.png, out/combat-known-as-builder.png, out/combat-known-as.png, out/combat-known-as-player.png')
+    console.log('COMBAT_SMOKE_OK: a Library creature resolving live in an encounter row, legacy creature converted on open, encounter row preview (template, level adjustment), the dashboard and the Party window\'s level warnings, combat start in main with kit combatants (elite captain, troll regeneration, grouped minions), combat panel, recharge prompt, live pinned card (kept across pages, cleared with its combat), location trap stat blocks and search, rewards (an encounter planned for a level and a party size, a major quest with its XP and a reward treasure, ending a combat marking its encounter done (earned XP), a skill challenge on a location (a new adventure challenge following the party, edited in place, its own encounter, counted on Rewards, run to success and reset), a skill challenge in the fight (from the Skill challenges tab, one line, its statblock with DCs at the party level, complexity warning, counted in combat), the builder\'s Traps and Items tabs (preview, double click adds; treasure without a place picker), treasure added on a location, the Rewards overview: a row per Part with XP per PC, found / placed / budget and encounters done / planned, each cell\'s tooltip, the potion warning, the Part link, the pane\'s Found and Done (granting the reward); the Part\'s pane on the Story page: DMG slots for a party of one, a quest, Suggest, RC rolls), location traps joining the encounter, encounter diseases, disease name in a power applied to a PC like a condition, the PCs library (search, sort, detail pane), PC lasting conditions (carried into combat, the encounter\'s on top in the Party window, disease stages, adding a condition), PC sheet import (row defenses, panel, PCs page), pinned cards popped out to an OS window (kept across pages, back on closing it, closed by End Combat), trap rows with XP and preview, hidden trap with initiative, triggered trap (Trigger, Disable), trap countermeasures from content-repo clauses (checks, action, part, strip actions, a skill challenge disabling the trap, logged), click-to-apply from effect clauses (a save ends both group highlighted and applied together), a known-as name (typed from a builder row\'s menu, the Player window\'s initiative saying it until the reveal, revealed and hidden again); confirms: ' + confirms.length + '; screenshots out/home.png, out/pcs-levels.png, out/combat-encounter-preview.png, out/combat-panel.png, out/combat-trap.png, out/combat-trap-countermeasures.png, out/combat-save-group.png, out/location-traps.png, out/treasure-dmg.png, out/rewards-overview.png, out/treasure-rc.png, out/combat-disease.png, out/pc-diseases.png, out/combat-pc-sheet.png, out/popout-pinned.png, out/combat-known-as-builder.png, out/combat-known-as.png, out/combat-known-as-player.png')
     finish(0)
   } catch (err) {
     console.error(err)

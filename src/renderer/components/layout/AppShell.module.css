@@ -42,7 +42,7 @@
 /* Pages with a banner image reaching the window's edges lay themselves out: the main area neither pads nor scrolls
    them (its scrollbar's room would stop the banner short of the right edge). Home never scrolls; a location scrolls
    what is under its banner. */
-.main:has(> :global(.home-board)), .main:has(> :global(.location-page)) {
+.main:has(> :global(.home-board)), .main:has(> :global(.location-page)), .main:has(> :global(.play-dashboard)) {
   padding: 0;
   overflow: hidden;
   scrollbar-gutter: auto;

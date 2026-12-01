@@ -3,7 +3,7 @@
 // makes it the location's encounter (shown with its name; the one it replaces stays in the adventure). Another
 // location's encounter is not offered: it belongs there.
 
-import { useEffect, useMemo, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import type { Encounter, EncounterCreature, EncounterRowPreview, Location } from '@common/types'
 import { challengeLevel, challengeXp, isSkillChallenge } from '@common/rules/rewards'
 import { useFrames } from '../../hooks/use-story'
@@ -27,6 +27,12 @@ import { ListHeader, ListRow, PlainNumber, RowCells, RowName, kindCell, mutedCel
 import { encounterRowName } from '@common/npcs'
 
 const cap = (s: string) => s ? s[0].toUpperCase() + s.slice(1) : s
+
+/**
+ * How Start combat starts an encounter here: by default every active PC joins and main picks the background; the
+ * dashboard's tabs (components/play/) start it for their group at their place.
+ */
+export const StartCombatContext = createContext<((encounter: Encounter) => Promise<void>) | null>(null)
 
 /** An encounter's difficulty for the party it's planned for, a pill in the builder's difficulty bar color for it (DMG p. 56). */
 export function DifficultyPill({ difficulty }: { difficulty: { label: string; color: string } }) {
@@ -82,7 +88,7 @@ export function EncounterSelector({ pickId, onPick, onAdd, headerExtra, footer, 
 }
 
 /** A creature row's adjusted monster, as combat would build it (main). */
-function useRowPreviews(rows: EncounterCreature[]): (EncounterRowPreview | null)[] | null {
+export function useRowPreviews(rows: EncounterCreature[]): (EncounterRowPreview | null)[] | null {
   const [previews, setPreviews] = useState<(EncounterRowPreview | null)[] | null>(null)
   const key = JSON.stringify(rows)
   // Rows naming an NPC follow it.
@@ -117,6 +123,7 @@ export function EncounterSection({ location, event, editing, collapsed, onToggle
   const e = event ? atEvent : atPlace
   const frames = useFrames()
   const setView = useUiStore(s => s.setView)
+  const startHere = useContext(StartCombatContext)
   const xp = useEncounterXp()
   const holders = useEncounterHolders()
   // Its own name, double click to rename (cleared, it is called after the location or event again); unnamed, what it is, muted.
@@ -142,7 +149,8 @@ export function EncounterSection({ location, event, editing, collapsed, onToggle
   const frame = frames.runLevel(e)
   const size = frames.partySize
   const start = async () => {
-    await window.api.combat.init(e.id)
+    if (startHere) await startHere(e)
+    else await window.api.combat.init(e.id)
     setView({ type: 'combat' })
   }
   const alone = isSkillChallenge(e)

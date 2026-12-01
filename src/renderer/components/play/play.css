@@ -1,0 +1,94 @@
+/* The play dashboard on Home (Dashboard.tsx, panels.tsx): one screen that never scrolls, its panels scrolling inside. */
+.play-dashboard { height: 100%; box-sizing: border-box; padding: var(--space-3) var(--space-4) var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); overflow: hidden; }
+
+/* The tabs (one per group of PCs), or the one group's name, and the tools at the right. */
+.play-toolbar { display: flex; align-items: flex-end; gap: var(--space-2); flex-shrink: 0; min-height: 30px; border-bottom: 1px solid var(--border); }
+.play-tabs { display: flex; gap: 2px; min-width: 0; align-self: stretch; align-items: flex-end; overflow: hidden; }
+.play-tab { display: inline-flex; align-items: center; gap: 4px; height: 28px; min-width: 0; padding: 0 10px; margin-bottom: -1px; border: 1px solid var(--border); border-bottom: 0; border-radius: var(--radius) var(--radius) 0 0;
+  background: var(--surface); color: var(--text-secondary); font-size: var(--font-size-sm); white-space: nowrap; cursor: pointer; }
+.play-tab:hover { background: var(--hover); box-shadow: none; }
+.play-tab[aria-selected="true"] { background: var(--active); color: var(--text); }
+.play-tab .party-chips-inline, .play-solo .party-chips-inline { padding-left: 0; }
+.play-tab-name { overflow: hidden; text-overflow: ellipsis; }
+.play-solo { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding-bottom: 5px; font-size: var(--font-size-sm); color: var(--text-secondary); white-space: nowrap; }
+.play-tools { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; padding-bottom: 4px; flex-shrink: 0; }
+.play-tools .btn { display: inline-flex; align-items: center; gap: 4px; }
+
+/* Place and Notes over Events and Nearby; at the right the Player window over Cast. */
+.play-grid { flex: 1; min-height: 0; display: grid; gap: var(--space-3);
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) clamp(280px, 23vw, 440px);
+  grid-template-rows: minmax(0, 1.15fr) minmax(0, 1fr);
+  grid-template-areas: "place notes side" "events nearby side"; }
+.play-side { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; min-width: 0; }
+.play-slot { display: flex; min-height: 0; min-width: 0; }
+.play-slot > .play-panel { flex: 1; }
+.play-slot-player { flex: 0 0 auto; }
+.play-slot-cast { flex: 1 1 0; }
+
+/* A panel: a stat block panel whose body scrolls. */
+.play-panel { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--surface); border: 1px solid var(--sb-separator); font-size: 12px; line-height: 1.45; }
+.play-panel > .sb-header { align-items: center; gap: 6px; min-height: 26px; box-sizing: border-box; flex-shrink: 0; }
+.play-panel > .sb-header > .play-panel-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.play-panel-right { margin-left: auto; font-weight: normal; font-size: var(--font-size-xs); white-space: nowrap; }
+.play-panel-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; outline: none; }
+.play-panel-body:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.play-placeholder-body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); color: var(--muted); }
+.play-empty { padding: var(--space-3); color: var(--muted); font-style: italic; text-align: center; }
+.play-muted { color: var(--muted); }
+
+/* Bands naming groups of rows. */
+.play-band { background: var(--sb-subheader-bg); color: var(--sb-header-text); font-weight: 700; font-size: 11px; padding: 1px var(--space-2); }
+
+/* Rows: one line each, their controls in fixed columns (a control only some rows have leaves its column empty). */
+.stat-block-4e .play-row { min-height: 24px; cursor: pointer; font-size: 12px; }
+.stat-block-4e .play-row[aria-selected="true"] { background: var(--active); }
+.play-row .play-cell { display: inline-flex; align-items: center; justify-content: center; overflow: visible; }
+.play-icon-btn { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; width: 20px; height: 20px; padding: 0; border: 1px solid transparent; border-radius: var(--radius-sm);
+  background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; }
+.play-icon-btn:not(:disabled):hover { background: color-mix(in srgb, currentColor 18%, transparent); box-shadow: none; color: var(--text); }
+.play-icon-btn[aria-pressed="true"] { background: color-mix(in srgb, currentColor 28%, transparent); border-color: currentColor; color: var(--text); }
+.play-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+
+.play-event { grid-template-columns: 26px minmax(0, 1fr) auto 20px 22px; }
+.play-event-number { color: var(--danger); font-weight: 700; text-align: right; }
+.play-event.done .play-event-name { color: var(--muted); }
+.play-pulled { color: var(--muted); margin-right: 4px; vertical-align: -0.125em; }
+.play-when { font-style: italic; }
+.play-encounter { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
+.play-done { margin: 0; cursor: pointer; }
+
+.play-nearby-row { grid-template-columns: 16px minmax(0, 1fr) auto 18px 22px; }
+.play-row-icon { color: var(--muted); display: inline-flex; }
+.play-hidden { color: var(--muted); display: inline-flex; }
+.play-nearby-row .party-chips-inline { padding-left: 0; }
+
+.play-cast-row { grid-template-columns: 24px minmax(0, 1fr) auto 22px 22px; }
+.play-cast-row.dead .play-cast-name { color: var(--muted); text-decoration: line-through; }
+.play-cast-name .known-as { margin-left: 4px; }
+
+/* The place: its banner, its notes, its sections. */
+.play-place .play-place-art { height: 90px; background: center / cover no-repeat; }
+.play-place .play-place-notes { padding: var(--space-2) var(--space-3); font-family: var(--font-sheet, Georgia, serif); border-bottom: 1px solid var(--sb-separator); }
+.play-sections { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); }
+.play-sections:empty { display: none; }
+.play-section-right { margin-left: auto; font-weight: normal; font-size: var(--font-size-xs); white-space: nowrap; }
+
+/* Notes and Cast show the app's own panes inside the panel. */
+.play-notes-body, .play-cast-shown { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); }
+.play-notes-body:has(> .play-empty) { padding: 0; }
+
+/* The Player window's thumbnail. */
+.play-thumb { aspect-ratio: 16 / 9; background: #000; display: grid; place-items: center; overflow: hidden; }
+.play-thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.play-thumb-none { color: #bbb; font-size: var(--font-size-xs); }
+
+/* In a window of its own. */
+.popped-pane.play-window { height: 100vh; }
+.play-window-panel { flex: 1; min-height: 0; display: flex; }
+.play-window-panel > .play-panel { flex: 1; }
+.play-map-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.play-map-body .location-places-box { min-height: 0; }
+
+/* The encounter, trap and treasure rows read only here: their controls column holds a treasure's Found and × at most. */
+.play-panel { --enc-row-controls: 40px; }
+.play-nearby-row > .party-chips-inline { overflow: visible; }

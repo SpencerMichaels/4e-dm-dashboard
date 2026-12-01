@@ -37,7 +37,7 @@ import { WarningIcon } from './level-warnings'
 import { MapImage, MapPin, SKETCH_SIZE, useImageSize, usePinLabels } from './location-pin'
 import type { Placement } from '@common/label-placement'
 import { MapTools, useMapView, type Pos } from './use-map-view'
-import { EncounterCell, PcChips, draggedPc, pinPcs, useActivePcs, useEncounterFacts, useUnfoundWorth, worthText } from './location-places'
+import { EncounterCell, PcChips, draggedPc, movePcs, pinPcs, useActivePcs, useEncounterFacts, useUnfoundWorth, worthText } from './location-places'
 import { ConnectedTo, ConnectionActionsContext, ConnectionLayer } from './location-connections'
 import { AreaLayer, GridLines, MeasureLayer, SeedMarks, blockText, paintPreview, type MeasureState } from './location-areas'
 
@@ -136,6 +136,8 @@ export interface PlacesProps {
   onReorder?: (from: number, to: number) => void
   /** A new letter for this map's keys. */
   onKeyPrefix: (letter: string) => void
+  /** Shown away from its page (the dashboard's Map window): no + Place, key letter or map buttons. */
+  compact?: boolean
 }
 
 /**
@@ -161,7 +163,7 @@ export function PlacesBox(props: PlacesProps) {
         </button>
       )}
       <div className="location-map-strip" style={{ left: here.up ? 44 : 8 }} onDoubleClick={e => e.stopPropagation()}>
-        {!map && <>
+        {!map && !props.compact && <>
           <button className="btn btn-sm location-map-sketch" onClick={() => props.onSetMap({ mapSketch: true })} title="Lay out its places on a blank canvas">Sketch layout</button>
           <button className="btn btn-sm location-map-add" onClick={async () => { const id = await window.api.image.importDialog(); if (id) props.onSetMap({ mapImageId: id }) }}
             title="A map image of this place, seen from above: its places are pins on it">+ Map image</button>
@@ -179,11 +181,11 @@ export function PlacesBox(props: PlacesProps) {
           ))}
         </span>}
       </div>
-      <span className="location-map-corner" onDoubleClick={e => e.stopPropagation()}>
+      {!props.compact && <span className="location-map-corner" onDoubleClick={e => e.stopPropagation()}>
         {map && <KeyLetter here={here} onChange={props.onKeyPrefix} />}
         <button className="btn btn-sm location-new-place" onClick={props.onNewPlace}
           title={map ? 'A new place in this one (or double click the map where it is)' : 'A new place in this one'}>+ Place</button>
-      </span>
+      </span>}
     </div>
   )
 }
@@ -240,9 +242,11 @@ function PlaceMap(props: PlacesProps) {
     e.preventDefault()
     e.stopPropagation()
     const start = { x: e.clientX, y: e.clientY }
+    // The map's own window (a popped-out map's, or the DM window's).
+    const win = (e.currentTarget as HTMLElement).ownerDocument.defaultView ?? window
     let moved = false
     const pinAt = (x: number, y: number) => {
-      const id = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('.location-map .map-pin')?.dataset.id
+      const id = (win.document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('.location-map .map-pin')?.dataset.id
       return id && id !== place.id ? id : null
     }
     const move = (ev: PointerEvent) => {
@@ -251,9 +255,9 @@ function PlaceMap(props: PlacesProps) {
       setLinking({ from: place, to: local(ev.clientX, ev.clientY), over: pinAt(ev.clientX, ev.clientY) })
     }
     const end = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('keydown', key, true)
+      win.removeEventListener('pointermove', move)
+      win.removeEventListener('pointerup', up)
+      win.removeEventListener('keydown', key, true)
       setLinking(null)
       quietMenu.current = Date.now()
     }
@@ -266,16 +270,17 @@ function PlaceMap(props: PlacesProps) {
     }
     // Esc drops it (before the page's Esc, which would deselect).
     const key = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); end() } }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    window.addEventListener('keydown', key, true)
+    win.addEventListener('pointermove', move)
+    win.addEventListener('pointerup', up)
+    win.addEventListener('keydown', key, true)
     return true
   }
   const startMove = (e: React.PointerEvent, place: Location) => {
     if (!e.shiftKey || e.button !== 0 || !place.mapPos || !shown || !size) return
     e.preventDefault()
     e.stopPropagation()
-    // The marker's centre (the place's point) follows the pointer.
+    // The marker's centre (the place's point) follows the pointer, in the map's own window.
+    const win = (e.currentTarget as HTMLElement).ownerDocument.defaultView ?? window
     let last: Pos | null = null
     const move = (ev: PointerEvent) => {
       const at = toImage(local(ev.clientX, ev.clientY), size, rotation, shown)
@@ -283,13 +288,13 @@ function PlaceMap(props: PlacesProps) {
       setMoving({ id: place.id, pos: last })
     }
     const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
+      win.removeEventListener('pointermove', move)
+      win.removeEventListener('pointerup', up)
       if (last) { onMoved(place, place.mapPos); onSave(place, { mapPos: last }) }
       setMoving(null)
     }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    win.addEventListener('pointermove', move)
+    win.addEventListener('pointerup', up)
   }
   // The pins on the screen, and where their labels go (clear of each other and of every marker; usePinLabels).
   const pins = shown && size ? places.filter(p => p.mapPos).map(p => ({ place: p, at: toScreen(moving?.id === p.id ? moving.pos : p.mapPos!, size, rotation, shown) })) : []
@@ -493,7 +498,7 @@ function PlaceMap(props: PlacesProps) {
             title="Grid…: nudge the map's squares when they're off">
             <Icon name="grid-3x3" /></button>
         </>}
-        {here.mapImageId && <button className={`location-map-tool location-paint${painting ? ' pressed' : ''}`} aria-pressed={painting} aria-label="Rooms"
+        {here.mapImageId && !props.compact && <button className={`location-map-tool location-paint${painting ? ' pressed' : ''}`} aria-pressed={painting} aria-label="Rooms"
           onClick={props.onTogglePaint} title={painting ? 'Rooms (Esc ends)' : 'Rooms'}>
           <Icon name="paintbrush" />
         </button>}
@@ -555,7 +560,7 @@ function dropPc(locationId: string) {
   const id = draggedPc.id
   draggedPc.id = null
   const pc = id && useAdventureStore.getState().playerCharacters.find(p => p.id === id)
-  if (pc && pc.locationId !== locationId) void window.api.entity.save('player-character', { ...pc, locationId, updatedAt: new Date().toISOString() })
+  if (pc && pc.locationId !== locationId) void movePcs([pc.id], locationId)
 }
 
 /** The places as a table: key, name, encounter (level and difficulty), treasure not yet found, the PCs there, the places connected to it. */

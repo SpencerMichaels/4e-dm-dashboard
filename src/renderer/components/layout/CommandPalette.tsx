@@ -9,7 +9,10 @@ import { useAdventureStore } from '../../stores/adventure-store'
 import { encounterName } from '../adventure/encounter-name'
 import { useLibraryStore } from '../../stores/library-store'
 import { useAdventureActions } from '../../hooks/use-adventure'
-import { Glyph } from '../shared/Icon'
+import { Glyph, Icon } from '../shared/Icon'
+import { usePlayStore } from '../../stores/play-store'
+import { tabEvents } from '@common/play'
+import { moveGroup } from '../play/play-actions'
 import styles from './CommandPalette.module.css'
 
 interface Command {
@@ -18,20 +21,60 @@ interface Command {
   label: string
   hint?: string
   action: () => void
+  /** A second action (Ctrl+Enter, or its icon button in the row): on Home, moving the group to a place. */
+  alt?: { icon: string; title: string; action: () => void }
 }
+
+/**
+ * The command palette, and on Home the dashboard's quick search (the same box, / or Ctrl+P): its play results first,
+ * for the focused tab (components/play/): places (Enter shows one in Notes for reference; the map pin, or Ctrl+Enter,
+ * moves the group there), events (Enter pulls one into the tab and opens it; one already there just opens), NPCs
+ * (Enter adds one to the cast); then everything else, acting as everywhere.
+ */
 
 export function CommandPalette() {
   const [query, setQuery] = useState('')
   const [selectedIndex, setSelectedIndex] = useState(0)
   const inputRef = useRef<HTMLInputElement>(null)
   const { setView, setCommandPaletteOpen, toggleTheme, setThemePreference, toggleSidebar } = useUiStore()
-  const { adventureId, creatures, encounters, locations, items, playerCharacters, npcs, events } = useAdventureStore()
+  const { adventureId, creatures, encounters, locations, items, playerCharacters, npcs, events, parts, arcs } = useAdventureStore()
+  const onHome = useUiStore(s => s.view.type === 'home')
+  const tab = usePlayStore(s => s.tabs.find(t => t.id === s.focused) ?? s.tabs[0])
   const library = useLibraryStore()
   const { createCreature, createEncounter, createLocation, createItem } = useAdventureActions()
 
   useEffect(() => {
     inputRef.current?.focus()
   }, [])
+
+  const play = useMemo<Command[]>(() => {
+    if (!onHome || !adventureId || !tab) return []
+    const store = usePlayStore.getState
+    const here = new Set(tabEvents(events, locations, tab.placeId, tab.pulled ?? [], parts, arcs).map(r => r.event.id))
+    const group = tab.pcs.map(id => playerCharacters.find(p => p.id === id)?.name || '?').join(', ')
+    return [
+      ...locations.filter(l => l.id !== tab.placeId).map((l): Command => ({
+        id: `play-place-${l.id}`, icon: 'map-pin', label: placeLabel(l, locations), hint: 'Open',
+        action: () => store().openNotes(tab.id, { kind: 'place', id: l.id }),
+        ...(tab.pcs.length && { alt: { icon: 'map-pin', title: `Move ${group} here (Ctrl+Enter)`, action: () => moveGroup(tab, l.id) } }),
+      })),
+      ...events.map((ev): Command => ({
+        id: `play-event-${ev.id}`, icon: 'scroll-text', label: eventLabel(ev), hint: here.has(ev.id) ? 'Open' : 'Pull in',
+        action: () => {
+          if (!here.has(ev.id)) store().patchTab(tab.id, { pulled: [...(tab.pulled ?? []), ev.id] })
+          store().setView(tab.id, { event: ev.id })
+          store().openNotes(tab.id, { kind: 'event', id: ev.id })
+        },
+      })),
+      ...npcs.map((n): Command => ({
+        id: `play-npc-${n.id}`, icon: 'user', label: n.name || 'Unnamed', hint: (tab.cast ?? []).includes(n.id) ? 'In the cast' : 'Add to cast',
+        action: () => {
+          if (!(tab.cast ?? []).includes(n.id)) store().patchTab(tab.id, { cast: [...(tab.cast ?? []), n.id] })
+          store().setView(tab.id, { cast: `npc:${n.id}` })
+        },
+      })),
+    ]
+  }, [onHome, adventureId, tab, locations, events, npcs, playerCharacters, parts, arcs])
 
   const commands = useMemo<Command[]>(() => {
     const cmds: Command[] = [
@@ -64,8 +107,8 @@ export function CommandPalette() {
       ...npcs.map(n => ({ id: `npc-${n.id}`, icon: '👤', label: n.name || 'Unnamed', hint: 'NPC', action: () => nav({ type: 'npcs', id: n.id }) })),
       ...events.map(ev => ({ id: `event-${ev.id}`, icon: '📜', label: eventLabel(ev), hint: 'Event', action: () => nav({ type: 'story', eventId: ev.id }) })),
     ]
-    return cmds
-  }, [adventureId, creatures, encounters, locations, items, playerCharacters, library.creatures, library.items, npcs, events])
+    return [...play, ...cmds]
+  }, [play, adventureId, creatures, encounters, locations, items, playerCharacters, library.creatures, library.items, npcs, events])
 
   const filtered = useMemo(() => {
     if (!query) return commands.slice(0, 20)
@@ -82,8 +125,8 @@ export function CommandPalette() {
     setCommandPaletteOpen(false)
   }
 
-  function execute(cmd: Command) {
-    cmd.action()
+  function execute(cmd: Command, alt = false) {
+    if (alt) { if (!cmd.alt) return; cmd.alt.action() } else cmd.action()
     setCommandPaletteOpen(false)
   }
 
@@ -95,7 +138,8 @@ export function CommandPalette() {
       e.preventDefault()
       setSelectedIndex(i => Math.max(i - 1, 0))
     } else if (e.key === 'Enter' && filtered[selectedIndex]) {
-      execute(filtered[selectedIndex])
+      e.preventDefault()
+      execute(filtered[selectedIndex], e.ctrlKey || e.metaKey)
     } else if (e.key === 'Escape') {
       setCommandPaletteOpen(false)
     }
@@ -117,9 +161,10 @@ export function CommandPalette() {
             <div className={styles.empty}>No results</div>
           ) : (
             filtered.map((cmd, i) => (
-              <button
+              <div
                 key={cmd.id}
                 role="option"
+                data-id={cmd.id}
                 aria-selected={i === selectedIndex}
                 className={`${styles.resultItem} ${i === selectedIndex ? styles.selected : ''}`}
                 onClick={() => execute(cmd)}
@@ -127,7 +172,9 @@ export function CommandPalette() {
                 <span className={styles.resultIcon}><Glyph icon={cmd.icon} /></span>
                 <span className={styles.resultLabel}>{cmd.label}</span>
                 {cmd.hint && <span className={styles.resultHint}>{cmd.hint}</span>}
-              </button>
+                {cmd.alt && <button className={`${styles.resultAlt} palette-alt`} aria-label={cmd.alt.title} title={cmd.alt.title}
+                  onClick={e => { e.stopPropagation(); execute(cmd, true) }}><Icon name={cmd.alt.icon} /></button>}
+              </div>
             ))
           )}
         </div>

@@ -1,0 +1,276 @@
+// The play dashboard on Home, end to end: one tab while the party is together (no tab bar), moving some PCs (Nearby's
+// Move PCs menu) opening a focused tab for them, Ctrl+Tab switching, "Came from" moving them back and the tabs merging,
+// the events at a place (and inside it) listed and opened in Notes, Done and Ctrl+Z, an event pulled in from the quick
+// search, the cast's reveal toggle (and Ctrl+Z), Start combat from a tab joining only its group with its place's banner
+// behind the fight, the tabs unchanged after it, the page never scrolling at 1366×768 (and 1920×1080, light and dark),
+// a panel popped out, and the Party and Map windows. Invented content only. Windows are hidden and render offscreen.
+// Run with `npm run test:ui -- dashboard` (or `npm run build` and electron on this file).
+process.env.FOUR_E_HIDDEN_WINDOWS = '1'
+const { app, BrowserWindow } = require('electron')
+const { mkdtempSync, mkdirSync, writeFileSync } = require('fs')
+const { tmpdir } = require('os')
+const { join, resolve } = require('path')
+const { popoutHelpers } = require('./popout-helpers.cjs')
+const root = mkdtempSync(join(tmpdir(), '4e-dashboard-ui-'))
+app.setPath('appData', root)
+mkdirSync(join(root, 'user'))
+app.setPath('userData', join(root, 'user'))
+// Published content: the invented fixture pack (test-content.cjs), never the DM's install.
+process.env.FOUR_E_CONTENT_DIR = require('./test-content.cjs').testContentDir()
+// The build to test: $FOUR_E_OUT_DIR (`npm run test:ui` builds a private one per run), else out/.
+require(join(process.env.FOUR_E_OUT_DIR || resolve(__dirname, '../../out'), 'main/index.js'))
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+const finish = code => app.exit(code)
+const timeout = setTimeout(() => { console.error('Dashboard smoke timed out'); finish(1) }, 240000)
+
+const now = new Date().toISOString()
+const loc = (id, name, more = {}) => ({ id, name, description: '', tags: [], createdAt: now, updatedAt: now, ...more })
+const pc = (id, name, color, locationId) => ({ id, name, playerName: name + "'s player", color, active: true, locationId, createdAt: now, updatedAt: now })
+const event = (id, number, name, more = {}) => ({ id, number, name, notes: '', createdAt: now, updatedAt: now, ...more })
+
+app.whenReady().then(async () => {
+  try {
+    let win
+    for (let i = 0; i < 100; i++) { win = BrowserWindow.getAllWindows()[0]; if (win && !win.webContents.isLoading()) break; await sleep(100) }
+    const wc = win.webContents
+    wc.on('console-message', (_e, level, message) => { if (level >= 2) console.error('renderer:', message) })
+    await sleep(1000)
+    const js = (fn, ...args) => wc.executeJavaScript(`(${fn})(...${JSON.stringify(args)})`)
+    const { popped, pjs, puntil, pshot } = popoutHelpers(BrowserWindow, sleep)
+    const screenshot = async path => {
+      let f = null
+      const on = (_e, _dirty, image) => { f = image }
+      wc.on('paint', on)
+      await sleep(250)
+      wc.invalidate()
+      for (let i = 0; i < 50 && !f; i++) await sleep(100)
+      wc.off('paint', on)
+      if (f && !f.isEmpty()) writeFileSync(join(process.cwd(), path), f.toPNG())
+    }
+    const until = async (fn, what, ...args) => { for (let i = 0; i < 80; i++) { if (await js(fn, ...args)) return; await sleep(100) } await screenshot('out/dashboard-smoke-failure.png'); throw new Error('Timed out waiting for ' + what + '\n' + (await js(() => document.body.innerText)).slice(0, 1500)) }
+    const fail = message => { throw new Error(message) }
+    // A key pressed with nothing focused (the window's listeners see it), or on the focused element.
+    const press = (key, mods = {}) => js((k, m) => { document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...m })) }, key, mods)
+    const keyOn = (sel, key, mods = {}) => js((s, k, m) => { const el = document.querySelector(s); el.focus(); el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...m })) }, sel, key, mods)
+    const nav = label => js(l => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith(l)).click(), label)
+    const mouse = (sel, type, opts = {}) => js((s, t, o) => { const el = document.querySelector(s); const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, ...o })) }, sel, type, opts)
+    const tabs = () => js(() => [...document.querySelectorAll('.play-tab')].map(t => (t.getAttribute('aria-selected') === 'true' ? '*' : '') + t.querySelector('.play-tab-name').textContent))
+    const pcAt = id => js(async i => (await window.api.entity.get('player-character', i))?.locationId, id)
+    const noScroll = () => js(() => {
+      const main = document.querySelector('.play-dashboard').parentElement, d = document.querySelector('.play-dashboard')
+      const se = document.scrollingElement
+      return [main.scrollHeight > main.clientHeight, main.scrollWidth > main.clientWidth, d.scrollHeight > d.clientHeight, se.scrollHeight > se.clientHeight, se.scrollWidth > se.clientWidth]
+        .some(Boolean) ? JSON.stringify({ main: [main.scrollHeight, main.clientHeight], d: [d.scrollHeight, d.clientHeight], se: [se.scrollHeight, se.clientHeight, se.scrollWidth, se.clientWidth] }) : ''
+    })
+    const theme = t => js(t => window.api.settings.setTheme(t), t)
+
+    await js(() => { window.__confirms = []; window.confirm = m => { window.__confirms.push(m); return true } })
+    await js(async () => { const c = await window.api.adventure.create('The Drowned Bell'); await window.api.adventure.open(c.id) })
+    await sleep(800)
+    const rootId = await js(() => window.api.entity.list('location').then(ls => ls[0].id))
+    // Banners: the inn's amber, the chapel's blue (the fight's background, later), the ambush event's red.
+    const picture = (top, bottom) => js(async (a, b) => { const c = document.createElement('canvas'); c.width = 800; c.height = 300; const g = c.getContext('2d'); const grad = g.createLinearGradient(0, 0, 0, 300); grad.addColorStop(0, a); grad.addColorStop(1, b); g.fillStyle = grad; g.fillRect(0, 0, 800, 300); return window.api.image.saveData(c.toDataURL('image/png').split(',')[1], 'png') }, top, bottom)
+    const innArt = await picture('#d9a45a', '#4a3020')
+    const chapelArt = await picture('#7a9bb5', '#1f2d3b')
+    const ambushArt = await picture('#b5523a', '#2b120c')
+    await js(p => window.api.entity.save('location', p), { ...(await js(id => window.api.entity.get('location', id), rootId)), name: 'Harrowmere', mapSketch: true, keyPrefix: 'H' })
+    await js(ls => Promise.all(ls.map(l => window.api.entity.save('location', l))), [
+      loc('inn', 'Tidewatch Inn', { parentId: rootId, key: '1', sceneImageId: innArt, revealed: true, mapPos: { x: 0.3, y: 0.4 }, keyPrefix: 'T',
+        description: 'A warm common room over the harbour. The [Hooded Stranger](npc:spy) sits by the fire; the [Old Chapel](location:chapel) bell can be heard.' }),
+      loc('docks', 'The Docks', { parentId: rootId, key: '2', mapPos: { x: 0.7, y: 0.6 } }),
+      loc('chapel', 'Old Chapel', { parentId: rootId, key: '3', sceneImageId: chapelArt, mapPos: { x: 0.5, y: 0.2 } }),
+      loc('cellar', 'Cellar', { parentId: 'inn', key: '1' }),
+    ])
+    await js(c => window.api.entity.save('connection', c), { id: 'lane', a: 'inn', b: 'chapel', label: 'Bell Lane', createdAt: now, updatedAt: now })
+    await js(ps => Promise.all(ps.map(p => window.api.entity.save('player-character', p))), [
+      pc('brannoc', 'Brannoc', '#3b82f6', 'inn'), pc('ilsa', 'Ilsa', '#2f9e44', 'inn'), pc('vela', 'Vela', '#9c36b5', 'inn'),
+    ])
+    await js(ns => Promise.all(ns.map(n => window.api.entity.save('npc', n))), [
+      { id: 'host', name: 'Maud Callow', attitude: 'friendly', locationId: 'inn', createdAt: now, updatedAt: now },
+      { id: 'spy', name: 'Sefton Vane', knownAs: 'the hooded stranger', attitude: 'unfriendly', createdAt: now, updatedAt: now },
+      { id: 'priest', name: 'Brother Ansel', locationId: 'chapel', createdAt: now, updatedAt: now },
+    ])
+    const partId = await js(() => window.api.entity.list('part').then(ps => ps[0].id))
+    await js(es => Promise.all(es.map(e => window.api.entity.save('event', e))), [
+      event('meet', '1', 'A stranger by the fire', { partId, where: ['inn'], notes: 'The [Hooded Stranger](npc:spy) asks about the bell.' }),
+      event('rats', '2', 'Rats in the cellar', { partId, where: ['cellar'], when: 'at night' }),
+      event('ambush', '3', 'Bandit ambush', { partId, bannerImageId: ambushArt, notes: 'Knifers jump the party wherever it is.' }),
+      event('bell', '4', 'The bell tolls', { partId, where: ['chapel'] }),
+    ])
+    await js(es => Promise.all(es.map(e => window.api.entity.save('encounter', e))), [
+      { id: 'rat-fight', name: 'Cellar rats', tags: [], creatures: [{ compendiumId: 'monster9003', count: 2 }], eventId: 'rats', createdAt: now, updatedAt: now },
+      { id: 'ambush-fight', name: 'Knifers', tags: [], creatures: [{ compendiumId: 'monster9002', count: 4 }], eventId: 'ambush', createdAt: now, updatedAt: now },
+      { id: 'chapel-fight', name: 'Bell guardians', tags: [], creatures: [{ compendiumId: 'monster9001', count: 1 }, { npcId: 'priest', count: 1 }], locationId: 'chapel', createdAt: now, updatedAt: now },
+    ])
+    win.setContentSize(1366, 768)
+    await theme('light')
+    await sleep(300)
+
+    // ── One tab while the party is together: no tab bar, the group and its place named ──
+    await nav('Home')
+    await until(() => !!document.querySelector('.play-dashboard .play-place') && document.querySelector('.play-solo')?.textContent.includes('Tidewatch Inn (H1)'), 'the dashboard with the party together')
+    if (await js(() => !!document.querySelector('.play-tabs'))) fail('A tab bar with the party together')
+    if (!(await js(() => document.querySelector('.play-solo .play-tab-name').textContent)).startsWith('Brannoc, Ilsa, Vela')) fail('The one tab does not name the group: ' + await js(() => document.querySelector('.play-solo').textContent))
+    if (await js(() => ['place', 'notes', 'events', 'nearby', 'cast', 'player'].map(p => document.querySelector(`.play-${p} .sb-name`)?.textContent).join()) !== 'Tidewatch Inn (H1),Notes,Events,Nearby,Cast,Player window') fail('The panels\' titles: ' + await js(() => [...document.querySelectorAll('.play-panel > .sb-header > .sb-name')].map(n => n.textContent).join()))
+    // Home lost Recently changed, the banner and the description (now on the Story page).
+    if (await js(() => !!document.querySelector('.home-recent, .home-banner, .home-description'))) fail('Home still has Recently changed, the banner or the description')
+    // The place: its banner, its notes, its encounter's absence; the events here and inside it.
+    if (!(await js(() => !!document.querySelector('.play-place .play-place-art') && document.querySelector('.play-place .play-place-notes').textContent.includes('warm common room')))) fail('The place panel lacks its banner or notes')
+    const eventRows = () => js(() => [...document.querySelectorAll('.play-event')].map(r => r.querySelector('.play-event-name').textContent))
+    if ((await eventRows()).join('|') !== 'A stranger by the fire|Rats in the cellar · in Cellar (T1) · at night') fail('The events here: ' + (await eventRows()).join('|'))
+    // Cast: NPCs (here, linked in the notes), then the PCs; why in the tooltip; the known-as name after the real one.
+    const castRows = () => js(() => [...document.querySelectorAll('.play-cast-row .play-cast-name')].map(n => n.textContent.trim()))
+    if ((await castRows()).join('|') !== 'Maud Callow|Sefton Vane the hooded stranger|Brannoc (Brannoc\'s player)|Ilsa (Ilsa\'s player)|Vela (Vela\'s player)') fail('The cast: ' + (await castRows()).join('|'))
+    if (await js(() => document.querySelector('.play-cast-npc[data-row="npc:spy"]').title) !== "In Tidewatch Inn (H1)'s notes · In 1 · A stranger by the fire") fail('Why the stranger is in the cast: ' + await js(() => document.querySelector('.play-cast-npc[data-row="npc:spy"]').title))
+    // Nearby: the connection, the place inside, the linked place, the neighbours.
+    const nearby = () => js(() => [...document.querySelectorAll('.play-nearby-row')].map(r => r.dataset.row + ':' + [...r.classList].find(c => c.startsWith('play-nearby-') && c !== 'play-nearby-row')))
+    if ((await nearby()).join() !== 'chapel:play-nearby-connection,cellar:play-nearby-inside,docks:play-nearby-map') fail('Nearby: ' + (await nearby()).join())
+    // Row controls in fixed columns: every Nearby row's map pin at the same x.
+    if (await js(() => new Set([...document.querySelectorAll('.play-nearby-row .play-move')].map(b => Math.round(b.getBoundingClientRect().left))).size) !== 1) fail('Nearby\'s map pins are not in one column')
+    if (await noScroll()) fail('The dashboard scrolls at 1366×768: ' + await noScroll())
+    await screenshot('out/dashboard-1366.png')
+    await theme('dark')
+    await sleep(300)
+    await screenshot('out/dashboard-1366-dark.png')
+    await theme('light')
+
+    // ── Events: Enter or double click opens one in Notes; Done, and Ctrl+Z puts it back ──
+    await mouse('.play-event[data-row="meet"]', 'dblclick')
+    await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'A stranger by the fire', 'the event in Notes')
+    await js(() => document.querySelector('.play-event[data-row="rats"] .play-done').click())
+    await until(async () => (await window.api.entity.get('event', 'rats')).done === true, 'the rats done')
+    await until(() => document.querySelector('.play-event[data-row="rats"]').classList.contains('done'), 'the rats row done')
+    await press('z', { ctrlKey: true })
+    await until(async () => !(await window.api.entity.get('event', 'rats')).done, 'Ctrl+Z undoing Done')
+    // j/k with Events focused, Enter opens.
+    await js(() => document.querySelector('.play-events .play-panel-body').focus())
+    await keyOn('.play-events .play-panel-body', 'j')
+    await keyOn('.play-events .play-panel-body', 'Enter')
+    await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'Rats in the cellar', 'j then Enter opening the next event')
+    // Esc steps back to the event before.
+    await press('Escape')
+    await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'A stranger by the fire', 'Esc back in Notes')
+
+    // ── Cast: the reveal toggle (eye-off), and Ctrl+Z ──
+    await js(() => document.querySelector('.play-cast-npc[data-row="npc:spy"] .play-reveal').click())
+    await until(async () => (await window.api.entity.get('npc', 'spy')).nameRevealed === true, 'the name revealed')
+    await until(() => document.querySelector('.play-cast-npc[data-row="npc:spy"] .play-reveal')?.getAttribute('aria-pressed') === 'false', 'the toggle off once revealed')
+    await press('z', { ctrlKey: true })
+    await until(async () => !(await window.api.entity.get('npc', 'spy')).nameRevealed, 'Ctrl+Z hiding the name again')
+    // Double click shows the NPC's pane in the Cast panel; Esc goes back.
+    await mouse('.play-cast-npc[data-row="npc:host"]', 'dblclick')
+    await until(() => document.querySelector('.play-cast .npc-pane-name')?.textContent === 'Maud Callow', "Maud's pane in Cast")
+    await press('Escape')
+    await until(() => !!document.querySelector('.play-cast-npc[data-row="npc:host"]'), 'the cast list again')
+
+    // ── Moving some PCs opens a tab for them, focused ──
+    await mouse('.play-nearby-row[data-row="chapel"]', 'contextmenu', { button: 2 })
+    await until(() => !!document.querySelector('[role="menu"] button[aria-haspopup="menu"]'), 'the Move PCs menu')
+    await js(() => [...document.querySelectorAll('[role="menu"] button')].find(b => b.textContent.startsWith('Move PCs')).click())
+    await until(() => [...document.querySelectorAll('[role="menu"] button')].some(b => b.textContent.startsWith('Vela')), 'each PC in the submenu')
+    await js(() => [...document.querySelectorAll('[role="menu"] button')].find(b => b.textContent.startsWith('Vela')).click())
+    await until(() => document.querySelectorAll('.play-tab').length === 2, 'two tabs')
+    if ((await tabs()).join('|') !== 'Brannoc, Ilsa · Tidewatch Inn (H1)|*Vela · Old Chapel (H3)') fail('The new tab is not focused, or names: ' + (await tabs()).join('|'))
+    await until(() => document.querySelector('.play-place .sb-name')?.textContent === 'Old Chapel (H3)', 'the chapel in the focused tab')
+    // Its own Nearby: Came from first.
+    await until(() => document.querySelector('.play-nearby-row')?.dataset.row === 'inn' && document.querySelector('.play-nearby-row').classList.contains('play-nearby-came-from'), 'Came from first')
+    if (!(await js(() => document.querySelector('.play-nearby-came-from').textContent.startsWith('Came from: Tidewatch Inn (H1)')))) fail('Came from: ' + await js(() => document.querySelector('.play-nearby-came-from').textContent))
+    await screenshot('out/dashboard-split.png')
+    // Ctrl+Tab and Ctrl+1 switch tabs.
+    await press('Tab', { ctrlKey: true })
+    await until(() => document.querySelector('.play-tab[aria-selected="true"]')?.textContent.includes('Brannoc'), 'Ctrl+Tab to the inn')
+    await press('2', { ctrlKey: true })
+    await until(() => document.querySelector('.play-tab[aria-selected="true"]')?.textContent.includes('Vela'), 'Ctrl+2 to the chapel')
+
+    // ── Start combat from a tab: only its group joins, with its place's banner behind the fight ──
+    if (!(await js(() => document.querySelector('.play-place .location-encounter-name')?.textContent.includes('Bell guardians')))) fail('The chapel\'s encounter is not in its Place panel')
+    await js(() => document.querySelector('.play-place .location-encounter-start').click())
+    await until(() => !!document.querySelector('input') && document.body.innerText.includes('Roll Initiative'), 'the combat page')
+    await sleep(800)
+    const player = BrowserWindow.getAllWindows().find(w => w.webContents.getURL().includes('player'))
+    if (!player) fail('No Player window for the fight')
+    // The combatants the DM window lists: Vela alone of the PCs (the troll and the priest besides).
+    const mainText = () => js(() => document.querySelector('[class*="_main_"]').innerText)
+    await until(() => /Vela/.test(document.querySelector('[class*="_main_"]').innerText) && /Moss Troll/.test(document.querySelector('[class*="_main_"]').innerText), 'Vela and the troll rolling initiative')
+    await sleep(500)
+    if (/Brannoc|Ilsa/.test(await mainText())) fail('Another group\'s PC joined the fight: ' + (await mainText()).slice(0, 300))
+    const chapelUrl = await js(id => window.api.image.get(id), chapelArt)
+    for (let i = 0; i < 50; i++) {
+      const bg = await player.webContents.executeJavaScript(`[...document.querySelectorAll('*')].map(e => getComputedStyle(e).backgroundImage).find(b => b.startsWith('url('))`).catch(() => null)
+      if (bg && bg.includes(chapelUrl.slice(30, 90))) break
+      if (i === 49) fail('The fight\'s background is not the chapel\'s banner')
+      await sleep(100)
+    }
+    const joined = await player.webContents.executeJavaScript(`document.body.innerText`)
+    if (!joined.includes('Vela') || joined.includes('Brannoc') || joined.includes('Ilsa')) fail('Not only the chapel\'s group joined the fight: ' + joined.slice(0, 400))
+    await js(() => window.api.combat.end())
+    await nav('Home')
+    await until(() => document.querySelectorAll('.play-tab').length === 2 && document.querySelector('.play-tab[aria-selected="true"]')?.textContent.includes('Vela'), 'the tabs unchanged after the fight')
+
+    // ── "Came from" moves them back: the tabs merge ──
+    await js(() => document.querySelector('.play-nearby-came-from .play-move').click())
+    await until(() => document.querySelectorAll('.play-tab').length === 0 && document.querySelector('.play-solo')?.textContent.includes('Tidewatch Inn'), 'one tab again')
+    if (await pcAt('vela') !== 'inn') fail('Vela is not back at the inn')
+
+    // ── The quick search pulls an event into the tab, and opens it ──
+    await press('/')
+    await until(() => !!document.querySelector('input[placeholder="Type a command or search..."]'), 'the quick search')
+    await js(() => { const i = document.querySelector('input[placeholder="Type a command or search..."]'); i.focus(); document.execCommand('insertText', false, 'ambush') })
+    await until(() => document.querySelector('[role="option"]')?.dataset.id === 'play-event-ambush', 'the event first among the results')
+    await js(() => document.querySelector('input[placeholder="Type a command or search..."]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
+    await until(() => !!document.querySelector('.play-event[data-row="ambush"] .play-pulled') && document.querySelector('.play-notes-body .story-event-name')?.textContent === 'Bandit ambush', 'the pulled event, open in Notes')
+    // Its encounter's creatures join the cast.
+    await until(() => [...document.querySelectorAll('.play-cast-creature')].some(r => r.textContent.includes('Gutter Knifer')), 'the ambush\'s creatures in the cast')
+    // The search's place: Enter opens it for reference; nobody moves.
+    await press('/')
+    await until(() => !!document.querySelector('input[placeholder="Type a command or search..."]'), 'the quick search again')
+    await js(() => { const i = document.querySelector('input[placeholder="Type a command or search..."]'); i.focus(); document.execCommand('insertText', false, 'docks') })
+    await until(() => document.querySelector('[role="option"]')?.dataset.id === 'play-place-docks', 'the place first')
+    await js(() => document.querySelector('input[placeholder="Type a command or search..."]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
+    await until(() => document.querySelector('.play-notes-body .location-summary-name')?.textContent === 'The Docks', 'the docks in Notes')
+    if (await pcAt('brannoc') !== 'inn') fail('Opening a place for reference moved the PCs')
+    // × lets the pulled event go.
+    await js(() => document.querySelector('.play-event[data-row="ambush"] .play-let-go').click())
+    await until(() => !document.querySelector('.play-event[data-row="ambush"]'), 'the pulled event let go')
+    await screenshot('out/dashboard-notes-place.png')
+
+    // ── 1920×1080, light and dark ──
+    win.setContentSize(1920, 1080)
+    await sleep(400)
+    if (await noScroll()) fail('The dashboard scrolls at 1920×1080: ' + await noScroll())
+    await screenshot('out/dashboard-1920.png')
+    await theme('dark')
+    await sleep(300)
+    await screenshot('out/dashboard-1920-dark.png')
+    await theme('light')
+    win.setContentSize(1366, 768)
+    await sleep(300)
+
+    // ── A panel pops out (a placeholder stays); the Party and Map windows ──
+    const castWin = await popped(() => js(() => document.querySelector('.play-cast .pane-popout').click()))
+    await until(() => !!document.querySelector('.play-cast.play-placeholder'), 'the Cast placeholder')
+    await puntil(castWin, () => !!document.querySelector('.play-cast-npc[data-row="npc:host"]'), 'the Cast panel in its window')
+    await pshot(castWin, 'out/dashboard-cast-window.png')
+    castWin.close()
+    await until(() => !!document.querySelector('.play-cast .play-cast-npc'), 'Cast back on the dashboard')
+    const partyWin = await popped(() => press('p'))
+    await puntil(partyWin, () => document.querySelectorAll('.home-party [role="listitem"]').length === 3, 'the Party window with three PCs')
+    await pshot(partyWin, 'out/dashboard-party.png')
+    partyWin.close()
+    const mapWin = await popped(() => press('m'))
+    await puntil(mapWin, () => document.querySelector('.play-map-title .sb-name')?.textContent === 'Harrowmere' && !!document.querySelector('.map-pin[data-id="inn"]'), 'the map holding the inn')
+    if (!(await pjs(mapWin, () => document.querySelector('.map-pin[data-id="inn"]').classList.contains('selected')))) fail('The inn is not selected on the map')
+    await pshot(mapWin, 'out/dashboard-map.png')
+    mapWin.close()
+    if (await noScroll()) fail('The dashboard scrolls after the pop-outs: ' + await noScroll())
+
+    const confirms = await js(() => window.__confirms)
+    if (confirms.length) fail('Unexpected confirms: ' + confirms.join(' | '))
+    console.log('DASHBOARD_SMOKE_OK: one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc), Done and reveal undone by Ctrl+Z, a pulled event from the quick search, a place opened for reference, no scrolling at 1366×768 and 1920×1080, a panel popped out, the Party and Map windows; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
+    clearTimeout(timeout)
+    finish(0)
+  } catch (e) {
+    console.error(e)
+    finish(1)
+  }
+})

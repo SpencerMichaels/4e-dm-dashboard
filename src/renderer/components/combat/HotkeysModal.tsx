@@ -62,6 +62,29 @@ const VIEW_KEYS = [
   { key: 'Ctrl+drag', desc: 'Pan' },
 ]
 
+export const HOME_HOTKEYS: HotkeySection[] = [
+  {
+    title: 'Home',
+    keys: [
+      { key: '/ or Ctrl+P', desc: 'Quick search: places, events, NPCs first' },
+      { key: 'Ctrl+Enter', desc: 'In the search: move this group to the place' },
+      { key: 'Ctrl+Tab', desc: 'Next tab' },
+      { key: 'Ctrl+Shift+Tab', desc: 'Previous tab' },
+      { key: 'Ctrl+1-9', desc: 'Tab N' },
+      { key: 'j / k', desc: 'Next / previous (Events, Nearby, Cast)' },
+      { key: 'Enter', desc: 'Open the selected' },
+      { key: 'Ctrl+Enter', desc: 'Move this group to the selected place (Nearby)' },
+      { key: 'Click', desc: 'Select' },
+      { key: 'Double click', desc: 'Open / edit text' },
+      { key: 'Right click', desc: 'Menu (Move PCs)' },
+      { key: 'm', desc: 'Map in its own window' },
+      { key: 'p', desc: 'Party in its own window' },
+      { key: 'Ctrl+Z', desc: 'Undo a Done or a reveal' },
+      { key: 'Esc', desc: 'Back (Cast, then Notes)' },
+    ],
+  },
+]
+
 export const LOCATION_HOTKEYS: HotkeySection[] = [
   {
     title: 'Location page',
@@ -214,6 +237,7 @@ export const COMBAT_HOTKEYS: HotkeySection[] = [
 /** The page's sections for the view shown. */
 export function pageHotkeys(view: { type: string; entityType?: string }): HotkeySection[] {
   switch (view.type) {
+    case 'home': return HOME_HOTKEYS
     case 'location': return LOCATION_HOTKEYS
     case 'story': return STORY_HOTKEYS
     case 'npcs': return NPC_HOTKEYS

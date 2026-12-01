@@ -342,6 +342,19 @@ function PanePicker({ location, what, onClose, onSaveHere }: { location: Locatio
   )
 }
 
+/**
+ * A place shown for reference away from its page (the dashboard's Notes): its summary, as a place selected on its
+ * page shows it, with `actions` after its icons. `onOpen` opens its page.
+ */
+export function PlaceReference({ id, onOpen, actions }: { id: string; onOpen: (id: string) => void; actions?: React.ReactNode }) {
+  const locations = useAdventureStore(s => s.locations)
+  const place = locations.find(l => l.id === id)
+  if (!place) return null
+  const parent = place.parentId ? locations.find(l => l.id === place.parentId) : undefined
+  const here = { id: parent?.id ?? place.id, name: parent?.name ?? '', location: parent ?? place, keyPrefix: parent?.keyPrefix }
+  return <PlaceSummary here={here} place={place} onOpen={onOpen} renamingId={null} onRenameEnd={() => {}} actions={actions} />
+}
+
 /** The PCs grouped by where they are: those here first, then those in each place inside it. */
 function pcGroups<P extends { locationId?: string }>(locations: readonly Location[], pcs: P[], id: string): { at: string; pcs: P[] }[] {
   const by = new Map<string, P[]>()
@@ -383,7 +396,7 @@ function EncounterLine({ encounter: e }: { encounter: Encounter }) {
  * banner and description, and one line per fact it has, each led by an icon: its encounter, treasure not yet found,
  * the PCs there, the NPCs whose place it is, the story events happening in it (their Where), its connections, the places inside it (and its map). Nothing is said of what it hasn't.
  */
-function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: PaneProps & { place: Location }) {
+function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd, actions }: Pick<PaneProps, 'here' | 'onOpen' | 'renamingId' | 'onRenameEnd'> & { place: Location; /** More icons after its own (the dashboard's move here). */ actions?: React.ReactNode }) {
   // Edits go on the latest version at once (a broadcast older than the last edit is ignored), so typing never jumps back.
   const [place, save] = useLiveRecord(stored, 'location')
   const locations = useAdventureStore(s => s.locations)
@@ -420,6 +433,7 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd }: 
             <Icon name="arrow-right" /></button>}
           <button className="sb-icon-btn location-summary-hidden" aria-pressed={!place.revealed} aria-label={hiddenTitle} title={hiddenTitle}
             onClick={() => save({ revealed: place.revealed ? undefined : true })}><Icon name={place.revealed ? 'eye' : 'eye-off'} /></button>
+          {actions}
         </span>
         {/* Its encounter's level and difficulty, as its section's header shows them. */}
         {enc?.level != null && <span className="location-encounter-level" style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6 }}>

@@ -9,8 +9,8 @@ import { InPlaceText } from '../shared/InPlaceText'
 import { Icon } from '../shared/Icon'
 import { LEVEL_ADJUST_COLOR } from '../creature/dnd4e-utils'
 
-/** The columns (name, level, role, XP, count, total, controls). A fixed controls column keeps every row aligned with the header. */
-export const ENC_ROW_COLS = 'minmax(0, 1fr) 40px 60px 46px 40px 46px 92px'
+/** The columns (name, level, role, XP, count, total, controls). A fixed controls column keeps every row aligned with the header (narrower where rows have fewer controls: the dashboard's, --enc-row-controls). */
+export const ENC_ROW_COLS = 'minmax(0, 1fr) 40px 60px 46px 40px 46px var(--enc-row-controls, 92px)'
 
 const xs: CSSProperties = { fontSize: 'var(--font-size-xs)' }
 /** A plain muted cell (level, role, XP). */

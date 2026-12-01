@@ -75,3 +75,23 @@
   color: var(--muted);
   font-size: var(--font-size-sm);
 }
+
+/* A result's second action (on Home, the map pin moving the group to a place; Ctrl+Enter). */
+.resultAlt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.resultAlt:hover {
+  color: var(--text);
+  background: var(--hover);
+}
