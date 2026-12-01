@@ -95,6 +95,8 @@ app.whenReady().then(async () => {
       { id: 'host', name: 'Maud Callow', attitude: 'friendly', locationId: 'inn', createdAt: now, updatedAt: now },
       { id: 'spy', name: 'Sefton Vane', knownAs: 'the hooded stranger', attitude: 'unfriendly', createdAt: now, updatedAt: now },
       { id: 'priest', name: 'Brother Ansel', locationId: 'chapel', createdAt: now, updatedAt: now },
+      // Nowhere in particular: added to a tab's cast from the search. A long name, which a Cast row shows whole.
+      { id: 'clerk', name: 'Wilhelmina Ashcombe-Throckmorton', attitude: 'indifferent', createdAt: now, updatedAt: now },
     ])
     const partId = await js(() => window.api.entity.list('part').then(ps => ps[0].id))
     await js(es => Promise.all(es.map(e => window.api.entity.save('event', e))), [
@@ -124,10 +126,11 @@ app.whenReady().then(async () => {
     if (!(await js(() => !!document.querySelector('.play-place .play-place-art') && document.querySelector('.play-place .play-place-notes').textContent.includes('warm common room')))) fail('The place panel lacks its banner or notes')
     const eventRows = () => js(() => [...document.querySelectorAll('.play-event')].map(r => r.querySelector('.play-event-name').textContent))
     if ((await eventRows()).join('|') !== 'A stranger by the fire|Rats in the cellar · in Cellar (T1) · at night') fail('The events here: ' + (await eventRows()).join('|'))
-    // Cast: NPCs (here, linked in the notes), then the PCs; why in the tooltip; the known-as name after the real one.
+    // Cast: NPCs (here, linked in the notes), then the PCs; why in the tooltip (its strongest reason only); the known-as
+    // name after the real one.
     const castRows = () => js(() => [...document.querySelectorAll('.play-cast-row .play-cast-name')].map(n => n.textContent.trim()))
     if ((await castRows()).join('|') !== 'Maud Callow|Sefton Vane the hooded stranger|Brannoc (Brannoc\'s player)|Ilsa (Ilsa\'s player)|Vela (Vela\'s player)') fail('The cast: ' + (await castRows()).join('|'))
-    if (await js(() => document.querySelector('.play-cast-npc[data-row="npc:spy"]').title) !== "In Tidewatch Inn (H1)'s notes · In 1 · A stranger by the fire") fail('Why the stranger is in the cast: ' + await js(() => document.querySelector('.play-cast-npc[data-row="npc:spy"]').title))
+    if (await js(() => document.querySelector('.play-cast-npc[data-row="npc:spy"]').title) !== 'Mentioned' || await js(() => document.querySelector('.play-cast-npc[data-row="npc:host"]').title) !== 'Here') fail('Why the stranger is in the cast: ' + await js(() => document.querySelector('.play-cast-npc[data-row="npc:spy"]').title))
     // Nearby: the connection, the place inside, the linked place, the neighbours.
     const nearby = () => js(() => [...document.querySelectorAll('.play-nearby-row')].map(r => r.dataset.row + ':' + [...r.classList].find(c => c.startsWith('play-nearby-') && c !== 'play-nearby-row')))
     if ((await nearby()).join() !== 'chapel:play-nearby-connection,cellar:play-nearby-inside,docks:play-nearby-map') fail('Nearby: ' + (await nearby()).join())
@@ -169,12 +172,9 @@ app.whenReady().then(async () => {
     await press('Escape')
     await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'A stranger by the fire', 'Esc back in Notes')
 
-    // ── Cast: the reveal toggle (eye-off), and Ctrl+Z ──
-    await js(() => document.querySelector('.play-cast-npc[data-row="npc:spy"] .play-reveal').click())
-    await until(async () => (await window.api.entity.get('npc', 'spy')).nameRevealed === true, 'the name revealed')
-    await until(() => document.querySelector('.play-cast-npc[data-row="npc:spy"] .play-reveal')?.getAttribute('aria-pressed') === 'false', 'the toggle off once revealed')
-    await press('z', { ctrlKey: true })
-    await until(async () => !(await window.api.entity.get('npc', 'spy')).nameRevealed, 'Ctrl+Z hiding the name again')
+    // ── Cast: rows are token, name and attitude dot, no icons (the reveal and speaking are the stage portraits') ──
+    if (await js(() => document.querySelectorAll('.play-cast-row button').length)) fail('Cast rows have icon buttons: ' + await js(() => [...document.querySelectorAll('.play-cast-row button')].map(b => b.className).join()))
+    if (await js(() => [...document.querySelectorAll('.play-cast-npc')].map(r => r.querySelector('.play-attitude')?.title ?? '-').join()) !== 'Friendly,Unfriendly') fail('The attitude dots: ' + await js(() => [...document.querySelectorAll('.play-cast-npc')].map(r => r.querySelector('.play-attitude')?.title ?? '-').join()))
     // Double click opens the NPC's pane in Notes; the Cast list stays, the row selected; Esc in Notes goes back.
     await mouse('.play-cast-npc[data-row="npc:host"]', 'dblclick')
     await until(() => document.querySelector('.play-notes-body .npc-pane-name')?.textContent === 'Maud Callow', "Maud's pane in Notes")
@@ -417,8 +417,7 @@ app.whenReady().then(async () => {
       await untilStage(now, sel + ' on stage')
     }
     if (await stageOf() !== JSON.stringify(['pc:vela', 'pc:brannoc', 'npc:spy', 'npc:host', 'creature:ambush-fight:0', 'pc:ilsa'])) fail('The tab\'s stage is not saved with it: ' + await stageOf())
-    if (await js(() => new Set([...document.querySelectorAll('.play-cast-row .play-speak')].map(b => Math.round(b.getBoundingClientRect().left))).size) !== 1) fail('The speaking toggles are not in one column')
-    if (await js(() => document.querySelectorAll('.play-cast-row .play-speak').length) !== 6) fail('Not every row on stage has its speaking toggle')
+    if (await js(() => document.querySelectorAll('.play-cast-row button').length)) fail('Cast rows on stage have icon buttons')
     // Three a side: each side fans out (neighbours overlap, the inner one over the outer), the middle stays open.
     await sleep(800)
     const boxes = await pw.webContents.executeJavaScript(`JSON.stringify([...document.querySelectorAll('.stage-insert:not(.leaving)')].map(i => { const r = i.getBoundingClientRect(); return [r.left, r.right, +i.style.zIndex] }))`).then(JSON.parse)
@@ -441,7 +440,7 @@ app.whenReady().then(async () => {
     // 3 makes the stranger speak (he comes forward, the others dim); 3 again: nobody.
     await press('3')
     await waitNode(async () => (await onStage()).map(x => x[3]).join() === 'false,false,true,false,false,false', 'the stranger speaking')
-    await until(() => document.querySelector('.play-cast-npc[data-row="npc:spy"] .play-speak')?.getAttribute('aria-pressed') === 'true', 'his speaking toggle pressed')
+    await until(() => document.querySelector('.play-insert[data-who="npc:spy"]')?.classList.contains('speaking'), 'his portrait speaking in the preview')
     await sleep(500)
     await playerShot('out/dashboard-stage-player-speaking.png')
     await screenshot('out/dashboard-stage.png')
@@ -508,9 +507,27 @@ app.whenReady().then(async () => {
     if ((await onStage()).some(x => x[3])) fail('A double click made someone speak: ' + JSON.stringify(await onStage()))
     await press('Escape')
     await until(() => document.querySelector('.play-notes-body .npc-pane-name')?.textContent === 'Maud Callow', 'Esc back to Maud in Notes')
-    // The reveal: his plate then says his name.
-    await js(() => document.querySelector('.play-cast-npc[data-row="npc:spy"] .play-reveal').click())
+    // The reveal is the stage's: his portrait's menu (Speaking, the sides, Name hidden checked, Open, Off stage); Name
+    // hidden reveals it, his plate then says his name; again hides it; Ctrl+Z undoes a reveal.
+    const portraitMenu = async who => {
+      await js(w => { const el = document.querySelector(`.play-insert[data-who="${w}"]`), r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })) }, who)
+      await until(() => !!document.querySelector('[role="menu"]'), 'the portrait menu')
+      return js(() => [...document.querySelectorAll('[role="menu"] button')].map(b => b.textContent.trim() + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join('|'))
+    }
+    const pickItem = label => js(l => [...document.querySelectorAll('[role="menu"] button')].find(b => b.textContent.trim().startsWith(l)).click(), label)
+    const spyMenu = await portraitMenu('npc:spy')
+    if (!/^Speaking[^|]*\|Stage left\*?\|Stage right\*?\|Name hidden\*\|Open[^|]*\|Off stage/.test(spyMenu)) fail('His portrait\'s menu: ' + spyMenu)
+    await screenshot('out/dashboard-portrait-menu.png')
+    await pickItem('Name hidden')
     await untilStage('Brannoc|Sefton Vane|Maud Callow|Gutter Knifer|Ilsa|Vela', 'the revealed name on his plate')
+    if (!/Name hidden(\||$)/.test(await portraitMenu('npc:spy'))) fail('Name hidden still checked once revealed')
+    await pickItem('Name hidden')
+    await untilStage(moved6, 'Name hidden again from his portrait\'s menu')
+    if (/Name hidden/.test(await portraitMenu('pc:brannoc'))) fail('A PC\'s portrait offers Name hidden')
+    await keyOn('[role="menu"]', 'Escape'); await until(() => !document.querySelector('[role="menu"]'), 'the menu closed')
+    await portraitMenu('npc:spy')
+    await pickItem('Name hidden')
+    await untilStage('Brannoc|Sefton Vane|Maud Callow|Gutter Knifer|Ilsa|Vela', 'revealed again')
     await press('z', { ctrlKey: true })
     await untilStage(moved6, 'Ctrl+Z hiding his name again')
     // Combat hides the stage; End combat brings it back.
@@ -543,11 +560,11 @@ app.whenReady().then(async () => {
     const rowMenu = async sel => { await mouse(sel, 'contextmenu', { button: 2 }); await until(() => !!document.querySelector('[role="menu"]'), 'the stage menu'); return js(() => [...document.querySelectorAll('[role="menu"] button')].map(b => b.textContent.trim() + (b.getAttribute('aria-checked') === 'true' ? '*' : '')).join('|')) }
     const pick = label => js(l => [...document.querySelectorAll('[role="menu"] button')].find(b => b.textContent.trim().startsWith(l)).click(), label)
     const maudMenu = await rowMenu('.play-cast-npc[data-row="npc:host"]')
-    if (!/^Stage left\|Stage right\*\|Off stage/.test(maudMenu)) fail('Maud\'s stage menu: ' + maudMenu)
+    if (!/^Open[^|]*\|Stage left\|Stage right\*\|Off stage[^|]*$/.test(maudMenu)) fail('Maud\'s stage menu: ' + maudMenu)
     await pick('Stage left')
     await untilStage('Maud Callow|Vela|the hooded stranger|Brannoc', 'Stage left moving Maud to the left edge')
     await waitNode(async () => (await onStage())[0][1] === 'right', 'Maud facing right on the left side')
-    if (!/^Stage left\|Stage right$/.test(await rowMenu('.play-cast-pc[data-row="pc:ilsa"]'))) fail('Ilsa\'s stage menu (off stage)')
+    if (!/^Open[^|]*\|Stage left\|Stage right$/.test(await rowMenu('.play-cast-pc[data-row="pc:ilsa"]'))) fail('Ilsa\'s stage menu (off stage)')
     await pick('Stage right')
     await untilStage('Maud Callow|Vela|the hooded stranger|Brannoc|Ilsa', 'Stage right putting Ilsa at the right edge')
     if (await insertState('Ilsa') !== 'true,110vw,right,left,matrix(-1, 0, 0, 1, 0, 0),false') fail('Ilsa did not walk in from the right facing left: ' + await insertState('Ilsa'))
@@ -568,6 +585,30 @@ app.whenReady().then(async () => {
     await js(() => document.querySelector('.play-event[data-row="ambush"] .play-let-go').click())
     await until(() => !document.querySelector('.play-event[data-row="ambush"]'), 'the pulled event let go')
     await screenshot('out/dashboard-notes-place.png')
+    // An NPC added from the search: in the cast, its long name whole at 1366×768; its row's menu removes it, as Del does.
+    const addClerk = async () => {
+      await press('/')
+      await until(() => !!document.querySelector('input[placeholder="Type a command or search..."]'), 'the quick search for the clerk')
+      await js(() => { const i = document.querySelector('input[placeholder="Type a command or search..."]'); i.focus(); document.execCommand('insertText', false, 'Wilhelmina') })
+      await until(() => document.querySelector('[role="option"]')?.dataset.id === 'play-npc-clerk', 'the clerk first in the search: ' + await js(() => document.querySelector('[role="option"]')?.dataset.id))
+      await js(() => document.querySelector('input[placeholder="Type a command or search..."]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
+      await until(() => !!document.querySelector('.play-cast-npc[data-row="npc:clerk"]'), 'the clerk in the cast')
+    }
+    await addClerk()
+    const clerkName = await js(() => { const n = document.querySelector('.play-cast-npc[data-row="npc:clerk"] .play-cast-name'); return { text: n.textContent.trim(), cut: n.scrollWidth > n.clientWidth + 1 } })
+    if (clerkName.cut || clerkName.text !== 'Wilhelmina Ashcombe-Throckmorton') fail('The long name is cut short in Cast: ' + JSON.stringify(clerkName))
+    await screenshot('out/dashboard-cast-long-name.png')
+    const clerkMenu = await rowMenu('.play-cast-npc[data-row="npc:clerk"]')
+    if (!/^Open[^|]*\|Stage left\|Stage right\|Remove from cast/.test(clerkMenu)) fail('The added NPC\'s menu: ' + clerkMenu)
+    await pick('Remove from cast')
+    await until(() => !document.querySelector('.play-cast-npc[data-row="npc:clerk"]'), 'the clerk removed from the cast')
+    if (/Remove from cast/.test(await rowMenu('.play-cast-npc[data-row="npc:host"]'))) fail('Maud (here, not added) can be removed from the cast')
+    await keyOn('[role="menu"]', 'Escape'); await until(() => !document.querySelector('[role="menu"]'), 'the menu closed')
+    await addClerk()
+    await js(() => document.querySelector('.play-cast-npc[data-row="npc:clerk"]').click())
+    await js(() => document.querySelector('.play-cast .play-panel-body').focus())
+    await keyOn('.play-cast .play-panel-body', 'Delete')
+    await until(() => !document.querySelector('.play-cast-npc[data-row="npc:clerk"]'), 'Del removing the clerk from the cast')
 
     // ── 1920×1080, light and dark ──
     win.setContentSize(1920, 1080)
@@ -642,7 +683,7 @@ app.whenReady().then(async () => {
 
     const confirms = await js(() => window.__confirms)
     if (confirms.length) fail('Unexpected confirms: ' + confirms.join(' | '))
-    console.log('DASHBOARD_SMOKE_OK: pinned notes shared by the tabs (the pin, the Pinned menu with recently viewed, Delete unpinning, Alt+1-9), two notes popped out into windows staying on them while Notes shows a third, surviving another page (out/dashboard-pins.png, out/dashboard-note-window.png), the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, two sides facing each other, Stage left / right, a drag across the middle, six fanning out, entering already facing their way, turning to leave, a hidden name plate then revealed, a drag reordering, clicks on its portraits (speak, Shift+click off, double click opening in Notes, a drag never a click), combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc; each note shown as Notes itself, one title bar with the Notes icons first: out/dashboard-notes-event.png, out/dashboard-notes-pc.png, out/dashboard-notes-creature.png), Done and reveal undone by Ctrl+Z, Cast rows opening in Notes, a pulled event from the quick search, a place opened for reference, no scrolling at 1366×768 and 1920×1080, a panel popped out, the Party and Map windows; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
+    console.log('DASHBOARD_SMOKE_OK: pinned notes shared by the tabs (the pin, the Pinned menu with recently viewed, Delete unpinning, Alt+1-9), two notes popped out into windows staying on them while Notes shows a third, surviving another page (out/dashboard-pins.png, out/dashboard-note-window.png), the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, two sides facing each other, Stage left / right, a drag across the middle, six fanning out, entering already facing their way, turning to leave, a hidden name plate then revealed, a drag reordering, clicks on its portraits (speak, Shift+click off, double click opening in Notes, a drag never a click), combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc; each note shown as Notes itself, one title bar with the Notes icons first: out/dashboard-notes-event.png, out/dashboard-notes-pc.png, out/dashboard-notes-creature.png), Done and reveal undone by Ctrl+Z, Cast rows opening in Notes (no icons on them: attitude dots, a long name whole; an added NPC removed by its menu and by Del; the reveal from a stage portrait\'s menu: out/dashboard-portrait-menu.png, out/dashboard-cast-long-name.png), a pulled event from the quick search, a place opened for reference, no scrolling at 1366×768 and 1920×1080, a panel popped out, the Party and Map windows; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
     clearTimeout(timeout)
     finish(0)
   } catch (e) {

@@ -8,7 +8,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ancestorsOf } from '@common/location-tree'
-import type { Encounter, Location, StoryEvent } from '@common/types'
+import type { Encounter, Location, Npc, StoryEvent } from '@common/types'
 import { groupHistory, mapHolder, NEARBY_GROUPS, sameNote, tabCast, tabEvents, tabName, tabNearby, type CastRow, type NearbyKind, type PlayTabRecord } from '@common/play'
 import { INSERT_HEIGHT, INSERT_WIDTH, playerShows, sideOf, stageLayout, type StageSide } from '@common/play-player'
 import { hiddenAs } from '@common/known-as'
@@ -24,7 +24,7 @@ import { useStory } from '../../hooks/use-story'
 import { Icon } from '../shared/Icon'
 import { PopoutButton } from '../shared/popped-pane'
 import { RecordHeaderContext, useRecordHeader } from '../shared/record-header'
-import { KnownAsName, RevealButton } from '../shared/known-as'
+import { KnownAsName } from '../shared/known-as'
 import { ConfirmDialog } from '../shared/ConfirmDialog'
 import { EntityOpenContext } from '../entities/entity-open'
 import { entityKind } from '../entities/entity-kinds'
@@ -43,7 +43,6 @@ import { useEncounterXp } from '../rewards/encounter-xp'
 import { moveGroup } from './play-actions'
 import { CombatToken } from '../combat/CombatToken'
 import { NpcPane } from '../npc/NpcPane'
-import { AttitudePill } from '../npc/npc-attitude'
 import { EventPane } from '../story/EventPane'
 import { EventConnectPicker, eventMenu } from '../story/story-menus'
 import { Dnd4eCreatureViewer } from '../creature/Dnd4eCreatureViewer'
@@ -590,12 +589,49 @@ const castKey = (r: CastRow) => r.kind === 'creature' ? `creature:${r.encounterI
 /** Puts someone on the tab's stage (on the side with fewer people), or takes them off. */
 const toggleStage = (tabId: string, who: string) => void window.api.play.player({ kind: 'stage', who }, tabId)
 
-/** A Cast row's menu: the side of the stage it stands on (moving it there from the other), or off it. */
-const stageMenu = (tabId: string, who: string, side: StageSide | undefined): MenuItem[] => [
+/** The side of the stage someone stands on (moving them there from the other, or onto the stage), or off it. */
+const stageSideItems = (tabId: string, who: string, side: StageSide | undefined): MenuItem[] => [
   { label: 'Stage left', checked: side === 'left', title: 'On the left side of the stage, facing right', onSelect: () => void window.api.play.player({ kind: 'stage', who, side: 'left' }, tabId) },
   { label: 'Stage right', checked: side === 'right', title: 'On the right side of the stage, facing left', onSelect: () => void window.api.play.player({ kind: 'stage', who, side: 'right' }, tabId) },
-  ...(side ? [{ label: 'Off stage', icon: 'x', hint: 'Shift+click', separated: true, onSelect: () => void window.api.play.player({ kind: 'unstage', who }, tabId) }] : []),
 ]
+const offStageItem = (tabId: string, who: string): MenuItem =>
+  ({ label: 'Off stage', icon: 'x', hint: 'Shift+click', separated: true, onSelect: () => void window.api.play.player({ kind: 'unstage', who }, tabId) })
+
+/** An NPC's name hidden from players (known as …) or revealed, everywhere at once (the stage's plate, every combat). */
+const revealNpc = (id: string, revealed: boolean) => {
+  const n = useAdventureStore.getState().npcs.find(x => x.id === id)
+  if (n) void window.api.entity.save('npc', { ...n, nameRevealed: revealed || undefined, updatedAt: new Date().toISOString() })
+}
+
+/**
+ * A Cast row's menu: Open (in Notes), the side of the stage it stands on (or onto the stage on that side), Off stage
+ * while on it, Remove from cast for an NPC added from the search (Del).
+ */
+const castMenu = (tabId: string, who: string, side: StageSide | undefined, remove: (() => void) | undefined): MenuItem[] => [
+  { label: 'Open', icon: 'file-text', hint: 'Enter', title: 'Show them in Notes', onSelect: () => openPerson(tabId, who) },
+  ...stageSideItems(tabId, who, side).map((item, i) => i === 0 ? { ...item, separated: true } : item),
+  ...(side ? [offStageItem(tabId, who)] : []),
+  ...(remove ? [{ label: 'Remove from cast', icon: 'x', hint: 'Del', separated: true, title: 'Added from the search: take them out of this tab\'s cast', onSelect: remove }] : []),
+]
+
+/**
+ * A portrait's menu on the stage preview: Speaking, the side it stands on, the name hidden from players (an NPC with a
+ * known-as name: checked while hidden, again reveals it), Open (in Notes), Off stage.
+ */
+function portraitMenu(tabId: string, who: string, side: StageSide, speaking: boolean): MenuItem[] {
+  const [kind, id] = who.split(':')
+  const npc = kind === 'npc' ? useAdventureStore.getState().npcs.find(n => n.id === id) : undefined
+  const hidden = !!npc && !!hiddenAs(npc)
+  return [
+    { label: 'Speaking', icon: 'message-square', checked: speaking, hint: 'Click', title: speaking ? 'Speaking (again: nobody)' : 'Make them speak', onSelect: () => void window.api.play.player({ kind: 'speak', who }, tabId) },
+    ...stageSideItems(tabId, who, side).map((item, i) => i === 0 ? { ...item, separated: true } : item),
+    ...(npc?.knownAs?.trim() ? [{ label: 'Name hidden', icon: 'eye-off', checked: hidden, separated: true,
+      title: hidden ? `Players know them as ${npc.knownAs.trim()} (click: reveal the name)` : `Name revealed to players (click: hide it, as ${npc.knownAs.trim()})`,
+      onSelect: () => revealNpc(npc.id, hidden) } as MenuItem] : []),
+    { label: 'Open', icon: 'file-text', hint: 'Double click', separated: true, title: 'Show them in Notes', onSelect: () => openPerson(tabId, who) },
+    offStageItem(tabId, who),
+  ]
+}
 
 /** A row's token, with its stage slot as a badge at its bottom left while it is on stage. */
 function StageToken({ slot, children }: { slot: number; children: React.ReactNode }) {
@@ -607,21 +643,20 @@ function StageToken({ slot, children }: { slot: number; children: React.ReactNod
   )
 }
 
-/** The speaking toggle of a row on stage (its column stays empty off stage). */
-function SpeakCell({ tabId, who, slot, speaking }: { tabId: string; who: string; slot: number; speaking: boolean }) {
-  return <span className="play-cell">{slot >= 0 && (
-    <button className="play-icon-btn play-speak" aria-pressed={speaking} aria-label="Speaking" title={`${speaking ? 'Speaking (click: nobody speaks)' : 'Speak'} (${slot + 1})`}
-      onClick={e => { e.stopPropagation(); void window.api.play.player({ kind: 'speak', who }, tabId) }} onDoubleClick={e => e.stopPropagation()}>
-      <Icon name="message-square" /></button>
-  )}</span>
+/** An NPC's attitude on a Cast row: a dot in its pill's colour, the word in its tooltip (none while not set). */
+function AttitudeDot({ attitude }: { attitude: Npc['attitude'] }) {
+  const a = attitude ? attitudeOf(attitude) : undefined
+  return <span className="play-cell">{a && <span className={`play-dot play-attitude npc-attitude-${a.id}`} title={a.label} aria-label={a.label} style={{ background: `var(${a.token})` }} />}</span>
 }
 
 /**
  * Who is in the scene: NPCs (usually here or inside, linked in the notes, in the encounter, added), the encounter's
  * creatures, this group's PCs; why each is there in its tooltip. Columns: token (with its stage slot as a badge while on
- * stage), name (and the name players know), attitude, the reveal (an NPC with a known-as name), speaking (on stage), ×
- * (an NPC added). Shift+click (or Shift+Enter) puts someone on the tab's stage or takes them off. Double click (or
- * Enter) opens them in Notes (an NPC's pane, a creature's stat block, a PC's sheet; Esc there steps back), the list staying.
+ * stage), name (and the name players know), an NPC's attitude as a dot; no icons, so names get the row's width (the
+ * reveal and speaking are the stage portraits', a right click there). Shift+click (or Shift+Enter) puts someone on the
+ * tab's stage or takes them off. Double click (or Enter) opens them in Notes (an NPC's pane, a creature's stat block, a
+ * PC's sheet; Esc there steps back), the list staying. A right click: Open, Stage left / right, Off stage, Remove from
+ * cast (an NPC added from the search; Del with its row selected).
  */
 export function CastPanel({ tab }: { tab: PlayTabRecord }) {
   const facts = useTabFacts(tab)
@@ -629,7 +664,7 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
   const npcs = useAdventureStore(s => s.npcs)
   const pcs = useAdventureStore(s => s.playerCharacters)
   const encounters = useAdventureStore(s => s.encounters)
-  const { stage, speaking, sides } = useStage(tab.id)
+  const { stage, sides } = useStage(tab.id)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   const box = useRef<HTMLDivElement>(null)
   useScrollToSelected(box, view.cast)
@@ -640,10 +675,9 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
   const select = (key: string) => usePlayStore.getState().setView(tab.id, { cast: key })
   const open = (key: string) => openPerson(tab.id, key)
   const remove = (id: string) => usePlayStore.getState().patchTab(tab.id, { cast: (tab.cast ?? []).filter(x => x !== id) })
-  const reveal = (id: string, revealed: boolean) => {
-    const n = useAdventureStore.getState().npcs.find(x => x.id === id)
-    if (n) void window.api.entity.save('npc', { ...n, nameRevealed: revealed || undefined, updatedAt: new Date().toISOString() })
-  }
+  // An NPC added from the search can be removed (its row's menu, or Del).
+  const removable = (key: string) => { const r = rows.find(x => castKey(x) === key); return r?.kind === 'npc' && r.added ? () => remove(r.id) : undefined }
+  const keys = listKeys(ids, view.cast, select, open, undefined, key => toggleStage(tab.id, key))
   const band = (kind: CastRow['kind'], label: string) => {
     const these = rows.filter(r => r.kind === kind)
     if (!these.length) return null
@@ -654,14 +688,13 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
         const slot = stage.indexOf(key)
         const common = {
           role: 'listitem', 'data-row': key, 'data-slot': slot >= 0 ? slot + 1 : undefined, 'aria-selected': view.cast === key,
-          title: r.why.join(' · '),
+          title: r.why,
           // Shift+click stages (no text selection); a plain click selects.
           onMouseDown: (e: React.MouseEvent) => { if (e.shiftKey) e.preventDefault() },
           onClick: (e: React.MouseEvent) => { select(key); if (e.shiftKey) toggleStage(tab.id, key) },
           onDoubleClick: (e: React.MouseEvent) => { if (!e.shiftKey) open(key) },
-          onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); select(key); setMenu({ x: e.clientX, y: e.clientY, items: stageMenu(tab.id, key, slot >= 0 ? sideOf({ sides }, key) : undefined) }) },
+          onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); select(key); setMenu({ x: e.clientX, y: e.clientY, items: castMenu(tab.id, key, slot >= 0 ? sideOf({ sides }, key) : undefined, removable(key)) }) },
         }
-        const speak = <SpeakCell tabId={tab.id} who={key} slot={slot} speaking={speaking === key} />
         if (r.kind === 'npc') {
           const n = npcs.find(x => x.id === r.id)
           if (!n) return null
@@ -669,17 +702,13 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
             <div key={key} {...common} className={`sb-list-row play-row play-cast-row play-cast-npc${n.dead ? ' dead' : ''}`}>
               <StageToken slot={slot}><CombatToken name={n.name || '?'} imageId={n.imageId} tokenImageId={n.tokenImageId} hp={1} maxHp={1} size={24} hideHpRing /></StageToken>
               <span className="play-cast-name">{n.name || 'Unnamed'} <KnownAsName of={n} className="play-known-as" /></span>
-              <span>{n.attitude && attitudeOf(n.attitude) ? <AttitudePill attitude={n.attitude} /> : null}</span>
-              <span className="play-cell"><RevealButton of={n} className="play-icon-btn play-reveal" onToggle={revealed => reveal(n.id, revealed)} /></span>
-              {speak}
-              <span className="play-cell">{r.added && <button className="play-icon-btn play-uncast" aria-label="Remove from cast" title="Remove from cast"
-                onClick={e => { e.stopPropagation(); remove(n.id) }} onDoubleClick={e => e.stopPropagation()}><Icon name="x" /></button>}</span>
+              <AttitudeDot attitude={n.attitude} />
             </div>
           )
         }
         if (r.kind === 'creature') {
           const e = encounters.find(x => x.id === r.encounterId)
-          return <CreatureRow key={key} rowProps={common} encounter={fights.find(f => f.id === r.encounterId) ?? e} index={r.index} count={r.count} slot={slot} speak={speak} />
+          return <CreatureRow key={key} rowProps={common} encounter={fights.find(f => f.id === r.encounterId) ?? e} index={r.index} count={r.count} slot={slot} />
         }
         const pc = pcs.find(p => p.id === r.id)
         if (!pc) return null
@@ -687,9 +716,6 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
           <div key={key} {...common} className="sb-list-row play-row play-cast-row play-cast-pc">
             <StageToken slot={slot}><CombatToken name={pc.name || '?'} imageId={pc.imageId} tokenImageId={pc.tokenImageId} hp={1} maxHp={1} size={24} hideHpRing={!!pc.color} solidRingColor={pc.color} /></StageToken>
             <span className="play-cast-name">{pc.name || 'Unnamed'}{pc.playerName && <span className="play-muted"> ({pc.playerName})</span>}</span>
-            <span />
-            <span className="play-cell" />
-            {speak}
             <span className="play-cell" />
           </div>
         )
@@ -698,19 +724,23 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
   }
   return (
     <Panel id="cast" right={<span title="j / k move, Enter opens; Shift+click or Shift+Enter puts someone on stage or takes them off">{rows.length}</span>} bodyRef={box}
-      onKeyDown={listKeys(ids, view.cast, select, open, undefined, key => toggleStage(tab.id, key))}>
+      onKeyDown={e => {
+        const r = view.cast ? removable(view.cast) : undefined
+        if (e.key === 'Delete' && r && e.target === e.currentTarget) { e.preventDefault(); r() }
+        else keys(e)
+      }}>
       <div className="play-rows" role="list">
         {band('npc', 'NPCs')}
         {band('creature', 'Creatures')}
         {band('pc', 'PCs')}
       </div>
-      {menu && <Menu x={menu.x} y={menu.y} label="Stage" items={menu.items} onClose={() => setMenu(null)} />}
+      {menu && <Menu x={menu.x} y={menu.y} label="Cast" items={menu.items} onClose={() => setMenu(null)} />}
     </Panel>
   )
 }
 
 /** An encounter creature's row: its token, its name (as the builder names it: an override, else its creature's), its count. */
-function CreatureRow({ rowProps, encounter, index, count, slot, speak }: { rowProps: Record<string, unknown>; encounter: Encounter | undefined; index: number; count: number; slot: number; speak: React.ReactNode }) {
+function CreatureRow({ rowProps, encounter, index, count, slot }: { rowProps: Record<string, unknown>; encounter: Encounter | undefined; index: number; count: number; slot: number }) {
   const previews = useRowPreviews(encounter?.creatures ?? [])
   const p = previews?.[index]
   const ec = encounter?.creatures[index]
@@ -719,9 +749,6 @@ function CreatureRow({ rowProps, encounter, index, count, slot, speak }: { rowPr
     <div {...rowProps} className="sb-list-row play-row play-cast-row play-cast-creature">
       <StageToken slot={slot}><CombatToken name={name} imageId={p?.imageId} tokenImageId={p?.tokenImageId} hp={1} maxHp={1} size={24} hideHpRing /></StageToken>
       <span className="play-cast-name">{count > 1 ? `${count}× ` : ''}{name}{p?.monster && <span className="play-muted"> · L{p.monster.level} {p.monster.role ?? ''}</span>}</span>
-      <span />
-      <span className="play-cell" />
-      {speak}
       <span className="play-cell" />
     </div>
   )
@@ -878,11 +905,13 @@ const DOUBLE_CLICK_MS = 300
  * The stage over the thumbnail: a box where each insert stands, its slot number at its foot; drag one sideways to
  * reorder (an accent line marks where it goes; Esc cancels), across the middle to move it to the other side. A click
  * makes one speak (again: nobody), Shift+click takes it off, double click opens it in Notes; a drag is never a click.
+ * A right click opens its menu: Speaking, Stage left / right, Name hidden (an NPC with a known-as name), Open, Off stage.
  */
 function StagePreview({ tabId, stage, sides: sideMap, speaking }: { tabId: string; stage: string[]; sides?: Record<string, StageSide>; speaking?: string }) {
   const box = useRef<HTMLDivElement>(null)
   const nameOf = useStageNames()
   const [drag, setDrag] = useState<{ who: string; x0: number; at: number; moved: boolean } | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; who: string } | null>(null)
   const dragRef = useRef(drag)
   dragRef.current = drag
   // The click after a drag's release is the drag's, not a click. A plain click waits out a double click's second
@@ -943,14 +972,17 @@ function StagePreview({ tabId, stage, sides: sideMap, speaking }: { tabId: strin
     <div ref={box} className="play-stage-preview">
       {stage.map((who, i) => (
         <div key={who} className={`play-insert${who === speaking ? ' speaking' : ''}${drag?.who === who && drag.moved ? ' dragging' : ''}`} data-who={who} data-slot={i + 1} data-side={sides[i]}
-          title={`${i + 1}. ${nameOf(who)}${who === speaking ? ' (speaking)' : ''}, stage ${sides[i]}\nClick: speaks (${i + 1}) · Shift+click: off (Shift+${i + 1}) · Double click: open · Drag: reorder, across the middle: other side`}
+          title={`${i + 1}. ${nameOf(who)}${who === speaking ? ' (speaking)' : ''}, stage ${sides[i]}\nClick: speaks (${i + 1}) · Shift+click: off (Shift+${i + 1}) · Double click: open · Right click: menu (reveal the name) · Drag: reorder, across the middle: other side`}
           style={{ left: `${(lay[i].x - INSERT_WIDTH / 2) * 100}%`, width: `${INSERT_WIDTH * 100}%`, height: `${INSERT_HEIGHT * 100}%`, zIndex: lay[i].z }}
           onPointerDown={e => { if (e.button !== 0) return; e.preventDefault(); dragged.current = false; const r = box.current!.getBoundingClientRect(); setDrag({ who, x0: e.clientX, at: (e.clientX - r.left) / r.width, moved: false }) }}
-          onClick={e => click(e, who)} onDoubleClick={e => open(e, who)}>
+          onClick={e => click(e, who)} onDoubleClick={e => open(e, who)}
+          onContextMenu={e => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, who }) }}>
           <span className="play-slot-no">{i + 1}</span>
         </div>
       ))}
       {line !== undefined && <div className="play-stage-drop" style={{ left: `${line * 100}%` }} />}
+      {menu && stage.includes(menu.who) && <Menu x={menu.x} y={menu.y} label="Stage" onClose={() => setMenu(null)}
+        items={portraitMenu(tabId, menu.who, sides[stage.indexOf(menu.who)], speaking === menu.who)} />}
     </div>
   )
 }

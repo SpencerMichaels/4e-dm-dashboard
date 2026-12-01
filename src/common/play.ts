@@ -8,7 +8,7 @@ import type { Connection, Location, Npc, PlayerCharacter, StoryEvent } from './t
 import { ancestorsOf, parentOf } from './location-tree'
 import { isWithin, pcPlace, placeLabel, placesIn } from './location-map'
 import { connectionsOf, liveConnections, otherEnd } from './location-connections'
-import { eventsWithin, eventLabel, linkedIds, storyOrder } from './story-events'
+import { eventsWithin, linkedIds, storyOrder } from './story-events'
 
 /** A tab as saved: its group of PCs (party order), where they are, and what the DM added to it. */
 export interface PlayTabRecord {
@@ -212,19 +212,24 @@ export function tabEvents<E extends EventLike>(events: readonly E[], locations: 
   return rows.sort((a, b) => order.get(a.event.id)! - order.get(b.event.id)!)
 }
 
-/** A row of a tab's Cast, with why it is there (its tooltip). */
+/** A row of a tab's Cast, with why it is there: its strongest reason, a word or two (its tooltip). */
 export type CastRow =
-  | { kind: 'npc'; id: string; why: string[]; added: boolean }
+  | { kind: 'npc'; id: string; why: string; added: boolean }
   /** An encounter row that is not an NPC: `encounterId` and its index among the encounter's creatures. */
-  | { kind: 'creature'; encounterId: string; index: number; count: number; why: string[] }
-  | { kind: 'pc'; id: string; why: string[] }
+  | { kind: 'creature'; encounterId: string; index: number; count: number; why: string }
+  | { kind: 'pc'; id: string; why: string }
+
+/** How strong a Cast reason is (lower: stronger): Here, In <place> (a place inside, by its name), Mentioned, Encounter, Added. */
+const WHY_RANK = (why: string) => why === 'Here' ? 0 : why.startsWith('In ') ? 1 : ['Mentioned', 'Encounter', 'Added'].indexOf(why) + 2
 
 type EncounterLike = { id: string; creatures: { npcId?: string; count: number }[] }
 
 /**
  * Who is in a tab's scene: the NPCs usually at its place (or a place inside it), those its notes and its events' notes
  * link, the NPCs and creatures of its encounters (the place's, and its pulled events'), the NPCs added to it; then
- * its PCs. Each once, with every reason it is there.
+ * its PCs. Each once, with its strongest reason only (the DM: anything more was too much): "Here" (usually here), "In
+ * Cellar" (usually in a place inside, by its name), "Mentioned" (linked in the place's or its events' notes),
+ * "Encounter", "Added" (from the search); a creature "Encounter", a PC "This group".
  */
 export function tabCast(input: {
   placeId: string
@@ -239,27 +244,27 @@ export function tabCast(input: {
   added?: readonly string[]
 }): CastRow[] {
   const { placeId, locations, npcs } = input
-  const name = (id: string) => { const l = locations.find(x => x.id === id); return l ? placeLabel(l, locations) : '?' }
+  const name = (id: string) => locations.find(x => x.id === id)?.name || 'Unnamed'
   const rows: CastRow[] = []
   const npcRow = (id: string, why: string, added = false) => {
     if (!npcs.some(n => n.id === id)) return
     const row = rows.find((r): r is Extract<CastRow, { kind: 'npc' }> => r.kind === 'npc' && r.id === id)
-    if (row) { if (!row.why.includes(why)) row.why.push(why); row.added ||= added }
-    else rows.push({ kind: 'npc', id, why: [why], added })
+    if (row) { if (WHY_RANK(why) < WHY_RANK(row.why)) row.why = why; row.added ||= added }
+    else rows.push({ kind: 'npc', id, why, added })
   }
   for (const n of npcs) {
     if (!n.locationId) continue
-    if (n.locationId === placeId) npcRow(n.id, 'Usually here')
-    else if (isWithin(locations, n.locationId, placeId)) npcRow(n.id, `Usually in ${name(n.locationId)}`)
+    if (n.locationId === placeId) npcRow(n.id, 'Here')
+    else if (isWithin(locations, n.locationId, placeId)) npcRow(n.id, `In ${name(n.locationId)}`)
   }
-  for (const id of linkedIds(input.placeNotes, 'npc')) npcRow(id, `In ${name(placeId)}'s notes`)
-  for (const e of input.events) for (const id of linkedIds(e.notes, 'npc')) npcRow(id, `In ${eventLabel(e)}`)
+  for (const id of linkedIds(input.placeNotes, 'npc')) npcRow(id, 'Mentioned')
+  for (const e of input.events) for (const id of linkedIds(e.notes, 'npc')) npcRow(id, 'Mentioned')
   for (const e of input.encounters) e.creatures.forEach((c, index) => {
-    if (c.npcId) npcRow(c.npcId, 'In the encounter')
-    else rows.push({ kind: 'creature', encounterId: e.id, index, count: c.count, why: ['In the encounter'] })
+    if (c.npcId) npcRow(c.npcId, 'Encounter')
+    else rows.push({ kind: 'creature', encounterId: e.id, index, count: c.count, why: 'Encounter' })
   })
   for (const id of input.added ?? []) npcRow(id, 'Added', true)
-  for (const id of input.pcs) rows.push({ kind: 'pc', id, why: ['In this group'] })
+  for (const id of input.pcs) rows.push({ kind: 'pc', id, why: 'This group' })
   return rows
 }
 

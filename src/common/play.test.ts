@@ -136,13 +136,14 @@ describe('tabCast', () => {
       encounters: [{ id: 'e1', creatures: [{ npcId: 'spy', count: 1 }, { count: 3 }] }],
       pcs: ['a'], added: ['priest', 'nobody'],
     })
+    // Each with its strongest reason only: Here, In <place>, Mentioned, Encounter, Added.
     expect(rows).toEqual([
-      { kind: 'npc', id: 'host', why: ['Usually here', "In Inn (T1)'s notes"], added: false },
-      { kind: 'npc', id: 'cook', why: ['Usually in Cellar (I2)'], added: false },
-      { kind: 'npc', id: 'spy', why: ["In Inn (T1)'s notes", 'In the encounter'], added: false },
-      { kind: 'npc', id: 'priest', why: ['In 2 · Meeting', 'Added'], added: true },
-      { kind: 'creature', encounterId: 'e1', index: 1, count: 3, why: ['In the encounter'] },
-      { kind: 'pc', id: 'a', why: ['In this group'] },
+      { kind: 'npc', id: 'host', why: 'Here', added: false },
+      { kind: 'npc', id: 'cook', why: 'In Cellar', added: false },
+      { kind: 'npc', id: 'spy', why: 'Mentioned', added: false },
+      { kind: 'npc', id: 'priest', why: 'Mentioned', added: true },
+      { kind: 'creature', encounterId: 'e1', index: 1, count: 3, why: 'Encounter' },
+      { kind: 'pc', id: 'a', why: 'This group' },
     ])
   })
 })
