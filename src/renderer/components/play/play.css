@@ -10,6 +10,13 @@
 .play-tab[aria-selected="true"] { background: var(--active); color: var(--text); }
 .play-tab .party-chips-inline, .play-solo .party-chips-inline { padding-left: 0; }
 .play-tab-name { overflow: hidden; text-overflow: ellipsis; }
+/* A tab with no PCs (opened by the DM on a place) closes by its ×, part of the tab: same border and fill. */
+.play-tab-slot { display: inline-flex; align-items: flex-end; min-width: 0; }
+.play-tab-free .play-tab { border-right: 0; border-top-right-radius: 0; padding-right: 4px; }
+.play-tab-close { display: inline-flex; align-items: center; justify-content: center; height: 28px; width: 22px; padding: 0; margin-bottom: -1px; flex-shrink: 0;
+  border: 1px solid var(--border); border-left: 0; border-bottom: 0; border-radius: 0 var(--radius) 0 0; background: var(--surface); color: var(--muted); cursor: pointer; }
+.play-tab-close:hover { background: var(--hover); color: var(--text); box-shadow: none; }
+.play-tab-slot:has(.play-tab[aria-selected="true"]) .play-tab-close { background: var(--active); }
 .play-solo { display: inline-flex; align-items: center; gap: 6px; min-width: 0; padding-bottom: 5px; font-size: var(--font-size-sm); color: var(--text-secondary); white-space: nowrap; }
 .play-tools { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; padding-bottom: 4px; flex-shrink: 0; }
 .play-tools .btn { display: inline-flex; align-items: center; gap: 4px; }

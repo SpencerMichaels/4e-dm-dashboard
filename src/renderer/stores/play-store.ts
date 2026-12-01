@@ -1,6 +1,7 @@
 import { create } from 'zustand'
 import { useMemo } from 'react'
-import { livePins, togglePin, unpin, withRecent, sameNote, type PlayNote, type PlayTabRecord } from '@common/play'
+import { livePins, togglePin, unpin, withRecent, sameNote, withPlaceTab, withoutTab, type PlayNote, type PlayTabRecord } from '@common/play'
+import { generateId } from '@common/utils/id'
 import type { StageSide, StageWho, TabPlayer } from '@common/play-player'
 import { useAdventureStore } from './adventure-store'
 
@@ -62,6 +63,18 @@ export interface PlayStoreState {
   backNotes: (tabId: string) => boolean
   /** Changes what a tab keeps (pulled events, its cast), saved in adventure.json. */
   patchTab: (tabId: string, patch: Partial<Pick<PlayTabRecord, 'pulled' | 'cast'>>) => void
+  /**
+   * Focuses the tab on a place: the one already there, else a new tab with no PCs (saved with the adventure). Its id,
+   * and whether it was opened now.
+   */
+  openPlaceTab: (placeId: string) => { id: string; created: boolean }
+  /** Closes a tab with no PCs (its view goes with it); focus goes to the tab before it. */
+  closeTab: (tabId: string) => void
+  /**
+   * A tab with no PCs merged into another (@common/play `deriveTabs`): its Notes go on top of that tab's (what the DM
+   * had open there shows), its recently viewed after that tab's own.
+   */
+  mergeView: (from: string, into: string) => void
   pop: (id: PopoutId) => void
   unpop: (id: PopoutId) => void
   /** Opens a note in a window of its own (already open: nothing). */
@@ -123,6 +136,30 @@ export const usePlayStore = create<PlayStoreState>()((set, get) => ({
     set({ tabs })
     void saveTabs(tabs)
   },
+  openPlaceTab: placeId => {
+    const { tabs, id, created } = withPlaceTab(get().tabs, placeId, generateId)
+    set({ tabs, focused: id })
+    if (created) void saveTabs(tabs)
+    return { id, created }
+  },
+  closeTab: tabId => {
+    const { tabs: before, focused, views } = get()
+    const tabs = withoutTab(before, tabId)
+    if (tabs.length === before.length) return
+    const i = before.findIndex(t => t.id === tabId)
+    const { [tabId]: _gone, ...rest } = views
+    set({ tabs, views: rest, focused: focused === tabId ? (tabs[Math.max(0, i - 1)]?.id ?? null) : focused })
+    void saveTabs(tabs)
+  },
+  mergeView: (from, into) => set(s => {
+    const a = s.views[into] ?? EMPTY_VIEW, b = s.views[from]
+    if (!b) return {}
+    // Recently viewed: the PCs' tab's own first (newest first), then the other's.
+    let recent: NotesEntry[] | undefined
+    for (const n of [...b.recent ?? []].reverse()) recent = withRecent(recent, n)
+    for (const n of [...a.recent ?? []].reverse()) recent = withRecent(recent, n)
+    return { views: { ...s.views, [into]: { ...a, notes: [...a.notes, ...b.notes].slice(-20), recent } } }
+  }),
   pop: id => set(s => ({ popped: { ...s.popped, [id]: true } })),
   unpop: id => set(s => ({ popped: { ...s.popped, [id]: false } })),
   popNote: entry => set(s => s.noteWindows.some(n => sameNote(n, entry)) ? {} : { noteWindows: [...s.noteWindows, { kind: entry.kind, id: entry.id }] }),

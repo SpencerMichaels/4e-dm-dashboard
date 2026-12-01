@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Location, Npc, PlayerCharacter } from './types'
 import {
-  applyPlayerAction, autoSide, entryEdge, STAGE_MIN_SCALE, stageScale, exitEdge, focusedTab, insertFacing, insertKey, INSERT_HEIGHT, keepPlayerStates, moved, npcArt, playerInserts, playerShows, sceneOfTab, stageLayout,
+  applyPlayerAction, autoSide, entryEdge, STAGE_MIN_SCALE, stageScale, exitEdge, focusedTab, insertFacing, insertKey, INSERT_HEIGHT, keepPlayerStates, mergePlayer, moved, npcArt, playerInserts, playerShows, sceneOfTab, stageLayout,
   PLATE_BORDER, PLATE_EM, STAGE_MARGIN, STAGE_MIDDLE, STAGE_OVERLAP, TURN_MARGIN, type StageSide, type StageSpot, type TabPlayer,
 } from './play-player'
 import type { PlayTabRecord } from './play'
@@ -334,6 +334,20 @@ describe('keepPlayerStates', () => {
     expect(next[2].player).not.toBe(next[0].player)
     expect(sceneOfTab(next[2].player, world, next[2].placeId).locationId).toBe('town')
     expect(keepPlayerStates([{ id: 'n', pcs: ['q'], placeId: 'town' }], stored)[0].player).toBeUndefined()
+  })
+  it('a tab with no PCs keeps its own state when PCs join it, and closing it drops its state', () => {
+    const free: PlayTabRecord = { id: 'm', pcs: [], placeId: 'chapel', noPcs: true, player: { view: 'banner', stage: ['npc:priest'] } }
+    expect(keepPlayerStates([{ id: 'm', pcs: ['y'], placeId: 'chapel' }], [free])[0].player).toEqual({ view: 'banner', stage: ['npc:priest'] })
+    expect(keepPlayerStates([{ id: 'a', pcs: ['x'], placeId: 'inn' }], [stored[0], free])).toEqual([{ id: 'a', pcs: ['x'], placeId: 'inn', player: { show: 'inn' } }])
+  })
+  it('a tab with no PCs merged into the tab arriving at its place: that tab\'s state, the other\'s inserts after its own', () => {
+    const free: PlayTabRecord = { id: 'm', pcs: [], placeId: 'chapel', noPcs: true, player: { view: 'map', stage: ['npc:priest', 'npc:spy'], sides: { 'npc:priest': 'left' }, speaking: 'npc:priest' } }
+    const party: PlayTabRecord = { id: 'a', pcs: ['x'], placeId: 'inn', player: { view: 'banner', stage: ['npc:spy'] } }
+    const [merged] = keepPlayerStates([{ id: 'a', pcs: ['x'], placeId: 'chapel' }], [party, free])
+    expect(merged.player).toEqual({ view: 'banner', stage: ['npc:priest', 'npc:spy'], sides: { 'npc:priest': 'left' }, speaking: 'npc:priest' })
+    // A tab showing nothing takes the other's view.
+    expect(mergePlayer(undefined, free.player)).toEqual(free.player)
+    expect(mergePlayer({ stage: ['pc:x'] }, { view: 'map' })).toEqual({ view: 'map', stage: ['pc:x'] })
   })
 })
 

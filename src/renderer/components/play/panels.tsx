@@ -38,7 +38,7 @@ import { Menu, type MenuItem } from '../adventure/location-menus'
 import { openPlace } from '../adventure/open-place'
 import { useLiveRecord, useParty } from '../treasure/treasure-data'
 import { useEncounterXp } from '../rewards/encounter-xp'
-import { moveGroup } from './play-actions'
+import { moveGroup, openEvent } from './play-actions'
 import { CombatToken } from '../combat/CombatToken'
 import { NpcPane } from '../npc/NpcPane'
 import { EventPane } from '../story/EventPane'
@@ -122,7 +122,7 @@ export function useTabFacts(tab: PlayTabRecord | undefined) {
   const pcs = useAdventureStore(s => s.playerCharacters)
   const connections = useAdventureStore(s => s.connections)
   // The event open in Notes: its people are in the scene (2026-12-01: not everyone every listed event names).
-  const openEvent = usePlayStore(s => { const v = tab ? s.views[tab.id] : undefined; const top = v?.notes[v.notes.length - 1]; return top?.kind === 'event' ? top.id : undefined })
+  const openId = usePlayStore(s => { const v = tab ? s.views[tab.id] : undefined; const top = v?.notes[v.notes.length - 1]; return top?.kind === 'event' ? top.id : undefined })
   const parts = useAdventureStore(s => s.parts)
   const arcs = useAdventureStore(s => s.arcs)
   const links = useAdventureStore(s => s.eventLinks)
@@ -136,7 +136,7 @@ export function useTabFacts(tab: PlayTabRecord | undefined) {
       ...encounters.filter(e => e.eventId && pulled.includes(e.eventId)),
     ]
     const cast = tabCast({
-      placeId: tab.placeId, locations, npcs, placeNotes: '', events: events.filter(e => e.id === openEvent || pulled.includes(e.id)),
+      placeId: tab.placeId, locations, npcs, placeNotes: '', events: events.filter(e => e.id === openId || pulled.includes(e.id)),
       encounters: fights, pcs: tab.pcs, added: tab.cast,
     })
     const group = pcs.filter(p => tab.pcs.includes(p.id))
@@ -144,20 +144,21 @@ export function useTabFacts(tab: PlayTabRecord | undefined) {
     const castNpcs = cast.flatMap(r => r.kind === 'npc' ? npcs.filter(n => n.id === r.id) : [])
     // Nearby reads the notes of the place, of its own events, of the pulled ones and of the one open in Notes (not
     // of the Nearby events, which come from Nearby).
-    const own = events.filter(e => e.where?.includes(tab.placeId) || pulled.includes(e.id) || e.id === openEvent)
+    const own = events.filter(e => e.where?.includes(tab.placeId) || pulled.includes(e.id) || e.id === openId)
     const nearby = tabNearby({
       placeId: tab.placeId, locations, connections, history,
       notes: [place?.description ?? '', ...own.map(e => e.notes)], castNpcs,
     })
-    const rows = tabEvents(events, { locations, placeId: tab.placeId, pulled, open: openEvent, links, nearby, parts, arcs })
+    const rows = tabEvents(events, { locations, placeId: tab.placeId, pulled, open: openId, links, nearby, parts, arcs })
     return { place, events: rows, fights, cast, history, nearby, name: tabName(tab, pcs, locations) }
-  }, [tab, locations, events, encounters, npcs, pcs, connections, parts, arcs, links, openEvent])
+  }, [tab, locations, events, encounters, npcs, pcs, connections, parts, arcs, links, openId])
 }
 
 
 /** Start combat from a tab: only its group joins, and the fight is at its place (its banner the Player window's background). */
 export function TabCombat({ tab, children }: { tab: PlayTabRecord; children: React.ReactNode }) {
-  const start = async (e: Encounter) => { await window.api.combat.init(e.id, { pcIds: tab.pcs, placeId: tab.placeId }) }
+  // A tab with no PCs: every active PC joins, as from anywhere else.
+  const start = async (e: Encounter) => { await window.api.combat.init(e.id, { pcIds: tab.noPcs ? undefined : tab.pcs, placeId: tab.placeId }) }
   return <StartCombatContext.Provider value={start}>{children}</StartCombatContext.Provider>
 }
 
@@ -244,11 +245,12 @@ function PlaceBody({ stored, tab }: { stored: Location; tab: PlayTabRecord }) {
   )
 }
 
-/** Links in the dashboard only show things: an NPC, an event, a place or a PC in this tab's Notes; anything else opens its page. */
+/** Links in the dashboard only show things: an NPC, an event, a place or a PC in this tab's Notes (an event set elsewhere on its place's tab, play-actions `openEvent`); anything else opens its page. */
 export function notesOpener(tabId: string) {
   return (kind: string, id: string) => {
     if (kind !== 'npc' && kind !== 'event' && kind !== 'location' && kind !== 'pc') return false
-    usePlayStore.getState().openNotes(tabId, { kind: kind === 'location' ? 'place' : kind, id })
+    if (kind === 'event') openEvent(tabId, id)
+    else usePlayStore.getState().openNotes(tabId, { kind: kind === 'location' ? 'place' : kind, id })
     return true
   }
 }
@@ -276,7 +278,8 @@ export function EventsPanel({ tab }: { tab: PlayTabRecord }) {
   const ids = facts.events.map(r => r.event.id)
   const bands = EVENT_BANDS.filter(b => facts.events.some(r => r.band === b.band))
   const select = (id: string) => usePlayStore.getState().setView(tab.id, { event: id })
-  const open = (id: string) => { select(id); usePlayStore.getState().openNotes(tab.id, { kind: 'event', id }) }
+  // One set elsewhere opens on its place's tab (play-actions `openEvent`).
+  const open = (id: string) => { select(id); openEvent(tab.id, id) }
   const letGo = (id: string) => usePlayStore.getState().patchTab(tab.id, { pulled: (tab.pulled ?? []).filter(x => x !== id) })
   // The Nearby place a Nearby event happens at: its name and key ("Sitting Room (A8)"), a place directly inside this one its name alone.
   const name = (id: string, inside: boolean) => {

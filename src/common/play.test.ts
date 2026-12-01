@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deriveTabs, livePins, noteExists, togglePin, unpin, withRecent, RECENT_NOTES, type PlayNote, groupHistory, groupsOf, mapHolder, sameTabs, tabCast, tabEvents, tabName, tabNearby, withVisit, HISTORY_LENGTH, type PlayTabRecord } from './play'
+import { deriveTabs, arrivalEvent, eventElsewhere, withPlaceTab, withoutTab, livePins, noteExists, togglePin, unpin, withRecent, RECENT_NOTES, type PlayNote, groupHistory, groupsOf, mapHolder, sameTabs, tabCast, tabEvents, tabName, tabNearby, withVisit, HISTORY_LENGTH, type PlayTabRecord } from './play'
 
 const at = '2026-11-30T00:00:00.000Z'
 const loc = (id: string, parentId?: string, extra: Record<string, unknown> = {}) => ({ id, name: id[0].toUpperCase() + id.slice(1), parentId, description: '', tags: [], createdAt: at, updatedAt: at, ...extra })
@@ -83,6 +83,81 @@ describe('deriveTabs', () => {
   })
 })
 
+
+describe('tabs with no PCs', () => {
+  const party: PlayTabRecord = { id: 'p', pcs: ['a', 'b'], placeId: 'inn', pulled: ['e1'], cast: ['n1'] }
+  const mill: PlayTabRecord = { id: 'm', pcs: [], placeId: 'docks', noPcs: true, pulled: ['e2', 'e1'], cast: ['n2'] }
+
+  it('opens one on a place, or finds the tab already there', () => {
+    const r = withPlaceTab([party], 'docks', () => 'm')
+    expect(r).toEqual({ tabs: [party, { id: 'm', pcs: [], placeId: 'docks', noPcs: true }], id: 'm', created: true })
+    expect(withPlaceTab(r.tabs, 'docks', () => 'other')).toMatchObject({ id: 'm', created: false })
+    expect(withPlaceTab([party], 'inn', () => 'other')).toMatchObject({ id: 'p', created: false, tabs: [party] })
+  })
+
+  it('stays, with its id, while no PCs come; the party tab is untouched', () => {
+    const r = deriveTabs([{ placeId: 'inn', pcs: ['a', 'b'] }], [party, mill], 'town', newId)
+    expect(r.tabs).toEqual([party, mill])
+    expect(r).toMatchObject({ opened: [], heirs: {}, merged: {} })
+    // With no active PCs: the tab for nobody at the top level, beside it.
+    expect(deriveTabs([], [party, mill], 'town', newId).tabs.map(t => [t.id, t.placeId, !!t.noPcs])).toEqual([['p', 'town', false], ['m', 'docks', true]])
+  })
+
+  it('closes by its id; a tab with PCs never does', () => {
+    expect(withoutTab([party, mill], 'm')).toEqual([party])
+    expect(withoutTab([party, mill], 'p')).toEqual([party, mill])
+  })
+
+  it('PCs moving to its place join it: it keeps its id and what it holds, and gets focus', () => {
+    const r = deriveTabs([{ placeId: 'inn', pcs: ['a'] }, { placeId: 'docks', pcs: ['b'] }], [party, mill], 'town', newId)
+    expect(r.tabs).toEqual([{ ...party, pcs: ['a'] }, { id: 'm', pcs: ['b'], placeId: 'docks', pulled: ['e2', 'e1'], cast: ['n2'] }])
+    expect(r.opened).toEqual(['m'])
+    expect(r.merged).toEqual({})
+  })
+
+  it('a whole group arriving merges it into the PCs\' tab: its id wins, pulled events and cast of both', () => {
+    const r = deriveTabs([{ placeId: 'docks', pcs: ['a', 'b'] }], [party, mill], 'town', newId)
+    expect(r.tabs).toEqual([{ id: 'p', pcs: ['a', 'b'], placeId: 'docks', pulled: ['e1', 'e2'], cast: ['n1', 'n2'] }])
+    expect(r.merged).toEqual({ m: 'p' })
+    expect(r.heirs).toEqual({ m: 'p' })
+    expect(r.opened).toEqual([])
+  })
+
+  it('keeps every id stable across moves', () => {
+    const ids = (ts: PlayTabRecord[]) => ts.map(t => t.id)
+    let tabs = [party, mill]
+    tabs = deriveTabs([{ placeId: 'inn', pcs: ['a'] }, { placeId: 'chapel', pcs: ['b'] }], tabs, 'town', () => 'c').tabs
+    expect(ids(tabs)).toEqual(['p', 'm', 'c'])
+    tabs = deriveTabs([{ placeId: 'inn', pcs: ['a'] }, { placeId: 'docks', pcs: ['b'] }], tabs, 'town', () => 'never').tabs
+    // b's tab took him to the docks, where the tab with no PCs merges into it.
+    expect(ids(tabs)).toEqual(['p', 'c'])
+    expect(tabs[1]).toMatchObject({ placeId: 'docks', pcs: ['b'], pulled: ['e2', 'e1'] })
+    expect(sameTabs([mill], [{ ...mill, noPcs: undefined }])).toBe(false)
+  })
+})
+
+describe('events elsewhere and arriving', () => {
+  const ev = (id: string, where?: string[], done?: boolean) => ({ id, where, done })
+
+  it('an event set elsewhere takes the DM to its first place; here, inside or nowhere: none', () => {
+    expect(eventElsewhere(ev('x', ['docks', 'inn']), 'inn', locations, 'town')).toBe('docks')
+    expect(eventElsewhere(ev('x', ['inn']), 'inn', locations, 'town')).toBeUndefined()
+    expect(eventElsewhere(ev('x', ['hall']), 'inn', locations, 'town')).toBeUndefined()
+    expect(eventElsewhere(ev('x', ['inn']), 'hall', locations, 'town')).toBe('inn')
+    expect(eventElsewhere(ev('x'), 'inn', locations, 'town')).toBeUndefined()
+    // The top level holds every place.
+    expect(eventElsewhere(ev('x', ['docks']), 'town', locations, 'town')).toBeUndefined()
+  })
+
+  it('arriving opens the one event there not done; with two, none', () => {
+    const events = [ev('a', ['docks']), ev('b', ['docks'], true), ev('c', ['hall']), ev('d', ['inn'])]
+    expect(arrivalEvent(events, 'docks', locations)?.id).toBe('a')
+    expect(arrivalEvent(events, 'chapel', locations)).toBeUndefined()
+    expect(arrivalEvent([...events, ev('e', ['docks', 'inn'])], 'docks', locations)).toBeUndefined()
+    // Only events here, not those inside.
+    expect(arrivalEvent(events, 'inn', locations)?.id).toBe('d')
+  })
+})
 describe('tabName', () => {
   it('names the group and its place as a reference', () => {
     expect(tabName({ pcs: ['a', 'b'], placeId: 'hall' }, [pc('a'), pc('b')], locations)).toBe('A, B · Hall (I1)')

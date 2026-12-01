@@ -65,8 +65,8 @@ function withBroadcast<Args extends any[], R>(
 export function registerCombatHandlers(): void {
   // --- Special handlers (custom logic beyond call-broadcast-return) ---
 
-  // From a dashboard tab (@common/play, `from`): only its group's PCs join, and the fight is at its place.
-  ipcMain.handle(CMD.COMBAT_INIT, async (_e, encounterId?: string, from?: { pcIds: string[]; placeId: string }) => {
+  // From a dashboard tab (@common/play, `from`): only its group's PCs join (every active PC from a tab with none), and the fight is at its place.
+  ipcMain.handle(CMD.COMBAT_INIT, async (_e, encounterId?: string, from?: { pcIds?: string[]; placeId: string }) => {
     const encounter = encounterId ? await getEntity<Encounter>('encounter', encounterId) : null
     const state = engine.initCombat(encounterId, from?.pcIds)
 

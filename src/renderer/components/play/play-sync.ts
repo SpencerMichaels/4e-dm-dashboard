@@ -1,8 +1,9 @@
 // Keeps the dashboard's tabs (stores/play-store.ts) derived from where the active PCs are (@common/play `deriveTabs`),
 // whatever moved them (the dashboard, the Location page, Move PCs, a PC chip dropped on a pin), and saved in
 // adventure.json (`Adventure.play`), so a split party is still split next session. Mounted once, by AppShell. Focus
-// follows the DM's doing: a tab a move opened gets it; a tab that closed (its PCs rejoined others) gives it to the tab
-// holding most of its PCs.
+// follows the DM's doing: a tab a move opened (or a tab with no PCs the group joined) gets it; a tab that closed (its PCs
+// rejoined others, or a tab with no PCs merged into the PCs' tab) gives it to its heir. A tab whose group arrived
+// somewhere opens the one event there not done (`arrivalEvent`) in its Notes.
 
 import { useEffect, useMemo } from 'react'
 import { deriveTabs, groupsOf, sameTabs } from '@common/play'
@@ -10,6 +11,7 @@ import { isActivePc } from '@common/rules/party'
 import { generateId } from '@common/utils/id'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { saveTabs, usePlayStore } from '../../stores/play-store'
+import { openArrival } from './play-actions'
 
 export function usePlaySync() {
   const adventureId = useAdventureStore(s => s.adventureId)
@@ -23,14 +25,22 @@ export function usePlaySync() {
     if (!rootId || !locations.some(l => l.id === rootId)) return
     const store = usePlayStore.getState()
     const saved = useAdventureStore.getState().adventure?.play?.tabs ?? []
-    const previous = store.adventureId === adventureId ? store.tabs : saved
-    const { tabs, opened, heirs } = deriveTabs(groupsOf(active, locations, rootId), previous, rootId, generateId)
-    const was = store.adventureId === adventureId ? store.focused : null
+    const same = store.adventureId === adventureId
+    const previous = same ? store.tabs : saved
+    const { tabs, opened, heirs, merged } = deriveTabs(groupsOf(active, locations, rootId), previous, rootId, generateId)
+    const was = same ? store.focused : null
     const focused = opened.length ? opened[opened.length - 1]
       : was && tabs.some(t => t.id === was) ? was
       : (was && heirs[was]) || tabs[0]?.id || null
-    if (store.adventureId !== adventureId || !sameTabs(tabs, store.tabs) || focused !== store.focused) store.setTabs(adventureId, tabs, focused)
+    if (same) for (const [from, into] of Object.entries(merged)) store.mergeView(from, into)
+    if (!same || !sameTabs(tabs, store.tabs) || focused !== store.focused) store.setTabs(adventureId, tabs, focused)
     if (!sameTabs(tabs, saved)) void saveTabs(tabs)
+    // Arrivals: a tab now at another place than before, a tab with no PCs a group joined, a tab a move opened.
+    if (same) for (const tab of tabs) {
+      const before = previous.find(t => t.id === tab.id)
+      const arrived = before ? before.placeId !== tab.placeId || (!!before.noPcs && !tab.noPcs) : opened.includes(tab.id)
+      if (arrived) openArrival(tab.id, tab.placeId)
+    }
   }, [adventureId, rootId, active, locations])
   // The Player window shows the focused tab's state (@common/play-player): main hears which tab that is.
   const focused = usePlayStore(s => s.focused)

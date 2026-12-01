@@ -179,7 +179,9 @@ export function focusedTab<T extends { id: string }>(tabs: readonly T[] | undefi
  * for its id: the DM window never writes it, so a save can't undo an action main applied meanwhile. A tab whose group
  * moved (its place changed) follows it: the same view of its new place, another place the DM showed forgotten
  * (`moved`); the stage stays. A tab that closed takes its state with it. A new tab (some PCs split off) starts with the
- * view and stage of the tab most of its PCs came from, on its own place.
+ * view and stage of the tab most of its PCs came from, on its own place. A tab with no PCs that is gone while a tab
+ * that moved is now at its place was merged into it (@common/play `deriveTabs`): its state joins that tab's
+ * (`mergePlayer`).
  */
 export function keepPlayerStates(incoming: readonly PlayTabRecord[], stored: readonly PlayTabRecord[] | undefined): PlayTabRecord[] {
   const before = stored ?? []
@@ -187,9 +189,34 @@ export function keepPlayerStates(incoming: readonly PlayTabRecord[], stored: rea
     const { player: _ignored, ...rest } = t
     const own = before.find(s => s.id === t.id)
     const from = own ?? [...before].map(s => ({ s, n: s.pcs.filter(id => t.pcs.includes(id)).length })).filter(x => x.n > 0).sort((a, b) => b.n - a.n)[0]?.s
-    const player = from && (from === own && own.placeId === t.placeId ? from.player : moved(from.player))
+    let player = from && (from === own && own.placeId === t.placeId ? from.player : moved(from.player))
+    if (own?.placeId !== t.placeId) {
+      for (const gone of before) {
+        if (gone.noPcs && gone.placeId === t.placeId && !incoming.some(i => i.id === gone.id)) player = mergePlayer(player, gone.player)
+      }
+    }
     return player ? { ...rest, player: structuredClone(player) } : rest
   })
+}
+
+/**
+ * The state of a tab that a tab with no PCs was merged into: its own (`into`), with the other's view when it shows
+ * nothing, and the other's inserts after its own on the stage (each on its side; its speaker when none speaks).
+ */
+export function mergePlayer(into: TabPlayer | undefined, other: TabPlayer | undefined): TabPlayer | undefined {
+  if (!other) return into
+  if (!into) return structuredClone(current(other))
+  const a = current(into), b = current(other)
+  const s: TabPlayer = { ...a, stage: [...a.stage ?? []] }
+  if (!a.view && b.view) { s.view = b.view; s.at = b.at }
+  const sides: Record<StageWho, StageSide> = Object.fromEntries((a.stage ?? []).map(w => [w, sideOf(a, w)]))
+  for (const w of b.stage ?? []) if (!s.stage!.includes(w)) { s.stage!.push(w); sides[w] = sideOf(b, w) }
+  s.speaking = a.speaking ?? b.speaking
+  const stage = s.stage!
+  stage.splice(0, stage.length, ...stage.filter(w => sides[w] === 'left'), ...stage.filter(w => sides[w] !== 'left'))
+  const lefts = stage.filter(w => sides[w] === 'left')
+  s.sides = lefts.length ? Object.fromEntries(lefts.map(w => [w, 'left' as const])) : undefined
+  return tidy(s)
 }
 
 // ── The stage ─────────────────────────────────────────────────────────────────────────────────────────────────────

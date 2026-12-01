@@ -21,6 +21,11 @@ export interface PlayTabRecord {
   pulled?: string[]
   /** NPCs added to its cast (the quick search). */
   cast?: string[]
+  /**
+   * A tab with no PCs, opened by the DM on a place (an event set there, a place from the quick search): kept until the
+   * DM closes it (×) or PCs arrive there (they join it, and it is an ordinary tab).
+   */
+  noPcs?: true
   /** What players see for it (@common/play-player): main's alone, kept with the tab and gone with it. */
   player?: import('./play-player').TabPlayer
 }
@@ -134,17 +139,25 @@ export function groupsOf(pcs: readonly Pick<PlayerCharacter, 'id' | 'locationId'
  * else to the group holding most of its PCs; a group claimed by two tabs goes to the one that stayed at its place,
  * then to the one sharing more PCs with it, then to the earlier tab. So the PCs who stay keep the tab, a group moving
  * together takes its tab along, and PCs who rejoin another group close their tab (it goes to its `heirs`: the tab now
- * holding most of its PCs, for focus to follow). A group no tab claims opens a new tab (`opened`), after the others.
- * With no active PCs, one tab with none, at the top level. `newId` names new tabs.
+ * holding most of its PCs, for focus to follow). A group no tab claims joins the tab with no PCs at its place (`noPcs`,
+ * opened by the DM: it becomes theirs, keeping its id and what it keeps), else opens a new tab after the others; both
+ * are `opened` (focus goes there). A tab with no PCs that a group's tab reached (the whole group moved to its place) is
+ * merged into that tab (`merged`, also in `heirs`): the PCs' tab keeps its id, and the pulled events and cast of both
+ * (its own first). Other tabs with no PCs stay as they are until the DM closes them. With no active PCs, one tab with
+ * none at the top level (not closable; a tab with no PCs there serves), beside the tabs with no PCs. `newId` names new
+ * tabs.
  */
 export function deriveTabs(groups: readonly { placeId: string; pcs: string[] }[], previous: readonly PlayTabRecord[], rootId: string, newId: () => string):
-  { tabs: PlayTabRecord[]; opened: string[]; heirs: Record<string, string> } {
+  { tabs: PlayTabRecord[]; opened: string[]; heirs: Record<string, string>; merged: Record<string, string> } {
+  const own = previous.filter(t => !t.noPcs)
+  const free = previous.filter(t => t.noPcs)
   if (!groups.length) {
-    const keep = previous[0]
-    return { tabs: [{ ...(keep ?? {}), id: keep?.id ?? newId(), pcs: [], placeId: rootId }], opened: [], heirs: {} }
+    const keep = own[0]
+    const base: PlayTabRecord[] = free.some(t => t.placeId === rootId) ? [] : [{ ...(keep ?? {}), id: keep?.id ?? newId(), pcs: [], placeId: rootId }]
+    return { tabs: [...base, ...free.map(t => ({ ...t }))], opened: [], heirs: {}, merged: {} }
   }
   const pairs: { t: number; g: number; at: number; overlap: number }[] = []
-  previous.forEach((tab, t) => groups.forEach((group, g) => {
+  own.forEach((tab, t) => groups.forEach((group, g) => {
     const overlap = group.pcs.filter(id => tab.pcs.includes(id)).length
     const at = group.placeId === tab.placeId ? 1 : 0
     // A tab without PCs (none were active) goes to a group at its place.
@@ -156,28 +169,83 @@ export function deriveTabs(groups: readonly { placeId: string; pcs: string[] }[]
     if (tabOf.has(p.g) || groupOf.has(p.t)) continue
     tabOf.set(p.g, p.t); groupOf.set(p.t, p.g)
   }
-  const kept: PlayTabRecord[] = []
-  previous.forEach((tab, t) => {
+  // What each previous tab becomes, by id (one merged or closed: nothing).
+  const out = new Map<string, PlayTabRecord>()
+  own.forEach((tab, t) => {
     const g = groupOf.get(t)
-    if (g !== undefined) kept.push({ ...tab, pcs: [...groups[g].pcs], placeId: groups[g].placeId })
+    if (g !== undefined) out.set(tab.id, { ...tab, pcs: [...groups[g].pcs], placeId: groups[g].placeId })
   })
   const opened: PlayTabRecord[] = []
-  groups.forEach((group, g) => { if (!tabOf.has(g)) opened.push({ id: newId(), pcs: [...group.pcs], placeId: group.placeId }) })
-  const tabs = [...kept, ...opened]
-  const heirs: Record<string, string> = {}
-  for (const tab of previous) {
+  const joined: string[] = []
+  groups.forEach((group, g) => {
+    if (tabOf.has(g)) return
+    const host = free.find(t => t.placeId === group.placeId && !out.has(t.id))
+    if (!host) { opened.push({ id: newId(), pcs: [...group.pcs], placeId: group.placeId }); return }
+    const { noPcs: _was, ...rest } = host
+    out.set(host.id, { ...rest, pcs: [...group.pcs], placeId: group.placeId })
+    joined.push(host.id)
+  })
+  const union = (a: string[] | undefined, b: string[] | undefined) => {
+    const all = [...a ?? [], ...(b ?? []).filter(x => !(a ?? []).includes(x))]
+    return all.length ? all : undefined
+  }
+  const merged: Record<string, string> = {}
+  for (const tab of free) {
+    if (out.has(tab.id)) continue
+    const into = [...out.values()].find(t => t.placeId === tab.placeId)
+    if (!into) { out.set(tab.id, { ...tab }); continue }
+    merged[tab.id] = into.id
+    const pulled = union(into.pulled, tab.pulled), cast = union(into.cast, tab.cast)
+    if (pulled) into.pulled = pulled
+    if (cast) into.cast = cast
+  }
+  const tabs = [...previous.flatMap(t => out.get(t.id) ?? []), ...opened]
+  const heirs: Record<string, string> = { ...merged }
+  for (const tab of own) {
     if (tabs.some(t => t.id === tab.id)) continue
     const best = [...tabs].sort((a, b) => b.pcs.filter(id => tab.pcs.includes(id)).length - a.pcs.filter(id => tab.pcs.includes(id)).length)[0]
     if (best) heirs[tab.id] = best.id
   }
   // A tab without PCs (none were active) gives way silently: its group is not "opened" by a move.
-  const real = previous.some(t => t.pcs.length)
-  return { tabs, opened: real ? opened.map(t => t.id) : [], heirs }
+  const real = own.some(t => t.pcs.length)
+  return { tabs, opened: real ? [...joined, ...opened.map(t => t.id)] : [], heirs, merged }
 }
 
-/** Whether two saved tab lists say the same (ids, groups, places, additions). */
+/**
+ * The place an event takes the DM to from a tab, when it happens elsewhere: the first place its `where` names (the
+ * DM's order), unless that is the tab's place or a place inside it (the top level, `rootId`, holds every place). None
+ * without a `where`. Opening such an event opens a tab with no PCs there (or focuses the tab already there).
+ */
+export function eventElsewhere(event: Pick<StoryEvent, 'where'>, tabPlaceId: string, locations: readonly Place[], rootId?: string): string | undefined {
+  const at = whereOf(event, locations)[0]
+  if (!at || at === tabPlaceId || tabPlaceId === rootId) return undefined
+  if (ancestorsOf(locations, at).some(l => l.id === tabPlaceId)) return undefined
+  return at
+}
+
+/**
+ * The event to open when a tab's group arrives at a place (or a tab with no PCs opens on it): the one event happening
+ * there (its `where` names the place: the Here band) that is not done, when there is exactly one; else none.
+ */
+export function arrivalEvent<E extends Pick<StoryEvent, 'id' | 'where' | 'done'>>(events: readonly E[], placeId: string, locations: readonly Place[]): E | undefined {
+  const open = events.filter(e => !e.done && whereOf(e, locations).includes(placeId))
+  return open.length === 1 ? open[0] : undefined
+}
+
+/** The tabs with one on `placeId`: the tab already there, else a new tab with no PCs (`newId`) at the end. */
+export function withPlaceTab(tabs: readonly PlayTabRecord[], placeId: string, newId: () => string): { tabs: PlayTabRecord[]; id: string; created: boolean } {
+  const there = tabs.find(t => t.placeId === placeId)
+  if (there) return { tabs: [...tabs], id: there.id, created: false }
+  const tab: PlayTabRecord = { id: newId(), pcs: [], placeId, noPcs: true }
+  return { tabs: [...tabs, tab], id: tab.id, created: true }
+}
+
+/** The tabs without this one, when it has no PCs (only those close; else unchanged). */
+export const withoutTab = (tabs: readonly PlayTabRecord[], id: string): PlayTabRecord[] => tabs.filter(t => !(t.id === id && t.noPcs))
+
+/** Whether two saved tab lists say the same (ids, groups, places, additions, having no PCs). */
 export function sameTabs(a: readonly PlayTabRecord[] | undefined, b: readonly PlayTabRecord[] | undefined): boolean {
-  const norm = (ts: readonly PlayTabRecord[] | undefined) => JSON.stringify((ts ?? []).map(t => [t.id, t.pcs, t.placeId, t.pulled ?? [], t.cast ?? []]))
+  const norm = (ts: readonly PlayTabRecord[] | undefined) => JSON.stringify((ts ?? []).map(t => [t.id, t.pcs, t.placeId, t.pulled ?? [], t.cast ?? [], !!t.noPcs]))
   return norm(a) === norm(b)
 }
 

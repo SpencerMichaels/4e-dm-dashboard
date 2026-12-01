@@ -9,7 +9,7 @@
 // combat hiding the stage, Ctrl+Z), Cast rows opening in Notes (Esc back), Start combat from a tab joining only its group with its place's banner
 // behind the fight, the tabs unchanged after it, the page never scrolling at 1366×768 (and 1920×1080, light and dark),
 // pinned notes shared by the tabs (Alt+1-9) and notes popped out into windows of their own, the lists panel (Cast, Party, Events, Nearby as tabs, [ and ], p; a condition added from Party) popped out whole, Place and Notes stacked or side by side by the main area's width, the Dead toggle on Home, the Map window for viewing (no Rotate, no pin moved), and the Player window following the group as it moves (The party is
-// here, Nearby pins; its banner, or the map holding its place). Invented content only. Windows are hidden and render offscreen.
+// here, Nearby pins; its banner, or the map holding its place), tabs with no PCs (an event set elsewhere, the search's place elsewhere; ×; PCs joining one; merging), and arriving opening the one open event there. Invented content only. Windows are hidden and render offscreen.
 // Run with `npm run test:ui -- dashboard` (or `npm run build` and electron on this file).
 process.env.FOUR_E_HIDDEN_WINDOWS = '1'
 const { app, BrowserWindow } = require('electron')
@@ -268,6 +268,10 @@ app.whenReady().then(async () => {
     await until(() => document.querySelectorAll('.play-tab').length === 2, 'two tabs')
     if ((await tabs()).join('|') !== 'Brannoc, Ilsa · Tidewatch Inn (H1)|*Vela · Old Chapel (H3)') fail('The new tab is not focused, or names: ' + (await tabs()).join('|'))
     await until(() => document.querySelector('.play-place .sb-name')?.textContent === 'Old Chapel (H3)', 'the chapel in the focused tab')
+    // Arriving at the chapel, where one event happens and is not done, opened it in the tab's Notes; Esc steps back from it.
+    await until(() => document.querySelector('.play-notes-body')?.dataset.notes === 'event:bell', 'arriving at the chapel opening its one open event')
+    await keyOn('.play-notes .play-panel-body', 'Escape')
+    await until(() => document.querySelector('.play-notes-body')?.dataset.notes === '', 'Esc back from the bell')
     // Its own lists (Cast by default: the list shown is each tab's own), its Nearby: Came from first.
     if (await shownList() !== 'cast') fail('The new tab does not show Cast first: ' + await shownList())
     await list('nearby')
@@ -299,7 +303,8 @@ app.whenReady().then(async () => {
     await js(() => document.querySelector('.play-notes .play-notes-pinned').click())
     await until(() => document.querySelectorAll('[role="menu"][aria-label="Pinned"] .play-pin-item').length === 2, 'the Pinned menu with two pins')
     if ((await pinMenu()).join('|') !== '1 · A stranger by the fireAlt+1|Maud CallowAlt+2') fail('The Pinned menu: ' + (await pinMenu()).join('|'))
-    if (await js(() => document.querySelectorAll('[role="menu"] .play-recent-item').length)) fail('Recently viewed in a tab that viewed nothing')
+    // Arriving opened the bell in its Notes: it is recently viewed there.
+    if ((await js(() => [...document.querySelectorAll('[role="menu"] .play-recent-item')].map(b => b.textContent))).join('|') !== '4 · The bell tolls') fail('Recently viewed in the chapel tab: ' + await js(() => [...document.querySelectorAll('[role="menu"] .play-recent-item')].map(b => b.textContent).join('|')))
     await js(() => document.querySelectorAll('[role="menu"][aria-label="Pinned"] .play-pin-item')[1].click())
     await until(() => document.querySelector('.play-notes-body .npc-pane-name')?.textContent === 'Maud Callow' && !document.querySelector('[role="menu"]'), 'Maud shown from the Pinned menu')
     // Alt+1: the first pin.
@@ -653,13 +658,14 @@ app.whenReady().then(async () => {
     await untilStage('Vela|the hooded stranger|Brannoc|Ilsa', 'Off stage')
     await js(() => document.querySelector('.play-clear-stage').click())
     await untilStage('', 'Clear stage again')
-    // The search's place: Enter opens it for reference; nobody moves.
+    // The search's place inside this tab's (the cellar, in the inn): Enter opens it for reference; nobody moves, no tab opens.
     await press('/')
     await until(() => !!document.querySelector('input[placeholder="Type a command or search..."]'), 'the quick search again')
-    await js(() => { const i = document.querySelector('input[placeholder="Type a command or search..."]'); i.focus(); document.execCommand('insertText', false, 'docks') })
-    await until(() => document.querySelector('[role="option"]')?.dataset.id === 'play-place-docks', 'the place first')
+    await js(() => { const i = document.querySelector('input[placeholder="Type a command or search..."]'); i.focus(); document.execCommand('insertText', false, 'cellar') })
+    await until(() => document.querySelector('[role="option"]')?.dataset.id === 'play-place-cellar', 'the place first')
     await js(() => document.querySelector('input[placeholder="Type a command or search..."]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
-    await until(() => document.querySelector('.play-notes-body .location-summary-name')?.textContent === 'The Docks', 'the docks in Notes')
+    await until(() => document.querySelector('.play-notes-body .location-summary-name')?.textContent === 'Cellar', 'the cellar in Notes')
+    if (await js(() => document.querySelectorAll('.play-tab').length)) fail('A place inside this tab\'s opened a tab of its own')
     if (await pcAt('brannoc') !== 'inn') fail('Opening a place for reference moved the PCs')
     // × lets the pulled event go.
     await click('.play-event[data-row="ambush"] .play-let-go')
@@ -883,9 +889,95 @@ app.whenReady().then(async () => {
     await until(() => !document.querySelector('.play-place .play-place-notes.editing'), 'the notes editor closed')
     await js(() => window.api.adventure.update({ play: { pins: [] } }))
 
+    // ── Tabs with no PCs: an event set elsewhere opens a tab on its place, the PCs' tab left alone ──
+    await js(l => window.api.entity.save('location', l), loc('oldmill', 'The Old Mill', { parentId: rootId, key: '4', mapPos: { x: 0.2, y: 0.8 } }))
+    await js(async () => { const e = await window.api.entity.get('event', 'mill'); await window.api.entity.save('event', { ...e, where: ['oldmill'], updatedAt: new Date().toISOString() }) })
+    const tabIds = () => js(() => [...document.querySelectorAll('.play-tab')].map(t => t.dataset.tab))
+    const focusedTabId = () => js(() => document.querySelector('.play-tab[aria-selected="true"]')?.dataset.tab)
+    const search = async (text, id) => {
+      await press('/')
+      await until(() => !!document.querySelector('input[placeholder="Type a command or search..."]'), 'the quick search for ' + text)
+      await js(t => { const i = document.querySelector('input[placeholder="Type a command or search..."]'); i.focus(); document.execCommand('insertText', false, t) }, text)
+      await until(id => document.querySelector('[role="option"]')?.dataset.id === id, id + ' first in the search', id)
+      const hint = await js(() => document.querySelector('[role="option"]').textContent)
+      await js(() => document.querySelector('input[placeholder="Type a command or search..."]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
+      return hint
+    }
+    const movePc = async (row, name) => {
+      await mouse(`.play-nearby-row[data-row="${row}"]`, 'contextmenu', { button: 2 })
+      await until(() => !!document.querySelector('[role="menu"] button[aria-haspopup="menu"]'), 'the Move PCs menu')
+      await js(() => [...document.querySelectorAll('[role="menu"] button')].find(b => b.textContent.startsWith('Move PCs')).click())
+      await until(n => [...document.querySelectorAll('[role="menu"] button')].some(b => b.textContent.startsWith(n)), name + ' in the submenu', name)
+      await js(n => [...document.querySelectorAll('[role="menu"] button')].find(b => b.textContent.startsWith(n)).click(), name)
+    }
+    await list('events')
+    await until(() => !!document.querySelector('.play-event-band-nearby .play-event[data-row="mill"]'), 'the mill\'s event among the inn\'s Nearby events')
+    const innNotes = await notesShow()
+    await mouse('.play-event[data-row="mill"]', 'dblclick')
+    await until(() => document.querySelectorAll('.play-tab').length === 2, 'a tab on the mill')
+    if ((await tabs()).join('|') !== 'Brannoc, Ilsa, Vela · Tidewatch Inn (H1)|*The Old Mill (H4)') fail('The tab with no PCs is not focused, or names: ' + (await tabs()).join('|'))
+    await until(() => document.querySelector('.play-place .sb-name')?.textContent === 'The Old Mill (H4)' && document.querySelector('.play-notes-body')?.dataset.notes === 'event:mill', 'the mill tab focused, the event in its Notes')
+    if (await js(() => document.querySelectorAll('.play-tab-close').length) !== 1 || !(await js(() => !!document.querySelector('.play-tab-free .play-tab[aria-selected="true"]')))) fail('Not only the tab with no PCs has a ×')
+    await list('cast')
+    if (await js(() => document.querySelectorAll('.play-cast-pc').length)) fail('Cast lists PCs in a tab with none')
+    await screenshot('out/dashboard-no-pc-tab.png')
+    const millTab = await focusedTabId()
+    await press('1', { ctrlKey: true })
+    await until(() => document.querySelector('.play-place .sb-name')?.textContent === 'Tidewatch Inn (H1)', 'the inn tab again')
+    if (await notesShow() !== innNotes) fail('Opening an event elsewhere changed the PCs\' tab\'s Notes: ' + innNotes + ' → ' + await notesShow())
+    // Opening it again focuses that tab; no other opens. It is saved with the adventure.
+    await mouse('.play-event[data-row="mill"]', 'dblclick')
+    await until(id => document.querySelector('.play-tab[aria-selected="true"]')?.dataset.tab === id, 'the mill tab focused again', millTab)
+    if ((await tabIds()).length !== 2) fail('Opening the event again opened another tab: ' + (await tabs()).join('|'))
+    await until(async id => (await window.api.adventure.list())[0].play.tabs.some(t => t.id === id && t.noPcs && t.placeId === 'oldmill' && !t.pcs.length), 'the tab with no PCs saved', millTab)
+    // × closes it: one tab, no tab bar, gone from the adventure.
+    await js(() => document.querySelector('.play-tab-close').click())
+    await until(() => !document.querySelector('.play-tabs') && document.querySelector('.play-solo')?.textContent.includes('Tidewatch Inn'), 'the mill tab closed')
+    await until(async () => (await window.api.adventure.list())[0].play.tabs.length === 1, 'the closed tab gone from the adventure')
+
+    // ── The quick search's place elsewhere opens a tab with no PCs on it; the party moving there merges the two ──
+    if (!(await search('docks', 'play-place-docks')).includes('New tab')) fail('The docks in the search do not say they open a new tab')
+    await until(() => (document.querySelector('.play-tab[aria-selected="true"] .play-tab-name')?.textContent === 'The Docks (H2)') && document.querySelector('.play-notes-body')?.dataset.notes === '', 'a tab on the docks, focused, nothing open (no event there)')
+    const partyTab = (await tabIds())[0]
+    // Something open in its Notes: it shows in the merged tab.
+    await list('nearby')
+    await mouse('.play-nearby-row[data-row="inn"]', 'dblclick')
+    await until(() => document.querySelector('.play-notes-body')?.dataset.notes === 'place:inn', 'the inn in the docks tab\'s Notes')
+    await press('1', { ctrlKey: true })
+    await until(() => document.querySelector('.play-place .sb-name')?.textContent === 'Tidewatch Inn (H1)', 'the inn tab before the move')
+    await click('.play-nearby-row[data-row="docks"] .play-move')
+    await until(() => !document.querySelector('.play-tabs') && document.querySelector('.play-solo')?.textContent.includes('The Docks (H2)'), 'one tab at the docks')
+    if (!(await js(() => document.querySelector('.play-solo .play-tab-name').textContent)).startsWith('Brannoc, Ilsa, Vela')) fail('The merged tab does not name the party')
+    await until(async id => { const ts = (await window.api.adventure.list())[0].play.tabs; return ts.length === 1 && ts[0].id === id && !ts[0].noPcs }, 'merged, the PCs\' tab id kept', partyTab)
+    if (await notesShow() !== 'place:inn') fail('The merged tab\'s Notes do not show what the docks tab had open: ' + await notesShow())
+    await screenshot('out/dashboard-merged.png')
+
+    // ── PCs moving to a tab with no PCs join it (its id kept); arriving where one event is open opens it, with two nothing ──
+    await search('Old Mill', 'play-place-oldmill')
+    // Opened on a place where one event happens, not done: it opens in its Notes.
+    await until(() => document.querySelector('.play-tab[aria-selected="true"] .play-tab-name')?.textContent === 'The Old Mill (H4)' && document.querySelector('.play-notes-body')?.dataset.notes === 'event:mill', 'the mill tab, its one event open')
+    const millTab2 = await focusedTabId()
+    await keyOn('.play-notes .play-panel-body', 'Escape')
+    await until(() => document.querySelector('.play-notes-body')?.dataset.notes === '', 'the mill tab\'s Notes empty')
+    await press('1', { ctrlKey: true })
+    await until(() => document.querySelector('.play-place .sb-name')?.textContent === 'The Docks (H2)', 'the party tab at the docks')
+    await list('nearby')
+    await movePc('oldmill', 'Vela')
+    await until(() => document.querySelectorAll('.play-tab').length === 2 && document.querySelector('.play-tab[aria-selected="true"] .play-tab-name')?.textContent === 'Vela · The Old Mill (H4)', 'Vela joining the mill tab, focused')
+    if ((await tabIds())[1] !== millTab2) fail('Joining changed the tab\'s id')
+    if (await js(() => document.querySelectorAll('.play-tab-close').length)) fail('A tab with PCs has a ×')
+    await until(() => document.querySelector('.play-notes-body')?.dataset.notes === 'event:mill', 'arriving at the mill opening its one open event')
+    // Two events not done at the chapel: arriving opens neither, Notes keeps what it had.
+    await js(e => window.api.entity.save('event', e), event('vigil', '8', 'A vigil for the drowned', { partId: await js(() => window.api.entity.list('part').then(ps => ps[0].id)), where: ['chapel'] }))
+    await list('nearby')
+    await click('.play-nearby-row[data-row="chapel"] .play-move')
+    await until(() => document.querySelector('.play-tab[aria-selected="true"] .play-tab-name')?.textContent === 'Vela · Old Chapel (H3)', 'Vela at the chapel')
+    await sleep(600)
+    if (await notesShow() !== 'event:mill') fail('Arriving where two events are open changed Notes: ' + await notesShow())
+
     const confirms = await js(() => window.__confirms)
     if (confirms.length) fail('Unexpected confirms: ' + confirms.join(' | '))
-    console.log('DASHBOARD_SMOKE_OK: pinned notes shared by the tabs (the pin, the Pinned menu with recently viewed, Delete unpinning, Alt+1-9), two notes popped out into windows staying on them while Notes shows a third, surviving another page (out/dashboard-pins.png, out/dashboard-note-window.png), the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, two sides facing each other, Stage left / right, a drag across the middle, six fanning out, entering already facing their way, turning to leave, a hidden name plate then revealed, a drag reordering, clicks on its portraits (speak, Shift+click off, double click opening in Notes, a drag never a click), combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc; each note shown as Notes itself, one title bar with the Notes icons first: out/dashboard-notes-event.png, out/dashboard-notes-pc.png, out/dashboard-notes-creature.png), Done and reveal undone by Ctrl+Z, Cast rows opening in Notes (no icons on them, why at the right, Mentioned only from the event open in Notes or a pulled event, a long name whole; an added NPC removed by its menu and by Del; the reveal from a stage portrait\'s menu: out/dashboard-portrait-menu.png, out/dashboard-cast-long-name.png), a pulled event from the quick search, a place opened for reference, Home for viewing (no editing controls in Notes for an event, an NPC, a place, a creature or a PC; one arrow each opening its page; a long event name keeping the Notes title bar one line: out/dashboard-notes-long-name-1366.png, out/dashboard-notes-long-name-1920.png; double click still editing the place\'s notes), no scrolling at 1366×768 and 1920×1080, the lists panel as tabs ([ and ], p, a condition added from Party) popped out whole, Place and Notes stacked or side by side, the Dead toggle on Home, the Map window for viewing; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
+    console.log('DASHBOARD_SMOKE_OK: tabs with no PCs (an event set elsewhere opening a focused tab on its place, the PCs\' tab untouched, opened again focusing it, × closing it, the search\'s place elsewhere opening one, the party moving there merging into its tab, a PC joining one, out/dashboard-no-pc-tab.png, out/dashboard-merged.png), arriving opening the one open event there (none with two), pinned notes shared by the tabs (the pin, the Pinned menu with recently viewed, Delete unpinning, Alt+1-9), two notes popped out into windows staying on them while Notes shows a third, surviving another page (out/dashboard-pins.png, out/dashboard-note-window.png), the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, two sides facing each other, Stage left / right, a drag across the middle, six fanning out, entering already facing their way, turning to leave, a hidden name plate then revealed, a drag reordering, clicks on its portraits (speak, Shift+click off, double click opening in Notes, a drag never a click), combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc; each note shown as Notes itself, one title bar with the Notes icons first: out/dashboard-notes-event.png, out/dashboard-notes-pc.png, out/dashboard-notes-creature.png), Done and reveal undone by Ctrl+Z, Cast rows opening in Notes (no icons on them, why at the right, Mentioned only from the event open in Notes or a pulled event, a long name whole; an added NPC removed by its menu and by Del; the reveal from a stage portrait\'s menu: out/dashboard-portrait-menu.png, out/dashboard-cast-long-name.png), a pulled event from the quick search, a place opened for reference, Home for viewing (no editing controls in Notes for an event, an NPC, a place, a creature or a PC; one arrow each opening its page; a long event name keeping the Notes title bar one line: out/dashboard-notes-long-name-1366.png, out/dashboard-notes-long-name-1920.png; double click still editing the place\'s notes), no scrolling at 1366×768 and 1920×1080, the lists panel as tabs ([ and ], p, a condition added from Party) popped out whole, Place and Notes stacked or side by side, the Dead toggle on Home, the Map window for viewing; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
     clearTimeout(timeout)
     finish(0)
   } catch (e) {

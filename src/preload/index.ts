@@ -75,7 +75,7 @@ const api = {
   // Combat commands
   combat: {
     /** `from`: a dashboard tab, whose group alone joins and whose place's banner is the fight's background. */
-    init: (encounterId?: string, from?: { pcIds: string[]; placeId: string }) => ipcRenderer.invoke(CMD.COMBAT_INIT, encounterId, from),
+    init: (encounterId?: string, from?: { pcIds?: string[]; placeId: string }) => ipcRenderer.invoke(CMD.COMBAT_INIT, encounterId, from),
     start: () => ipcRenderer.invoke(CMD.COMBAT_START),
     setInitiative: (combatantId: string, initiative: number) =>
       ipcRenderer.invoke(CMD.COMBAT_SET_INITIATIVE, combatantId, initiative),

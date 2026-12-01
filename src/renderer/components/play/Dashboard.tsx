@@ -83,14 +83,22 @@ export function Dashboard() {
   return (
     <div className="play-dashboard">
       <div className="play-toolbar">
-        {tabs.length > 1
-          ? <div className="play-tabs" role="tablist" aria-label="Groups of PCs">
-              {tabs.map((t, i) => (
-                <button key={t.id} role="tab" className="play-tab" data-tab={t.id} aria-selected={t.id === tab.id}
-                  title={`${tabName(t, pcs, locations)} (Ctrl+${i + 1}; Ctrl+Tab next)`} onClick={() => play().focus(t.id)}>
-                  {chips(t.pcs)}<span className="play-tab-name">{tabName(t, pcs, locations)}</span>
-                </button>
-              ))}
+        {tabs.length > 1 || tabs.some(t => t.noPcs)
+          ? <div className="play-tabs" role="tablist" aria-label="Tabs: groups of PCs, and places opened with none">
+              {tabs.map((t, i) => {
+                const name = tabName(t, pcs, locations)
+                const tip = `${name}${t.noPcs ? ' (no PCs here)' : ''} (Ctrl+${i + 1}; Ctrl+Tab next)`
+                return (
+                  <span key={t.id} className={`play-tab-slot${t.noPcs ? ' play-tab-free' : ''}`}>
+                    <button role="tab" className="play-tab" data-tab={t.id} aria-selected={t.id === tab.id}
+                      title={tip} onClick={() => play().focus(t.id)}>
+                      {chips(t.pcs)}<span className="play-tab-name">{name}</span>
+                    </button>
+                    {t.noPcs && <button className="play-tab-close" aria-label={`Close ${name}`} title="Close this tab (it has no PCs)"
+                      onClick={() => play().closeTab(t.id)}><Icon name="x" /></button>}
+                  </span>
+                )
+              })}
             </div>
           : <span className="play-solo" title={tab.pcs.length ? 'The party is together: one tab' : 'No active PCs: the adventure\'s top level'}>
               {chips(tab.pcs)}<span className="play-tab-name">{tabName(tab, pcs, locations)}</span>
