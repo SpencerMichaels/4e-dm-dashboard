@@ -504,10 +504,10 @@ app.whenReady().then(async () => {
     await untilStage(moved6, 'the stage back after the fight')
     await nav('Home')
     await until(() => !!document.querySelector('.play-cast'), 'Home again')
-    // x clears it (Clear stage is the button); Ctrl+Z puts it back; Clear stage clears it.
+    // x clears it (Clear stage is the title bar's icon); Ctrl+Z puts it back; Clear stage clears it.
     await press('x')
     await untilStage('', 'x clearing the stage')
-    await until(() => document.querySelector('.play-clear-stage')?.disabled === true && document.querySelector('.play-stage-foot').textContent.includes('Nobody on stage'), 'Clear stage disabled')
+    await until(() => document.querySelector('.play-clear-stage')?.disabled === true && !document.querySelector('.play-stage-foot'), 'Clear stage disabled (an icon in the title bar, no footer)')
     await press('z', { ctrlKey: true })
     await untilStage(moved6, 'Ctrl+Z after x')
     await js(() => document.querySelector('.play-clear-stage').click())

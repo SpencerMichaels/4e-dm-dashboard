@@ -765,7 +765,7 @@ function PcBlock({ id }: { id: string }) {
  * What players see for the focused tab (@common/play-player: each tab keeps its own, and the Player window shows the
  * focused one's), as a live thumbnail of the Player window: taken every second or so while the panel shows, and soon
  * after what it shows changes. Over it the stage's inserts, where they stand (`stageLayout`), each with its slot number:
- * drag one to reorder. Under it how many are on stage and Clear stage (x). At the right, what the tab shows (a place,
+ * drag one to reorder. Clear stage (x) is an icon in the title bar. At the right, what the tab shows (a place,
  * a map), in words.
  */
 export function PlayerPanel({ tab }: { tab: PlayTabRecord }) {
@@ -795,20 +795,16 @@ export function PlayerPanel({ tab }: { tab: PlayTabRecord }) {
   const wide = aspect >= 16 / 9
   return (
     <Panel id="player" right={<span className="play-player-what" title={whatTitle}>{what}</span>}
-      actions={<button className="sb-icon-btn play-player-show" aria-label="Show the Player window" title="Show the Player window (it opens if closed)"
-        onClick={() => void window.api.playerWindow.show()}><Icon name="monitor" /></button>}>
-      <div className="play-thumb" title="What players see now">
+      actions={<><button className="sb-icon-btn play-player-show" aria-label="Show the Player window" title="Show the Player window (it opens if closed)"
+        onClick={() => void window.api.playerWindow.show()}><Icon name="monitor" /></button>
+      <button className="sb-icon-btn play-clear-stage" disabled={!stage.length} aria-label="Clear stage" title="Clear stage (x)"
+        onClick={() => void window.api.play.player({ kind: 'clear-stage' }, tab.id)}><Icon name="user-x" /></button></>}>
+      <div className="play-thumb" title="What players see now. Shift+click someone in Cast to put them on stage. A portrait: click speaks, Shift+click takes off, double click opens, drag reorders (1-9 speak, Shift+1-9 off)">
         <div className="play-thumb-frame" style={{ aspectRatio: String(aspect), ...(wide ? { width: '100%' } : { height: '100%' }) }}>
           {shot ? <img src={shot} alt="The Player window" onLoad={e => { const i = e.currentTarget; if (i.naturalWidth && i.naturalHeight) setAspect(i.naturalWidth / i.naturalHeight) }} />
             : <span className="play-thumb-none">{shot === null ? 'Closed' : ''}</span>}
           <StagePreview tabId={tab.id} stage={stage} sides={player?.sides} speaking={player?.speaking} />
         </div>
-      </div>
-      <div className="play-stage-foot">
-        <span className="play-muted" title="Shift+click someone in Cast to put them on stage. A portrait: click speaks, Shift+click takes off, double click opens, drag reorders (1-9 speak, Shift+1-9 off)">
-          {stage.length ? `${stage.length} on stage` : 'Nobody on stage'}</span>
-        <button className="btn btn-sm play-clear-stage" disabled={!stage.length} title="Clear stage (x)"
-          onClick={() => void window.api.play.player({ kind: 'clear-stage' }, tab.id)}>Clear stage</button>
       </div>
     </Panel>
   )
