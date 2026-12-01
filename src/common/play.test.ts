@@ -139,8 +139,11 @@ describe('tabs with no PCs', () => {
 describe('events elsewhere and arriving', () => {
   const ev = (id: string, where?: string[], done?: boolean) => ({ id, where, done })
 
-  it('an event set elsewhere takes the DM to its first place; here, inside or nowhere: none', () => {
-    expect(eventElsewhere(ev('x', ['docks', 'inn']), 'inn', locations, 'town')).toBe('docks')
+  it('an event set at one place elsewhere takes the DM there; here, inside, nowhere or several places: none', () => {
+    expect(eventElsewhere(ev('x', ['docks']), 'inn', locations, 'town')).toBe('docks')
+    // Several Where places, wherever they are: it opens in this tab.
+    expect(eventElsewhere(ev('x', ['docks', 'inn']), 'inn', locations, 'town')).toBeUndefined()
+    expect(eventElsewhere(ev('x', ['docks', 'chapel']), 'inn', locations, 'town')).toBeUndefined()
     expect(eventElsewhere(ev('x', ['inn']), 'inn', locations, 'town')).toBeUndefined()
     expect(eventElsewhere(ev('x', ['hall']), 'inn', locations, 'town')).toBeUndefined()
     expect(eventElsewhere(ev('x', ['inn']), 'hall', locations, 'town')).toBe('inn')
@@ -219,6 +222,35 @@ describe('tabEvents', () => {
       ['fight', 'nearby', 'cellar', 'inside'],
       ['dock', 'nearby', 'docks', 'connection'],
     ])
+  })
+})
+
+describe('tabEvents: Around', () => {
+  const ev = (id: string, where: string[] | undefined, number: string) => ({ id, where, number, name: id, notes: '', partId: 'p1' })
+  const parts = [{ id: 'p1', order: 0 }]
+  // The town (root) holds the manor, which holds its west wing, which holds the study.
+  const nested = [...locations, loc('manor', 'town', { key: '5' }), loc('wing', 'manor', { key: '1' }), loc('study', 'wing', { key: '1' })]
+  it('lists the events of places holding this one (nearest first), not the top level, after Here and Pulled in, before Next', () => {
+    const events = [
+      ev('haunt', ['manor'], '1'), ev('draft', ['wing'], '2'), ev('town', ['town'], '3'), ev('read', ['study'], '4'),
+      ev('pulled', ['manor'], '5'), ev('after', undefined, '6'), ev('both', ['wing', 'study'], '7'),
+    ]
+    const rows = tabEvents(events, {
+      locations: nested, placeId: 'study', rootId: 'town', pulled: ['pulled'], links: [{ a: 'read', b: 'after' }, { a: 'read', b: 'haunt' }], parts,
+    })
+    expect(rows.map(r => [r.event.id, r.band, r.at])).toEqual([
+      ['read', 'here', undefined],
+      ['both', 'here', undefined],
+      ['pulled', 'pulled', undefined],
+      // Two levels up too; Around wins over Next.
+      ['haunt', 'around', 'manor'],
+      ['draft', 'around', 'wing'],
+      ['after', 'next', undefined],
+    ])
+  })
+  it('a place at the top level has no Around', () => {
+    const rows = tabEvents([ev('town', ['town'], '1')], { locations: nested, placeId: 'manor', rootId: 'town', parts })
+    expect(rows).toEqual([])
   })
 })
 

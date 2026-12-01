@@ -220,13 +220,16 @@ export function deriveTabs(groups: readonly { placeId: string; pcs: string[] }[]
 }
 
 /**
- * The place an event takes the DM to from a tab, when it happens elsewhere: the first place its `where` names (the
- * DM's order), unless that is the tab's place or a place inside it (the top level, `rootId`, holds every place). None
- * without a `where`. Opening such an event opens a tab with no PCs there (or focuses the tab already there).
+ * The place an event takes the DM to from a tab, when it happens elsewhere: the one place its `where` names, unless that
+ * is the tab's place or a place inside it (the top level, `rootId`, holds every place). None without a `where` or with
+ * several places in it (2026-12-01: picking the first of them was arbitrary; such an event opens in the tab it is
+ * opened from). Opening such an event opens a tab with no PCs there (or focuses the tab already there).
  */
 export function eventElsewhere(event: Pick<StoryEvent, 'where'>, tabPlaceId: string, locations: readonly Place[], rootId?: string): string | undefined {
-  const at = whereOf(event, locations)[0]
-  if (!at || at === tabPlaceId || tabPlaceId === rootId) return undefined
+  const where = whereOf(event, locations)
+  if (where.length !== 1) return undefined
+  const at = where[0]
+  if (at === tabPlaceId || tabPlaceId === rootId) return undefined
   if (ancestorsOf(locations, at).some(l => l.id === tabPlaceId)) return undefined
   return at
 }
@@ -269,35 +272,42 @@ type EventLike = Pick<StoryEvent, 'id' | 'where' | 'partId' | 'number' | 'name' 
 type PartOrder = { id: string; order: number; arcId?: string }
 
 /**
- * Why an event is in a tab's Events, strongest first: it happens here, it was pulled in, it is next to one of those
- * (or to the event open in Notes) in the story, it happens at a Nearby place.
+ * Why an event is in a tab's Events, strongest first: it happens here, it was pulled in, it happens in a place holding
+ * this one (Around), it is next to one of the first two (or to the event open in Notes) in the story, it happens at a
+ * Nearby place.
  */
-export type EventBand = 'here' | 'pulled' | 'next' | 'nearby'
+export type EventBand = 'here' | 'pulled' | 'around' | 'next' | 'nearby'
 
 export const EVENT_BANDS: { band: EventBand; label: string }[] = [
   { band: 'here', label: 'Here' },
   { band: 'pulled', label: 'Pulled in' },
+  { band: 'around', label: 'Around' },
   { band: 'next', label: 'Next' },
   { band: 'nearby', label: 'Nearby' },
 ]
 
 /**
  * A row of a tab's Events: the event, its band, and for a Nearby one the Nearby place it happens at (`at`, with that
- * place's Nearby kind: a place directly inside reads by its name alone).
+ * place's Nearby kind: a place directly inside reads by its name alone); for an Around one the place holding the tab's
+ * place that it happens in (`at`, no kind).
  */
 export interface TabEvent<E> { event: E; band: EventBand; pulled: boolean; at?: string; atKind?: NearbyKind }
 
 /**
  * What can happen here, only what is near (2026-12-01: the DM found a manor listing the whole plot through its rooms'
  * rooms): Here, the events whose `where` names the tab's place itself; Pulled in, those the quick search pulled into
- * the tab; Next, those a "leads to" link joins to an event here, a pulled one or the one open in Notes (`open`);
- * Nearby, those whose `where` names a place in the tab's Nearby list (`tabNearby`; `at` is the first of them in that
- * list's order). Never the events of places nested deeper. Each event once, in its strongest band; story order (Part,
+ * the tab; Around (2026-12-01), those whose `where` names a place holding the tab's place (its parent, its parent's
+ * parent, ..., never the adventure's top level, `rootId`: an event anywhere in the manor shows in each of its rooms;
+ * `at` is the nearest such place); Next, those a "leads to" link joins to an event here, a pulled one or the one open
+ * in Notes (`open`); Nearby, those whose `where` names a place in the tab's Nearby list (`tabNearby`; `at` is the
+ * first of them in that list's order). Never the events of places nested deeper. Each event once, in its strongest band; story order (Part,
  * then number) within a band.
  */
 export function tabEvents<E extends EventLike>(events: readonly E[], input: {
   locations: readonly Place[]
   placeId: string
+  /** The adventure's top level: never an Around place. */
+  rootId?: string
   pulled?: readonly string[]
   /** The event open in Notes. */
   open?: string
@@ -314,6 +324,13 @@ export function tabEvents<E extends EventLike>(events: readonly E[], input: {
   for (const e of ordered) if (whereOf(e, locations).includes(placeId)) add(e, { band: 'here', pulled: false })
   for (const id of pulled) add(events.find(e => e.id === id), { band: 'pulled', pulled: true })
   const seeds = new Set([...rows.keys(), ...(input.open ? [input.open] : [])])
+  // The places holding this one, nearest first (not the top level).
+  const holders = ancestorsOf(locations, placeId).filter(l => l.id !== input.rootId).map(l => l.id).reverse()
+  if (holders.length) for (const e of ordered) {
+    const where = whereOf(e, locations)
+    const at = holders.find(h => where.includes(h))
+    if (at) add(e, { band: 'around', pulled: false, at })
+  }
   const next = new Set(links.flatMap(l => seeds.has(l.a) ? [l.b] : seeds.has(l.b) ? [l.a] : []))
   for (const e of ordered) if (next.has(e.id)) add(e, { band: 'next', pulled: false })
   for (const e of ordered) {

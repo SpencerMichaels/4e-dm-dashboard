@@ -25,7 +25,7 @@ export function openArrival(tabId: string, placeId: string) {
 
 /**
  * Opens an event from a tab (Events, a link in Notes, Leads to and Comes after, the quick search). One set elsewhere
- * (its first Where place is not the tab's place nor inside it, @common/play `eventElsewhere`) and not pulled into the
+ * (its Where is one place, not the tab's place nor inside it, @common/play `eventElsewhere`; several places: here) and not pulled into the
  * tab opens on its place's tab: the tab already there, else a new tab with no PCs, focused; the tab it came from is left
  * as it was. Otherwise it opens in this tab's Notes. The id of the tab it opened in.
  */

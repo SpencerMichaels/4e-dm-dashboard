@@ -137,6 +137,7 @@ export function useTabFacts(tab: PlayTabRecord | undefined) {
   const parts = useAdventureStore(s => s.parts)
   const arcs = useAdventureStore(s => s.arcs)
   const links = useAdventureStore(s => s.eventLinks)
+  const rootId = useAdventureStore(s => s.adventure?.rootLocationId)
   return useMemo(() => {
     if (!tab) return null
     const place = locations.find(l => l.id === tab.placeId)
@@ -160,9 +161,9 @@ export function useTabFacts(tab: PlayTabRecord | undefined) {
       placeId: tab.placeId, locations, connections, history,
       notes: [{ text: place?.description ?? '' }, ...own.map(e => ({ text: e.notes ?? '', event: e.name || `Event ${e.number}` }))], castNpcs,
     })
-    const rows = tabEvents(events, { locations, placeId: tab.placeId, pulled, open: openId, links, nearby, parts, arcs })
+    const rows = tabEvents(events, { locations, placeId: tab.placeId, rootId, pulled, open: openId, links, nearby, parts, arcs })
     return { place, events: rows, fights, cast, history, nearby, name: tabName(tab, pcs, locations) }
-  }, [tab, locations, events, encounters, npcs, pcs, connections, parts, arcs, links, openId])
+  }, [tab, locations, events, encounters, npcs, pcs, connections, parts, arcs, links, openId, rootId])
 }
 
 
@@ -316,8 +317,8 @@ export const setDone = (ev: StoryEvent, done: boolean) => {
 
 /**
  * What can happen here, in bands (@common/play tabEvents): Here (its Where is this place), Pulled in (marked, × lets
- * one go), Next (a "leads to" link away from one of those or the event open in Notes), Nearby (at a Nearby place,
- * named muted at the right). Each row: number, name (its When), where (Nearby), its encounter's level and difficulty, Done.
+ * one go), Around (in a place holding this one, named muted at the right), Next (a "leads to" link away from one of those or the event open in Notes), Nearby (at a Nearby place,
+ * named muted at the right). Each row: number, name (its When), where (Around, Nearby), its encounter's level and difficulty, Done.
  */
 export function EventsPanel({ tab }: { tab: PlayTabRecord }) {
   const facts = useTabFacts(tab)
@@ -332,13 +333,13 @@ export function EventsPanel({ tab }: { tab: PlayTabRecord }) {
   // One set elsewhere opens on its place's tab (play-actions `openEvent`).
   const open = (id: string) => { select(id); openEvent(tab.id, id) }
   const letGo = (id: string) => usePlayStore.getState().patchTab(tab.id, { pulled: (tab.pulled ?? []).filter(x => x !== id) })
-  // The Nearby place a Nearby event happens at: its name and key ("Sitting Room (A8)"), a place directly inside this one its name alone.
+  // The place an Around or Nearby event happens at: its name and key ("Sitting Room (A8)"), a place directly inside this one its name alone.
   const name = (id: string, inside: boolean) => {
     const l = locations.find(x => x.id === id)
     if (!l) return '?'
     return inside ? l.name || 'Unnamed location' : placeLabel(l, locations)
   }
-  const BAND_TIPS: Record<string, string> = { here: 'Happens here', pulled: 'Pulled into this tab', next: 'Next in the story: linked to an event here, pulled in or open in Notes', nearby: 'Happens at a nearby place' }
+  const BAND_TIPS: Record<string, string> = { here: 'Happens here', pulled: 'Pulled into this tab', around: 'Happens in a place holding this one', next: 'Next in the story: linked to an event here, pulled in or open in Notes', nearby: 'Happens at a nearby place' }
   return (
     <Panel id="events" right={<span title="j / k move, Enter opens">{ids.length}</span>} bodyRef={box} onKeyDown={listKeys(ids, view.event, select, open)}>
       {!ids.length && <div className="play-empty" title="Events are listed when they happen here or at a nearby place, or follow one of those in the story; the quick search (/) pulls one in">Nothing here</div>}
@@ -357,7 +358,7 @@ export function EventsPanel({ tab }: { tab: PlayTabRecord }) {
         <div className="striped-rows">
         {facts.events.filter(r => r.band === b.band).map(({ event: e, at, atKind, pulled, band }) => (
           <div key={e.id} role="listitem" data-row={e.id} className={`sb-list-row play-row play-event${e.done ? ' done' : ''}`} aria-selected={view.event === e.id}
-            title={[eventLabel(e), BAND_TIPS[band], at && `at ${name(at, atKind === 'inside')}`, e.when && `When: ${e.when}`].filter(Boolean).join(' · ')}
+            title={[eventLabel(e), BAND_TIPS[band], at && `${band === 'around' ? 'in' : 'at'} ${name(at, atKind === 'inside')}`, e.when && `When: ${e.when}`].filter(Boolean).join(' · ')}
             onClick={() => select(e.id)} onDoubleClick={() => open(e.id)}>
             <span className="play-event-number">{e.number}</span>
             <span className="play-event-name">
