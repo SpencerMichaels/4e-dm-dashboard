@@ -66,14 +66,20 @@
 .play-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
 
 /* The name takes what it needs; a Nearby event's place fills the rest at the right, muted, and gives way first. */
-.play-event { grid-template-columns: 26px minmax(0, max-content) minmax(0, 1fr) auto 20px 22px; }
+.stat-block-4e .play-event, .stat-block-4e .play-event-columns { grid-template-columns: 26px minmax(0, max-content) minmax(0, 1fr) 28px 20px 22px; }
+/* Its header row names the columns once, kept at the top as the list scrolls. */
+.stat-block-4e .play-event-columns { position: sticky; top: 0; z-index: 1; background: var(--surface); }
+.play-event-columns > .play-event-number { color: inherit; font-weight: inherit; }
+.play-encounter-head { text-align: right; }
+.play-event-columns > .play-cell { display: inline-flex; align-items: center; justify-content: center; }
 .play-event-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .play-event-at { color: var(--muted); font-size: 11px; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-left: 6px; }
 .play-event-number { color: var(--danger); font-weight: 700; text-align: right; }
 .play-event.done .play-event-name { color: var(--muted); }
 .play-pulled { color: var(--muted); margin-right: 4px; vertical-align: -0.125em; }
 .play-when { font-style: italic; }
-.play-encounter { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); font-size: 11px; }
+.play-encounter { display: inline-flex; align-items: center; justify-content: flex-end; gap: 4px; color: var(--muted); font-size: 11px; }
+.play-encounter-level { min-width: 2ch; text-align: right; font-variant-numeric: tabular-nums; }
 .play-done { margin: 0; cursor: pointer; }
 
 .play-nearby-row { grid-template-columns: 16px minmax(0, 1fr) auto 18px 22px; }

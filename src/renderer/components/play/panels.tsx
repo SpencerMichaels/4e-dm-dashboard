@@ -291,6 +291,15 @@ export function EventsPanel({ tab }: { tab: PlayTabRecord }) {
   return (
     <Panel id="events" right={<span title="j / k move, Enter opens">{ids.length}</span>} bodyRef={box} onKeyDown={listKeys(ids, view.event, select, open)}>
       {!ids.length && <div className="play-empty" title="Events are listed when they happen here or at a nearby place, or follow one of those in the story; the quick search (/) pulls one in">Nothing here</div>}
+      {/* The columns named once (labels stay out of the cells): Lvl is its encounter's level and difficulty. */}
+      {ids.length > 0 && <div className="sb-columns play-event-columns">
+        <span className="play-event-number" title="Its number in its Part">#</span>
+        <span title="The event (its When after it)">Event</span>
+        <span />
+        <span className="play-encounter-head" title="Its encounter's level and difficulty (a skill challenge: the mountain)">Lvl</span>
+        <span className="play-cell" title="Done"><Icon name="check" label="Done" /></span>
+        <span />
+      </div>}
       <div className="play-rows" role="list">
         {bands.map(b => <div key={b.band} className={`play-event-band play-event-band-${b.band}`}>
         <Band>{b.label}</Band>
@@ -322,7 +331,10 @@ export function EventsPanel({ tab }: { tab: PlayTabRecord }) {
   )
 }
 
-/** An event's encounter at a glance: a dot in its difficulty's color and its level. */
+/**
+ * An event's encounter at a glance, in the Lvl column (its header names it: no label in the cell): its level and a dot
+ * in its difficulty's color; a skill challenge standing alone its level and a mountain icon (the sidebar's climber).
+ */
 function EventEncounter({ eventId }: { eventId: string }) {
   const xp = useEncounterXp()
   const party = useParty()
@@ -330,8 +342,8 @@ function EventEncounter({ eventId }: { eventId: string }) {
   if (!f) return <span />
   return (
     <span className="play-encounter" title={`${f.alone ? 'Skill challenge' : 'Encounter'}${f.level != null ? `: level ${f.level}` : ''}${f.difficulty ? `, ${f.difficulty.label}` : ''}${f.encounter.done ? ' (done)' : ''}`}>
-      {f.difficulty && <span className="play-dot" style={{ background: f.difficulty.color }} />}
-      {f.alone ? 'SC' : f.level != null ? `L${f.level}` : ''}
+      {f.alone ? <Icon name="mountain" label="Skill challenge" /> : f.difficulty && <span className="play-dot" style={{ background: f.difficulty.color }} />}
+      <span className="play-encounter-level">{f.level ?? ''}</span>
     </span>
   )
 }

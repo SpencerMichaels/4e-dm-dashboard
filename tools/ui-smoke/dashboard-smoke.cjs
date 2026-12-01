@@ -180,6 +180,11 @@ app.whenReady().then(async () => {
     const eventBands = () => js(() => [...document.querySelectorAll('.play-events .play-event-band')].map(b => b.querySelector('.play-band').textContent + ':' + [...b.querySelectorAll('.play-event')].map(r => r.dataset.row + (r.querySelector('.play-event-at').textContent ? '@' + r.querySelector('.play-event-at').textContent : '')).join(',')).join('|'))
     if (await eventBands() !== 'Here:meet|Next:after|Nearby:rats@Cellar,bell@Old Chapel (H3)') fail('The events near the inn: ' + await eventBands())
     if ((await eventRows()).join('|') !== 'A stranger by the fire|Following the stranger|Rats in the cellar · at night|The bell tolls') fail('The event rows: ' + (await eventRows()).join('|'))
+    // The columns named once in a header row (labels stay out of the cells): the Lvl cell is the bare level and the difficulty dot.
+    if (await js(() => [...document.querySelectorAll('.play-events .play-event-columns > span')].map(s => s.textContent).join('|')) !== '#|Event||Lvl||') fail('The Events header row: ' + await js(() => document.querySelector('.play-event-columns')?.textContent))
+    await until(() => /^\d+$/.test(document.querySelector('.play-event[data-row="rats"] .play-encounter')?.textContent ?? ''), 'the rats\' encounter level')
+    const ratsLevel = await js(() => { const c = document.querySelector('.play-event[data-row="rats"] .play-encounter'); return { text: c?.textContent, dot: !!c?.querySelector('.play-dot'), x: Math.round(c?.getBoundingClientRect().right ?? 0), head: Math.round(document.querySelector('.play-encounter-head').getBoundingClientRect().right) } })
+    if (!/^\d+$/.test(ratsLevel.text) || !ratsLevel.dot || Math.abs(ratsLevel.x - ratsLevel.head) > 2) fail('The rats\' Lvl cell is not a bare level with its dot under the header: ' + JSON.stringify(ratsLevel))
     // Cast: the NPCs usually here, then the PCs; those the event open in Notes names join it (not every listed event's, nor
     // the place's notes'); why at the right, muted (its strongest reason only); the known-as name after the real one.
     const castRows = () => js(() => [...document.querySelectorAll('.play-cast-row .play-cast-name')].map(n => n.textContent.trim()))
