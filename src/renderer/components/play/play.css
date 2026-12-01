@@ -65,8 +65,9 @@
 .play-icon-btn[aria-pressed="true"] { background: color-mix(in srgb, currentColor 28%, transparent); border-color: currentColor; color: var(--text); }
 .play-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
 
-/* The name takes what it needs; a Nearby event's place fills the rest at the right, muted, and gives way first. */
-.stat-block-4e .play-event, .stat-block-4e .play-event-columns { grid-template-columns: 26px minmax(0, max-content) minmax(0, 1fr) 28px 20px 22px; }
+/* A Nearby event's place, muted at the right, takes what it needs up to 40% of the row and the name gives way first
+   (a max-content name track left the place a letter, "C…"); the fixed columns after it stay under the header's. */
+.stat-block-4e .play-event, .stat-block-4e .play-event-columns { grid-template-columns: 26px minmax(0, 1fr) fit-content(40%) 28px 20px 22px; }
 /* Its header row names the columns once, kept at the top as the list scrolls. */
 .stat-block-4e .play-event-columns { position: sticky; top: 0; z-index: 1; background: var(--surface); }
 .play-event-columns > .play-event-number { color: inherit; font-weight: inherit; }

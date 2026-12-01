@@ -850,8 +850,10 @@ export function PlayerPanel({ tab }: { tab: PlayTabRecord }) {
     const take = () => void window.api.playerWindow.thumbnail().then(s => { if (live) setShot(s) }).catch(() => {})
     take()
     const t = window.setInterval(take, 1200)
-    // A new scene: a fresh picture once it has drawn (and an insert has slid in).
-    const off = window.api.on.sceneState(() => { window.setTimeout(take, 250); window.setTimeout(take, 700) })
+    // A new scene: a fresh picture as soon as it has drawn (a frame or few: the caption has already changed, and an
+    // old picture under it read as the Player window still showing the last tab's banner), again once an image has
+    // loaded and an insert has slid in.
+    const off = window.api.on.sceneState(() => { for (const ms of [60, 250, 700]) window.setTimeout(take, ms) })
     return () => { live = false; window.clearInterval(t); off() }
   }, [])
   const place = (id: string | undefined) => { const l = id ? locations.find(x => x.id === id) : undefined; return l ? placeLabel(l, locations) : undefined }

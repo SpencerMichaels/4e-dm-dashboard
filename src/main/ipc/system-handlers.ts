@@ -21,6 +21,8 @@ let focus: { adventureId: string; tabId: string | null } | null = null
 const focusedTabId = () => focus && focus.adventureId === store.getActiveAdventureId() ? focus.tabId : null
 /** The fight's scene while a combat runs (the initiative display over its background); the tab's comes back after. */
 let combatScene: SceneState | null = null
+/** The last scene of a tab shown (not the fight's): kept while the focused tab is not saved yet. */
+let storyShown: SceneState = { mode: 'story' }
 /** What was shown before the adventure had any tab saved (the dashboard saves them as soon as it derives them). */
 let loosePlayer: TabPlayer | undefined
 
@@ -95,12 +97,18 @@ export async function playerAction(action: PlayerAction, tabId?: string): Promis
   await refreshScene()
 }
 
-/** The focused tab's scene, built from the adventure now. */
+/**
+ * The focused tab's scene, built from the adventure now. A focused tab not saved yet (a tab just opened: the DM window
+ * sends its focus while its save is still being written) keeps what is shown, its save refreshing it; it never falls
+ * back to the first tab meanwhile, which flashed that tab's banner on the Player window.
+ */
 async function storyScene(): Promise<SceneState> {
   const adventure = await store.getActiveAdventure()
   if (!adventure) return { mode: 'story' }
   const tabs = adventure.play?.tabs
-  const tab = tabs?.length ? focusedTab(tabs, focusedTabId()) : undefined
+  const focusedId = focusedTabId()
+  if (tabs?.length && focusedId && !tabs.some(t => t.id === focusedId)) return storyShown
+  const tab = tabs?.length ? focusedTab(tabs, focusedId) : undefined
   const player = tabs?.length ? tab?.player : loosePlayer
   if (!player) return { mode: 'story' }
   const [locations, pcs, npcs] = await Promise.all([
@@ -143,6 +151,7 @@ let refreshing: Promise<void> = Promise.resolve()
 export function refreshScene(): Promise<void> {
   refreshing = refreshing.then(async () => {
     const next = combatScene ?? await storyScene()
+    if (!combatScene) storyShown = next
     if (JSON.stringify(next) === JSON.stringify(currentScene)) return
     currentScene = next
     broadcastToAll(SYNC.SCENE_STATE, currentScene)
@@ -166,6 +175,7 @@ export function leaveCombatScene(): Promise<void> {
 /** Another adventure opened: its tabs (the DM window says which is focused). */
 export function adventureOpened(): Promise<void> {
   loosePlayer = undefined
+  storyShown = { mode: 'story' }
   return refreshScene()
 }
 

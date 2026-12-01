@@ -180,6 +180,13 @@ app.whenReady().then(async () => {
     const eventBands = () => js(() => [...document.querySelectorAll('.play-events .play-event-band')].map(b => b.querySelector('.play-band').textContent + ':' + [...b.querySelectorAll('.play-event')].map(r => r.dataset.row + (r.querySelector('.play-event-at').textContent ? '@' + r.querySelector('.play-event-at').textContent : '')).join(',')).join('|'))
     if (await eventBands() !== 'Here:meet|Next:after|Nearby:rats@Cellar,bell@Old Chapel (H3)') fail('The events near the inn: ' + await eventBands())
     if ((await eventRows()).join('|') !== 'A stranger by the fire|Following the stranger|Rats in the cellar · at night|The bell tolls') fail('The event rows: ' + (await eventRows()).join('|'))
+    // A Nearby event's place is shown whole beside its name (it once got a letter, "C…"): the name gives way first.
+    const nearbyPlacesWhole = async layout => {
+      await list('events')
+      const cut = await js(() => [...document.querySelectorAll('.play-event-band-nearby .play-event')].map(r => { const at = r.querySelector('.play-event-at'); return { id: r.dataset.row, text: at.textContent, whole: !!at.textContent && at.scrollWidth <= at.clientWidth + 1 } }))
+      if (!cut.length || cut.some(c => !c.whole)) fail(`A Nearby event's place is cut at 1366×768 (${layout}): ` + JSON.stringify(cut))
+    }
+    await nearbyPlacesWhole('stacked')
     // The columns named once in a header row (labels stay out of the cells): the Lvl cell is the bare level and the difficulty dot.
     if (await js(() => [...document.querySelectorAll('.play-events .play-event-columns > span')].map(s => s.textContent).join('|')) !== '#|Event||Lvl||') fail('The Events header row: ' + await js(() => document.querySelector('.play-event-columns')?.textContent))
     await until(() => /^\d+$/.test(document.querySelector('.play-event[data-row="rats"] .play-encounter')?.textContent ?? ''), 'the rats\' encounter level')
@@ -715,6 +722,7 @@ app.whenReady().then(async () => {
     await sleep(300)
     if (await layout() !== 'side by side') fail('Place and Notes are not side by side at 1366×768 without the sidebar: ' + await layout())
     if (await noScroll()) fail('The dashboard scrolls at 1366×768 without the sidebar: ' + await noScroll())
+    await nearbyPlacesWhole('side by side')
     await screenshot('out/dashboard-1366-no-sidebar.png')
     await theme('dark')
     await sleep(300)
@@ -925,6 +933,28 @@ app.whenReady().then(async () => {
     if (await js(() => document.querySelectorAll('.play-tab-close').length) !== 1 || !(await js(() => !!document.querySelector('.play-tab-free .play-tab[aria-selected="true"]')))) fail('Not only the tab with no PCs has a ×')
     await list('cast')
     if (await js(() => document.querySelectorAll('.play-cast-pc').length)) fail('Cast lists PCs in a tab with none')
+    // It shows players nothing, and the Player window follows the focused tab: no banner left from the inn's tab (the
+    // hidden window's own page), and the panel's thumbnail is the blank window too, one colour all over.
+    if (await js(() => document.querySelector('.play-player .play-player-what')?.textContent) !== 'Nothing shown') fail('The mill tab shows players something: ' + await js(() => document.querySelector('.play-player .play-player-what')?.textContent))
+    {
+      const pw = await playerWindow()
+      const banner = () => pw.webContents.executeJavaScript(`[...document.querySelectorAll('*')].map(e => getComputedStyle(e).backgroundImage).find(b => b.startsWith('url(')) ?? ''`)
+      for (let i = 0; i < 60 && await banner(); i++) await sleep(100)
+      if (await banner()) fail('The Player window still shows a banner for a tab that shows nothing')
+      const blankThumb = () => js(() => new Promise(done => {
+        const img = document.querySelector('.play-player .play-thumb img')
+        if (!img?.complete || !img.naturalWidth) return done(false)
+        const c = document.createElement('canvas'); c.width = 48; c.height = 27
+        const g = c.getContext('2d'); g.drawImage(img, 0, 0, 48, 27)
+        const d = g.getImageData(0, 0, 48, 27).data
+        let lo = [255, 255, 255], hi = [0, 0, 0]
+        for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], d[i + k]); hi[k] = Math.max(hi[k], d[i + k]) }
+        done(hi.every((h, k) => h - lo[k] < 12))
+      }))
+      let blank = false
+      for (let i = 0; i < 60 && !(blank = await blankThumb()); i++) await sleep(100)
+      if (!blank) { await screenshot('out/dashboard-smoke-failure.png'); fail('The Player window panel\'s thumbnail still shows a picture for a tab that shows nothing') }
+    }
     await screenshot('out/dashboard-no-pc-tab.png')
     const millTab = await focusedTabId()
     await press('1', { ctrlKey: true })
