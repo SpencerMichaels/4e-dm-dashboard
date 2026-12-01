@@ -33,6 +33,8 @@ export const CMD = {
   PC_IMPORT: 'pc:import',
   /** Moves PCs to a place together (one broadcast), each leaving its place in its history (@common/play). */
   PC_MOVE: 'pc:move',
+  /** Moves NPCs to a place (or none), each leaving its place in its history; a companion moved away from its PC leaves the party (@common/npcs). */
+  NPC_MOVE: 'npc:move',
 
   // Combat
   COMBAT_INIT: 'combat:init',

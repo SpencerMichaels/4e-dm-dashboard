@@ -39,7 +39,8 @@ import { InPlaceText } from '../shared/InPlaceText'
 import { WarningIcon } from './level-warnings'
 import { ownName, useEncounterHolders } from './encounter-name'
 import type { Npc } from '@common/types'
-import { encounterRowName, npcCreatureRef } from '@common/npcs'
+import { companionsOf, encounterRowName, npcCreatureRef } from '@common/npcs'
+import { companionXp, xpFacing } from '@common/rules/companions'
 import { KnownAsName } from '../shared/known-as'
 import { knownAsTitle } from '@common/known-as'
 import { Menu } from './location-menus'
@@ -238,17 +239,27 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
   }, [encounter.creatures, encounter.challenges, challengeFacts, partyLevel, allTraps, resolveInfo, trapRows])
 
 
-  // Actual encounter level from creatures currently added
-  const actualEL = partyReady && totalXP > 0 ? encounterLevel(totalXP, partySize!) : undefined
+  // Companions going with the active PCs (`Npc.with`) are party members here (DMG2 p. 33, "Companion Characters in
+  // Play"): the budget is the PCs' as if they didn't exist, plus a standard monster of each companion's level (the DM
+  // applies that at any level, not only a level off the party's). So the party itself faces the encounter's XP less
+  // that (`xpFacing`): its level and difficulty are the PCs', and the target and budget carry the companions' XP.
+  const companions = useMemo(() => companionsOf(npcs, playerCharacters.filter(isActivePc).map(p => p.id))
+    .flatMap(n => { const info = resolveInfo({ npcId: n.id, count: 1 }); return info ? [{ npc: n, level: info.level }] : [] }), [npcs, playerCharacters, resolveInfo])
+  const companionLevels = companions.map(c => c.level)
+  const offset = companionXp(companionLevels)
+  const facingXP = xpFacing(totalXP, companionLevels)
+
+  // Actual encounter level from creatures currently added (less the companions' share)
+  const actualEL = partyReady && totalXP > 0 ? encounterLevel(facingXP, partySize!) : undefined
   // Target EL from difficulty selector
   const encLevel = partyLevel != null ? partyLevel + targetDelta : undefined
 
-  const budget = partyReady ? encounterBudget(partySize!, partyLevel!) : undefined
-  const difficulty = partyReady ? encounterDifficulty(totalXP, partySize!, partyLevel!) : undefined
+  const budget = partyReady ? encounterBudget(partySize!, partyLevel!) + offset : undefined
+  const difficulty = partyReady ? encounterDifficulty(facingXP, partySize!, partyLevel!) : undefined
 
   // Target XP based on desired EL
   const targetXP = partyReady && encLevel != null
-    ? partySize! * (XP_BY_LEVEL[Math.max(1, Math.min(30, encLevel))] ?? XP_BY_LEVEL[1])
+    ? partySize! * (XP_BY_LEVEL[Math.max(1, Math.min(30, encLevel))] ?? XP_BY_LEVEL[1]) + offset
     : undefined
 
   // Add creature from unified compendium list
@@ -557,12 +568,17 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
               const sizeOff = currentPartySize > 0 && currentPartySize !== partySize
               const levelOff = currentPartyLevel != null && currentPartyLevel !== partyLevel
               if (!sizeOff && !levelOff) return null
-              const today = totalXP > 0 && currentPartySize > 0 && currentPartyLevel != null ? encounterDifficulty(totalXP, currentPartySize, currentPartyLevel) : undefined
+              const today = totalXP > 0 && currentPartySize > 0 && currentPartyLevel != null ? encounterDifficulty(facingXP, currentPartySize, currentPartyLevel) : undefined
               const size = `${currentPartySize} ${currentPartySize === 1 ? 'PC' : 'PCs'}`
               return <span className="encounter-level-note" title="The active PCs today; budget and difficulty are for what it's planned for">
                 · today {size}{currentPartyLevel != null && !follows ? ` at level ${currentPartyLevel}` : ''}{today ? `: ${today.label}` : ''}
               </span>
             })()}
+            {/* The companions with the party, each adding a standard monster of its level to the budget (DMG2 p. 33). */}
+            {companions.length > 0 && <span className="encounter-companions" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: 0 }}
+              title={`Companions are party members: the budget and difficulty target each add a standard monster of the companion's level (+${offset.toLocaleString()} XP; DMG2 p. 33, Companion Characters in Play)`}>
+              {companions.map(c => `+ ${c.npc.name || 'Unnamed'} (companion, L${c.level})`).join(' ')}
+            </span>}
           </span>
           {(totalXP > 0 || targetXP != null) && (
             <span style={{ whiteSpace: 'nowrap' }}>
@@ -573,7 +589,7 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
 
         {/* Difficulty bar */}
         {partyReady && difficulty ? (
-          <DifficultyBar totalXP={totalXP} partySize={partySize!} partyLevel={partyLevel!}
+          <DifficultyBar totalXP={facingXP} partySize={partySize!} partyLevel={partyLevel!}
             difficulty={difficulty} targetDelta={targetDelta} onSetTarget={setTargetDelta} />
         ) : (
           <div style={{ padding: '8px', color: 'var(--muted)', fontSize: 11, fontStyle: 'italic' }}>

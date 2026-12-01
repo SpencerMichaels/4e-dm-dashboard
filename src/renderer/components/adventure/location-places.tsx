@@ -2,9 +2,10 @@
 // holding it (the banner), its encounter (EncounterCell), what its treasure not yet found is worth, and the PCs in it.
 
 import { useMemo } from 'react'
-import type { Location, PlayerCharacter } from '@common/types'
+import type { Location, Npc, PlayerCharacter } from '@common/types'
 import { ancestorsOf } from '@common/location-tree'
-import { pcPlace, pcsWithin } from '@common/location-map'
+import { npcsWithin, pcPlace, pcsWithin, placeLabel } from '@common/location-map'
+import { byName } from '@common/npcs'
 import { isActivePc } from '@common/rules/party'
 import { isSkillChallenge } from '@common/rules/rewards'
 import { useFrames } from '../../hooks/use-story'
@@ -16,7 +17,8 @@ import { useItemFacts } from '../treasure/item-refs'
 import { encounterDifficulty, encounterLevel } from '../creature/dnd4e-utils'
 import { Icon } from '../shared/Icon'
 import { DifficultyPill } from './location-encounters'
-import { PcChip, type PinPc } from './location-pin'
+import { NpcChip, PcChip, type PinNpc, type PinPc } from './location-pin'
+import type { MenuItem } from './location-menus'
 
 const FITS = { overflow: 'visible' } as const
 
@@ -126,6 +128,67 @@ export function PcChips({ pcs, draggable }: { pcs: PinPc[]; draggable?: boolean 
     <PcChip key={pc.id} pc={pc} title={pc.inside ? `${pc.name} in ${pc.at}` : pc.name}
       onDragStart={draggable ? e => { draggedPc.id = pc.id; e.dataTransfer.setData('text/plain', pc.name); e.dataTransfer.effectAllowed = 'move'; e.stopPropagation() } : undefined} />
   ))}</>
+}
+
+/** The NPCs in a place (or inside it) as a pin's chips show them (DM side: every one, hidden and dead too), by name. */
+export function pinNpcs(locations: readonly Location[], npcs: readonly Npc[], id: string): PinNpc[] {
+  return [...npcsWithin(locations, npcs, id)].sort(byName).map(n => ({
+    id: n.id, name: n.name || '?', imageId: n.tokenImageId, inside: n.locationId !== id, dead: n.dead, hidden: n.hidden,
+    at: locations.find(l => l.id === n.locationId)?.name,
+  }))
+}
+
+/** The NPC being dragged (its chip), for the places it may be dropped on. */
+export const draggedNpc: { id: string | null } = { id: null }
+
+/** A chip's tooltip: its name, where it is when that's a place inside the pin, and its state. */
+const npcChipTitle = (n: PinNpc) => [n.inside ? `${n.name} in ${n.at}` : n.name, n.dead && 'dead', n.hidden && 'hidden from players'].filter(Boolean).join(', ')
+
+/** NPC chips (after the PC chips); draggable onto a pin or a row (`draggable`). */
+export function NpcChips({ npcs, draggable }: { npcs: PinNpc[]; draggable?: boolean }) {
+  return <>{npcs.map(n => (
+    <NpcChip key={n.id} npc={n} title={npcChipTitle(n)}
+      onDragStart={draggable ? e => { draggedNpc.id = n.id; e.dataTransfer.setData('text/plain', n.name); e.dataTransfer.effectAllowed = 'move'; e.stopPropagation() } : undefined} />
+  ))}</>
+}
+
+/** A place's chips: the active PCs' first, then the NPCs' (each draggable). */
+export function PlaceChips({ pcs, npcs, draggable }: { pcs: PinPc[]; npcs: PinNpc[]; draggable?: boolean }) {
+  return <><PcChips pcs={pcs} draggable={draggable} /><NpcChips npcs={npcs} draggable={draggable} /></>
+}
+
+/** Moves NPCs to a place, together; main keeps where each came from (a companion moved away from its PC leaves the party). */
+export async function moveNpcs(npcIds: string[], locationId: string | null) {
+  await window.api.npc.move(npcIds, locationId)
+}
+
+/** A dragged chip (a PC's or an NPC's) lands in a place: it moves there. */
+export function dropChip(locationId: string) {
+  const pcId = draggedPc.id, npcId = draggedNpc.id
+  draggedPc.id = null
+  draggedNpc.id = null
+  const s = useAdventureStore.getState()
+  const pc = pcId && s.playerCharacters.find(p => p.id === pcId)
+  if (pc && pc.locationId !== locationId) void movePcs([pc.id], locationId)
+  const npc = npcId && s.npcs.find(n => n.id === npcId)
+  if (npc && npc.locationId !== locationId) void moveNpcs([npc.id], locationId)
+}
+
+/** Whether a chip is being dragged (a drop target lights up). */
+export const chipDragged = () => !!(draggedPc.id || draggedNpc.id)
+
+/**
+ * The Move NPCs ▸ submenu, beside Move PCs on a place's menu: each living NPC not there, by name, with where they are
+ * now; none when every one is there.
+ */
+export function moveNpcsItems(placeId: string, npcs: readonly Npc[], locations: readonly Location[]): MenuItem[] {
+  const away = npcs.filter(n => !n.dead && n.locationId !== placeId).sort(byName)
+  if (!away.length) return []
+  const where = (n: Npc) => { const l = n.locationId ? locations.find(x => x.id === n.locationId) : undefined; return l ? placeLabel(l, locations) : undefined }
+  return [{
+    label: 'Move NPCs', icon: 'user', title: 'Move an NPC here (or drag its chip onto a pin)',
+    submenu: away.map((n): MenuItem => ({ label: n.name || 'Unnamed', hint: where(n) ? `in ${where(n)}` : undefined, onSelect: () => void moveNpcs([n.id], placeId) })),
+  }]
 }
 
 /** Moves PCs to a place, together (one broadcast: the dashboard's tabs reshape once); main keeps where each came from. */

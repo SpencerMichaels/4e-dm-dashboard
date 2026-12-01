@@ -38,7 +38,7 @@ import { Modal } from '../shared/Modal'
 import { ConfirmDialog } from '../shared/ConfirmDialog'
 import { deleteTreasure, useLiveRecord } from '../treasure/treasure-data'
 import { trapKey } from './EncounterTraps'
-import { LocationPath, movePcs, useActivePcs } from './location-places'
+import { LocationPath, moveNpcsItems, movePcs, useActivePcs } from './location-places'
 import { PlacesBox, hasMap, usePlacesView, type Here, type MapPatch, type Pos } from './location-map'
 import { LocationPane, type PaneMode } from './location-pane'
 import { Menu, type MenuItem } from './location-menus'
@@ -438,6 +438,8 @@ function LocationPage({ here, bannerImageId, selectId, rename, n, onSaveHere, on
           ...away.map((pc, i): MenuItem => ({ label: pc.name || '?', dot: pc.color ?? 'var(--muted)', hint: where(pc) ? `in ${where(pc)}` : undefined, separated: i === 0, onSelect: () => void movePcs([pc.id], id) })),
         ],
       } as MenuItem] : []),
+      // Beside Move PCs: each NPC not there, with where they are.
+      ...moveNpcsItems(id, useAdventureStore.getState().npcs, locations),
       // Visible or hidden to players is the eye's (Player window sends are the monitor's): a checked item.
       ...([{ label: 'Hidden', icon: 'eye-off', checked: !l.revealed, title: 'Hidden from players (a hidden place shows on the Player window\'s map while PCs are there)', separated: true, onSelect: () => void saveLocation(l, { revealed: l.revealed ? undefined : true }) } as MenuItem]),
       { label: 'Connect to…', icon: 'link', title: 'A way from here to another place (or Shift+right drag to a pin)', onSelect: () => connectFrom(id) },

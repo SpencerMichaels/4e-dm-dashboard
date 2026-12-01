@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ATTITUDES, attitudeOf, creatureSourceKey, listedCreatures, newNpc, npcsAt, npcsByPart, npcsMovedOnDelete, ownCreatureId, ownCreaturesOf } from './npcs'
+import { ATTITUDES, attitudeOf, companionPc, companionsFollow, companionsOf, creatureSourceKey, listedCreatures, newNpc, npcSaved, npcsAt, npcsByPart, npcsMoved, npcsMovedOnDelete, ownCreatureId, ownCreaturesOf } from './npcs'
 
 const now = '2026-11-19T00:00:00.000Z'
 const npc = (id: string, name: string, locationId?: string) => newNpc(id, name, now, locationId ? { locationId } : {})
@@ -72,5 +72,62 @@ describe('the NPCs page by Part', () => {
   it('leaves out empty groups', () => {
     expect(npcsByPart([maud], [{ partId: 'p1', events: [] }])).toEqual([{ partId: undefined, rest: true, npcs: [maud] }])
     expect(npcsByPart([], [{ partId: 'p1', events: [notes('maud')] }])).toEqual([])
+  })
+})
+
+describe('where NPCs are, and companions', () => {
+  const at = '2026-12-01T10:00:00.000Z'
+  const pcs = [{ id: 'p1', locationId: 'inn' }, { id: 'p2', locationId: 'harbor' }, { id: 'p3' }]
+
+  it('moves NPCs with history, newest first; one already there stays as it is', () => {
+    const all = [npc('a', 'Maud', 'town'), npc('b', 'Ansel', 'inn')]
+    const moved = npcsMoved(all, ['a', 'b'], 'inn', pcs, at)
+    expect(moved.map(n => n.id)).toEqual(['a'])
+    expect(moved[0].locationId).toBe('inn')
+    expect(moved[0].placeHistory).toEqual([{ locationId: 'town', left: at }])
+    const again = npcsMoved(moved, ['a'], 'harbor', pcs, '2026-12-01T11:00:00.000Z')[0]
+    expect(again.placeHistory?.map(v => v.locationId)).toEqual(['inn', 'town'])
+    // To no place: the place it left is kept.
+    expect(npcsMoved(moved, ['a'], undefined, pcs, at)[0]).not.toHaveProperty('locationId')
+  })
+
+  it('a companion moved away from its PC leaves the party; moved to its PC it stays', () => {
+    const c = { ...npc('c', 'Orryn', 'harbor'), with: 'p1' }
+    expect(npcsMoved([c], ['c'], 'town', pcs, at)[0]).not.toHaveProperty('with')
+    expect(npcsMoved([c], ['c'], 'inn', pcs, at)[0].with).toBe('p1')
+  })
+
+  it('records history on a save, and takes a new companion to its PC', () => {
+    const stored = npc('c', 'Orryn', 'town')
+    const moved = npcSaved(stored, { ...stored, locationId: 'harbor' }, pcs, at)
+    expect(moved.placeHistory).toEqual([{ locationId: 'town', left: at }])
+    // History is main's: what the renderer sends is ignored.
+    expect(npcSaved(stored, { ...stored, placeHistory: [{ locationId: 'x', left: at }] }, pcs, at)).not.toHaveProperty('placeHistory')
+    const joined = npcSaved(stored, { ...stored, with: 'p1' }, pcs, at)
+    expect(joined.locationId).toBe('inn')
+    expect(joined.placeHistory).toEqual([{ locationId: 'town', left: at }])
+    // A PC with no place: so is its companion.
+    expect(npcSaved(stored, { ...stored, with: 'p3' }, pcs, at)).not.toHaveProperty('locationId')
+    // A companion moved elsewhere leaves; a `with` naming no PC is dropped.
+    const comp = { ...npc('c', 'Orryn', 'inn'), with: 'p1' }
+    expect(npcSaved(comp, { ...comp, locationId: 'town' }, pcs, at)).not.toHaveProperty('with')
+    expect(npcSaved(comp, { ...comp, name: 'Orryn the Bold' }, pcs, at).with).toBe('p1')
+    expect(npcSaved(null, { ...comp, with: 'gone' }, pcs, at)).not.toHaveProperty('with')
+  })
+
+  it('companions follow their PC when it moves, with history; dead ones stay', () => {
+    const all = [{ ...npc('c', 'Orryn', 'inn'), with: 'p1' }, { ...npc('d', 'Dead Dog', 'inn'), with: 'p1', dead: true }, { ...npc('e', 'Elsewhere', 'harbor'), with: 'p2' }, npc('f', 'Free', 'inn')]
+    const moved = companionsFollow(all, [{ id: 'p1', locationId: 'chapel' }], at)
+    expect(moved.map(n => n.id)).toEqual(['c'])
+    expect(moved[0].locationId).toBe('chapel')
+    expect(moved[0].placeHistory).toEqual([{ locationId: 'inn', left: at }])
+  })
+
+  it('lists the living companions of PCs, and the PC one goes with', () => {
+    const all = [{ ...npc('c', 'Orryn'), with: 'p1' }, { ...npc('d', 'Dog'), with: 'p1', dead: true }, { ...npc('e', 'Ely'), with: 'p2' }]
+    expect(companionsOf(all, ['p1']).map(n => n.id)).toEqual(['c'])
+    expect(companionsOf(all, ['p1', 'p2']).map(n => n.id)).toEqual(['e', 'c'])
+    expect(companionPc(all[0], pcs)?.id).toBe('p1')
+    expect(companionPc(all[1], pcs)).toBeUndefined()
   })
 })

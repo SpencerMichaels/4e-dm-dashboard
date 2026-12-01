@@ -242,8 +242,17 @@ export interface Npc {
   tokenCrop?: { x: number; y: number; size: number }
   /** Which way the portrait faces (default right): the stage turns it toward the middle (@common/play-player). */
   facing?: import('./scene').Facing
-  /** Where they usually are (a place). */
+  /** Where they are now (a place): prep sets it, play moves it (main keeps `placeHistory`). */
   locationId?: string
+  /** The places they left, newest first (main records each move, @common/play `withVisit`), as a PC's. */
+  placeHistory?: import('../play').PlaceVisit[]
+  /**
+   * A companion: the PC it goes with (@common/npcs `companionPc`). It goes wherever that PC goes (main moves it with the
+   * PC, with history), is in that PC's tab's Cast, and joins combat from there on the party's side (DMG2 p. 33).
+   */
+  with?: string
+  /** Present but unnoticed (an ambush): never on the Player window's map, even where the PCs are. */
+  hidden?: boolean
   attitude?: NpcAttitude
   /** Its stat block: linked or its own (docs/story-and-npcs-plan.md, step 3). */
   creature?: NpcCreature

@@ -11,7 +11,9 @@ import { broadcastToAll, broadcastToDm, broadcastToPlayer, getPlayerWindow, crea
 import { enterCombatScene, getCurrentScene, leaveCombatScene, refreshScene } from './system-handlers'
 import { fightBackground } from '@common/location-map'
 import { broadcastEntityUpdate } from './adventure-handlers'
-import { adventureSources, encounterCombatants, encounterContents, encounterXp, resolveRow, type RowTheme } from '../combat/encounter-combatants'
+import { companionsOf } from '@common/npcs'
+import { isActivePc } from '@common/rules/party'
+import { adventureSources, companionCombatants, encounterCombatants, encounterContents, encounterXp, resolveRow, type RowTheme } from '../combat/encounter-combatants'
 
 function handlePostResolve(): void {
   const state = engine.getCombatState()
@@ -72,7 +74,12 @@ export function registerCombatHandlers(): void {
 
     // The encounter's creatures join as kit monsters with the encounter's adjustments applied (and its place's or
     // event's traps, hidden).
-    if (encounter) for (const c of encounterCombatants(encounter, await adventureSources(encounter))) engine.addCombatant(c)
+    const sources = await adventureSources(encounter ?? undefined)
+    if (encounter) for (const c of encounterCombatants(encounter, sources)) engine.addCombatant(c)
+    // The companions going with the PCs who fight (the group's from a tab, else the active PCs') join on their side
+    // (`ally`, DMG2 p. 33), as NPC rows would fight.
+    const fighting = from?.pcIds ?? (await listEntities<PlayerCharacter>('player-character')).filter(isActivePc).map(pc => pc.id)
+    for (const c of companionCombatants(companionsOf(sources.npcs ?? [], fighting), sources)) engine.addCombatant(c)
     // Background image: the encounter's own; from a tab, its place's banner; else its event's banner, else its place's (or
     // its event's one Where place), else the banner of where the party is (fightBackground: links in notes never decide
     // where a fight is).

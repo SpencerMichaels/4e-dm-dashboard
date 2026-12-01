@@ -1,7 +1,8 @@
 // An NPC's pane, wherever it shows: the NPCs page beside its list, and in place of another pane when a link to it is
 // clicked there (npc-host.tsx; Esc goes back). No edit mode: the name and the two notes are edited in place by double
-// click; the portrait and token through the PC's image editor; the attitude from a small menu; the place from a picker
-// in the pane; its creature as a line among the facts, its stat block under them (NpcCreature.tsx). The monitor in its
+// click; the portrait and token through the PC's image editor; the attitude from a small menu; where they are now from a
+// picker in the pane (state: on Home too; main keeps the history), Hidden from players (an ambush) beside it, and With
+// (a companion going with a PC) from a menu; its creature as a line among the facts, its stat block under them (NpcCreature.tsx). The monitor in its
 // header shows its portrait and name on the Player window (nothing else). Dead is the skull in its
 // header (a toggle), Delete the trash (only on the NPCs page). Known as (@common/known-as) is a line among the facts,
 // edited in place; while it hides the name, the header shows it after the name and the eye-off reveals it.
@@ -9,6 +10,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Npc } from '@common/types'
 import { useAdventureStore } from '../../stores/adventure-store'
+import { isActivePc } from '@common/rules/party'
+import { moveNpcs } from '../adventure/location-places'
 import { useFocusedTab, useStage } from '../../stores/play-store'
 import { useLiveRecord } from '../treasure/treasure-data'
 import { CreatureImageEditor } from '../shared/CreatureImageEditor'
@@ -31,6 +34,7 @@ import '../creature/statblock.css'
 import './npc.css'
 
 const KNOWN_AS_TITLE = 'Known as: what players call them until the name is revealed'
+const WITH_TITLE = 'With the party: a companion goes where its PC goes, is in its tab\'s Cast and fights on the party\'s side'
 
 export function NpcPane({ id, onDelete, autoRename, onRenameEnd, onGone, onPopout }: {
   id: string
@@ -62,6 +66,9 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
   const locations = useAdventureStore(s => s.locations)
   const open = useOpenEntity()
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  const [withMenu, setWithMenu] = useState<{ x: number; y: number } | null>(null)
+  const pcs = useAdventureStore(s => s.playerCharacters)
+  const withPc = npc.with ? pcs.find(p => p.id === npc.with) : undefined
   const [picking, setPicking] = useState(false)
   const creature = useCreatureControls(npc, save)
   // The Player window's stage is the focused dashboard tab's.
@@ -116,20 +123,33 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
             </button>}
           </div>
           <div className="npc-pane-fact">
-            <span className="npc-pane-fact-icon" title="Where they usually are"><Icon name="map-pin" label="Place" /></span>
+            <span className="npc-pane-fact-icon" title="At: where they are now"><Icon name="map-pin" label="At" /></span>
             {place
               ? <a href="#" className="npc-pane-place" title={`Open ${placeLabel(place, locations)}`} onClick={e => { e.preventDefault(); open('location', place.id) }}><PlaceName place={place} /></a>
               : <span className="npc-pane-place none">No place</span>}
-            {!viewOnly && <button className="npc-icon-btn npc-pane-place-pick" aria-pressed={picking} aria-label="Change place" title="Change place"
-              onClick={() => { creature.setPicking(false); setPicking(p => !p) }}><Icon name="pencil" /></button>}
+            {/* Where they are is state (play moves them): on Home too. */}
+            <button className="npc-icon-btn npc-pane-place-pick" aria-pressed={picking} aria-label="Move to…" title="Move to…"
+              onClick={() => { creature.setPicking(false); setPicking(p => !p) }}><Icon name="move" /></button>
+            {/* Present but unnoticed (an ambush): kept off the Player window's map even where the PCs are. */}
+            <button className="npc-icon-btn npc-pane-hidden" aria-pressed={!!npc.hidden} aria-label="Hidden from players"
+              title={npc.hidden ? 'Hidden from players: not on the Player window\'s map, even where the PCs are (click: show)' : 'Seen by players where the PCs are (click: hide, an ambush)'}
+              onClick={() => save({ hidden: npc.hidden ? undefined : true })}><Icon name={npc.hidden ? 'eye-off' : 'eye'} /></button>
+          </div>
+          <div className="npc-pane-fact">
+            <span className="npc-pane-fact-icon" title={WITH_TITLE}><Icon name="users" label="With" /></span>
+            {/* A companion (state: on Home too): it goes where its PC goes. */}
+            <button className={`ghost npc-with-btn${withPc ? '' : ' unset'}`} aria-haspopup="menu" title={WITH_TITLE}
+              onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setWithMenu({ x: r.left, y: r.bottom + 4 }) }}>
+              {withPc ? `With ${withPc.name || 'a PC'}` : 'Not with the party'}
+            </button>
           </div>
           <CreatureFact c={creature} />
         </div>
       </div>
-      {/* Where an NPC usually is: every place with its path, searched by name or key. */}
+      {/* Where an NPC is now: every place with its path, searched by name or key; main keeps where they came from. */}
       {picking && <PlacePicker cls="npc-place" chosen={npc.locationId ? [npc.locationId] : []} chosenLabel="Its place now"
-        onPick={locationId => { save({ locationId }); setPicking(false) }} onNone={npc.locationId ? () => { save({ locationId: undefined }); setPicking(false) } : undefined}
-        noneTitle="No usual place" onClose={() => setPicking(false)} />}
+        onPick={locationId => { void moveNpcs([npc.id], locationId); setPicking(false) }} onNone={npc.locationId ? () => { void moveNpcs([npc.id], null); setPicking(false) } : undefined}
+        noneTitle="No place" onClose={() => setPicking(false)} />}
       {/* Its stat block (or the creature picker) under the facts. */}
       <CreatureBlock c={creature} hidden={picking} />
       {!picking && !creature.picking && <>
@@ -145,6 +165,11 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
           </div>
         </>}
       {menu && <Menu x={menu.x} y={menu.y} label="Attitude" onClose={() => setMenu(null)} items={attitudeMenu(npc.attitude, attitude => save({ attitude }))} />}
+      {withMenu && <Menu x={withMenu.x} y={withMenu.y} label="With" onClose={() => setWithMenu(null)} items={[
+        ...pcs.filter(isActivePc).map(pc => ({ label: `With ${pc.name || 'Unnamed'}`, dot: pc.color ?? 'var(--muted)', checked: npc.with === pc.id,
+          title: `Goes where ${pc.name || 'this PC'} goes (now there too)`, onSelect: () => save({ with: pc.id }) })),
+        ...(npc.with ? [{ label: 'Leave the party', icon: 'user-minus', separated: true, onSelect: () => save({ with: undefined }) }] : []),
+      ]} />}
     </div>
   </NoRecordHeader>
 }

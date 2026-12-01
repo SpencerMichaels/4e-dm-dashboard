@@ -122,7 +122,7 @@ export function NpcsView({ initialId }: { initialId?: string }) {
             {/* Over the token and the name. */}
             <span style={{ gridColumn: 'span 2' }}>Name</span>
             <span>Attitude</span>
-            <span>Place</span>
+            <span title="Where they are now">At</span>
           </div>
           {npcs.length === 0 ? (
             <div className="record-empty" style={{ gridColumn: '1 / -1', padding: 'var(--space-3)', color: 'var(--muted)' }}>No NPCs yet</div>

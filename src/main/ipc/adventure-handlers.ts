@@ -2,7 +2,7 @@ import { ipcMain, dialog, BrowserWindow } from 'electron'
 import { CMD, SYNC } from '@common/ipc-channels'
 import type { Adventure, AdventureRecord, Connection, Encounter, EntityType, EventLink, Location, Npc, PlayerCharacter, Quest, StoryEvent, Treasure } from '@common/types'
 import { linksOfEvent, unlinkFromEvent, whereOnDelete } from '@common/story-events'
-import { npcsMovedOnDelete, ownCreaturesOf } from '@common/npcs'
+import { companionsFollow, npcSaved, npcsMoved, npcsMovedOnDelete, ownCreaturesOf } from '@common/npcs'
 import { parentOf, reparentOnDelete } from '@common/location-tree'
 import { connectionsOf } from '@common/location-connections'
 import { applySnapshots, type ImportedFile, type ImportResult } from '@common/character/character-import'
@@ -27,6 +27,23 @@ async function withHistory(pc: PlayerCharacter): Promise<PlayerCharacter> {
   const next = { ...pc }
   if (history?.length) next.placeHistory = history; else delete next.placeHistory
   return next
+}
+
+/** An NPC about to be saved: its history is main's, and a companion's place follows its PC (@common/npcs `npcSaved`). */
+async function npcWithHistory(npc: Npc): Promise<Npc> {
+  const stored = await store.getEntity<Npc>('npc', npc.id)
+  const pcs = await store.listEntities('player-character') as PlayerCharacter[]
+  return npcSaved(stored, npc, pcs, new Date().toISOString())
+}
+
+/** The companions of PCs that moved go where their PCs went, with history (one broadcast); whether any moved. */
+async function followPcs(moved: readonly PlayerCharacter[]): Promise<boolean> {
+  if (!moved.length) return false
+  const at = new Date().toISOString()
+  const npcs = companionsFollow(await store.listEntities('npc') as Npc[], moved, at)
+  for (const n of npcs) await store.saveEntity('npc', { ...n, updatedAt: at })
+  if (npcs.length) broadcastEntityUpdate('npc')
+  return npcs.length > 0
 }
 
 export function registerAdventureHandlers(): void {
@@ -78,8 +95,13 @@ export function registerAdventureHandlers(): void {
     }
     if (entityType === 'location') entity = await store.placeInTree(entity as Location)
     // A PC's history is main's: the stored one, with the place it left on a move.
+    const before = entityType === 'player-character' ? await store.getEntity<PlayerCharacter>('player-character', entity.id) : null
     if (entityType === 'player-character') entity = await withHistory(entity as PlayerCharacter)
+    // An NPC's history is main's too, and a companion goes where its PC is.
+    if (entityType === 'npc') entity = await npcWithHistory(entity as Npc)
     await store.saveEntity(entityType, entity)
+    // A PC moved: its companions go with it.
+    if (entityType === 'player-character' && before && before.locationId !== (entity as PlayerCharacter).locationId) await followPcs([entity as PlayerCharacter])
     const adventureId = store.getActiveAdventureId()
     if (adventureId && isRecordType(entityType)) authoringEntryChanged(adventureId, entity.id)
     if (entityType === 'creature') invalidateCreatureIndex()
@@ -181,8 +203,21 @@ export function registerAdventureHandlers(): void {
     const pcs = await store.listEntities('player-character') as PlayerCharacter[]
     const at = new Date().toISOString()
     const moved = pcs.filter(pc => pcIds.includes(pc.id) && pc.locationId !== locationId)
-    for (const pc of moved) await store.saveEntity('player-character', { ...pc, locationId, placeHistory: withVisit(pc.placeHistory, pc.locationId, locationId, at), updatedAt: at })
-    if (moved.length) { broadcastEntityUpdate('player-character'); void refreshScene() }
+    const saved = moved.map(pc => ({ ...pc, locationId, placeHistory: withVisit(pc.placeHistory, pc.locationId, locationId, at), updatedAt: at }))
+    for (const pc of saved) await store.saveEntity('player-character', pc)
+    if (moved.length) broadcastEntityUpdate('player-character')
+    // Their companions go with them.
+    await followPcs(saved)
+    if (moved.length) void refreshScene()
+  })
+
+  // NPCs moved (a chip dropped on a pin, Move NPCs, Move to…): saved together, each keeping the place it left.
+  ipcMain.handle(CMD.NPC_MOVE, async (_e, npcIds: string[], locationId: string | null) => {
+    const at = new Date().toISOString()
+    const pcs = await store.listEntities('player-character') as PlayerCharacter[]
+    const moved = npcsMoved(await store.listEntities('npc') as Npc[], npcIds, locationId ?? undefined, pcs, at)
+    for (const n of moved) await store.saveEntity('npc', { ...n, updatedAt: at })
+    if (moved.length) { broadcastEntityUpdate('npc'); void refreshScene() }
   })
 
   ipcMain.handle(CMD.ENTITY_GET, async (_e, entityType: EntityType, entityId: string) => {

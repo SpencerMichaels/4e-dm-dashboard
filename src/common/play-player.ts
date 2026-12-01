@@ -474,7 +474,7 @@ export function sceneOfTab(player: TabPlayer | undefined, world: SceneWorld, pla
   if (mapOf) {
     scene.mapOf = { locationId: mapOf.id }
     // A map whose places or blocks have areas shows only the revealed ones' squares (@common/location-areas).
-    scene.map = withPlayerAreas(playerMap(world.locations, world.pcs, mapOf), placesIn(world.locations, mapOf.id), mapOf.mapImageId ? mapOf.mapGrid : undefined, mapOf.mapBlocks ?? [])
+    scene.map = withPlayerAreas(playerMap(world.locations, world.pcs, mapOf, world.npcs), placesIn(world.locations, mapOf.id), mapOf.mapImageId ? mapOf.mapGrid : undefined, mapOf.mapBlocks ?? [])
   }
   const stage = player?.stage?.length ? playerInserts(player.stage, player.speaking, artIn(world), player.sides) : []
   if (stage.length) scene.stage = stage

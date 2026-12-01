@@ -229,7 +229,7 @@ describe('tabCast', () => {
     { id: 'spy', name: 'Spy', locationId: 'docks' },
     { id: 'priest', name: 'Priest', locationId: 'chapel' },
   ]
-  it('lists the NPCs usually here (never those of places inside), those linked and fighting, the added, then the creatures and PCs, each NPC once', () => {
+  it('lists the NPCs here (never those of places inside), those linked and fighting, the added, then the creatures and PCs, each NPC once', () => {
     const rows = tabCast({
       placeId: 'inn', locations, npcs,
       placeNotes: 'The [Host](npc:host) and [Spy](npc:spy) talk.',
@@ -237,7 +237,7 @@ describe('tabCast', () => {
       encounters: [{ id: 'e1', creatures: [{ npcId: 'spy', count: 1 }, { count: 3 }] }],
       pcs: ['a'], added: ['priest', 'nobody'],
     })
-    // Each with its strongest reason only: none for those usually here, Mentioned, Encounter, Added; the cook (in the
+    // Each with its strongest reason only: none for those here, Mentioned, Encounter, Added; the cook (in the
     // cellar, inside the inn) is not here.
     expect(rows).toEqual([
       { kind: 'npc', id: 'host', why: '', added: false },
@@ -246,6 +246,15 @@ describe('tabCast', () => {
       { kind: 'creature', encounterId: 'e1', index: 1, count: 3, why: 'Encounter' },
       { kind: 'pc', id: 'a', why: 'This group' },
     ])
+  })
+  it('puts the group\'s companions after its PCs, in their own band, whatever else names them', () => {
+    const rows = tabCast({
+      placeId: 'inn', locations, placeNotes: '', events: [], encounters: [], pcs: ['a'], pcNames: { a: 'Vela' }, added: ['orryn'],
+      npcs: [...npcs, { id: 'orryn', name: 'Orryn', locationId: 'inn', with: 'a' }, { id: 'fido', name: 'Fido', locationId: 'docks', with: 'b' },
+        { id: 'ghost', name: 'Ghost', locationId: 'inn', with: 'a', dead: true }],
+    })
+    expect(rows.filter(r => r.kind === 'npc').map(r => r.id)).toEqual(['host', 'ghost', 'orryn'])
+    expect(rows[rows.length - 1]).toEqual({ kind: 'npc', id: 'orryn', why: 'With Vela', added: true, companion: true })
   })
 })
 
@@ -259,7 +268,7 @@ describe('tabNearby', () => {
     })
     expect(rows.map(r => [r.id, r.kind, r.why])).toEqual([
       ['docks', 'came-from', ['Came from', 'Secret way', 'Same map']],
-      ['chapel', 'connection', ['Connected via the lane', 'In the notes', 'Priest is usually there', 'Same map']],
+      ['chapel', 'connection', ['Connected via the lane', 'In the notes', 'Priest is there', 'Same map']],
       ['hall', 'inside', ['Inside', 'In the notes']],
       ['cellar', 'inside', ['Inside']],
     ])

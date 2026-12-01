@@ -5,7 +5,8 @@
 // Where the PCs are (`PlayerCharacter.locationId`) and what the Player window may see of a map. Shared by main (the
 // Player window's map) and the renderer (the location page).
 
-import type { Location, PlayerCharacter, PlayerMap } from './types'
+import type { Location, Npc, PlayerCharacter, PlayerMap } from './types'
+import { playerName } from './known-as'
 import { ancestorsOf, byName, childrenOf } from './location-tree'
 import { isActivePc } from './rules/party'
 
@@ -111,6 +112,18 @@ export function pcsWithin<P extends Pick<PlayerCharacter, 'locationId'>>(locatio
   return pcs.filter(pc => { const at = pcPlace(locations, pc); return !!at && isWithin(locations, at, id) })
 }
 
+/** The NPCs in `id` or in a place inside it (where they are now). */
+export function npcsWithin<N extends Pick<Npc, 'locationId'>>(locations: readonly Place[], npcs: readonly N[], id: string): N[] {
+  return npcs.filter(n => !!n.locationId && locations.some(l => l.id === n.locationId) && isWithin(locations, n.locationId, id))
+}
+
+/** An NPC's key on the Player window: opaque (no id), stable. */
+export function playerNpcKey(id: string): string {
+  let h = 0x811c9dc5
+  for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 0x01000193)
+  return 'n' + (h >>> 0).toString(36)
+}
+
 /** The distinct places the active PCs are in (none for PCs nowhere). */
 export function partyPlaces(locations: readonly Place[], pcs: readonly PlayerCharacter[]): string[] {
   return [...new Set(pcs.filter(isActivePc).map(pc => pcPlace(locations, pc)).filter((id): id is string => !!id))]
@@ -132,17 +145,25 @@ export function partyLocation(locations: readonly Place[], pcs: readonly PlayerC
 /**
  * What the Player window shows of `place`'s map: its image (or a blank sketch), never the place's name, and only the pins revealed or with PCs
  * in them (a hidden place shows while PCs are there), each with its name and the PCs in it; no keys, encounters or
- * treasure.
+ * treasure. NPCs show only where active PCs are, at that very place (not in a place inside it), never a hidden one (an
+ * ambush), dead ones greyed, each named as players know them (the known-as name until the reveal) with its token.
  */
-export function playerMap(locations: readonly Location[], pcs: readonly PlayerCharacter[], place: Location): PlayerMap {
+export function playerMap(locations: readonly Location[], pcs: readonly PlayerCharacter[], place: Location, npcs: readonly Npc[] = []): PlayerMap {
   const active = pcs.filter(isActivePc)
+  const pcPlaces = new Set(active.map(pc => pcPlace(locations, pc)).filter((id): id is string => !!id))
+  const seen = npcs.filter(n => !n.hidden && !!n.locationId && pcPlaces.has(n.locationId))
   const map = { imageId: place.mapImageId, sketch: place.mapSketch, rotation: place.mapRotation }
   const pins = placesIn(locations, place.id).flatMap(l => {
     const here = pcsWithin(locations, active, l.id)
     if (!l.mapPos || (!l.revealed && !here.length)) return []
+    const npcHere = npcsWithin(locations, seen, l.id)
     return [{
       id: l.id, name: l.name, x: l.mapPos.x, y: l.mapPos.y, faceImageId: l.sceneImageId ?? l.mapImageId,
       pcs: here.map(pc => ({ id: pc.id, name: pc.name, color: pc.color, imageId: pc.tokenImageId, inside: pcPlace(locations, pc) !== l.id })),
+      ...(npcHere.length > 0 && { npcs: npcHere.map(n => ({
+        key: playerNpcKey(n.id), name: playerName(n) || '?', inside: n.locationId !== l.id,
+        ...(n.tokenImageId ? { imageId: n.tokenImageId } : {}), ...(n.dead ? { dead: true } : {}),
+      })) }),
     }]
   })
   return { imageId: map.imageId, sketch: !map.imageId && !!map.sketch, ...(map.rotation && { rotation: map.rotation }), pins }

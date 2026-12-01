@@ -1,6 +1,6 @@
 // Locations as places on maps, end to end: the adventure's top level (its map, the top-level places as pins), a town's
 // page with its map and pins placed from `mapPos`, the table in the same box, selection and the right pane, opening a
-// place, the back arrow, Shift+drag and plain drag, panning (middle drag, Ctrl+drag; never a plain drag or Space+drag), Move PCs from a pin's menu, hidden pins and what the Player window
+// place, the back arrow, Shift+drag and plain drag, panning (middle drag, Ctrl+drag; never a plain drag or Space+drag), Move PCs from a pin's menu, NPCs on pins (chips after the PCs', dragged to move, Move NPCs ▸, history; the Player window showing those at the PCs' place by their known-as names, never a hidden one), hidden pins and what the Player window
 // shows, keys edited in place with the duplicate warning, Renumber, the + pickers in the pane, and connections (Shift+right
 // drag, lines and stubs, labels, Secret and One-way, Connect to…, Connected to, none on the Player window), the map's key letter, "Events here"
 // (the story events whose notes link a place, a link each to the Story page), and table rows dragged to renumber. Windows are hidden and
@@ -849,6 +849,61 @@ app.whenReady().then(async () => {
       target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }))
     }, pin('market') + ' .party-chip[data-pc="ilsa"]', pin('chapel'))
     await until(() => window.api.entity.get('player-character', 'ilsa').then(p => p.locationId === 'chapel'), 'Ilsa dragged to the chapel')
+    // ── NPCs on the map (2026-12-01): chips after the PCs' on the pin of where they are now (rounded squares; dashed in
+    // a place inside it; dead greyed; hidden faded with an eye-off), dragged onto a pin or moved by Move NPCs ▸, each
+    // move kept in their history; the Player window shows those at the PCs' own place, named as players know them ──
+    await js(ns => Promise.all(ns.map(n => window.api.entity.save('npc', n))), [
+      { id: 'maud', name: 'Maud Callow', knownAs: 'the innkeeper', locationId: 'market', createdAt: now, updatedAt: now },
+      { id: 'lurker', name: 'Sefton Vane', locationId: 'market', hidden: true, createdAt: now, updatedAt: now },
+      { id: 'ghost', name: 'Old Tobin', locationId: 'nave', dead: true, createdAt: now, updatedAt: now },
+    ])
+    await until(s => [...document.querySelectorAll(s + ' .map-pin-chips .party-chip')].map(c => c.dataset.pc ?? 'npc:' + c.dataset.npc).join() === 'brannoc,npc:maud,npc:lurker', 'the market\'s chips: Brannoc, then Maud and the hidden Sefton', pin('market'))
+    const chipLooks = await js((m, c) => ({
+      maud: getComputedStyle(document.querySelector(m + ' .npc-chip[data-npc="maud"]')).borderRadius, brannoc: getComputedStyle(document.querySelector(m + ' .party-chip[data-pc="brannoc"]')).borderRadius,
+      lurker: document.querySelector(m + ' .npc-chip[data-npc="lurker"]').className + (document.querySelector(m + ' .npc-chip[data-npc="lurker"] .npc-chip-hidden') ? ' +eye-off' : ''),
+      ghost: document.querySelector(c + ' .npc-chip[data-npc="ghost"]')?.className,
+    }), pin('market'), pin('chapel'))
+    if (chipLooks.maud === chipLooks.brannoc || chipLooks.brannoc !== '50%' || !/hidden/.test(chipLooks.lurker) || !/eye-off/.test(chipLooks.lurker) || !/inside/.test(chipLooks.ghost ?? '') || !/dead/.test(chipLooks.ghost ?? ''))
+      fail('The NPC chips\' looks: ' + JSON.stringify(chipLooks))
+    await sleep(200)
+    await screenshot('out/locations-npc-chips.png')
+    await shot(win, 'out/locations-npc-chips-crop.png', await js(s => { const r = document.querySelector(s).getBoundingClientRect(); return { x: Math.round(r.left - 30), y: Math.round(r.top - 30), width: 160, height: 90 } }, pin('market')))
+    // The Player window: Maud is where Brannoc is (the market), named as players know her; the hidden Sefton is not,
+    // nor the dead Tobin in the Nave (a place inside the chapel, where Ilsa is: not the PCs' own place).
+    const playerNpcs = () => pjs(() => [...document.querySelectorAll('.player-map .map-pin')].map(p => `${p.dataset.id}:${[...p.querySelectorAll('.npc-chip')].map(c => c.title + (c.classList.contains('dead') ? '(dead)' : '')).join('+')}`).filter(s => !s.endsWith(':')).join(', '))
+    const untilPlayerNpcs = async (want, what) => { for (let i = 0; i < 60; i++) { if (await playerNpcs() === want) return; await sleep(100) } fail(`The Player window's NPCs: ${await playerNpcs()}, not ${want} (${what})`) }
+    // The town's map on the Player window (the focused group's moves may have shown another).
+    await js(() => document.querySelector('.location-show-map').click())
+    await untilPlayerNpcs('market:the innkeeper', 'Maud at the PCs\' place, by her known-as name')
+    if (await pjs(() => document.documentElement.outerHTML.includes('Maud') || document.documentElement.outerHTML.includes('Sefton') || document.documentElement.outerHTML.includes('lurker'))) fail('The Player window has an NPC\'s real name or a hidden one')
+    // Dragged onto the chapel (where Ilsa is): moved, her history kept; players see her there.
+    await js((from, to) => {
+      const chip = document.querySelector(from), target = document.querySelector(to)
+      const dt = new DataTransfer()
+      chip.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }))
+      target.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }))
+      target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }))
+    }, pin('market') + ' .npc-chip[data-npc="maud"]', pin('chapel'))
+    await until(() => window.api.entity.get('npc', 'maud').then(n => n.locationId === 'chapel' && n.placeHistory?.[0]?.locationId === 'market'), 'Maud dragged to the chapel, the market in her history')
+    await untilPlayerNpcs('chapel:the innkeeper', 'Maud with Ilsa at the chapel')
+    // Move NPCs ▸ beside Move PCs on a pin's menu: each NPC not there with where it is; she moves to the inn.
+    await mouse(pin('inn'), 'contextmenu')
+    await until(() => !!document.querySelector('.location-menu'), 'the inn\'s menu')
+    const withNpcs = await js(() => [...document.querySelectorAll('.location-menu > button, .location-menu > .location-menu-sub > button')].map(b => b.textContent).join('|'))
+    if (!withNpcs.includes('Move PCs|Move NPCs|Hidden')) fail('Move NPCs is not beside Move PCs: ' + withNpcs)
+    await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Move NPCs').click())
+    await until(() => document.querySelectorAll('.location-menu .location-menu-sub .record-menu button').length === 2, 'the Move NPCs submenu')
+    const npcItems = await js(() => [...document.querySelectorAll('.location-menu-sub .record-menu button')].map(b => b.textContent).join('|'))
+    // The dead Tobin is left out; each with where it is.
+    if (!/^Maud Callowin Old Chapel \(T\d+\)\|Sefton Vanein Market Square \(T\d+\)$/.test(npcItems)) fail('The Move NPCs submenu is wrong: ' + npcItems)
+    await sleep(200)
+    await screenshot('out/locations-move-npcs.png')
+    await js(() => [...document.querySelectorAll('.location-menu-sub .record-menu button')].find(b => b.textContent.startsWith('Maud')).click())
+    await until(() => window.api.entity.get('npc', 'maud').then(n => n.locationId === 'inn' && n.placeHistory?.map(v => v.locationId).join() === 'chapel,market'), 'Maud moved to the inn, history newest first')
+    await until(s => !!document.querySelector(s + ' .npc-chip[data-npc="maud"]'), 'Maud\'s chip on the inn', pin('inn'))
+    await untilPlayerNpcs('', 'no NPC where the PCs are')
+    await js(() => Promise.all(['maud', 'lurker', 'ghost'].map(id => window.api.entity.delete('npc', id))))
+    await until(() => !document.querySelector('.location-map .npc-chip'), 'the NPCs gone')
     // ── A selected place's summary with everything: the chapel's encounter (its level and difficulty in the header),
     // treasure, the PC there, a connection; then put back ──
     await js(t => window.api.entity.save('treasure', t), { id: 'chapel-cup', money: { text: 'a silver cup', gp: 75 }, locationId: 'chapel', createdAt: now, updatedAt: now })
@@ -1068,7 +1123,7 @@ app.whenReady().then(async () => {
     if (zoomed.forms.filter(f => f === 'full').length <= crowded.forms.filter(f => f === 'full').length) fail('Zooming in gave no label more room: ' + crowded.forms.join() + ' -> ' + zoomed.forms.join())
     await screenshot('out/locations-crowded-zoomed.png')
     clearTimeout(timeout)
-    console.log('Locations smoke passed')
+    console.log('Locations smoke passed (with NPCs on the map: out/locations-npc-chips.png, out/locations-npc-chips-crop.png, out/locations-move-npcs.png)')
     finish(0)
   } catch (e) {
     console.error(e)

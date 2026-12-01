@@ -72,6 +72,15 @@ export type RowTheme = { name: string; attackPower: string; utilityPower: string
 
 export type ResolvedRow = EncounterRowPreview
 
+/**
+ * Companions joining a fight on the party's side (`Npc.with`, DMG2 p. 33): each NPC as an encounter row naming it
+ * would fight (its creature, linked or its own, as the NPC), one each, marked `ally`. One without a creature stays out.
+ */
+export function companionCombatants(npcs: readonly Npc[], s: EncounterSources): CombatantState[] {
+  return npcs.flatMap(n => creatureCombatants({ creatures: [{ npcId: n.id, count: 1 }] } as unknown as Encounter, { ...s, npcs: s.npcs ?? [...npcs] })
+    .map(c => ({ ...c, ally: true })))
+}
+
 /** One row's adjusted monster; `theme` previews a different theme choice (null: none). */
 export function resolveRow(ec: EncounterCreature, s: EncounterSources, theme: RowTheme | undefined = ec.monsterTheme): ResolvedRow | null {
   const base = rowBase(ec, s)

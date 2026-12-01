@@ -11,7 +11,7 @@
 .npc-pane-fact { display: flex; align-items: center; gap: 8px; min-height: 22px; }
 .npc-pane-fact-icon { display: inline-flex; flex-shrink: 0; color: var(--muted); font-size: 13px; }
 .npc-pane-place { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.npc-pane-place.none, .npc-attitude-btn.unset { color: var(--muted); font-style: italic; }
+.npc-pane-place.none, .npc-attitude-btn.unset, .npc-with-btn.unset { color: var(--muted); font-style: italic; }
 /* The attitude picker: its pill (or "Not set"), a ghost value picker (aria-haspopup). With a pill, the pill is its look. */
 .npc-attitude-btn:not(.unset) { border-bottom-color: transparent; text-decoration: none; }
 /* A small icon button in the pane's body, as the header's icon buttons are drawn. */

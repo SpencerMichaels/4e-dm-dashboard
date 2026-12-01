@@ -3,11 +3,12 @@ import type { PlayerMap as PlayerMapState } from '@common/types'
 import { fitView, imageMatrix, rotatedSize, toScreen, type MapView, type Size } from '@common/location-map'
 import { cellBox, type MapGrid } from '@common/map-grid'
 import { useImage } from '@renderer/hooks/use-image'
-import { MapImage, MapPin, PcChip, SKETCH_SIZE, useBoxSize, useImageSize, usePinLabels } from '@renderer/components/adventure/location-pin'
+import { MapImage, MapPin, NpcChip, PcChip, SKETCH_SIZE, useBoxSize, useImageSize, usePinLabels } from '@renderer/components/adventure/location-pin'
 
 /**
  * A map shown to players (the location page's Show map): the whole image fitted to the window, turned as the DM reads
- * it, never titled with its place's name, with its pins (only the revealed ones and those with PCs there, main decides), each with its name and the PCs on it.
+ * it, never titled with its place's name, with its pins (only the revealed ones and those with PCs there, main decides), each with its name and the PCs on it,
+ * and the NPCs players see with them (rounded squares after the PCs' chips; dead ones greyed).
  * A map whose places have areas (rooms found on a battle map) is dark but for the revealed areas.
  */
 export function PlayerMap({ map }: { map: PlayerMapState }) {
@@ -20,7 +21,7 @@ export function PlayerMap({ map }: { map: PlayerMapState }) {
   const view = size && boxSize && boxSize.w > 0 && boxSize.h > 0 ? fitView(boxSize, size, rotation) : null
   // Names placed clear of each other and of every marker (usePinLabels); with no room, left out.
   const pins = view && size ? map.pins.map(p => ({ pin: p, at: toScreen(p, size, rotation, view) })) : []
-  const labels = usePinLabels(() => box.current, pins.map(({ pin: p, at }) => ({ id: p.id, at, name: p.name, chips: p.pcs.length })))
+  const labels = usePinLabels(() => box.current, pins.map(({ pin: p, at }) => ({ id: p.id, at, name: p.name, chips: p.pcs.length + (p.npcs?.length ?? 0) })))
   return (
     <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: 24, boxSizing: 'border-box', background: 'var(--background)', color: 'var(--text)' }}>
       <div ref={box} className="player-map" data-rotation={rotation} style={{ flex: 1, minHeight: 0, width: '100%', position: 'relative', overflow: 'hidden' }}>
@@ -28,7 +29,11 @@ export function PlayerMap({ map }: { map: PlayerMapState }) {
         {view && size && map.masked && map.grid && <AreaMask areas={map.areas ?? []} grid={map.grid} size={size} rotation={rotation} view={view} />}
         {pins.map(({ pin: p, at }) => {
           return <MapPin key={p.id} id={p.id} name={p.name} x={at.x} y={at.y} labelAt={labels.placed.get(p.id)} faceImageId={p.faceImageId} faceText={(p.name.trim()[0] ?? '?').toUpperCase()}
-            pcs={p.pcs.length ? p.pcs.map(pc => <PcChip key={pc.id} pc={pc} title={pc.name} />) : null} />
+            pcs={p.pcs.length || p.npcs?.length ? <>
+              {p.pcs.map(pc => <PcChip key={pc.id} pc={pc} title={pc.name} />)}
+              {/* The NPCs players see there (main sends only those: at the PCs' place, never a hidden one), named as they know them. */}
+              {p.npcs?.map(n => <NpcChip key={n.key} npc={{ id: n.key, name: n.name, imageId: n.imageId, inside: n.inside, dead: n.dead }} title={n.name} />)}
+            </> : null} />
         })}
       </div>
     </div>

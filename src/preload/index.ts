@@ -72,6 +72,12 @@ const api = {
     move: (pcIds: string[], locationId: string) => ipcRenderer.invoke(CMD.PC_MOVE, pcIds, locationId) as Promise<void>,
   },
 
+  // NPCs
+  npc: {
+    /** Moves NPCs to a place (null: none), together; each keeps the place it left in its history. */
+    move: (npcIds: string[], locationId: string | null) => ipcRenderer.invoke(CMD.NPC_MOVE, npcIds, locationId) as Promise<void>,
+  },
+
   // Combat commands
   combat: {
     /** `from`: a dashboard tab, whose group alone joins and whose place's banner is the fight's background. */

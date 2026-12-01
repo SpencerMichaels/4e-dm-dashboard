@@ -8,6 +8,7 @@
 import type { Encounter, LevelPlan, Quest, Treasure, TreasureMode, TreasureSlot } from '../types'
 import type { StoryLevels } from '../story-levels'
 import { questXp, xpToNextLevel } from './rewards'
+import { xpShares } from './companions'
 import { planSlots, stageTotal, tallyTreasure, treasureBudget, type ItemFacts, type TreasureTally } from './treasure'
 
 export interface FoundPlacedBudget {
@@ -31,17 +32,19 @@ export interface LevelOverview {
 
 /**
  * One level's overview. `encounters` carry their XP for the whole party (main's `encounterXp`; undefined while it
- * loads counts as none), divided among `partySize`; quests are priced at the level (`questXp`).
+ * loads counts as none), divided among `partySize` and the `companions` going with the party (each takes a full share,
+ * DMG2 p. 33); quests are priced at the level (`questXp`) for that many shares. Treasure ignores companions (DMG2 p. 33).
  */
-export function levelOverview({ level, partySize, encounters, quests, tally, budget }: {
+export function levelOverview({ level, partySize, companions = 0, encounters, quests, tally, budget }: {
   level: number
   partySize: number
+  companions?: number
   encounters: readonly { done?: boolean; xp: number | undefined }[]
   quests: readonly Pick<Quest, 'kind' | 'done'>[]
   tally: TreasureTally
   budget: { items: number; gp: number }
 }): LevelOverview {
-  const size = Math.max(1, partySize)
+  const size = xpShares(partySize, companions)
   const encounterEach = (e: { xp: number | undefined }) => (e.xp ?? 0) / size
   const questEach = (q: Pick<Quest, 'kind'>) => questXp(q.kind, level, size) / size
   const sum = <T>(xs: readonly T[], f: (x: T) => number) => xs.reduce((n, x) => n + f(x), 0)
@@ -110,7 +113,7 @@ export interface LevelRewards {
  * The Rewards page's rows: one per level from the lowest to the highest any record derives, its content bucketed by
  * derived level. `parts` are the story's Parts in reading order with their spans.
  */
-export function rewardsByLevel({ levels, parts, encounters, quests, treasures, plans, partySize, encounterXp, facts, placed }: {
+export function rewardsByLevel({ levels, parts, encounters, quests, treasures, plans, partySize, companions = 0, encounterXp, facts, placed }: {
   levels: StoryLevels
   parts: readonly { id: string; minLevel: number; maxLevel: number }[]
   encounters: readonly Encounter[]
@@ -118,6 +121,8 @@ export function rewardsByLevel({ levels, parts, encounters, quests, treasures, p
   treasures: readonly Treasure[]
   plans: readonly Pick<LevelPlan, 'level' | 'treasure'>[]
   partySize: number
+  /** Companions going with the party: XP shares, never treasure (DMG2 p. 33). */
+  companions?: number
   encounterXp: Readonly<Record<string, number | undefined>>
   facts: (t: Treasure) => ItemFacts | null | undefined
   placed: (t: Treasure) => boolean
@@ -137,7 +142,7 @@ export function rewardsByLevel({ levels, parts, encounters, quests, treasures, p
       level,
       partIds: parts.filter(p => p.minLevel <= level && level <= p.maxLevel).map(p => p.id),
       encounters: fights, quests: own, treasures: t.treasures, mode: t.mode, potions: t.tally.potions,
-      overview: levelOverview({ level, partySize, encounters: fights.map(e => ({ done: e.done, xp: encounterXp[e.id] })), quests: own, tally: t.tally, budget: t.budget }),
+      overview: levelOverview({ level, partySize, companions, encounters: fights.map(e => ({ done: e.done, xp: encounterXp[e.id] })), quests: own, tally: t.tally, budget: t.budget }),
       slotMismatches: t.treasures.filter(x => slotMismatch(x, level)),
       followsParty: {
         encounters: fights.filter(e => of.encounter(e).followsParty).length,

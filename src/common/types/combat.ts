@@ -80,6 +80,11 @@ export interface CombatantState {
   /** From an encounter row naming an NPC: that NPC (End Combat asks whether a defeated one died). */
   npcId?: string
   /**
+   * On the party's side: a companion NPC that came with the PCs (`Npc.with`, DMG2 p. 33). It fights with its creature
+   * like any NPC row, rolls initiative with the PCs' side, and is never counted among the enemies.
+   */
+  ally?: boolean
+  /**
    * What players call it until the reveal (@common/known-as): its row's, or its NPC's. The Player window never gets its
    * real name before `nameRevealed`: per combat for a creature (its row's combatants together), its NPC's for an NPC.
    */
@@ -194,6 +199,8 @@ export interface PlayerCombatantState {
   name: string
   baseName?: string
   isPC: boolean
+  /** A companion on the party's side (`CombatantState.ally`). */
+  ally?: boolean
   playerName?: string
   initiative?: number
   hpDescriptor: string

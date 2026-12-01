@@ -17,7 +17,8 @@ import { useUiStore } from '../../stores/ui-store'
 import { pinsNow, useFocusedTab, usePlayStore } from '../../stores/play-store'
 import { useHotkeys } from '../../hooks/use-hotkeys'
 import { combatTitleText, useCombatTitle } from '../combat/combat-title'
-import { PcChip } from '../adventure/location-pin'
+import { NpcChip, PcChip } from '../adventure/location-pin'
+import { companionsOf } from '@common/npcs'
 import { Icon } from '../shared/Icon'
 import { tabName } from '@common/play'
 import { sideOf, type StageSide, type StageWho } from '@common/play-player'
@@ -34,6 +35,7 @@ export function Dashboard() {
   const tabs = usePlayStore(s => s.tabs)
   const tab = useFocusedTab()
   const pcs = useAdventureStore(s => s.playerCharacters)
+  const npcs = useAdventureStore(s => s.npcs)
   const locations = useAdventureStore(s => s.locations)
   const combat = useCombatStore(s => s.combat)
   const setView = useUiStore(s => s.setView)
@@ -79,7 +81,11 @@ export function Dashboard() {
   const chips = (ids: string[]) => <span className="party-chips-inline">{ids.map(id => {
     const pc = pcs.find(p => p.id === id)
     return pc ? <PcChip key={id} pc={{ id, name: pc.name || '?', color: pc.color, imageId: pc.tokenImageId, inside: false }} /> : null
-  })}</span>
+  })}
+    {/* Their companions after them (`Npc.with`). */}
+    {companionsOf(npcs, ids).map(n => <NpcChip key={n.id} npc={{ id: n.id, name: n.name || '?', imageId: n.tokenImageId, inside: false, hidden: n.hidden }}
+      title={`${n.name || 'Unnamed'} (companion, with ${pcs.find(p => p.id === n.with)?.name || 'a PC'})`} />)}
+  </span>
   return (
     <div className="play-dashboard">
       <div className="play-toolbar">

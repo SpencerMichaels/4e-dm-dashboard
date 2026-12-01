@@ -31,7 +31,7 @@ import { Description, PlaceReference } from '../adventure/location-pane'
 import { EncounterSection, StartCombatContext, useRowPreviews } from '../adventure/location-encounters'
 import { LocationTraps, SectionHeader } from '../adventure/location-rows'
 import { TreasureList, usePlaceTreasure } from '../adventure/LocationTreasure'
-import { movePcs, useEncounterFacts, useUnfoundWorth, worthText } from '../adventure/location-places'
+import { moveNpcs, moveNpcsItems, movePcs, useEncounterFacts, useUnfoundWorth, worthText } from '../adventure/location-places'
 import { PcChip } from '../adventure/location-pin'
 import { Menu, type MenuItem } from '../adventure/location-menus'
 import { openPlace } from '../adventure/open-place'
@@ -47,6 +47,8 @@ import { useGlossary } from '../compendium/use-glossary'
 import { PcSheetRows, sheetSubtitle } from '../adventure/PcSheet'
 import { encounterRowName } from '@common/npcs'
 import { CombatPcsDialog } from './combat-pcs'
+import { Modal } from '../shared/Modal'
+import { PlacePicker } from '../adventure/place-picker'
 
 /** Inside a pop-out window: the panel is there, so it has no pop-out icon of its own. */
 export const InWindowContext = createContext(false)
@@ -137,7 +139,7 @@ export function useTabFacts(tab: PlayTabRecord | undefined) {
     ]
     const cast = tabCast({
       placeId: tab.placeId, locations, npcs, placeNotes: '', events: events.filter(e => e.id === openId || pulled.includes(e.id)),
-      encounters: fights, pcs: tab.pcs, added: tab.cast,
+      encounters: fights, pcs: tab.pcs, added: tab.cast, pcNames: Object.fromEntries(pcs.map(p => [p.id, p.name])),
     })
     const group = pcs.filter(p => tab.pcs.includes(p.id))
     const history = groupHistory(group, locations, tab.placeId)
@@ -509,7 +511,7 @@ export function movePcsItems(placeId: string, pcs: { id: string; name: string; c
 
 /**
  * Where the group can go: Came from first (the place it left last; earlier ones behind the history icon), then the
- * connections, the places inside, those the notes link, where the cast's NPCs usually are, and the neighbours on the
+ * connections, the places inside, those the notes link, where the cast's NPCs are, and the neighbours on the
  * same map. The map pin in each row (or Ctrl+Enter) moves the group there; double click (or Enter) opens it in Notes
  * for reference; a right click, Move PCs ▸.
  */
@@ -540,6 +542,7 @@ export function NearbyPanel({ tab }: { tab: PlayTabRecord }) {
     { label: 'Open', icon: 'file-text', hint: 'Enter', title: 'Show it in Notes for reference: nobody moves', onSelect: () => open(id) },
     ...(tab.pcs.length ? [{ label: `Move ${group}`, icon: 'map-pin', hint: 'Ctrl+Enter', onSelect: () => move(id) } as MenuItem] : []),
     ...movePcsItems(id, active, locations),
+    ...moveNpcsItems(id, useAdventureStore.getState().npcs, locations),
   ] })
   const Card = kind?.Card
   const groups = NEARBY_GROUPS.filter(g => g.kind !== 'came-from' && rows.some(r => r.kind === g.kind))
@@ -617,14 +620,37 @@ const revealNpc = (id: string, revealed: boolean) => {
   if (n) void window.api.entity.save('npc', { ...n, nameRevealed: revealed || undefined, updatedAt: new Date().toISOString() })
 }
 
+/** Saves an NPC's state from Home (where it is going, hidden from players): play, not detail. */
+const saveNpcState = (id: string, patch: Partial<Npc>) => {
+  const n = useAdventureStore.getState().npcs.find(x => x.id === id)
+  if (n) void window.api.entity.save('npc', { ...n, ...patch, updatedAt: new Date().toISOString() })
+}
+
+/**
+ * An NPC's state in Cast's menu (play, so on Home): Move to… (a place picker), With the party (going with the tab's
+ * first PC: it follows that PC from now on) or Leave the party, Hidden from players (an ambush).
+ */
+function castNpcItems(tab: PlayTabRecord, npc: Npc, pcName: (id: string) => string, onMoveTo: () => void): MenuItem[] {
+  const lead = tab.pcs[0]
+  return [
+    { label: 'Move to…', icon: 'map-pin', title: 'Where they are now: pick a place (they leave this one)', onSelect: onMoveTo },
+    ...(npc.with
+      ? [{ label: 'Leave the party', icon: 'user-minus', title: `No longer going with ${pcName(npc.with)}`, onSelect: () => saveNpcState(npc.id, { with: undefined }) }]
+      : lead ? [{ label: 'With the party', icon: 'users', title: `A companion: goes where ${pcName(lead)} goes, and fights on the party's side`, onSelect: () => saveNpcState(npc.id, { with: lead }) }] : []),
+    { label: 'Hidden', icon: 'eye-off', checked: !!npc.hidden, title: npc.hidden ? 'Hidden from players: not on the Player window\'s map (click: show)' : 'Hide from players: not on the Player window\'s map, even here (an ambush)',
+      onSelect: () => saveNpcState(npc.id, { hidden: npc.hidden ? undefined : true }) },
+  ]
+}
+
 /**
  * A Cast row's menu: Open (in Notes), the side of the stage it stands on (or onto the stage on that side), Off stage
- * while on it, Remove from cast for an NPC added from the search (Del).
+ * while on it, an NPC's state (`castNpcItems`), Remove from cast for an NPC added from the search (Del).
  */
-const castMenu = (tabId: string, who: string, side: StageSide | undefined, remove: (() => void) | undefined): MenuItem[] => [
+const castMenu = (tabId: string, who: string, side: StageSide | undefined, remove: (() => void) | undefined, npcItems: MenuItem[] = []): MenuItem[] => [
   { label: 'Open', icon: 'file-text', hint: 'Enter', title: 'Show them in Notes', onSelect: () => openPerson(tabId, who) },
   ...stageSideItems(tabId, who, side).map((item, i) => i === 0 ? { ...item, separated: true } : item),
   ...(side ? [offStageItem(tabId, who)] : []),
+  ...npcItems.map((item, i) => i === 0 ? { ...item, separated: true } : item),
   ...(remove ? [{ label: 'Remove from cast', icon: 'x', hint: 'Del', separated: true, title: 'Added from the search: take them out of this tab\'s cast', onSelect: remove }] : []),
 ]
 
@@ -659,8 +685,8 @@ function StageToken({ slot, children }: { slot: number; children: React.ReactNod
 
 
 /**
- * Who is in the scene: NPCs (usually here or inside, linked in the notes, in the encounter, added), the encounter's
- * creatures, this group's PCs. Columns: token (with its stage slot as a badge while on stage), name (and the name players
+ * Who is in the scene: NPCs (here, linked in the notes, in the encounter, added), the encounter's creatures, this group's
+ * PCs, then their companions (a band of their own). Columns: token (with its stage slot as a badge while on stage), name (and the name players
  * know), and at the right, muted, why it is there ("Here", "In Cellar"; 2026-12-01: no attitude, the pane has it); no icons (the
  * reveal and speaking are the stage portraits', a right click there). Shift+click (or Shift+Enter) puts someone on the
  * tab's stage or takes them off. Double click (or Enter) opens them in Notes (an NPC's pane, a creature's stat block, a
@@ -675,8 +701,11 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
   const encounters = useAdventureStore(s => s.encounters)
   const { stage, sides } = useStage(tab.id)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  // Move to…: the NPC being moved, its place picked in a dialog.
+  const [moving, setMoving] = useState<string | null>(null)
   const box = useRef<HTMLDivElement>(null)
   useScrollToSelected(box, view.cast)
+  const pcName = (id: string) => pcs.find(p => p.id === id)?.name || 'a PC'
   const fights = facts?.fights ?? []
   if (!facts) return null
   const rows = facts.cast
@@ -687,10 +716,10 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
   // An NPC added from the search can be removed (its row's menu, or Del).
   const removable = (key: string) => { const r = rows.find(x => castKey(x) === key); return r?.kind === 'npc' && r.added ? () => remove(r.id) : undefined }
   const keys = listKeys(ids, view.cast, select, open, undefined, key => toggleStage(tab.id, key))
-  const band = (kind: CastRow['kind'], label: string) => {
-    const these = rows.filter(r => r.kind === kind)
+  const band = (kind: CastRow['kind'], label: string, companions = false) => {
+    const these = rows.filter(r => r.kind === kind && (r.kind !== 'npc' || !!r.companion === companions))
     if (!these.length) return null
-    return <div key={kind}>
+    return <div key={companions ? 'companions' : kind}>
       <Band>{label}</Band>
       <div className="striped-rows">{these.map(r => {
         const key = castKey(r)
@@ -701,13 +730,17 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
           onMouseDown: (e: React.MouseEvent) => { if (e.shiftKey) e.preventDefault() },
           onClick: (e: React.MouseEvent) => { select(key); if (e.shiftKey) toggleStage(tab.id, key) },
           onDoubleClick: (e: React.MouseEvent) => { if (!e.shiftKey) open(key) },
-          onContextMenu: (e: React.MouseEvent) => { e.preventDefault(); select(key); setMenu({ x: e.clientX, y: e.clientY, items: castMenu(tab.id, key, slot >= 0 ? sideOf({ sides }, key) : undefined, removable(key)) }) },
+          onContextMenu: (e: React.MouseEvent) => {
+            e.preventDefault(); select(key)
+            const n = r.kind === 'npc' ? npcs.find(x => x.id === r.id) : undefined
+            setMenu({ x: e.clientX, y: e.clientY, items: castMenu(tab.id, key, slot >= 0 ? sideOf({ sides }, key) : undefined, removable(key), n ? castNpcItems(tab, n, pcName, () => setMoving(n.id)) : []) })
+          },
         }
         if (r.kind === 'npc') {
           const n = npcs.find(x => x.id === r.id)
           if (!n) return null
           return (
-            <div key={key} {...common} className={`sb-list-row play-row play-cast-row play-cast-npc${n.dead ? ' dead' : ''}`}>
+            <div key={key} {...common} className={`sb-list-row play-row play-cast-row play-cast-npc${n.dead ? ' dead' : ''}${r.companion ? ' play-cast-companion' : ''}`}>
               <StageToken slot={slot}><CombatToken name={n.name || '?'} imageId={n.imageId} tokenImageId={n.tokenImageId} hp={1} maxHp={1} size={24} hideHpRing /></StageToken>
               <span className="play-cast-name">{n.name || 'Unnamed'} <KnownAsName of={n} className="play-known-as" /></span>
               <span className="play-cast-why">{r.why}</span>
@@ -741,9 +774,23 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
         {band('npc', 'NPCs')}
         {band('creature', 'Creatures')}
         {band('pc', 'PCs')}
+        {band('npc', 'Companions', true)}
       </div>
       {menu && <Menu x={menu.x} y={menu.y} label="Cast" items={menu.items} onClose={() => setMenu(null)} />}
+      {moving && <MoveNpcDialog npc={npcs.find(n => n.id === moving)} onClose={() => setMoving(null)} />}
     </Panel>
+  )
+}
+
+/** Move to…: where an NPC is now, picked from every place (its path, searched by name or key); main keeps where it came from. */
+function MoveNpcDialog({ npc, onClose }: { npc: Npc | undefined; onClose: () => void }) {
+  if (!npc) return null
+  return (
+    <Modal title={`Move ${npc.name || 'Unnamed'} to…`} onClose={onClose} minWidth={420} maxWidth={560}>
+      <PlacePicker cls="play-move-npc" chosen={npc.locationId ? [npc.locationId] : []} chosenLabel="Where they are now"
+        onPick={id => { void moveNpcs([npc.id], id); onClose() }} onNone={npc.locationId ? () => { void moveNpcs([npc.id], null); onClose() } : undefined}
+        noneTitle="No place" onClose={onClose} />
+    </Modal>
   )
 }
 

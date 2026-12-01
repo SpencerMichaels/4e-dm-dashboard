@@ -28,6 +28,9 @@ import { gp, slotMismatchText, useLiveRecord, useLiveTreasure, useParty, usePlac
 import { SectionHeader } from '../adventure/location-rows'
 import { WarningIcon } from '../adventure/level-warnings'
 import { useActivePcs } from '../adventure/location-places'
+import { companionsOf } from '@common/npcs'
+import { isActivePc } from '@common/rules/party'
+import { xpShares } from '@common/rules/companions'
 import { useEncounterXp } from './encounter-xp'
 import { QuestEvent } from './Quests'
 import '../creature/statblock.css'
@@ -67,6 +70,12 @@ export function RewardsView({ initialLevel }: { initialLevel?: number }) {
   const today = useActivePcs().length
   const frames = useFrames()
   const { story, partySize } = frames
+  // Companions going with the active PCs take a full share of the XP, never of the treasure (DMG2 p. 33).
+  const npcs = useAdventureStore(s => s.npcs)
+  const pcList = useAdventureStore(s => s.playerCharacters)
+  const companions = useMemo(() => companionsOf(npcs, pcList.filter(isActivePc).map(p => p.id)).length, [npcs, pcList])
+  const shares = xpShares(partySize, companions)
+  const who = companions ? `${pcs(partySize)} and ${companions === 1 ? 'a companion' : `${companions} companions`} (each takes a full share, DMG2 p. 33)` : pcs(partySize)
   const facts = useItemFacts()
   const encounterXp = useEncounterXp()
   const setView = useUiStore(s => s.setView)
@@ -86,13 +95,13 @@ export function RewardsView({ initialLevel }: { initialLevel?: number }) {
 
   const summaries = useMemo(() => rewardsByLevel({
     levels: story.levels, parts: story.parts.map(p => ({ id: p.part.id, minLevel: p.minLevel, maxLevel: p.maxLevel })),
-    encounters, quests, treasures, plans: levelPlans, partySize, encounterXp,
+    encounters, quests, treasures, plans: levelPlans, partySize, companions, encounterXp,
     facts: x => x.item ? facts(x.item) : undefined, placed: x => !!placeOf(x),
   }).map((r): LevelSummary => ({
     ...r,
     parts: r.partIds.map(id => story.byId(id)!).filter(Boolean),
     budgetNote: `${r.mode === 'free' ? 'Free: the DMG parcels\' numbers' : MODE_LABELS[r.mode]} for ${pcs(partySize)}, the party size the adventure is designed for`,
-  })), [treasures, encounters, quests, encounterXp, partySize, story, facts, placeOf, levelPlans])
+  })), [treasures, encounters, quests, encounterXp, partySize, companions, story, facts, placeOf, levelPlans])
   const current = summaries.find(s => s.level === selected) ?? summaries[0]
   const openPart = (info: PartInfo) => setView({ type: 'story', partId: info.part.id })
 
@@ -102,8 +111,8 @@ export function RewardsView({ initialLevel }: { initialLevel?: number }) {
         <div className="sb-header" style={{ flexShrink: 0 }}>
           <span className="sb-name" style={{ flex: 1 }}>Rewards</span>
           <span className="rewards-size" style={{ ...small, fontWeight: 'normal', whiteSpace: 'nowrap' }}
-            title={`XP per PC and the treasure budgets are for the ${pcs(partySize)} the adventure is designed for (set on the Story page); ${today} active today`}>
-            For {pcs(partySize)}
+            title={`XP per PC and the treasure budgets are for the ${pcs(partySize)} the adventure is designed for (set on the Story page); ${today} active today${companions ? `. XP is shared with the ${companions === 1 ? 'companion' : `${companions} companions`} going with the party (a full share each; treasure ignores them: DMG2 p. 33)` : ''}`}>
+            For {pcs(partySize)}{companions ? ` + ${companions === 1 ? '1 companion' : `${companions} companions`}` : ''}
           </span>
         </div>
         {/* One grid for the header and every row (subgrid), so the columns line up whatever a cell holds. */}
@@ -154,7 +163,7 @@ export function RewardsView({ initialLevel }: { initialLevel?: number }) {
       </div>
 
       <div className="compendium-preview" style={{ flex: '2 1 340px' }}>
-        {current && <LevelPane key={current.level} summary={current} encounterXp={encounterXp} partySize={partySize} onOpen={p => openPart(p)}
+        {current && <LevelPane key={current.level} summary={current} encounterXp={encounterXp} partySize={shares} who={who} onOpen={p => openPart(p)}
           prev={summaries[summaries.indexOf(current) - 1]?.level} next={summaries[summaries.indexOf(current) + 1]?.level} onSelect={setSelected} />}
       </div>
     </div>
@@ -189,10 +198,13 @@ function Counts({ counts: c, level, budgetNote, gp: isGp, unit, note, className 
 }
 
 /** The selected level: what happened (done, found), corrected here; built in its Part on the Story page. */
-function LevelPane({ summary: s, encounterXp, partySize, onOpen, prev, next, onSelect }: {
+function LevelPane({ summary: s, encounterXp, partySize, who, onOpen, prev, next, onSelect }: {
   summary: LevelSummary
   encounterXp: Record<string, number>
+  /** XP shares: the PCs and their companions. */
   partySize: number
+  /** Who shares it, in words. */
+  who: string
   onOpen: (p: PartInfo) => void
   prev?: number
   next?: number
@@ -219,9 +231,9 @@ function LevelPane({ summary: s, encounterXp, partySize, onOpen, prev, next, onS
       <div className="stat-block-4e level-encounters" style={{ flexShrink: 0 }}>
         <SectionHeader title="Encounters" />
         {s.encounters.length > 0 && <PaneTable columns={ENCOUNTER_COLUMNS} header={<>
-          <span /><span>Encounter</span><span title={`XP per PC, for the ${pcs(partySize)} the adventure is designed for`} style={right}>XP each</span><span title="Its event or place">Where</span>
+          <span /><span>Encounter</span><span title={`XP per PC, for the ${who}`} style={right}>XP each</span><span title="Its event or place">Where</span>
         </>}>
-          {s.encounters.map(e => <EncounterRow key={e.id} encounter={e} xp={encounterXp[e.id]} partySize={partySize} />)}
+          {s.encounters.map(e => <EncounterRow key={e.id} encounter={e} xp={encounterXp[e.id]} partySize={partySize} who={who} />)}
         </PaneTable>}
         {s.encounters.length === 0 && <None />}
       </div>
@@ -229,7 +241,7 @@ function LevelPane({ summary: s, encounterXp, partySize, onOpen, prev, next, onS
       <div className="stat-block-4e level-quests" style={{ flexShrink: 0 }}>
         <SectionHeader title="Quests" />
         {s.quests.length > 0 && <PaneTable columns={QUEST_COLUMNS} header={<>
-          <span /><span>Quest</span><span>Kind</span><span title={`XP per PC, for the ${pcs(partySize)} the adventure is designed for`} style={right}>XP each</span>
+          <span /><span>Quest</span><span>Kind</span><span title={`XP per PC, for the ${who}`} style={right}>XP each</span>
         </>}>
           {s.quests.map(q => <QuestRow key={q.id} quest={q} level={level} partySize={partySize} />)}
         </PaneTable>}
@@ -273,7 +285,7 @@ function PaneTable({ columns, header, children }: { columns: string; header: Rea
 }
 
 /** An encounter: done (marking it offers its place's or event's treasure, as ending its combat does), and where it is. */
-function EncounterRow({ encounter: e, xp, partySize }: { encounter: Encounter; xp: number | undefined; partySize: number }) {
+function EncounterRow({ encounter: e, xp, partySize, who }: { encounter: Encounter; xp: number | undefined; partySize: number; who: string }) {
   const setView = useUiStore(s => s.setView)
   const locations = useAdventureStore(s => s.locations)
   const events = useAdventureStore(s => s.events)
@@ -295,7 +307,7 @@ function EncounterRow({ encounter: e, xp, partySize }: { encounter: Encounter; x
         <span style={fill}>{name}{isSkillChallenge(e) ? ' (skill challenge)' : ''}</span>
         <FollowsParty level={frames.encounterLevel(e)} />
       </span>
-      <span style={{ ...muted, ...figures }} title={xp != null ? `${num(xp)} XP for the party, ${num(xp / partySize)} each for ${pcs(partySize)}` : undefined}>{xp != null ? num(xp / partySize) : ''}</span>
+      <span style={{ ...muted, ...figures }} title={xp != null ? `${num(xp)} XP for the party, ${num(xp / partySize)} each for the ${who}` : undefined}>{xp != null ? num(xp / partySize) : ''}</span>
       <span>
         {event && <a href="#" className="level-encounter-event" title={`Its event: ${eventLabel(event)} (open it on the Story page)`}
           onClick={ev => { ev.preventDefault(); setView({ type: 'story', eventId: event.id }) }}>{eventLabel(event)}</a>}

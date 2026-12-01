@@ -348,6 +348,7 @@ export function InitiativeList({ combat, currentId, selectedIds, onSelect, onCon
                   {c.name}
                   {/* What players see while its name is hidden from them (the reveal is in its panel's title bar). */}
                   {hiddenAs(c) && <> <KnownAsName of={c} style={{ color: 'inherit', opacity: 0.75 }} /></>}
+                  {c.ally && <span className="initiative-ally-mark" style={{ fontSize: 'var(--font-size-xs)', marginLeft: 'var(--space-1)', opacity: 0.75 }} title="A companion on the party's side">(ally)</span>}
                   {isDelayed && <span style={{ fontSize: 'var(--font-size-xs)', marginLeft: 'var(--space-1)' }}>[D]</span>}
                   {isReadied && <span style={{ fontSize: 'var(--font-size-xs)', marginLeft: 'var(--space-1)', color: 'var(--readied)' }}>[R]</span>}
                   {isHidden && <span style={{ fontSize: 'var(--font-size-xs)', marginLeft: 'var(--space-1)', opacity: 0.6, display: 'inline-flex', verticalAlign: 'middle' }} title="Hidden from players"><Icon name="eye-off" label="Hidden from players" /></span>}

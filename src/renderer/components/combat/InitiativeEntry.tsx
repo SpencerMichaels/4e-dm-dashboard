@@ -91,13 +91,17 @@ export function InitiativeEntry({ combat }: Props) {
   const sortedIds = Object.keys(combat.combatants).sort((a, b) => {
     const ca = combat.combatants[a], cb = combat.combatants[b]
     if (ca.isPC !== cb.isPC) return ca.isPC ? -1 : 1
+    // Companions on the party's side next.
+    if (!!ca.ally !== !!cb.ally) return ca.ally ? -1 : 1
     // Sort by baseName (original name) so assigning colors/numbers doesn't reorder the list
     return (ca.baseName ?? ca.name).localeCompare(cb.baseName ?? cb.name)
   })
 
   const pcIds = sortedIds.filter(id => combat.combatants[id].isPC)
   // Traps without initiative act only when triggered; they stay out of the order.
-  const monsterIds = sortedIds.filter(id => !combat.combatants[id].isPC && actsOnInitiative(combat.combatants[id]))
+  const monsterIds = sortedIds.filter(id => !combat.combatants[id].isPC && !combat.combatants[id].ally && actsOnInitiative(combat.combatants[id]))
+  // Companions on the party's side (DMG2 p. 33): listed with the PCs, rolled with their own bonus unless entered.
+  const allyIds = sortedIds.filter(id => combat.combatants[id].ally)
   const triggeredTrapIds = sortedIds.filter(id => !actsOnInitiative(combat.combatants[id]))
 
   // Build monster groups from initiativeGroupId
@@ -177,6 +181,11 @@ export function InitiativeEntry({ combat }: Props) {
         }
       }
     }
+    // Companions roll each for itself.
+    for (const id of allyIds) {
+      const c = combat.combatants[id]
+      if (c.initiative == null) await window.api.combat.setInitiative(id, rollD20() + (initiativeBonus(c) ?? 0))
+    }
     // Also roll for any PCs missing initiative (shouldn't happen, but safe)
     for (const id of pcIds) {
       if (combat.combatants[id].initiative == null) {
@@ -187,7 +196,7 @@ export function InitiativeEntry({ combat }: Props) {
       await window.api.combat.setSurprise(true, [...surpriseActorIds])
     }
     await window.api.combat.start()
-  }, [sortedIds, combat.combatants, groupInitiative, monsterGroups, monsterIds, pcIds, surpriseEnabled, surpriseActorIds])
+  }, [sortedIds, combat.combatants, groupInitiative, monsterGroups, monsterIds, allyIds, pcIds, surpriseEnabled, surpriseActorIds])
 
   // Auto-add the active PCs that aren't already in combat: from a dashboard tab, its group's alone (`pcIds`).
   const addedPcIdsRef = useRef<Set<string>>(new Set())
@@ -287,6 +296,34 @@ export function InitiativeEntry({ combat }: Props) {
                   <span style={{ minWidth: 30, textAlign: 'center', color: 'var(--muted)' }}>—</span>
                 )}
               </CombatantRow>
+            )
+          })}
+
+          {/* ── Companions, on the party's side ── */}
+          {allyIds.length > 0 && sectionHeader('Allies', `(${allyIds.length})`)}
+          {allyIds.map(id => {
+            const c = combat.combatants[id]
+            return (
+              <div key={id} className="initiative-ally" data-id={id}>
+                <CombatantRow c={c} isCurrent={false} isDone={c.initiative != null} isStaging={true}
+                  leading={surpriseEnabled ? (
+                    <input type="checkbox" checked={surpriseActorIds.has(id)} onChange={() => toggleSurpriseActor(id)}
+                      title="Acts in surprise round" />
+                  ) : undefined}>
+                  <input type="number" value={c.initiative ?? ''} aria-label="Initiative"
+                    onChange={e => {
+                      const v = e.target.value ? Number(e.target.value) : undefined
+                      if (v != null && !isNaN(v)) window.api.combat.setInitiative(id, v)
+                    }}
+                    placeholder="auto" title="Rolled with its own bonus at the start, unless entered"
+                    style={{
+                      width: 48, textAlign: 'center', padding: '1px 2px',
+                      fontSize: 'var(--font-size-xs)', borderRadius: 'var(--radius-sm)',
+                      background: 'var(--background)', border: '1px solid var(--border)',
+                      color: 'var(--text)',
+                    }} />
+                </CombatantRow>
+              </div>
             )
           })}
 

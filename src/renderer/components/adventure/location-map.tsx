@@ -37,7 +37,7 @@ import { WarningIcon } from './level-warnings'
 import { MapImage, MapPin, SKETCH_SIZE, useImageSize, usePinLabels } from './location-pin'
 import type { Placement } from '@common/label-placement'
 import { MapTools, useMapView, type Pos } from './use-map-view'
-import { EncounterCell, PcChips, draggedPc, movePcs, pinPcs, useActivePcs, useEncounterFacts, useUnfoundWorth, worthText } from './location-places'
+import { EncounterCell, PlaceChips, chipDragged, dropChip, pinNpcs, pinPcs, useActivePcs, useEncounterFacts, useUnfoundWorth, worthText } from './location-places'
 import { ConnectedTo, ConnectionActionsContext, ConnectionLayer } from './location-connections'
 import { AreaLayer, GridLines, MeasureLayer, SeedMarks, blockText, paintPreview, type MeasureState } from './location-areas'
 import { useViewOnly } from '../shared/view-only'
@@ -228,6 +228,7 @@ function PlaceMap(props: PlacesProps) {
   // A pin being Shift+dragged: where it shows until it is dropped (then saved once).
   const [moving, setMoving] = useState<{ id: string; pos: Pos } | null>(null)
   const pcs = useActivePcs()
+  const npcs = useAdventureStore(s => s.npcs)
   const locations = useAdventureStore(s => s.locations)
   const dups = duplicateKeys(places)
   const local = (x: number, y: number) => { const r = box.current!.getBoundingClientRect(); return { x: x - r.left, y: y - r.top } }
@@ -302,7 +303,7 @@ function PlaceMap(props: PlacesProps) {
   }
   // The pins on the screen, and where their labels go (clear of each other and of every marker; usePinLabels).
   const pins = shown && size ? places.filter(p => p.mapPos).map(p => ({ place: p, at: toScreen(moving?.id === p.id ? moving.pos : p.mapPos!, size, rotation, shown) })) : []
-  const labels = usePinLabels(() => box.current, pins.map(({ place: p, at }) => ({ id: p.id, at, name: p.name, key: p.key, chips: pinPcs(locations, pcs, p.id).length, pinned: props.renamingId === p.id })))
+  const labels = usePinLabels(() => box.current, pins.map(({ place: p, at }) => ({ id: p.id, at, name: p.name, key: p.key, chips: pinPcs(locations, pcs, p.id).length + pinNpcs(locations, npcs, p.id).length, pinned: props.renamingId === p.id })))
   const actions = useContext(ConnectionActionsContext)
   // Painting squares: a stroke's squares (shown as they will be) until the button is released, then saved at once. A
   // left drag extends the area it starts in (from an empty square: the room or block selected, else a new block), a
@@ -478,7 +479,7 @@ function PlaceMap(props: PlacesProps) {
         draft={linking && { from: linking.from, to: linking.to }} onSelect={id => actions.select(id)} onMenu={actions.menu} onFollow={actions.follow} />}
       {pins.map(({ place: p, at }) => {
         return <Pin key={p.id} place={p} at={at} labelAt={labels.placed.get(p.id)} prefix={here.keyPrefix} dup={isDuplicateKey(dups, p.key)} selected={selectedId === p.id}
-          pcs={pinPcs(locations, pcs, p.id)} renaming={props.renamingId === p.id} onRenameEnd={props.onRenameEnd} onSave={onSave} linkTarget={linking?.over === p.id}
+          pcs={pinPcs(locations, pcs, p.id)} npcs={pinNpcs(locations, npcs, p.id)} renaming={props.renamingId === p.id} onRenameEnd={props.onRenameEnd} onSave={onSave} linkTarget={linking?.over === p.id}
           onPointerDown={e => { if (!startLink(e, p)) startMove(e, p) }}
           onClick={e => { e.stopPropagation(); if (!placing) onSelect(p.id) }}
           onDoubleClick={e => { e.stopPropagation(); onOpen(p.id) }}
@@ -523,7 +524,7 @@ function KeyText({ place, prefix, dup, letterOnly }: { place: Location; prefix: 
   return <>{dup && <WarningIcon icon="triangle-exclamation-point" text={`Two places on this map are ${label}: give one of them another key`} />}{letterOnly ? prefix : label}</>
 }
 
-function Pin({ place, at, prefix, dup, selected, pcs, renaming, onRenameEnd, onSave, linkTarget, labelAt, ...handlers }: {
+function Pin({ place, at, prefix, dup, selected, pcs, npcs, renaming, onRenameEnd, onSave, linkTarget, labelAt, ...handlers }: {
   place: Location
   /** Where its label goes (usePinLabels). */
   labelAt: Placement | undefined
@@ -533,6 +534,7 @@ function Pin({ place, at, prefix, dup, selected, pcs, renaming, onRenameEnd, onS
   dup: boolean
   selected: boolean
   pcs: ReturnType<typeof pinPcs>
+  npcs: ReturnType<typeof pinNpcs>
   renaming: boolean
   onRenameEnd: () => void
   onSave: (place: Location, patch: Partial<Location>) => void
@@ -551,23 +553,15 @@ function Pin({ place, at, prefix, dup, selected, pcs, renaming, onRenameEnd, onS
       keyText={label ? <KeyText place={place} prefix={prefix} dup={dup} /> : undefined} fullText={`${label ? label + ' ' : ''}${place.name || 'Unnamed location'}`} labelAt={labelAt}
       label={renaming ? <InPlaceText value={place.name} autoEdit label="Name" onCommit={name => { if (name) onSave(place, { name }) }} onEditEnd={onRenameEnd} /> : undefined}
       badge={enc?.difficulty ? { color: enc.difficulty.color, title: `Encounter: level ${enc.level}, ${enc.difficulty.label}` } : enc ? { color: 'var(--muted)', title: enc.alone ? 'Skill challenge' : 'Encounter' } : undefined}
-      pcs={pcs.length ? <PcChips pcs={pcs} draggable /> : null}
-      onDragOver={e => { if (draggedPc.id) { e.preventDefault(); setDropping(true) } }}
+      pcs={pcs.length || npcs.length ? <PlaceChips pcs={pcs} npcs={npcs} draggable /> : null}
+      onDragOver={e => { if (chipDragged()) { e.preventDefault(); setDropping(true) } }}
       onDragLeave={() => setDropping(false)}
-      onDrop={e => { setDropping(false); if (draggedPc.id) { e.preventDefault(); e.stopPropagation(); dropPc(place.id) } }}
+      onDrop={e => { setDropping(false); if (chipDragged()) { e.preventDefault(); e.stopPropagation(); dropChip(place.id) } }}
       {...handlers} />
   )
 }
 
-/** The PC being dragged lands in a place. */
-function dropPc(locationId: string) {
-  const id = draggedPc.id
-  draggedPc.id = null
-  const pc = id && useAdventureStore.getState().playerCharacters.find(p => p.id === id)
-  if (pc && pc.locationId !== locationId) void movePcs([pc.id], locationId)
-}
-
-/** The places as a table: key, name, encounter (level and difficulty), treasure not yet found, the PCs there, the places connected to it. */
+/** The places as a table: key, name, encounter (level and difficulty), treasure not yet found, the PCs (and NPCs) there, the places connected to it. */
 function PlacesTable({ here, places, selectedId, onSelect, onOpen, onMenu, renamingId, onRenameEnd, onSave, onReorder }: PlacesProps) {
   // Rows drag by the grip before their key (clicks, double clicks and the menu stay the row's).
   const drag = useDragReorder(places.length, onReorder)
@@ -575,26 +569,28 @@ function PlacesTable({ here, places, selectedId, onSelect, onOpen, onMenu, renam
   const party = useParty()
   const worth = useUnfoundWorth()
   const pcs = useActivePcs()
+  const npcs = useAdventureStore(s => s.npcs)
   const locations = useAdventureStore(s => s.locations)
   const dups = duplicateKeys(places)
   const [dropOn, setDropOn] = useState<string | null>(null)
   return (
     <div className="location-table" role="grid" aria-label="Places">
-      <div className="sb-columns" role="row"><span>Key</span><span>Name</span><span title="Its encounter's level and difficulty">Encounter (level)</span><span title="Not yet found">Treasure</span><span>PCs</span><span>Connected</span></div>
+      <div className="sb-columns" role="row"><span>Key</span><span>Name</span><span title="Its encounter's level and difficulty">Encounter (level)</span><span title="Not yet found">Treasure</span><span title="The PCs and NPCs there">Who</span><span>Connected</span></div>
       {places.length === 0
         ? <div className="location-empty">No places</div>
         : <div className="striped-rows">
             {places.map((p, i) => {
               const inside = locations.filter(l => l.parentId === p.id).length
               const here_ = pinPcs(locations, pcs, p.id)
+              const npcsHere = pinNpcs(locations, npcs, p.id)
               return (
                 <div key={p.id} {...drag?.row(i)} role="row" tabIndex={0} data-id={p.id} aria-selected={selectedId === p.id}
                   className={`sb-list-row location-row${dropOn === p.id ? ' droptarget' : ''}`}
                   onClick={() => onSelect(p.id)} onDoubleClick={() => onOpen(p.id)}
                   onContextMenu={e => { e.preventDefault(); onMenu(p.id, e.clientX, e.clientY) }}
-                  onDragOver={e => { if (draggedPc.id) { e.preventDefault(); setDropOn(p.id) } }}
+                  onDragOver={e => { if (chipDragged()) { e.preventDefault(); setDropOn(p.id) } }}
                   onDragLeave={() => setDropOn(d => d === p.id ? null : d)}
-                  onDrop={e => { setDropOn(null); if (draggedPc.id) { e.preventDefault(); dropPc(p.id) } }}>
+                  onDrop={e => { setDropOn(null); if (chipDragged()) { e.preventDefault(); dropChip(p.id) } }}>
                   <span className="location-key-cell" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                     <DragGrip drag={drag} index={i} />
                     <InPlaceText className="location-key" value={p.key ?? ''} label="Key" title="Double click to change the key"
@@ -609,7 +605,7 @@ function PlacesTable({ here, places, selectedId, onSelect, onOpen, onMenu, renam
                   </span>
                   <EncounterCell locationId={p.id} xp={xp} party={party} />
                   <span className="location-row-treasure" style={{ whiteSpace: 'nowrap', color: worth.get(p.id) ? undefined : 'var(--muted)' }}>{worthText(worth.get(p.id)) || '–'}</span>
-                  <span className="party-chips-inline">{here_.length ? <PcChips pcs={here_} draggable /> : null}</span>
+                  <span className="party-chips-inline">{here_.length || npcsHere.length ? <PlaceChips pcs={here_} npcs={npcsHere} draggable /> : null}</span>
                   <span className="location-row-connected" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}><ConnectedTo id={p.id} terse none={<span style={{ color: 'var(--muted)' }}>–</span>} /></span>
                 </div>
               )

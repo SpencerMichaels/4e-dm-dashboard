@@ -1410,7 +1410,8 @@ export function toPlayerCombatState(state: CombatState): PlayerCombatState {
     if (c.hidden || c.hiddenDead) continue
     // During initiative entry, players only see PCs — monsters are revealed
     // when the DM clicks "Start Combat"
-    if (state.phase === 'initiative-entry' && !c.isPC) continue
+    // (Companions on the party's side show with them.)
+    if (state.phase === 'initiative-entry' && !c.isPC && !c.ally) continue
     let label: string, color: string, hpPct: number
     if (c.isPC || !facts.hasHitPoints(c)) {
       // PCs track their own HP, and traps without hit points have none: no descriptor shown
@@ -1425,7 +1426,7 @@ export function toPlayerCombatState(state: CombatState): PlayerCombatState {
     }
 
     combatants[id] = {
-      id: c.id, name: c.name, baseName: c.baseName, isPC: c.isPC, playerName: c.playerName, initiative: c.initiative,
+      id: c.id, name: c.name, baseName: c.baseName, isPC: c.isPC, ...(c.ally ? { ally: true } : {}), playerName: c.playerName, initiative: c.initiative,
       dead: c.dead, deathSaveFailures: c.deathSaveFailures,
       hpDescriptor: label,
       hpPct,

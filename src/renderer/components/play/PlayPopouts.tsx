@@ -17,6 +17,7 @@ import { Menu, type MenuItem } from '../adventure/location-menus'
 import { InWindowContext, NoteWindowBody, PANEL_TITLES, PlacePanel, PlayerPanel, movePcsItems, useNoteName, useTabMap } from './panels'
 import { LIST_TITLES, ListsPanel } from './lists'
 import { moveGroup } from './play-actions'
+import { moveNpcsItems } from '../adventure/location-places'
 import { ViewOnlyContext } from '../shared/view-only'
 import '../creature/statblock.css'
 import '../adventure/location-map.css'
@@ -102,6 +103,7 @@ function MapBody({ holder, selectId, tabId }: { holder: Location; selectId?: str
           { label: 'Open', icon: 'file-text', title: 'Show it in Notes for reference', onSelect: () => open(id) },
           ...(tab?.pcs.length ? [{ label: 'Move this group here', icon: 'map-pin', onSelect: () => moveGroup(tab, id) } as MenuItem] : []),
           ...movePcsItems(id, pcs.filter(isActivePc), locations),
+          ...moveNpcsItems(id, useAdventureStore.getState().npcs, locations),
         ] })}
         onMapMenu={nothing} placing={null} seeding={null} onSeed={nothing}
         blocks={holder.mapBlocks ?? []} selectedBlock={null} onSelectBlock={nothing} onBlockMenu={nothing}

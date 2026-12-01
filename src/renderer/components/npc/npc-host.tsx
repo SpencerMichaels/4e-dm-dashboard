@@ -44,7 +44,7 @@ export function NpcPaneHost({ page, className, style, children }: { page: string
   )
 }
 
-/** The NPCs whose usual place is `locationId`, as links (a click opens the NPC's pane in place); null when none. */
+/** The NPCs at `locationId` now, as links (a click opens the NPC's pane in place); null when none. */
 export function NpcsHere({ locationId }: { locationId: string }) {
   const npcs = useAdventureStore(s => s.npcs)
   const here = npcsAt(npcs, locationId)

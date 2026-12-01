@@ -55,6 +55,8 @@ export function CombatDisplay({ combat: incomingCombat, backgroundImageId }: Pro
       const ca = combat.combatants[a], cb = combat.combatants[b]
       if (allRolled) return (cb.initiative ?? 0) - (ca.initiative ?? 0)
       if (ca.isPC !== cb.isPC) return ca.isPC ? -1 : 1
+      // Companions next, with the party.
+      if (!!ca.ally !== !!cb.ally) return ca.ally ? -1 : 1
       return ca.name.localeCompare(cb.name)
     })
     const focusedId = combat.activeInitiativeId
@@ -208,6 +210,11 @@ export function CombatDisplay({ combat: incomingCombat, backgroundImageId }: Pro
   )
 }
 
+/** A companion on the party's side (`ally`): a small mark after its name. */
+function AllyMark() {
+  return <span className="player-ally" title="Ally" style={{ display: 'inline-flex', flexShrink: 0, fontSize: '0.75rem', fontWeight: 600, fontFamily: 'var(--font-ui)', color: 'var(--text-secondary)', border: '1px solid var(--player-card-border)', borderRadius: 8, padding: '0 6px', lineHeight: '18px' }}>Ally</span>
+}
+
 function InitiativeEntryList({ sortedIds, combatants, focusedId }: {
   sortedIds: string[]
   combatants: Record<string, PlayerCombatantState>
@@ -278,6 +285,7 @@ function InitiativeEntryList({ sortedIds, combatants, focusedId }: {
             }}>
               {c.name}
             </span>
+            {c.ally && <AllyMark />}
             <span style={{
               fontSize: '1.1rem', fontWeight: 600, minWidth: 32, textAlign: 'center',
               color: hasInit ? 'var(--text)' : 'var(--muted)',
@@ -468,6 +476,7 @@ function PlayerCard({ combatant: c, isCurrent, isDelayed, isReadied }: { combata
           overflow: 'hidden', whiteSpace: 'nowrap',
         }}>
           <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', textDecoration: isDead ? 'line-through' : 'none' }}>{c.name}</span>
+          {c.ally && <AllyMark />}
           {isDying && (
             <span style={{ display: 'inline-flex', gap: 2, fontSize: '1rem', flexShrink: 0 }}>
               {[0, 1, 2].map(i => {

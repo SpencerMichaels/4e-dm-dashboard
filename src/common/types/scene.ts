@@ -60,4 +60,9 @@ export interface PlayerPin {
   faceImageId?: string
   /** The PCs there (`inside`: in a place inside it). */
   pcs: { id: string; name: string; color?: string; imageId?: string; inside: boolean }[]
+  /**
+   * The NPCs players see there: only at a place where active PCs are (`inside`: that place is inside the pin), never a
+   * hidden one; named as players know them (the known-as name until the reveal), keyed opaquely (no NPC id).
+   */
+  npcs?: { key: string; name: string; imageId?: string; inside: boolean; dead?: boolean }[]
 }

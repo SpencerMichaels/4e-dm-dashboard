@@ -9,6 +9,7 @@ import { ancestorsOf, parentOf } from './location-tree'
 import { pcPlace, placeLabel, placesIn } from './location-map'
 import { connectionsOf, liveConnections, otherEnd } from './location-connections'
 import { linkedIds, storyOrder, whereOf } from './story-events'
+import { companionsOf } from './npcs'
 
 /** A tab as saved: its group of PCs (party order), where they are, and what the DM added to it. */
 export interface PlayTabRecord {
@@ -320,28 +321,31 @@ export function tabEvents<E extends EventLike>(events: readonly E[], input: {
 
 /** A row of a tab's Cast, with why it is there: its strongest reason, a word or two (its tooltip). */
 export type CastRow =
-  | { kind: 'npc'; id: string; why: string; added: boolean }
+  /** `companion`: going with one of the tab's PCs (`Npc.with`), in its own band. */
+  | { kind: 'npc'; id: string; why: string; added: boolean; companion?: boolean }
   /** An encounter row that is not an NPC: `encounterId` and its index among the encounter's creatures. */
   | { kind: 'creature'; encounterId: string; index: number; count: number; why: string }
   | { kind: 'pc'; id: string; why: string }
 
-/** How strong a Cast reason is (lower: stronger): usually here (no word: everyone in Cast is here), Mentioned, Encounter, Added. */
+/** How strong a Cast reason is (lower: stronger): here (no word: everyone in Cast is here), Mentioned, Encounter, Added. */
 const WHY_WORDS = ['Mentioned', 'Encounter', 'Added']
 const WHY_RANK = (why: string) => WHY_WORDS.includes(why) ? WHY_WORDS.indexOf(why) + 1 : 0
 
 type EncounterLike = { id: string; creatures: { npcId?: string; count: number }[] }
 
 /**
- * Who is in a tab's scene: the NPCs usually at its place (or a place inside it), those its notes and its events' notes
+ * Who is in a tab's scene: the NPCs at its place now (not in a place inside it), those its notes and its events' notes
  * link, the NPCs and creatures of its encounters (the place's, and its pulled events'), the NPCs added to it; then
- * its PCs. Each once, with its strongest reason only (the DM: anything more was too much): none for those usually here
+ * its PCs, then their companions (`Npc.with`: "With Brannoc"). Each once, with its strongest reason only (the DM: anything more was too much): none for those here
  * (Cast is the people here: never those of places inside it, 2026-12-01), "Mentioned" (linked in the place's or its events' notes),
  * "Encounter", "Added" (from the search); a creature "Encounter", a PC "This group".
  */
 export function tabCast(input: {
   placeId: string
   locations: readonly Place[]
-  npcs: readonly Pick<Npc, 'id' | 'name' | 'locationId'>[]
+  npcs: readonly Pick<Npc, 'id' | 'name' | 'locationId' | 'with' | 'dead'>[]
+  /** The tab's PCs' names, for a companion's reason ("With Brannoc"). */
+  pcNames?: Readonly<Record<string, string>>
   /** The place's own notes (its description). */
   placeNotes: string
   /** The events whose named NPCs are in the scene: the one open in Notes and those pulled in. */
@@ -370,6 +374,13 @@ export function tabCast(input: {
   })
   for (const id of input.added ?? []) npcRow(id, 'Added', true)
   for (const id of input.pcs) rows.push({ kind: 'pc', id, why: 'This group' })
+  // Companions go with their PC: in their own band after the PCs, whatever else names them.
+  for (const n of companionsOf(npcs, input.pcs)) {
+    const i = rows.findIndex(r => r.kind === 'npc' && r.id === n.id)
+    const added = i >= 0 && (rows[i] as Extract<CastRow, { kind: 'npc' }>).added
+    if (i >= 0) rows.splice(i, 1)
+    rows.push({ kind: 'npc', id: n.id, why: `With ${input.pcNames?.[n.with!] || 'the party'}`, added, companion: true })
+  }
   return rows
 }
 
@@ -389,7 +400,7 @@ export const NEARBY_GROUPS: { kind: NearbyKind; label: string }[] = [
 
 /**
  * Where a tab's group can go next: first where it came from (its history's newest), then its place's connections, the
- * places inside it, the places its notes and its events' notes link, where its cast's NPCs usually are, and its
+ * places inside it, the places its notes and its events' notes link, where its cast's NPCs are, and its
  * neighbours on the same map. Each place once (in the group of its first reason, with every reason), never the place
  * itself.
  */
@@ -401,7 +412,7 @@ export function tabNearby(input: {
   history: readonly string[]
   /** The place's notes and its events' notes. */
   notes: readonly string[]
-  /** The cast's NPCs (name and usual place). */
+  /** The cast's NPCs (name and where they are). */
   castNpcs: readonly Pick<Npc, 'name' | 'locationId'>[]
 }): NearbyRow[] {
   const { placeId, locations } = input
@@ -418,7 +429,7 @@ export function tabNearby(input: {
   }
   for (const l of placesIn(locations, placeId)) add(l.id, 'inside', 'Inside')
   for (const notes of input.notes) for (const id of linkedIds(notes, 'location')) add(id, 'linked', 'In the notes')
-  for (const n of input.castNpcs) add(n.locationId, 'npc', `${n.name || 'An NPC'} is usually there`)
+  for (const n of input.castNpcs) add(n.locationId, 'npc', `${n.name || 'An NPC'} is there`)
   const here = locations.find(l => l.id === placeId)
   const parent = here ? parentOf(locations, here) : undefined
   if (parent) for (const l of placesIn(locations, parent)) add(l.id, 'map', 'Same map')
