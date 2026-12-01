@@ -8,7 +8,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import type { Encounter, Location, StoryEvent } from '@common/types'
-import { groupHistory, mapHolder, NEARBY_GROUPS, tabCast, tabEvents, tabName, tabNearby, type CastRow, type NearbyKind, type PlayTabRecord } from '@common/play'
+import { groupHistory, mapHolder, NEARBY_GROUPS, sameNote, tabCast, tabEvents, tabName, tabNearby, type CastRow, type NearbyKind, type PlayTabRecord } from '@common/play'
 import { INSERT_HEIGHT, INSERT_WIDTH, playerShows, sideOf, stageLayout, type StageSide } from '@common/play-player'
 import { hiddenAs } from '@common/known-as'
 import { placeKey, placeLabel } from '@common/location-map'
@@ -16,7 +16,7 @@ import { eventLabel } from '@common/story-events'
 import { isActivePc } from '@common/rules/party'
 import { attitudeOf } from '@common/npcs'
 import { useAdventureStore } from '../../stores/adventure-store'
-import { usePlayStore, useStage, useTabPlayer, useTabView, type PanelId } from '../../stores/play-store'
+import { togglePinned, unpinNote, usePins, usePlayStore, useStage, useTabPlayer, useTabView, type NotesEntry, type PanelId } from '../../stores/play-store'
 import { useUiStore } from '../../stores/ui-store'
 import { useImage } from '../../hooks/use-image'
 import { useStory } from '../../hooks/use-story'
@@ -55,8 +55,11 @@ export const InWindowContext = createContext(false)
 
 export const PANEL_TITLES: Record<PanelId, string> = { place: 'Place', events: 'Events', notes: 'Notes', nearby: 'Nearby', cast: 'Cast', player: 'Player window' }
 
-/** A panel: its title bar (the title, the pop-out icon and `actions` after it, `right` at the right) and its body, which scrolls. */
-export function Panel({ id, title, actions, right, children, onKeyDown, bodyRef }: {
+/**
+ * A panel: its title bar (the title, the pop-out icon and `actions` after it, `right` at the right) and its body, which
+ * scrolls. `popout` replaces what its pop-out icon does (Notes: the note shown, in a window of its own).
+ */
+export function Panel({ id, title, actions, right, children, onKeyDown, bodyRef, popout }: {
   id: PanelId
   title?: React.ReactNode
   actions?: React.ReactNode
@@ -64,6 +67,7 @@ export function Panel({ id, title, actions, right, children, onKeyDown, bodyRef 
   children: React.ReactNode
   onKeyDown?: (e: React.KeyboardEvent<HTMLDivElement>) => void
   bodyRef?: React.Ref<HTMLDivElement>
+  popout?: { onClick: () => void; disabled?: boolean; title: string }
 }) {
   const inWindow = useContext(InWindowContext)
   const popped = usePlayStore(s => !!s.popped[id])
@@ -81,7 +85,9 @@ export function Panel({ id, title, actions, right, children, onKeyDown, bodyRef 
       <div className="sb-header">
         <span className="sb-name play-panel-title">{title ?? PANEL_TITLES[id]}</span>
         <span className="sb-header-actions">
-          {!inWindow && <PopoutButton onClick={() => usePlayStore.getState().pop(id)} />}
+          {!inWindow && (popout
+            ? <PopoutButton onClick={popout.onClick} disabled={popout.disabled} title={popout.title} />
+            : <PopoutButton onClick={() => usePlayStore.getState().pop(id)} />)}
           {actions}
         </span>
         {right !== undefined && <span className="play-panel-right">{right}</span>}
@@ -302,66 +308,156 @@ function EventEncounter({ eventId }: { eventId: string }) {
 
 // ── Notes ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+/** Each kind of note's icon (the Pinned menu). */
+export const NOTE_ICONS: Record<NotesEntry['kind'], string> = { event: 'zap', npc: 'user', place: 'landmark', pc: 'user-round', creature: 'swords' }
+
+/** A note's short name: an event's number and name, an NPC's or PC's name, a place's name and key, a creature's row name. */
+export function useNoteName(entry: NotesEntry | undefined): string {
+  const events = useAdventureStore(s => s.events)
+  const npcs = useAdventureStore(s => s.npcs)
+  const pcs = useAdventureStore(s => s.playerCharacters)
+  const locations = useAdventureStore(s => s.locations)
+  const encounter = useAdventureStore(s => entry?.kind === 'creature' ? s.encounters.find(e => e.id === entry.id.slice(0, entry.id.lastIndexOf(':'))) : undefined)
+  const index = entry?.kind === 'creature' ? Number(entry.id.slice(entry.id.lastIndexOf(':') + 1)) : -1
+  const row = encounter?.creatures[index]
+  const rows = useMemo(() => row ? [row] : [], [row])
+  const previews = useRowPreviews(rows)
+  if (!entry) return ''
+  switch (entry.kind) {
+    case 'event': { const e = events.find(x => x.id === entry.id); return e ? eventLabel(e) : 'Missing event' }
+    case 'npc': return npcs.find(x => x.id === entry.id)?.name || 'Unnamed NPC'
+    case 'pc': return pcs.find(x => x.id === entry.id)?.name || 'Unnamed PC'
+    case 'place': { const l = locations.find(x => x.id === entry.id); return l ? placeLabel(l, locations) : 'Missing place' }
+    case 'creature': { const p = previews?.[0]; return row && p ? encounterRowName(row, p) : row?.overrideName || 'Creature' }
+  }
+  return ''
+}
+
+const NoteName = ({ entry }: { entry: NotesEntry }) => <>{useNoteName(entry)}</>
+
 /**
- * The event opened (its pane, as the Story page's: Done, its menu, Where, Leads to…), an NPC's pane, a place opened
- * for reference (its summary, with the map pin that moves the group there), or someone opened from Cast or the stage
- * (an NPC's pane, a creature's stat block, a PC's sheet; a creature or PC with its stage toggle). Links in it only
- * show things here; Esc (or the back arrow) steps back.
+ * What a note shows, for a tab (its links, Start combat and the map pin act for it): the event in its pane (its menu,
+ * Connect to…, When…, Delete), an NPC's pane, a place opened for reference, a creature's stat block, a PC's sheet.
+ * `body` is the note, `overlays` its menu and dialogs; `back` first closes Connect to…, then calls `onBack`.
  */
-export function NotesPanel({ tab }: { tab: PlayTabRecord }) {
-  const view = useTabView(tab.id)
-  const top = view.notes[view.notes.length - 1]
+function useNoteView(tab: PlayTabRecord | undefined, entry: NotesEntry | undefined, onBack: () => void, open: (kind: string, id: string) => boolean) {
   const events = useAdventureStore(s => s.events)
   const story = useStory()
-  const open = notesOpener(tab.id)
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
   const [connecting, setConnecting] = useState(false)
   const [whenId, setWhenId] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<StoryEvent | null>(null)
-  const { stage } = useStage(tab.id)
-  useEffect(() => { setConnecting(false); setMenu(null) }, [top?.kind, top?.id])
-  const back = () => { if (connecting) setConnecting(false); else usePlayStore.getState().backNotes(tab.id) }
-  const event = top?.kind === 'event' ? events.find(e => e.id === top.id) : undefined
-  const moveHere = top?.kind === 'place' && top.id !== tab.placeId && tab.pcs.length > 0 && (
-    <button className="sb-icon-btn play-move-here" aria-label="Move here" title="Move this group here (Ctrl+Enter)" onClick={() => moveGroup(tab, top.id)}><Icon name="map-pin" /></button>
+  useEffect(() => { setConnecting(false); setMenu(null) }, [entry?.kind, entry?.id])
+  const back = () => { if (connecting) setConnecting(false); else onBack() }
+  const event = entry?.kind === 'event' ? events.find(e => e.id === entry.id) : undefined
+  const moveHere = tab && entry?.kind === 'place' && entry.id !== tab.placeId && tab.pcs.length > 0 && (
+    <button className="sb-icon-btn play-move-here" aria-label="Move here" title="Move this group here (Ctrl+Enter)" onClick={() => moveGroup(tab, entry.id)}><Icon name="map-pin" /></button>
   )
-  // Someone in Cast: a creature's or a PC's stage toggle (an NPC's is its pane's monitor).
-  const who = top?.kind === 'creature' || top?.kind === 'pc' ? `${top.kind}:${top.id}` : undefined
-  const onStage = !!who && stage.includes(who)
-  const body = !top ? <div className="play-empty" title="Double click an event, a place in Nearby, or someone in Cast; links in it show here">Nothing open</div>
-    : top.kind === 'npc' ? <NpcPane key={top.id} id={top.id} onGone={back} />
-    : top.kind === 'creature' ? <CreatureBlock key={top.id} id={top.id} />
-    : top.kind === 'pc' ? <PcBlock key={top.id} id={top.id} />
-    : top.kind === 'place' ? <PlaceReference key={top.id} id={top.id} onOpen={id => openPlace(id)} actions={moveHere} />
+  const note = !entry ? <div className="play-empty" title="Double click an event, a place in Nearby, or someone in Cast; links in it show here">Nothing open</div>
+    : entry.kind === 'npc' ? <NpcPane key={entry.id} id={entry.id} onGone={onBack} />
+    : entry.kind === 'creature' ? <CreatureBlock key={entry.id} id={entry.id} />
+    : entry.kind === 'pc' ? <PcBlock key={entry.id} id={entry.id} />
+    : entry.kind === 'place' ? <PlaceReference key={entry.id} id={entry.id} onOpen={id => openPlace(id)} actions={moveHere} />
     : !event ? <div className="play-empty">This event no longer exists</div>
     : connecting ? <EventConnectPicker from={event} onDone={() => setConnecting(false)} />
     : <EventPane key={event.id} event={event} onGo={id => open('event', id)} onMenu={(x, y) => setMenu({ x, y })}
         editWhen={whenId === event.id} onWhenEnd={() => setWhenId(null)} />
+  const body = <EntityOpenContext.Provider value={open}>{tab ? <TabCombat tab={tab}>{note}</TabCombat> : note}</EntityOpenContext.Provider>
+  const overlays = <>
+    {menu && event && <Menu x={menu.x} y={menu.y} onClose={() => setMenu(null)} label="Event" items={eventMenu(event, story, {
+      connect: () => setConnecting(true),
+      when: id => setWhenId(id),
+      remove: ev => setDeleting(ev),
+      moved: () => {},
+    }, 'pane')} />}
+    {deleting && <ConfirmDialog message={`Delete "${deleting.name || 'Unnamed event'}"? Its links go too; its encounter and treasure stay, in no event.`}
+      onCancel={() => setDeleting(null)}
+      onConfirm={() => { const ev = deleting; setDeleting(null); void window.api.entity.delete('event', ev.id).then(onBack) }} />}
+  </>
+  return { body, overlays, back, connecting }
+}
+
+/**
+ * The event opened (its pane, as the Story page's: Done, its menu, Where, Leads to…), an NPC's pane, a place opened
+ * for reference (its summary, with the map pin that moves the group there), or someone opened from Cast or the stage
+ * (an NPC's pane, a creature's stat block, a PC's sheet; a creature or PC with its stage toggle). Links in it only
+ * show things here; Esc (or the back arrow) steps back. Its title bar: the pop-out icon (this note in a window of its
+ * own, which stays on it), the pin (pinned notes are every tab's), Pinned (a menu of the pinned notes, then this tab's
+ * recently viewed: Alt+1-9 shows the nth pinned), then back and the stage toggle.
+ */
+export function NotesPanel({ tab }: { tab: PlayTabRecord }) {
+  const view = useTabView(tab.id)
+  const top = view.notes[view.notes.length - 1]
+  const pins = usePins()
+  const { stage } = useStage(tab.id)
+  const [pinMenu, setPinMenu] = useState<{ x: number; y: number } | null>(null)
+  const note = useNoteView(tab, top, () => usePlayStore.getState().backNotes(tab.id), notesOpener(tab.id))
+  const pinned = !!top && pins.some(p => sameNote(p, top))
+  // Someone in Cast: a creature's or a PC's stage toggle (an NPC's is its pane's monitor).
+  const who = top?.kind === 'creature' || top?.kind === 'pc' ? `${top.kind}:${top.id}` : undefined
+  const onStage = !!who && stage.includes(who)
   return (
-    <Panel id="notes" actions={<>
-      {view.notes.length > 0 && <button className="sb-icon-btn play-notes-back" aria-label="Back" title="Back (Esc)" onClick={back}><Icon name="arrow-left" /></button>}
+    <Panel id="notes" popout={{ onClick: () => top && usePlayStore.getState().popNote(top), disabled: !top, title: 'This note in its own window (it stays on it)' }} actions={<>
+      <button className="sb-icon-btn play-notes-pin" aria-pressed={pinned} aria-label={pinned ? 'Unpin' : 'Pin'} disabled={!top}
+        title={pinned ? 'Pinned for every tab (click: unpin)' : 'Pin: quick access from every tab (Pinned, Alt+1-9)'} onClick={() => top && void togglePinned(top)}><Icon name="pin" /></button>
+      <button className="sb-icon-btn play-notes-pinned" aria-label="Pinned" aria-haspopup="menu" aria-expanded={!!pinMenu}
+        title="Pinned notes, then recently viewed (Alt+1-9: the nth pinned)"
+        onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setPinMenu(m => m ? null : { x: r.left, y: r.bottom + 4 }) }}><Icon name="list" /></button>
+      {view.notes.length > 0 && <button className="sb-icon-btn play-notes-back" aria-label="Back" title="Back (Esc)" onClick={note.back}><Icon name="arrow-left" /></button>}
       {who && <button className="sb-icon-btn play-notes-stage" aria-pressed={onStage} aria-label={onStage ? 'Take off stage' : 'Put on stage'}
         title={onStage ? 'On stage (click: take off)' : 'Put on stage (the Player window, for this tab)'} onClick={() => toggleStage(tab.id, who)}><Icon name="monitor" /></button>}
     </>}
       onKeyDown={e => {
         if (e.defaultPrevented) return
-        if (e.key === 'Escape') { handle(e); back() }
+        if (e.key === 'Escape') { handle(e); note.back() }
         // A place opened for reference: Ctrl+Enter moves the group there.
         else if (e.key === 'Enter' && e.ctrlKey && top?.kind === 'place') { e.preventDefault(); moveGroup(tab, top.id) }
       }}>
-      <div className="play-notes-body" data-notes={top ? `${top.kind}:${top.id}` : ''}>
-        <EntityOpenContext.Provider value={open}><TabCombat tab={tab}>{body}</TabCombat></EntityOpenContext.Provider>
-      </div>
-      {menu && event && <Menu x={menu.x} y={menu.y} onClose={() => setMenu(null)} label="Event" items={eventMenu(event, story, {
-        connect: () => setConnecting(true),
-        when: id => setWhenId(id),
-        remove: ev => setDeleting(ev),
-        moved: () => {},
-      }, 'pane')} />}
-      {deleting && <ConfirmDialog message={`Delete "${deleting.name || 'Unnamed event'}"? Its links go too; its encounter and treasure stay, in no event.`}
-        onCancel={() => setDeleting(null)}
-        onConfirm={() => { const ev = deleting; setDeleting(null); void window.api.entity.delete('event', ev.id).then(() => usePlayStore.getState().backNotes(tab.id)) }} />}
+      <div className="play-notes-body" data-notes={top ? `${top.kind}:${top.id}` : ''}>{note.body}</div>
+      {note.overlays}
+      {pinMenu && <PinnedMenu x={pinMenu.x} y={pinMenu.y} pins={pins} recent={(view.recent ?? []).filter(r => !sameNote(r, top) && !pins.some(p => sameNote(p, r)))}
+        onOpen={entry => usePlayStore.getState().openNotes(tab.id, entry)} onClose={() => setPinMenu(null)} />}
     </Panel>
+  )
+}
+
+/** How many recently viewed notes the Pinned menu lists. */
+const RECENT_IN_MENU = 5
+
+/**
+ * The Pinned menu: the pinned notes (icon by kind, short name; × or Delete unpins, the menu staying open), then, past a
+ * rule, the tab's recently viewed notes, newest first. Choosing one shows it in Notes. j/k or the arrows, Enter.
+ */
+function PinnedMenu({ x, y, pins, recent, onOpen, onClose }: { x: number; y: number; pins: NotesEntry[]; recent: NotesEntry[]; onOpen: (entry: NotesEntry) => void; onClose: () => void }) {
+  const items: MenuItem[] = [
+    ...(pins.length ? pins.map((p, i) => ({
+      label: <NoteName entry={p} />, icon: NOTE_ICONS[p.kind], hint: i < 9 ? `Alt+${i + 1}` : undefined, className: 'play-pin-item',
+      onSelect: () => onOpen(p), onRemove: () => void unpinNote(p), removeLabel: 'Unpin',
+    } as MenuItem)) : [{ label: 'Nothing pinned', icon: 'pin', title: 'The pin in the Notes title bar pins what it shows', className: 'play-pin-none' }]),
+    ...recent.slice(0, RECENT_IN_MENU).map((r, i) => ({
+      label: <NoteName entry={r} />, icon: NOTE_ICONS[r.kind], separated: i === 0, className: 'play-recent-item', title: 'Recently viewed in this tab',
+      onSelect: () => onOpen(r),
+    } as MenuItem)),
+  ]
+  return <Menu x={x} y={y} label="Pinned" items={items} onClose={onClose} />
+}
+
+/**
+ * A note in a window of its own (PlayPopouts.tsx): it stays on its note. Its links, Start combat and the map pin act for
+ * the focused tab (a link shows in that tab's Notes); Esc only steps back inside the note (Connect to…).
+ */
+export function NoteWindowBody({ entry, onGone }: { entry: NotesEntry; onGone: () => void }) {
+  const tabs = usePlayStore(s => s.tabs)
+  const focused = usePlayStore(s => s.focused)
+  const tab = tabs.find(t => t.id === focused) ?? tabs[0]
+  const open = (kind: string, id: string) => tab ? notesOpener(tab.id)(kind, id) : false
+  const note = useNoteView(tab, entry, onGone, open)
+  return (
+    <div className="play-note-window" data-note={`${entry.kind}:${entry.id}`}
+      onKeyDown={e => { if (e.key === 'Escape' && !e.defaultPrevented && note.connecting) { e.preventDefault(); note.back() } }}>
+      {note.body}
+      {note.overlays}
+    </div>
   )
 }
 

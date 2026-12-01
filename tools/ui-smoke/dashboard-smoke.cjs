@@ -8,7 +8,7 @@
 // Player window panel, a click on its portraits making one speak, Shift+click taking one off, a double click opening it in Notes,
 // combat hiding the stage, Ctrl+Z), Cast rows opening in Notes (Esc back), Start combat from a tab joining only its group with its place's banner
 // behind the fight, the tabs unchanged after it, the page never scrolling at 1366×768 (and 1920×1080, light and dark),
-// a panel popped out, the Party and Map windows, and the Player window following the group as it moves (The party is
+// pinned notes shared by the tabs (Alt+1-9) and notes popped out into windows of their own, a panel popped out, the Party and Map windows, and the Player window following the group as it moves (The party is
 // here, Nearby pins; its banner, or the map holding its place). Invented content only. Windows are hidden and render offscreen.
 // Run with `npm run test:ui -- dashboard` (or `npm run build` and electron on this file).
 process.env.FOUR_E_HIDDEN_WINDOWS = '1'
@@ -196,6 +196,82 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.play-tab[aria-selected="true"]')?.textContent.includes('Brannoc'), 'Ctrl+Tab to the inn')
     await press('2', { ctrlKey: true })
     await until(() => document.querySelector('.play-tab[aria-selected="true"]')?.textContent.includes('Vela'), 'Ctrl+2 to the chapel')
+
+    // ── Pinned notes, shared by every tab; Alt+1-9; notes popped out into windows that stay on them ──
+    const pinsSaved = () => js(async () => JSON.stringify(((await window.api.adventure.list())[0].play.pins ?? []).map(p => p.kind + ':' + p.id)))
+    const notesShow = () => js(() => document.querySelector('.play-notes-body')?.dataset.notes)
+    await press('1', { ctrlKey: true })
+    await until(() => document.querySelector('.play-notes-body')?.dataset.notes === 'event:meet', 'the stranger\'s event in the inn tab\'s Notes')
+    await js(() => document.querySelector('.play-notes .play-notes-pin').click())
+    await until(() => document.querySelector('.play-notes .play-notes-pin')?.getAttribute('aria-pressed') === 'true', 'the pin pressed')
+    await mouse('.play-cast-npc[data-row="npc:host"]', 'dblclick')
+    await until(() => document.querySelector('.play-notes-body .npc-pane-name')?.textContent === 'Maud Callow' && document.querySelector('.play-notes .play-notes-pin')?.getAttribute('aria-pressed') === 'false', "Maud in Notes, not pinned")
+    await js(() => document.querySelector('.play-notes .play-notes-pin').click())
+    for (let i = 0; i < 50 && await pinsSaved() !== '["event:meet","npc:host"]'; i++) await sleep(100)
+    if (await pinsSaved() !== '["event:meet","npc:host"]') fail('The pins are not saved with the adventure: ' + await pinsSaved())
+    // The other tab: nothing open, the same pins in its Pinned menu; choosing one shows it.
+    await press('2', { ctrlKey: true })
+    await until(() => document.querySelector('.play-notes-body')?.dataset.notes === '' && document.querySelector('.play-notes .play-notes-pin')?.disabled, 'the chapel tab\'s Notes empty, the pin disabled')
+    const pinMenu = () => js(() => [...document.querySelectorAll('[role="menu"][aria-label="Pinned"] .play-pin-item')].map(b => b.textContent))
+    await js(() => document.querySelector('.play-notes .play-notes-pinned').click())
+    await until(() => document.querySelectorAll('[role="menu"][aria-label="Pinned"] .play-pin-item').length === 2, 'the Pinned menu with two pins')
+    if ((await pinMenu()).join('|') !== '1 · A stranger by the fireAlt+1|Maud CallowAlt+2') fail('The Pinned menu: ' + (await pinMenu()).join('|'))
+    if (await js(() => document.querySelectorAll('[role="menu"] .play-recent-item').length)) fail('Recently viewed in a tab that viewed nothing')
+    await js(() => document.querySelectorAll('[role="menu"][aria-label="Pinned"] .play-pin-item')[1].click())
+    await until(() => document.querySelector('.play-notes-body .npc-pane-name')?.textContent === 'Maud Callow' && !document.querySelector('[role="menu"]'), 'Maud shown from the Pinned menu')
+    // Alt+1: the first pin.
+    await press('1', { altKey: true, code: 'Digit1' })
+    await until(() => document.querySelector('.play-notes-body')?.dataset.notes === 'event:meet', 'Alt+1 showing the first pin')
+    // The inn tab's menu: the same pins, then what it viewed recently (not the pinned, not the one shown).
+    await press('1', { ctrlKey: true })
+    await js(() => document.querySelector('.play-notes .play-notes-pinned').click())
+    await until(() => document.querySelectorAll('[role="menu"][aria-label="Pinned"] .play-pin-item').length === 2, 'the inn tab\'s Pinned menu')
+    const recentRows = await js(() => [...document.querySelectorAll('[role="menu"] .play-recent-item')].map(b => b.textContent))
+    if (recentRows.join('|') !== 'Brannoc|2 · Rats in the cellar') fail('Recently viewed in the inn tab: ' + recentRows.join('|'))
+    // Delete in the menu unpins (the menu stays); pin it again.
+    await keyOn('[role="menu"][aria-label="Pinned"] .play-pin-item', 'Delete')
+    await until(() => document.querySelectorAll('[role="menu"][aria-label="Pinned"] .play-pin-item').length === 1, 'Delete unpinning in the menu')
+    if (await pinsSaved() !== '["npc:host"]') fail('Unpinned, the pins: ' + await pinsSaved())
+    await keyOn('[role="menu"][aria-label="Pinned"] .play-pin-item', 'Escape')
+    await until(() => !document.querySelector('[role="menu"]'), 'the Pinned menu closed')
+    await press('Escape')
+    await until(() => document.querySelector('.play-notes-body')?.dataset.notes === 'event:meet' && document.querySelector('.play-notes .play-notes-pin')?.getAttribute('aria-pressed') === 'false', 'Esc back to the event, unpinned')
+    await js(() => document.querySelector('.play-notes .play-notes-pin').click())
+    for (let i = 0; i < 50 && await pinsSaved() !== '["npc:host","event:meet"]'; i++) await sleep(100)
+    if (await pinsSaved() !== '["npc:host","event:meet"]') fail('Pinned again: ' + await pinsSaved())
+    await press('2', { ctrlKey: true })
+    await until(() => document.querySelector('.play-tab[aria-selected="true"]')?.textContent.includes('Vela'), 'back to the chapel tab')
+    // Two notes popped out (each its own window, staying on its note) while Notes shows a third.
+    await press('2', { altKey: true, code: 'Digit2' })
+    await until(() => document.querySelector('.play-notes-body')?.dataset.notes === 'event:meet', 'Alt+2 showing the second pin')
+    const eventWin = await popped(() => js(() => document.querySelector('.play-notes .pane-popout').click()))
+    await puntil(eventWin, () => document.querySelector('.play-note-window')?.dataset.note === 'event:meet' && document.querySelector('.story-event-name')?.textContent === 'A stranger by the fire', 'the event in its own window')
+    await press('1', { altKey: true, code: 'Digit1' })
+    await until(() => document.querySelector('.play-notes-body')?.dataset.notes === 'npc:host', 'Alt+1 showing Maud')
+    const maudWin = await popped(() => js(() => document.querySelector('.play-notes .pane-popout').click()))
+    await puntil(maudWin, () => document.querySelector('.play-note-window .npc-pane-name')?.textContent === 'Maud Callow', 'Maud in her own window')
+    await mouse('.play-cast-npc[data-row="npc:priest"]', 'dblclick')
+    await until(() => document.querySelector('.play-notes-body .npc-pane-name')?.textContent === 'Brother Ansel' && !document.querySelector('.play-notes.play-placeholder'), 'Brother Ansel in Notes, the panel still there')
+    await sleep(300)
+    if (!(await pjs(eventWin, () => document.querySelector('.play-note-window')?.dataset.note === 'event:meet'))) fail('The event\'s window followed Notes')
+    if (!(await pjs(maudWin, () => document.querySelector('.play-note-window .npc-pane-name')?.textContent === 'Maud Callow'))) fail('Maud\'s window followed Notes')
+    if (eventWin.getTitle() !== '1 · A stranger by the fire' || maudWin.getTitle() !== 'Maud Callow') fail('The note windows\' titles: ' + eventWin.getTitle() + ' | ' + maudWin.getTitle())
+    await pshot(maudWin, 'out/dashboard-note-window.png')
+    await screenshot('out/dashboard-pins.png')
+    // Another page: the windows stay, on their notes.
+    await nav('Locations')
+    await until(() => !document.querySelector('.play-dashboard'), 'the Locations page')
+    await sleep(400)
+    if (eventWin.isDestroyed() || maudWin.isDestroyed()) fail('A note window closed on visiting another page')
+    await puntil(maudWin, () => document.querySelector('.play-note-window .npc-pane-name')?.textContent === 'Maud Callow', 'Maud\'s window on another page')
+    await puntil(eventWin, () => document.querySelector('.story-event-name')?.textContent === 'A stranger by the fire', 'the event\'s window on another page')
+    await nav('Home')
+    await until(() => !!document.querySelector('.play-notes'), 'Home again')
+    eventWin.close()
+    maudWin.close()
+    await sleep(300)
+    await press('2', { ctrlKey: true })
+    await until(() => document.querySelector('.play-tab[aria-selected="true"]')?.textContent.includes('Vela'), 'the chapel tab, as before the pins')
 
     // ── The Player window per tab: each tab shows players its own place; switching tabs switches it ──
     const playerWindow = async () => {
@@ -550,7 +626,7 @@ app.whenReady().then(async () => {
 
     const confirms = await js(() => window.__confirms)
     if (confirms.length) fail('Unexpected confirms: ' + confirms.join(' | '))
-    console.log('DASHBOARD_SMOKE_OK: the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, two sides facing each other, Stage left / right, a drag across the middle, six fanning out, entering already facing their way, turning to leave, a hidden name plate then revealed, a drag reordering, clicks on its portraits (speak, Shift+click off, double click opening in Notes, a drag never a click), combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc), Done and reveal undone by Ctrl+Z, Cast rows opening in Notes, a pulled event from the quick search, a place opened for reference, no scrolling at 1366×768 and 1920×1080, a panel popped out, the Party and Map windows; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
+    console.log('DASHBOARD_SMOKE_OK: pinned notes shared by the tabs (the pin, the Pinned menu with recently viewed, Delete unpinning, Alt+1-9), two notes popped out into windows staying on them while Notes shows a third, surviving another page (out/dashboard-pins.png, out/dashboard-note-window.png), the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, two sides facing each other, Stage left / right, a drag across the middle, six fanning out, entering already facing their way, turning to leave, a hidden name plate then revealed, a drag reordering, clicks on its portraits (speak, Shift+click off, double click opening in Notes, a drag never a click), combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc), Done and reveal undone by Ctrl+Z, Cast rows opening in Notes, a pulled event from the quick search, a place opened for reference, no scrolling at 1366×768 and 1920×1080, a panel popped out, the Party and Map windows; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
     clearTimeout(timeout)
     finish(0)
   } catch (e) {

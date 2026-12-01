@@ -1,19 +1,21 @@
 // The dashboard's windows of their own, mounted by AppShell so they outlive Home (as the Story and NPC panes' do) and
 // close with the adventure: any panel popped out (its pop-out icon), the Party panel (Party, or p) and the map (Map, or
-// m). Each follows the focused tab. Closing a panel's window brings it back into the dashboard.
+// m). Each follows the focused tab. Closing a panel's window brings it back into the dashboard. A note popped out
+// (the Notes panel's pop-out icon) has a window of its own that stays on it, any number of them, arranged by the
+// DM's window manager; each closes with its window, with the adventure, or when its thing is deleted.
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Location } from '@common/types'
 import { nextRotation, placesIn } from '@common/location-map'
 import { tabName } from '@common/play'
 import { isActivePc } from '@common/rules/party'
 import { useAdventureStore } from '../../stores/adventure-store'
-import { useFocusedTab, usePlayStore, type PanelId, type PopoutId } from '../../stores/play-store'
+import { noteLive, useFocusedTab, usePlayStore, type NotesEntry, type PanelId, type PopoutId } from '../../stores/play-store'
 import { PoppedPane } from '../shared/popped-pane'
 import { PlacesBox, hasMap, type Here } from '../adventure/location-map'
 import { Menu, type MenuItem } from '../adventure/location-menus'
 import { Party } from './party'
-import { CastPanel, EventsPanel, InWindowContext, NearbyPanel, NotesPanel, PANEL_TITLES, PlacePanel, PlayerPanel, movePcsItems, useTabMap } from './panels'
+import { CastPanel, EventsPanel, InWindowContext, NearbyPanel, NoteWindowBody, PANEL_TITLES, PlacePanel, PlayerPanel, movePcsItems, useNoteName, useTabMap } from './panels'
 import { moveGroup } from './play-actions'
 import '../creature/statblock.css'
 import '../adventure/location-map.css'
@@ -21,10 +23,12 @@ import '../story/story.css'
 import '../npc/npc.css'
 import './play.css'
 
-const PANELS: PanelId[] = ['place', 'notes', 'events', 'nearby', 'cast', 'player']
+// Notes pops out note by note (NoteWindow), never as a panel following the focused tab.
+const PANELS: PanelId[] = ['place', 'events', 'nearby', 'cast', 'player']
 
 export function PlayPopouts() {
   const popped = usePlayStore(s => s.popped)
+  const notes = usePlayStore(s => s.noteWindows)
   const close = (id: PopoutId) => usePlayStore.getState().unpop(id)
   return <>
     {PANELS.filter(id => popped[id]).map(id => <PanelWindow key={id} id={id} onClosed={() => close(id)} />)}
@@ -34,6 +38,7 @@ export function PlayPopouts() {
       </PoppedPane>
     )}
     {popped.map && <MapWindow onClosed={() => close('map')} />}
+    {notes.map(n => <NoteWindow key={`${n.kind}:${n.id}`} entry={n} />)}
   </>
 }
 
@@ -47,7 +52,6 @@ function PanelWindow({ id, onClosed }: { id: PanelId; onClosed: () => void }) {
       <InWindowContext.Provider value>
         {tab && <div className="play-window-panel">
           {id === 'place' ? <PlacePanel tab={tab} />
-            : id === 'notes' ? <NotesPanel tab={tab} />
             : id === 'events' ? <EventsPanel tab={tab} />
             : id === 'nearby' ? <NearbyPanel tab={tab} />
             : id === 'cast' ? <CastPanel tab={tab} />
@@ -108,5 +112,25 @@ function MapBody({ holder, selectId, tabId }: { holder: Location; selectId?: str
         selectedConnectionId={null} onConnect={nothing} onKeyPrefix={nothing} />
       {menu && <Menu x={menu.x} y={menu.y} label="Place" items={menu.items} onClose={() => setMenu(null)} />}
     </div>
+  )
+}
+
+/**
+ * A note in a window of its own, staying on it (not following Notes): its title the note's name, its bounds remembered
+ * per kind of note. It closes with its window, and when its thing is deleted.
+ */
+function NoteWindow({ entry }: { entry: NotesEntry }) {
+  const name = useNoteName(entry)
+  const close = () => usePlayStore.getState().closeNote(entry)
+  // Its thing deleted (an event from its own menu, an NPC elsewhere): the window goes.
+  const live = useAdventureStore(() => noteLive(entry))
+  useEffect(() => { if (!live) close() })
+  if (!live) return null
+  return (
+    <PoppedPane popKey={`play-note:${entry.kind}:${entry.id}`} boundsKey={`play-note-${entry.kind}`} title={name} className="play-window play-note-popout"
+      width={entry.kind === 'place' ? 520 : 480} height={720} onClosed={close}
+      onKey={e => e.key === 'Escape'}>
+      <NoteWindowBody entry={entry} onGone={close} />
+    </PoppedPane>
   )
 }

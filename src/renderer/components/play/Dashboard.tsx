@@ -6,14 +6,14 @@
 // out; the map and the Party panel live in windows of their own (Map, m; Party, p). Ctrl+Tab, Ctrl+Shift+Tab and
 // Ctrl+1-9 switch tabs; / or Ctrl+P is the quick search (CommandPalette, play results first); the focused tab's stage
 // (theater inserts, @common/play-player): 1-9 makes that insert speak, Shift+1-9 takes it off, x clears it; Ctrl+Z undoes
-// the last Done, reveal or stage change made here; Esc steps back in Notes. Combat steps aside the
+// the last Done, reveal or stage change made here; Esc steps back in Notes; Alt+1-9 shows the nth pinned note in Notes. Combat steps aside the
 // dashboard, as before.
 
 import { useEffect, useRef } from 'react'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useCombatStore } from '../../stores/combat-store'
 import { useUiStore } from '../../stores/ui-store'
-import { useFocusedTab, usePlayStore } from '../../stores/play-store'
+import { pinsNow, useFocusedTab, usePlayStore } from '../../stores/play-store'
 import { useHotkeys } from '../../hooks/use-hotkeys'
 import { combatTitleText, useCombatTitle } from '../combat/combat-title'
 import { PcChip } from '../adventure/location-pin'
@@ -47,6 +47,8 @@ export function Dashboard() {
     // The stage (theater inserts): 1-9 that insert speaks, Shift+1-9 takes it off (by the physical key), x clears it.
     ...Array.from({ length: 9 }, (_, i) => ({ key: String(i + 1), handler: () => speakSlot(i) })),
     ...Array.from({ length: 9 }, (_, i) => ({ key: String(i + 1), code: `Digit${i + 1}`, shift: true, handler: () => unstageSlot(i) })),
+    // Pinned notes: Alt+1-9 shows the nth in Notes (by the physical key: Alt, a real modifier; digits alone are the stage's).
+    ...Array.from({ length: 9 }, (_, i) => ({ key: String(i + 1), code: `Digit${i + 1}`, alt: true, handler: () => showPin(i) })),
     { key: 'x', handler: clearStage },
     { key: 'z', ctrl: true, handler: () => void undoLast() },
   ])
@@ -192,4 +194,12 @@ function unstageSlot(i: number) {
 function clearStage() {
   const { tab, stage } = focusedStage()
   if (tab && stage.length) void window.api.play.player({ kind: 'clear-stage' }, tab.id)
+}
+
+/** The nth (0-based) pinned note, in the focused tab's Notes. */
+function showPin(i: number) {
+  const p = usePlayStore.getState()
+  const tab = p.tabs.find(t => t.id === p.focused) ?? p.tabs[0]
+  const pin = pinsNow()[i]
+  if (tab && pin) p.openNotes(tab.id, pin)
 }

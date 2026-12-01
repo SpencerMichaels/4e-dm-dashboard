@@ -89,6 +89,8 @@ export const HOME_HOTKEYS: HotkeySection[] = [
       { key: 'Double click a portrait', desc: 'Open it in Notes' },
       { key: 'Drag a portrait', desc: 'Reorder the stage (across the middle: other side)' },
       { key: 'Ctrl+Z', desc: 'Undo a Done, a reveal or a stage change' },
+      { key: 'Alt+1-9', desc: 'Pinned note N in Notes' },
+      { key: 'Delete', desc: 'Unpin (in the Pinned menu)' },
       { key: 'Esc', desc: 'Back (Notes)' },
     ],
   },

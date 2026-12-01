@@ -55,8 +55,12 @@ export function registerAdventureHandlers(): void {
   })
 
   ipcMain.handle(CMD.ADVENTURE_UPDATE, async (_e, patch: Partial<Adventure>) => {
-    // The dashboard's tabs come with the Player window state main keeps for them (@common/play-player).
-    const updated = await store.updateAdventure(meta => patch.play ? { ...patch, play: { ...patch.play, tabs: keepPlayerStates(patch.play.tabs ?? [], meta.play?.tabs) } } : patch)
+    // The dashboard's tabs come with the Player window state main keeps for them (@common/play-player); a patch of
+    // `play` changes only what it names (its tabs, or its pins), keeping the rest.
+    const updated = await store.updateAdventure(meta => patch.play ? {
+      ...patch,
+      play: { ...meta.play, ...patch.play, tabs: patch.play.tabs ? keepPlayerStates(patch.play.tabs, meta.play?.tabs) : meta.play?.tabs ?? [] },
+    } : patch)
     broadcastAdventureState()
     void refreshScene()
     return updated

@@ -236,3 +236,8 @@
 .grid-measure-label { position: absolute; z-index: 3; transform: translateY(4px); display: inline-flex; align-items: center; gap: 4px; padding: 1px 6px;
   background: var(--surface); border: 1px solid var(--accent); border-radius: var(--radius-sm); font-size: var(--font-size-sm); white-space: nowrap; }
 .grid-measure-count { width: 4em; height: 22px; padding: 0 4px; text-align: right; font-size: var(--font-size-sm); }
+/* A menu item with an × after it (the Pinned menu): the × removes it, the menu staying open. */
+.location-menu-row { display: flex; align-items: stretch; }
+.location-menu-row > button:first-child { flex: 1; min-width: 0; }
+.record-menu.location-menu .location-menu-row > .location-menu-remove { flex: 0 0 auto; width: auto; padding: 0 6px; color: var(--muted); }
+.record-menu.location-menu .location-menu-row > .location-menu-remove:hover { color: var(--text); }

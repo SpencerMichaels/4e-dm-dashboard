@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deriveTabs, groupHistory, groupsOf, mapHolder, sameTabs, tabCast, tabEvents, tabName, tabNearby, withVisit, HISTORY_LENGTH, type PlayTabRecord } from './play'
+import { deriveTabs, livePins, noteExists, togglePin, unpin, withRecent, RECENT_NOTES, type PlayNote, groupHistory, groupsOf, mapHolder, sameTabs, tabCast, tabEvents, tabName, tabNearby, withVisit, HISTORY_LENGTH, type PlayTabRecord } from './play'
 
 const at = '2026-11-30T00:00:00.000Z'
 const loc = (id: string, parentId?: string, extra: Record<string, unknown> = {}) => ({ id, name: id[0].toUpperCase() + id.slice(1), parentId, description: '', tags: [], createdAt: at, updatedAt: at, ...extra })
@@ -174,5 +174,38 @@ describe('mapHolder', () => {
     expect(mapHolder(locations, 'docks')).toEqual({ holderId: 'town', selectId: 'docks' })
     const deep = [...locations, loc('barrel', 'cellar')]
     expect(mapHolder(deep, 'barrel')).toEqual({ holderId: 'inn', selectId: 'cellar' })
+  })
+})
+
+describe('pinned notes', () => {
+  const world = {
+    events: [{ id: 'ev' }], npcs: [{ id: 'maud' }], locations: [{ id: 'inn' }], pcs: [{ id: 'vela' }],
+    encounters: [{ id: 'fight', creatures: [{}, {}] }],
+  }
+  it('pins at the end, and unpins what is pinned', () => {
+    const one = togglePin(undefined, { kind: 'npc', id: 'maud' })
+    const two = togglePin(one, { kind: 'event', id: 'ev' })
+    expect(two).toEqual([{ kind: 'npc', id: 'maud' }, { kind: 'event', id: 'ev' }])
+    expect(togglePin(two, { kind: 'npc', id: 'maud' })).toEqual([{ kind: 'event', id: 'ev' }])
+    expect(unpin(two, { kind: 'event', id: 'ev' })).toEqual([{ kind: 'npc', id: 'maud' }])
+    // The same id of another kind is another note.
+    expect(togglePin(two, { kind: 'place', id: 'maud' })).toHaveLength(3)
+  })
+  it('drops the pins of deleted things', () => {
+    const pins = [
+      { kind: 'npc', id: 'maud' }, { kind: 'npc', id: 'gone' }, { kind: 'event', id: 'ev' }, { kind: 'place', id: 'inn' }, { kind: 'pc', id: 'vela' },
+      { kind: 'creature', id: 'fight:1' }, { kind: 'creature', id: 'fight:2' }, { kind: 'creature', id: 'nofight:0' }, { kind: 'place', id: 'ev' },
+    ] as const
+    expect(livePins(pins as unknown as PlayNote[], world).map(p => `${p.kind}:${p.id}`)).toEqual(['npc:maud', 'event:ev', 'place:inn', 'pc:vela', 'creature:fight:1'])
+    expect(noteExists({ kind: 'creature', id: 'fight:0' }, world)).toBe(true)
+    expect(livePins(undefined, world)).toEqual([])
+  })
+  it('keeps recently viewed notes newest first, each once, a few', () => {
+    let recent: PlayNote[] = []
+    for (const id of ['a', 'b', 'a']) recent = withRecent(recent, { kind: 'npc', id })
+    expect(recent.map(r => r.id)).toEqual(['a', 'b'])
+    for (let i = 0; i < 20; i++) recent = withRecent(recent, { kind: 'event', id: `e${i}` })
+    expect(recent).toHaveLength(RECENT_NOTES)
+    expect(recent[0]).toEqual({ kind: 'event', id: 'e19' })
   })
 })

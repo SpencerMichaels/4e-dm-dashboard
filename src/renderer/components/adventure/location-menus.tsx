@@ -23,12 +23,15 @@ export interface MenuItem {
   submenu?: MenuItem[]
   /** A rule before it. */
   separated?: boolean
+  /** An × after it (or Delete while it has focus) removes it from the list (the Pinned menu: unpin); the menu stays open. */
+  onRemove?: () => void
+  removeLabel?: string
   className?: string
 }
 
 /** Moves focus among a menu's own items (not its submenu's). */
 function stepFocus(menu: HTMLElement, delta: number) {
-  const items = [...menu.querySelectorAll<HTMLButtonElement>(':scope > button, :scope > .location-menu-sub > button')]
+  const items = [...menu.querySelectorAll<HTMLButtonElement>(':scope > button, :scope > .location-menu-sub > button, :scope > .location-menu-row > button:first-child')]
   const i = items.indexOf(menu.ownerDocument.activeElement as HTMLButtonElement)
   items[(i + delta + items.length) % items.length]?.focus()
 }
@@ -45,7 +48,8 @@ function MenuList({ items, onClose, sub, style, className, label }: {
   const ref = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState<number | null>(null)
   const [left, setLeft] = useState(false)
-  useEffect(() => { ref.current?.querySelector<HTMLButtonElement>(':scope > button, :scope > .location-menu-sub > button')?.focus() }, [])
+  const first = () => ref.current?.querySelector<HTMLButtonElement>(':scope > button, :scope > .location-menu-sub > button, :scope > .location-menu-row > button:first-child')
+  useEffect(() => { first()?.focus() }, [])
   // A submenu that would leave the window opens to the left.
   useLayoutEffect(() => { if (sub && ref.current && ref.current.getBoundingClientRect().right > windowOf(ref.current).innerWidth) setLeft(true) }, [])
   const openSub = (i: number) => setOpen(i)
@@ -57,6 +61,16 @@ function MenuList({ items, onClose, sub, style, className, label }: {
         e.stopPropagation()
         if (e.key === 'ArrowDown' || e.key === 'j') { e.preventDefault(); stepFocus(ref.current!, 1) }
         else if (e.key === 'ArrowUp' || e.key === 'k') { e.preventDefault(); stepFocus(ref.current!, -1) }
+        else if (e.key === 'Delete') {
+          // An item with an ×: Delete removes it, focus going to the next.
+          const i = Number((e.target as HTMLElement).dataset.index)
+          if (items[i]?.onRemove) {
+            e.preventDefault()
+            items[i].onRemove!()
+            const menu = ref.current!
+            requestAnimationFrame(() => (menu.querySelector<HTMLButtonElement>(`[data-index="${i}"]`) ?? first())?.focus())
+          }
+        }
         else if (e.key === 'ArrowRight' || e.key === 'l') {
           const i = Number((e.target as HTMLElement).dataset.index)
           if (items[i]?.submenu) { e.preventDefault(); openSub(i) }
@@ -79,7 +93,13 @@ function MenuList({ items, onClose, sub, style, className, label }: {
         )
         return <Fragment key={i}>
           {item.separated && i > 0 && <hr />}
-          {item.submenu
+          {item.onRemove
+            ? <div className="location-menu-row">
+                {button}
+                <button className="location-menu-remove" aria-label={item.removeLabel ?? 'Remove'} title={`${item.removeLabel ?? 'Remove'} (Delete)`} tabIndex={-1}
+                  onClick={() => { item.onRemove!(); first()?.focus() }}><Icon name="x" /></button>
+              </div>
+            : item.submenu
             ? <div className="location-menu-sub" onPointerEnter={() => setOpen(i)} onPointerLeave={() => setOpen(o => o === i ? null : o)}>
                 {button}
                 {open === i && <MenuList items={item.submenu} onClose={onClose} label={typeof item.label === 'string' ? item.label : undefined}

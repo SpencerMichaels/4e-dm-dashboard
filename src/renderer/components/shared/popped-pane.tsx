@@ -12,8 +12,8 @@ import { Icon } from './Icon'
 export const typingIn = (t: HTMLElement) => t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable
 
 /** The pop-out icon of a pane's header (the app's pop-out icon, as on compendium entries and floating panels). */
-export function PopoutButton({ onClick }: { onClick: () => void }) {
-  return <button className="sb-icon-btn pane-popout" aria-label="Pop out" title="Open in its own window" onClick={onClick}>
+export function PopoutButton({ onClick, disabled, title = 'Open in its own window' }: { onClick: () => void; disabled?: boolean; title?: string }) {
+  return <button className="sb-icon-btn pane-popout" aria-label="Pop out" title={title} disabled={disabled} onClick={onClick}>
     <Icon name="square-arrow-up-right-exit" />
   </button>
 }
@@ -35,8 +35,10 @@ export function PoppedPlaceholder({ onBack }: { onBack: () => void }) {
  * The pane in its OS window (`popKey`: the window's name, and where its bounds are remembered). `onKey` takes the
  * window's own keys (true: taken, not sent on to the DM window); `onClosed` runs when the DM closes the window.
  */
-export function PoppedPane({ popKey, title, onClosed, onKey, className, children, width = 480, height = 760 }: {
+export function PoppedPane({ popKey, boundsKey, title, onClosed, onKey, className, children, width = 480, height = 760 }: {
   popKey: string
+  /** Where its bounds are remembered, when several windows of one sort share them (a note per kind); else `popKey`. */
+  boundsKey?: string
   title: string
   /** Its first size (later, where the DM left it). */
   width?: number
@@ -46,7 +48,7 @@ export function PoppedPane({ popKey, title, onClosed, onKey, className, children
   className?: string
   children: ReactNode
 }) {
-  const container = usePopoutWindow(popKey, true, { title, width, height, onClosed, onKey })
+  const container = usePopoutWindow(popKey, true, { title, width, height, onClosed, onKey, boundsKey })
   const win = container?.ownerDocument.defaultView
   if (!container || !win) return null
   return createPortal(

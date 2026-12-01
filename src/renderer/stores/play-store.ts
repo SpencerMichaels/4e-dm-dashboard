@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { useMemo } from 'react'
-import type { PlayTabRecord } from '@common/play'
+import { livePins, togglePin, unpin, withRecent, sameNote, type PlayNote, type PlayTabRecord } from '@common/play'
 import type { StageSide, StageWho, TabPlayer } from '@common/play-player'
 import { useAdventureStore } from './adventure-store'
 
@@ -8,15 +8,14 @@ import { useAdventureStore } from './adventure-store'
 export type PanelId = 'place' | 'events' | 'notes' | 'nearby' | 'cast' | 'player'
 export type PopoutId = PanelId | 'map' | 'party'
 
-/**
- * What the Notes panel shows: an event, an NPC's pane, a place opened for reference, a PC's sheet, or an encounter
- * creature's stat block (its id "<encounterId>:<row index>").
- */
-export type NotesEntry = { kind: 'event' | 'npc' | 'place' | 'pc' | 'creature'; id: string }
+/** What the Notes panel shows (@common/play `PlayNote`). */
+export type NotesEntry = PlayNote
 
-/** A tab's view, for this session: what Notes shows (a stack: Esc steps back), the selection in each list. */
+/** A tab's view, for this session: what Notes shows (a stack: Esc steps back), its recently viewed notes (newest first), the selection in each list. */
 export interface TabView {
   notes: NotesEntry[]
+  /** Recently viewed in its Notes, newest first (@common/play `withRecent`). */
+  recent?: NotesEntry[]
   event?: string
   cast?: string
   nearby?: string
@@ -38,6 +37,8 @@ export interface PlayStoreState {
   focused: string | null
   views: Record<string, TabView>
   popped: Partial<Record<PopoutId, boolean>>
+  /** Notes popped out, each in a window of its own that stays on it. */
+  noteWindows: NotesEntry[]
   undo: UndoEntry[]
   /** The tabs derived anew (play-sync.ts). */
   setTabs: (adventureId: string, tabs: PlayTabRecord[], focused: string | null) => void
@@ -53,6 +54,9 @@ export interface PlayStoreState {
   patchTab: (tabId: string, patch: Partial<Pick<PlayTabRecord, 'pulled' | 'cast'>>) => void
   pop: (id: PopoutId) => void
   unpop: (id: PopoutId) => void
+  /** Opens a note in a window of its own (already open: nothing). */
+  popNote: (entry: NotesEntry) => void
+  closeNote: (entry: NotesEntry) => void
   pushUndo: (entry: UndoEntry) => void
   popUndo: () => UndoEntry | undefined
   reset: () => void
@@ -69,12 +73,13 @@ export const usePlayStore = create<PlayStoreState>()((set, get) => ({
   focused: null,
   views: {},
   popped: {},
+  noteWindows: [],
   undo: [],
   setTabs: (adventureId, tabs, focused) => set(s => ({
     adventureId, tabs, focused,
     // Views of tabs that closed go with them.
     views: Object.fromEntries(Object.entries(s.adventureId === adventureId ? s.views : {}).filter(([id]) => tabs.some(t => t.id === id))),
-    ...(s.adventureId !== adventureId && { undo: [], popped: {} }),
+    ...(s.adventureId !== adventureId && { undo: [], popped: {}, noteWindows: [] }),
   })),
   focus: id => { if (get().tabs.some(t => t.id === id)) set({ focused: id }) },
   cycle: delta => {
@@ -87,8 +92,9 @@ export const usePlayStore = create<PlayStoreState>()((set, get) => ({
   openNotes: (tabId, entry) => set(s => {
     const view = s.views[tabId] ?? EMPTY_VIEW
     const top = view.notes[view.notes.length - 1]
+    const recent = withRecent(view.recent, entry)
     if (top && top.kind === entry.kind && top.id === entry.id) return {}
-    return { views: { ...s.views, [tabId]: { ...view, notes: [...view.notes, entry].slice(-20) } } }
+    return { views: { ...s.views, [tabId]: { ...view, notes: [...view.notes, entry].slice(-20), recent } } }
   }),
   backNotes: tabId => {
     const view = get().views[tabId]
@@ -109,6 +115,8 @@ export const usePlayStore = create<PlayStoreState>()((set, get) => ({
   },
   pop: id => set(s => ({ popped: { ...s.popped, [id]: true } })),
   unpop: id => set(s => ({ popped: { ...s.popped, [id]: false } })),
+  popNote: entry => set(s => s.noteWindows.some(n => sameNote(n, entry)) ? {} : { noteWindows: [...s.noteWindows, { kind: entry.kind, id: entry.id }] }),
+  closeNote: entry => set(s => ({ noteWindows: s.noteWindows.filter(n => !sameNote(n, entry)) })),
   pushUndo: entry => set(s => ({ undo: [...s.undo, entry].slice(-50) })),
   popUndo: () => {
     const { undo } = get()
@@ -116,7 +124,7 @@ export const usePlayStore = create<PlayStoreState>()((set, get) => ({
     if (last) set({ undo: undo.slice(0, -1) })
     return last
   },
-  reset: () => set({ adventureId: null, tabs: [], focused: null, views: {}, popped: {}, undo: [] }),
+  reset: () => set({ adventureId: null, tabs: [], focused: null, views: {}, popped: {}, noteWindows: [], undo: [] }),
 }))
 
 /** The focused tab (the first, when focus was never set). */
@@ -139,3 +147,32 @@ export function useStage(tabId: string | undefined): { stage: StageWho[]; sides?
   const player = useTabPlayer(tabId)
   return useMemo(() => ({ stage: player?.stage ?? [], sides: player?.sides, speaking: player?.speaking }), [player?.stage, player?.sides, player?.speaking])
 }
+
+/** The world a note may name (@common/play `NoteWorld`), from the adventure store. */
+function noteWorld() {
+  const s = useAdventureStore.getState()
+  return { events: s.events, npcs: s.npcs, locations: s.locations, pcs: s.playerCharacters, encounters: s.encounters }
+}
+
+/** The notes pinned for every tab (saved with the adventure), without those whose things were deleted. */
+export function usePins(): NotesEntry[] {
+  const pins = useAdventureStore(s => s.adventure?.play?.pins)
+  const events = useAdventureStore(s => s.events)
+  const npcs = useAdventureStore(s => s.npcs)
+  const locations = useAdventureStore(s => s.locations)
+  const pcs = useAdventureStore(s => s.playerCharacters)
+  const encounters = useAdventureStore(s => s.encounters)
+  return useMemo(() => livePins(pins, { events, npcs, locations, pcs, encounters }), [pins, events, npcs, locations, pcs, encounters])
+}
+
+/** The pins now (live), outside React. */
+export const pinsNow = (): NotesEntry[] => livePins(useAdventureStore.getState().adventure?.play?.pins, noteWorld())
+
+/** The note exists (outside React). */
+export const noteLive = (entry: NotesEntry): boolean => livePins([entry], noteWorld()).length > 0
+
+/** Pins a note, or unpins it (saved with the adventure; deleted things' pins drop out on the way). */
+export const togglePinned = (entry: NotesEntry) => window.api.adventure.update({ play: { pins: togglePin(pinsNow(), entry) } })
+
+/** Unpins a note. */
+export const unpinNote = (entry: NotesEntry) => window.api.adventure.update({ play: { pins: unpin(pinsNow(), entry) } })

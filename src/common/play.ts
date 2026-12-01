@@ -25,8 +25,68 @@ export interface PlayTabRecord {
   player?: import('./play-player').TabPlayer
 }
 
-/** The dashboard's saved state (`Adventure.play`). */
-export interface PlayState { tabs: PlayTabRecord[] }
+/** The dashboard's saved state (`Adventure.play`): its tabs, and the notes pinned for every tab. */
+export interface PlayState {
+  tabs: PlayTabRecord[]
+  /** Notes pinned for quick access (the Notes panel's pin), in the order pinned; shared by every tab. */
+  pins?: PlayNote[]
+}
+
+// ── Notes: what the Notes panel shows, pins and recently viewed ─────────────────────────────────────────────────────
+
+/**
+ * Something the Notes panel shows: an event, an NPC's pane, a place opened for reference, a PC's sheet, or an
+ * encounter creature's stat block (its id "<encounterId>:<row index>").
+ */
+export interface PlayNote { kind: 'event' | 'npc' | 'place' | 'pc' | 'creature'; id: string }
+
+export const sameNote = (a: PlayNote | undefined, b: PlayNote | undefined) => !!a && !!b && a.kind === b.kind && a.id === b.id
+
+/** How many recently viewed notes a tab remembers. */
+export const RECENT_NOTES = 8
+
+/** The pins with `note` pinned (at the end) or, pinned already, unpinned. */
+export function togglePin(pins: readonly PlayNote[] | undefined, note: PlayNote): PlayNote[] {
+  const list = pins ?? []
+  return list.some(p => sameNote(p, note)) ? list.filter(p => !sameNote(p, note)) : [...list, { kind: note.kind, id: note.id }]
+}
+
+/** The pins without `note`. */
+export const unpin = (pins: readonly PlayNote[] | undefined, note: PlayNote): PlayNote[] => (pins ?? []).filter(p => !sameNote(p, note))
+
+/** What a note may name: the adventure's records, by id (an encounter with its creature rows). */
+export interface NoteWorld {
+  events: readonly { id: string }[]
+  npcs: readonly { id: string }[]
+  locations: readonly { id: string }[]
+  pcs: readonly { id: string }[]
+  encounters: readonly { id: string; creatures: readonly unknown[] }[]
+}
+
+/** The thing a note shows still exists (a creature: its encounter, with a row at its index). */
+export function noteExists(note: PlayNote, world: NoteWorld): boolean {
+  const has = (list: readonly { id: string }[]) => list.some(x => x.id === note.id)
+  switch (note.kind) {
+    case 'event': return has(world.events)
+    case 'npc': return has(world.npcs)
+    case 'place': return has(world.locations)
+    case 'pc': return has(world.pcs)
+    case 'creature': {
+      const at = note.id.lastIndexOf(':')
+      const enc = world.encounters.find(e => e.id === note.id.slice(0, at))
+      const i = Number(note.id.slice(at + 1))
+      return !!enc && Number.isInteger(i) && i >= 0 && i < enc.creatures.length
+    }
+  }
+  return false
+}
+
+/** The pins whose things still exist (pins of deleted things drop out). */
+export const livePins = (pins: readonly PlayNote[] | undefined, world: NoteWorld): PlayNote[] => (pins ?? []).filter(p => noteExists(p, world))
+
+/** A tab's recently viewed notes after viewing `note`: newest first, each once, at most RECENT_NOTES. */
+export const withRecent = (recent: readonly PlayNote[] | undefined, note: PlayNote): PlayNote[] =>
+  [{ kind: note.kind, id: note.id }, ...(recent ?? []).filter(r => !sameNote(r, note))].slice(0, RECENT_NOTES)
 
 /** A place a PC left, and when (`PlayerCharacter.placeHistory`, newest first; main records it on every move). */
 export interface PlaceVisit { locationId: string; left: string }
