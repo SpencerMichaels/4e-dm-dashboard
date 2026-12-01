@@ -271,20 +271,19 @@ function PlaceBody({ stored, tab, fold }: { stored: Location; tab: PlayTabRecord
  */
 function PlaceSteps({ tab }: { tab: PlayTabRecord }) {
   const locations = useAdventureStore(s => s.locations)
-  const { keyed, prev, next } = keyNeighbours(locations, tab.placeId)
+  const { prev, next } = keyNeighbours(locations, tab.placeId)
+  // Each names where it goes ("Old Chapel (H3)"): the DM clicks it knowing where (2026-12-01); none at an end or without a key.
   const step = (dir: -1 | 1, to: Location | undefined) => {
-    const key = dir < 0 ? ',' : '.'
-    const title = to ? `${tab.pcs.length ? 'Move this group to' : 'Go to'} ${placeLabel(to, locations)} (${key})`
-      : !keyed ? `No ${dir < 0 ? 'previous' : 'next'} place: this place has no key on its map`
-      : dir < 0 ? 'No previous place: the first by key on this map' : 'No next place: the last by key on this map'
+    if (!to) return null
+    const label = placeLabel(to, locations)
     return (
-      <button className={`sb-icon-btn play-place-${dir < 0 ? 'prev' : 'next'}`} aria-label={dir < 0 ? 'Previous place' : 'Next place'}
-        title={title} disabled={!to} onClick={() => { if (to) stepPlace(tab, to.id) }}>
-        <Icon name={dir < 0 ? 'chevron-left' : 'chevron-right'} />
+      <button className={`play-place-step play-place-${dir < 0 ? 'prev' : 'next'}`} aria-label={label} title={`${label} (${dir < 0 ? ',' : '.'})`}
+        onClick={() => stepPlace(tab, to.id)}>
+        {dir < 0 && <Icon name="chevron-left" />}<span className="play-place-step-name">{label}</span>{dir > 0 && <Icon name="chevron-right" />}
       </button>
     )
   }
-  return <span className="sb-header-actions play-place-steps">{step(-1, prev)}{step(1, next)}</span>
+  return <span className="play-place-steps">{step(-1, prev)}{step(1, next)}</span>
 }
 
 /** The focused tab's previous (-1) or next (1) place by key (`,` and `.` on Home): as the Place panel's chevrons. */
