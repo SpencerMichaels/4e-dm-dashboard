@@ -472,7 +472,7 @@ export function NotesPanel({ tab }: { tab: PlayTabRecord }) {
   const note = useNoteView(tab, top, () => usePlayStore.getState().backNotes(tab.id), notesOpener(tab.id))
   const pinned = !!top && pins.some(p => sameNote(p, top))
   return (
-    <Panel id="notes" hosted={note.hosted} right={top ? undefined : <span title="Double click an event, a place in Nearby, or someone in Cast; links in it show here">Nothing open</span>} popout={{ onClick: () => top && usePlayStore.getState().popNote(top), disabled: !top, title: 'This note in its own window (it stays on it)' }} actions={<>
+    <Panel id="notes" hosted={note.hosted} popout={{ onClick: () => top && usePlayStore.getState().popNote(top), disabled: !top, title: 'This note in its own window (it stays on it)' }} actions={<>
       <button className="sb-icon-btn play-notes-pin" aria-pressed={pinned} aria-label={pinned ? 'Unpin' : 'Pin'} disabled={!top}
         title={pinned ? 'Pinned for every tab (click: unpin)' : 'Pin: quick access from every tab (Pinned, Alt+1-9)'} onClick={() => top && void togglePinned(top)}><Icon name="pin" /></button>
       <button className="sb-icon-btn play-notes-pinned" aria-label="Pinned" aria-haspopup="menu" aria-expanded={!!pinMenu}

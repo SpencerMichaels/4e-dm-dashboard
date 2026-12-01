@@ -29,16 +29,13 @@
   grid-template-columns: minmax(0, 1fr) clamp(300px, calc(48% - 170px), 760px); }
 /* The reading column (the DM, 2026-12-01: an event at a place is usually a paragraph of its description, so two full
    panes side by side were rarely right): Place on top sized to its content, at most 40% of the column (it scrolls
-   inside), Notes under it filling the rest. With nothing in Notes, Place takes the column and Notes is its title bar;
-   Place folded (z, a click on its title bar), its title bar alone and Notes everything. Only the boundary moves. */
+   inside) and at least a few lines tall, Notes under it always filling the rest, "Nothing open" in its body when
+   empty (2026-12-01: Place never takes the column); Place folded (z, a click on its title bar), its title bar alone and Notes everything. Only the boundary moves. */
 .play-main { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; min-width: 0; }
-.play-main > .play-slot-place { flex: 0 1 auto; max-height: 40%; }
+.play-main > .play-slot-place { flex: 0 1 auto; max-height: 40%; min-height: min(64px, 40%); }
 .play-main > .play-slot-notes { flex: 1 1 0; }
-.play-main.notes-empty:not(.place-folded) > .play-slot-place { flex: 1 1 0; max-height: none; }
-.play-main.notes-empty:not(.place-folded) > .play-slot-notes { flex: 0 0 auto; }
-.play-main.notes-empty:not(.place-folded) > .play-slot-notes .play-panel-body,
 .play-main.place-folded > .play-slot-place .play-panel-body { display: none; }
-.play-main.place-folded > .play-slot-place { flex: 0 0 auto; max-height: none; }
+.play-main.place-folded > .play-slot-place { flex: 0 0 auto; max-height: none; min-height: 0; }
 /* A title bar that folds its panel: the chevron before the title says which way. */
 .play-panel > .sb-header.play-foldable { cursor: pointer; user-select: none; }
 .play-fold-mark { flex-shrink: 0; margin-right: -2px; opacity: 0.8; }

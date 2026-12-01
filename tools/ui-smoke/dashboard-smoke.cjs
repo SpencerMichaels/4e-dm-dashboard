@@ -831,7 +831,7 @@ app.whenReady().then(async () => {
       await describe('')
       await until(() => !!document.querySelector('.play-place') && !document.querySelector('.play-place .play-place-notes'), 'the inn without a description')
       g = await geo()
-      if (!(g.place.height < short - 30) || g.scrolls) fail(`Place without a description did not shrink to its title bar and facts at ${name}: ${short} → ` + JSON.stringify(g))
+      if (!(g.place.height < short) || g.place.height > 66 || g.scrolls) fail(`Place without a description did not shrink to its minimum (title bar and facts) at ${name}: ${short} → ` + JSON.stringify(g))
       await screenshot(`out/dashboard-no-description-${name}.png`)
       if (name !== '1366-rail') { await theme('dark'); await sleep(300); await screenshot(`out/dashboard-no-description-${name}-dark.png`); await theme('light') }
       // A long description: capped at 40% of the column, scrolling inside.
@@ -861,13 +861,13 @@ app.whenReady().then(async () => {
       await until(() => document.querySelector('.play-place')?.getAttribute('aria-expanded') === 'true', 'z unfolding Place')
       g = await geo()
       if (!near(g.placeBar.top, barTop, 1) || !near(g.place.height, g.main.height * 0.4, 3)) fail(`Unfolding moved Place's title bar or lost its size at ${name}: ` + JSON.stringify(g))
-      // Nothing in Notes: Place takes the column, Notes its title bar.
+      // Nothing in Notes: Place keeps its content's size, Notes fills the rest and says Nothing open in its body.
       await describe(innSaved.description)
       await until(() => document.querySelector('.play-place .play-place-notes')?.textContent.includes('warm common room'), 'the inn\'s description back')
       await notesShows(null)
       g = await geo()
-      if (!near(g.notes.height, g.notesBar.height, 2) || !near(g.notes.bottom, g.main.bottom, 1) || !near(g.place.bottom + g.gap, g.notes.top, 2) || g.place.height < g.main.height * 0.6) fail(`With nothing in Notes, Place does not take the column at ${name}: ` + JSON.stringify(g))
-      if (await js(() => document.querySelector('.play-notes .play-panel-right')?.textContent) !== 'Nothing open') fail('The empty Notes title bar does not say Nothing open')
+      if (!near(g.notes.bottom, g.main.bottom, 1) || !near(g.place.bottom + g.gap, g.notes.top, 2) || g.place.height > g.main.height * 0.4 + 2 || g.notes.height < g.main.height * 0.5) fail(`With nothing in Notes, Notes does not fill the rest at ${name}: ` + JSON.stringify(g))
+      if (!(await js(() => document.querySelector('.play-notes .play-empty')?.offsetParent !== null && document.querySelector('.play-notes .play-empty').textContent === 'Nothing open'))) fail('The empty Notes body does not say Nothing open')
       await screenshot(`out/dashboard-notes-empty-${name}.png`)
       // Folded with nothing in Notes: Notes takes the rest and says so in its body.
       await press('z')
