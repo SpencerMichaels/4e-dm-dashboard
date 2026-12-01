@@ -34,7 +34,8 @@
 .ProseMirror-selectednode .entity-link { outline: 2px solid var(--focus); outline-offset: 1px; }
 
 /* The hover card and the @ picker float over everything. */
-.entity-card { width: 320px; z-index: 1000; background: var(--surface); box-shadow: var(--shadow-md); font-size: 12px; line-height: 1.5; pointer-events: none; }
+/* A border and a deeper shadow, so the card reads as its own object over whatever it covers (stat block panels look alike). */
+.entity-card { width: 320px; z-index: 1000; background: var(--surface); border: 1px solid var(--border-strong); box-shadow: var(--shadow-lg); font-size: 12px; line-height: 1.5; pointer-events: none; }
 .entity-card-excerpt { padding: var(--space-2); }
 .entity-suggest { width: 300px; max-height: 260px; overflow-y: auto; z-index: 1000; background: var(--surface); box-shadow: var(--shadow-md); font-size: 12px; }
 .entity-suggest-row { display: flex; justify-content: space-between; gap: var(--space-2); padding: 3px var(--space-2); cursor: pointer; }
