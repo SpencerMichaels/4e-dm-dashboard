@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deriveTabs, arrivalEvent, eventElsewhere, withPlaceTab, withoutTab, livePins, noteExists, togglePin, unpin, withRecent, RECENT_NOTES, type PlayNote, groupHistory, groupsOf, mapHolder, sameTabs, tabCast, tabEvents, tabName, tabNearby, withVisit, HISTORY_LENGTH, type PlayTabRecord } from './play'
+import { deriveTabs, arrivalEvent, eventElsewhere, withPlaceTab, withoutTab, livePins, noteExists, togglePin, unpin, withRecent, RECENT_NOTES, type PlayNote, groupHistory, groupsOf, mapHolder, sameTabs, tabCast, tabEvents, tabName, tabNearby, withVisit, withoutArrivedPlace, HISTORY_LENGTH, type PlayTabRecord } from './play'
 
 const at = '2026-11-30T00:00:00.000Z'
 const loc = (id: string, parentId?: string, extra: Record<string, unknown> = {}) => ({ id, name: id[0].toUpperCase() + id.slice(1), parentId, description: '', tags: [], createdAt: at, updatedAt: at, ...extra })
@@ -263,18 +263,41 @@ describe('tabNearby', () => {
   it('came from first, then connections, inside, linked, the cast\'s places and the same map, each place once', () => {
     const rows = tabNearby({
       placeId: 'inn', locations, connections, history: ['docks', 'chapel'],
-      notes: ['Go to the [Hall](location:hall) or [Chapel](location:chapel).'],
+      notes: [{ text: 'Go to the [Hall](location:hall) or [Chapel](location:chapel).' }],
       castNpcs: [{ name: 'Priest', locationId: 'chapel' }],
     })
     expect(rows.map(r => [r.id, r.kind, r.why])).toEqual([
       ['docks', 'came-from', ['Came from', 'Secret way', 'Same map']],
-      ['chapel', 'connection', ['Connected via the lane', 'In the notes', 'Priest is there', 'Same map']],
-      ['hall', 'inside', ['Inside', 'In the notes']],
+      ['chapel', 'connection', ['Connected via the lane', "In this place's notes", 'Priest is there', 'Same map']],
+      ['hall', 'inside', ['Inside', "In this place's notes"]],
       ['cellar', 'inside', ['Inside']],
+    ])
+  })
+  it('says where a link is: the place\'s notes, or the event (the first and "+N")', () => {
+    const rows = tabNearby({
+      placeId: 'hall', locations, connections: [], history: [], castNpcs: [],
+      notes: [
+        { text: 'Doors to the [Chapel](location:chapel).' },
+        { text: 'Through the mirror to the [Docks](location:docks).', event: 'Entering the Mirror' },
+        { text: 'The [Docks](location:docks) again, and the [Chapel](location:chapel).', event: 'The Bell' },
+        { text: 'More of the [Docks](location:docks).', event: 'Low Tide' },
+      ],
+    })
+    expect(rows.filter(r => r.kind === 'linked').map(r => [r.id, r.why])).toEqual([
+      ['chapel', ["In this place's notes", 'In The Bell']],
+      ['docks', ['In Entering the Mirror +2']],
     ])
   })
   it('never lists the place itself, and the top level has no neighbours', () => {
     expect(tabNearby({ placeId: 'town', locations, connections: [], history: ['town'], notes: [], castNpcs: [] }).map(r => r.id)).toEqual(['inn', 'docks', 'chapel'])
+  })
+})
+
+describe('withoutArrivedPlace', () => {
+  it('drops the place arrived at, opened for reference, and keeps everything else', () => {
+    const notes = [{ kind: 'event' as const, id: 'meet' }, { kind: 'place' as const, id: 'docks' }, { kind: 'npc' as const, id: 'docks' }, { kind: 'place' as const, id: 'chapel' }, { kind: 'place' as const, id: 'docks' }]
+    expect(withoutArrivedPlace(notes, 'docks')).toEqual([{ kind: 'event', id: 'meet' }, { kind: 'npc', id: 'docks' }, { kind: 'place', id: 'chapel' }])
+    expect(withoutArrivedPlace(notes, 'inn')).toEqual(notes)
   })
 })
 

@@ -94,6 +94,13 @@ export const livePins = (pins: readonly PlayNote[] | undefined, world: NoteWorld
 export const withRecent = (recent: readonly PlayNote[] | undefined, note: PlayNote): PlayNote[] =>
   [{ kind: note.kind, id: note.id }, ...(recent ?? []).filter(r => !sameNote(r, note))].slice(0, RECENT_NOTES)
 
+/**
+ * A tab's Notes stack after its group moved to `placeId`: that place, opened for reference, "moves from Notes to Place"
+ * (each such entry goes, so Notes shows what was under it); everything else stays.
+ */
+export const withoutArrivedPlace = (notes: readonly PlayNote[], placeId: string): PlayNote[] =>
+  notes.filter(n => !(n.kind === 'place' && n.id === placeId))
+
 /** A place a PC left, and when (`PlayerCharacter.placeHistory`, newest first; main records it on every move). */
 export interface PlaceVisit { locationId: string; left: string }
 
@@ -393,14 +400,15 @@ export const NEARBY_GROUPS: { kind: NearbyKind; label: string }[] = [
   { kind: 'came-from', label: 'Came from' },
   { kind: 'connection', label: 'Connected' },
   { kind: 'inside', label: 'Inside' },
-  { kind: 'linked', label: 'In the notes' },
+  { kind: 'linked', label: 'Linked' },
   { kind: 'npc', label: 'Where the cast are' },
   { kind: 'map', label: 'Same map' },
 ]
 
 /**
  * Where a tab's group can go next: first where it came from (its history's newest), then its place's connections, the
- * places inside it, the places its notes and its events' notes link, where its cast's NPCs are, and its
+ * places inside it, the places its notes and its events' notes link (saying where: "In this place's notes", "In <event>"),
+ * where its cast's NPCs are, and its
  * neighbours on the same map. Each place once (in the group of its first reason, with every reason), never the place
  * itself.
  */
@@ -410,8 +418,8 @@ export function tabNearby(input: {
   connections: readonly Connection[]
   /** The group's history, newest first (groupHistory). */
   history: readonly string[]
-  /** The place's notes and its events' notes. */
-  notes: readonly string[]
+  /** The place's notes (no `event`) and its events' notes (`event`: the event's name, for the reason). */
+  notes: readonly { text: string; event?: string }[]
   /** The cast's NPCs (name and where they are). */
   castNpcs: readonly Pick<Npc, 'name' | 'locationId'>[]
 }): NearbyRow[] {
@@ -428,7 +436,18 @@ export function tabNearby(input: {
     add(otherEnd(c, placeId), 'connection', [c.secret ? 'Secret way' : 'Connected', c.label && `via ${c.label}`].filter(Boolean).join(' '))
   }
   for (const l of placesIn(locations, placeId)) add(l.id, 'inside', 'Inside')
-  for (const notes of input.notes) for (const id of linkedIds(notes, 'location')) add(id, 'linked', 'In the notes')
+  // Where each link is: "In this place's notes", "In Entering the Mirror" (several events: the first and "+N").
+  const linkedBy = new Map<string, { place: boolean; events: string[] }>()
+  for (const n of input.notes) for (const id of linkedIds(n.text, 'location')) {
+    const by = linkedBy.get(id) ?? { place: false, events: [] }
+    if (n.event === undefined) by.place = true
+    else if (!by.events.includes(n.event)) by.events.push(n.event)
+    linkedBy.set(id, by)
+  }
+  for (const [id, by] of linkedBy) {
+    if (by.place) add(id, 'linked', "In this place's notes")
+    if (by.events.length) add(id, 'linked', `In ${by.events[0]}${by.events.length > 1 ? ` +${by.events.length - 1}` : ''}`)
+  }
   for (const n of input.castNpcs) add(n.locationId, 'npc', `${n.name || 'An NPC'} is there`)
   const here = locations.find(l => l.id === placeId)
   const parent = here ? parentOf(locations, here) : undefined

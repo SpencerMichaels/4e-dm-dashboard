@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { useMemo } from 'react'
-import { livePins, togglePin, unpin, withRecent, sameNote, withPlaceTab, withoutTab, type PlayNote, type PlayTabRecord } from '@common/play'
+import { livePins, togglePin, unpin, withRecent, sameNote, withPlaceTab, withoutTab, withoutArrivedPlace, type PlayNote, type PlayTabRecord } from '@common/play'
 import { generateId } from '@common/utils/id'
 import type { StageSide, StageWho, TabPlayer } from '@common/play-player'
 import { useAdventureStore } from './adventure-store'
@@ -63,6 +63,8 @@ export interface PlayStoreState {
   openNotes: (tabId: string, entry: NotesEntry) => void
   /** One step back in Notes; false when there was nothing to step back from. */
   backNotes: (tabId: string) => boolean
+  /** The tab's group arrived at a place: that place, open in its Notes for reference, leaves Notes (it is the Place now). */
+  arrivedNotes: (tabId: string, placeId: string) => void
   /** Changes what a tab keeps (pulled events, its cast), saved in adventure.json. */
   patchTab: (tabId: string, patch: Partial<Pick<PlayTabRecord, 'pulled' | 'cast'>>) => void
   /**
@@ -127,6 +129,12 @@ export const usePlayStore = create<PlayStoreState>()((set, get) => ({
     set(s => ({ views: { ...s.views, [tabId]: { ...view, notes: view.notes.slice(0, -1) } } }))
     return true
   },
+  arrivedNotes: (tabId, placeId) => set(s => {
+    const view = s.views[tabId]
+    if (!view) return {}
+    const notes = withoutArrivedPlace(view.notes, placeId)
+    return notes.length === view.notes.length ? {} : { views: { ...s.views, [tabId]: { ...view, notes } } }
+  }),
   patchTab: (tabId, patch) => {
     const tabs = get().tabs.map(t => {
       if (t.id !== tabId) return t

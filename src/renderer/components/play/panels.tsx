@@ -158,7 +158,7 @@ export function useTabFacts(tab: PlayTabRecord | undefined) {
     const own = events.filter(e => e.where?.includes(tab.placeId) || pulled.includes(e.id) || e.id === openId)
     const nearby = tabNearby({
       placeId: tab.placeId, locations, connections, history,
-      notes: [place?.description ?? '', ...own.map(e => e.notes)], castNpcs,
+      notes: [{ text: place?.description ?? '' }, ...own.map(e => ({ text: e.notes ?? '', event: e.name || `Event ${e.number}` }))], castNpcs,
     })
     const rows = tabEvents(events, { locations, placeId: tab.placeId, pulled, open: openId, links, nearby, parts, arcs })
     return { place, events: rows, fights, cast, history, nearby, name: tabName(tab, pcs, locations) }

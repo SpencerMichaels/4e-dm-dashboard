@@ -3,7 +3,8 @@
 // adventure.json (`Adventure.play`), so a split party is still split next session. Mounted once, by AppShell. Focus
 // follows the DM's doing: a tab a move opened (or a tab with no PCs the group joined) gets it; a tab that closed (its PCs
 // rejoined others, or a tab with no PCs merged into the PCs' tab) gives it to its heir. A tab whose group arrived
-// somewhere opens the one event there not done (`arrivalEvent`) in its Notes.
+// somewhere drops that place from its Notes if it was open there for reference (`withoutArrivedPlace`: it is the Place
+// now), then opens the one event there not done (`arrivalEvent`) in its Notes.
 
 import { useEffect, useMemo } from 'react'
 import { deriveTabs, groupsOf, sameTabs } from '@common/play'
@@ -39,7 +40,8 @@ export function usePlaySync() {
     if (same) for (const tab of tabs) {
       const before = previous.find(t => t.id === tab.id)
       const arrived = before ? before.placeId !== tab.placeId || (!!before.noPcs && !tab.noPcs) : opened.includes(tab.id)
-      if (arrived) openArrival(tab.id, tab.placeId)
+      // The place it arrived at, open in Notes for reference, moves from Notes to Place; then its one open event opens.
+      if (arrived) { usePlayStore.getState().arrivedNotes(tab.id, tab.placeId); openArrival(tab.id, tab.placeId) }
     }
   }, [adventureId, rootId, active, locations])
   // The Player window shows the focused tab's state (@common/play-player): main hears which tab that is.
