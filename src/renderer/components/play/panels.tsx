@@ -2,8 +2,9 @@
 // a stat block panel with a short noun for a title and same-size icons after it: Place (where the tab's group is: its
 // banner, its description edited in place, its encounter with Start combat, its traps and treasure), Events (what can
 // happen here, and the events pulled in), Notes (the event opened, an NPC, or a place opened for reference: the app's
-// own panes), Nearby (where the group can go: Came from first), Cast (who is in the scene) and Player window (what
-// players see now). Every panel shows the focused tab. Lists: click selects, double click (or Enter) opens, j/k move
+// own panes), Nearby (where the group can go: Came from first), Cast (who is in the scene; with Party, Events and Nearby
+// the tabs of one lists panel, lists.tsx) and Player window (what players see now). Every panel shows the focused tab.
+// Lists: click selects, double click (or Enter) opens, j/k move
 // while the list has focus; a row's controls sit in fixed columns.
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
@@ -20,6 +21,7 @@ import { useImage } from '../../hooks/use-image'
 import { Icon } from '../shared/Icon'
 import { PopoutButton } from '../shared/popped-pane'
 import { RecordHeaderContext, useRecordHeader } from '../shared/record-header'
+import { ListTabsContext } from './list-tabs'
 import { KnownAsName } from '../shared/known-as'
 import { OpenPageButton } from '../shared/view-only'
 import { EntityOpenContext } from '../entities/entity-open'
@@ -49,13 +51,15 @@ import { encounterRowName } from '@common/npcs'
 /** Inside a pop-out window: the panel is there, so it has no pop-out icon of its own. */
 export const InWindowContext = createContext(false)
 
-export const PANEL_TITLES: Record<PanelId, string> = { place: 'Place', events: 'Events', notes: 'Notes', nearby: 'Nearby', cast: 'Cast', player: 'Player window' }
+export const PANEL_TITLES: Record<PanelId, string> = { place: 'Place', events: 'Events', notes: 'Notes', nearby: 'Nearby', cast: 'Cast', party: 'Party', player: 'Player window', lists: 'Lists' }
 
 /**
  * A panel: its title bar (the title, the pop-out icon and `actions` after it, `right` at the right) and its body, which
  * scrolls. `popout` replaces what its pop-out icon does (Notes: the note shown, in a window of its own). `hosted`: the
  * body is one pane shown as itself (no pane in pane): the pane's own title bar is the panel's, its icons (the pop-out
  * icon and `actions`) going first among the pane's (shared/record-header.tsx), and the panel draws no title bar.
+ * Inside the lists panel (lists.tsx) its tab bar is the title (ListTabsContext), `right` is left out (each tab has its
+ * count) and the pop-out icon pops out the whole lists panel.
  */
 export function Panel({ id, title, actions, right, children, onKeyDown, bodyRef, popout, hosted }: {
   id: PanelId
@@ -69,28 +73,30 @@ export function Panel({ id, title, actions, right, children, onKeyDown, bodyRef,
   hosted?: boolean
 }) {
   const inWindow = useContext(InWindowContext)
-  const popped = usePlayStore(s => !!s.popped[id])
+  const listTabs = useContext(ListTabsContext)
+  const popId: PanelId = listTabs ? 'lists' : id
+  const popped = usePlayStore(s => !!s.popped[popId])
   if (popped && !inWindow) return (
     <section className={`stat-block-4e play-panel play-${id} play-placeholder`} data-panel={id}>
-      <div className="sb-header"><span className="sb-name">{PANEL_TITLES[id]}</span></div>
+      <div className="sb-header"><span className="sb-name">{PANEL_TITLES[popId]}</span></div>
       <div className="play-panel-body play-placeholder-body">
         <span>In its own window</span>
-        <button className="btn btn-sm play-bring-back" title="Close its window and show it here" onClick={() => usePlayStore.getState().unpop(id)}>Bring it back</button>
+        <button className="btn btn-sm play-bring-back" title="Close its window and show it here" onClick={() => usePlayStore.getState().unpop(popId)}>Bring it back</button>
       </div>
     </section>
   )
   const icons = <>
     {!inWindow && (popout
       ? <PopoutButton onClick={popout.onClick} disabled={popout.disabled} title={popout.title} />
-      : <PopoutButton onClick={() => usePlayStore.getState().pop(id)} />)}
+      : <PopoutButton onClick={() => usePlayStore.getState().pop(popId)} />)}
     {actions}
   </>
   return (
     <section className={`stat-block-4e play-panel play-${id}${hosted ? ' play-hosted' : ''}`} data-panel={id}>
       {!hosted && <div className="sb-header">
-        <span className="sb-name play-panel-title">{title ?? PANEL_TITLES[id]}</span>
+        {listTabs ?? <span className="sb-name play-panel-title">{title ?? PANEL_TITLES[id]}</span>}
         <span className="sb-header-actions">{icons}</span>
-        {right !== undefined && <span className="play-panel-right">{right}</span>}
+        {!listTabs && right !== undefined && <span className="play-panel-right">{right}</span>}
       </div>}
       <div ref={bodyRef} className="play-panel-body" tabIndex={onKeyDown ? 0 : undefined} onKeyDown={onKeyDown}>
         {hosted ? <RecordHeaderContext.Provider value={icons}>{children}</RecordHeaderContext.Provider> : children}
@@ -156,7 +162,7 @@ export function TabCombat({ tab, children }: { tab: PlayTabRecord; children: Rea
 }
 
 /** A list's j/k (and the arrows), Enter, Ctrl+Enter and Shift+Enter, while it has focus. */
-function listKeys(ids: string[], selected: string | undefined, select: (id: string) => void, open: (id: string) => void, ctrlOpen?: (id: string) => void, shiftOpen?: (id: string) => void) {
+export function listKeys(ids: string[], selected: string | undefined, select: (id: string) => void, open: (id: string) => void, ctrlOpen?: (id: string) => void, shiftOpen?: (id: string) => void) {
   return (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget || e.altKey || e.metaKey) return
     const i = selected ? ids.indexOf(selected) : -1
@@ -170,7 +176,7 @@ function listKeys(ids: string[], selected: string | undefined, select: (id: stri
 }
 
 /** Keeps the selected row in view (j/k). */
-function useScrollToSelected(box: React.RefObject<HTMLDivElement | null>, selected: string | undefined) {
+export function useScrollToSelected(box: React.RefObject<HTMLDivElement | null>, selected: string | undefined) {
   useEffect(() => { box.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(selected ?? '')}"]`)?.scrollIntoView({ block: 'nearest' }) }, [selected])
 }
 

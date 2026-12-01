@@ -1,21 +1,21 @@
 // The dashboard's windows of their own, mounted by AppShell so they outlive Home (as the Story and NPC panes' do) and
-// close with the adventure: any panel popped out (its pop-out icon), the Party panel (Party, or p) and the map (Map, or
-// m). Each follows the focused tab. Closing a panel's window brings it back into the dashboard. A note popped out
-// (the Notes panel's pop-out icon) has a window of its own that stays on it, any number of them, arranged by the
-// DM's window manager; each closes with its window, with the adventure, or when its thing is deleted.
+// close with the adventure: any panel popped out (its pop-out icon: Place, the Player window, or the lists panel whole)
+// and the map (Map, or m). Each follows the focused tab. Closing a panel's window brings it back into the dashboard. A
+// note popped out (the Notes panel's pop-out icon) has a window of its own that stays on it, any number of them,
+// arranged by the DM's window manager; each closes with its window, with the adventure, or when its thing is deleted.
 
 import { useEffect, useState } from 'react'
 import type { Location } from '@common/types'
-import { nextRotation, placesIn } from '@common/location-map'
+import { placesIn } from '@common/location-map'
 import { tabName } from '@common/play'
 import { isActivePc } from '@common/rules/party'
 import { useAdventureStore } from '../../stores/adventure-store'
-import { noteLive, useFocusedTab, usePlayStore, type NotesEntry, type PanelId, type PopoutId } from '../../stores/play-store'
+import { noteLive, useFocusedTab, usePlayStore, useTabView, type NotesEntry, type PanelId, type PopoutId } from '../../stores/play-store'
 import { PoppedPane } from '../shared/popped-pane'
 import { PlacesBox, hasMap, type Here } from '../adventure/location-map'
 import { Menu, type MenuItem } from '../adventure/location-menus'
-import { Party } from './party'
-import { CastPanel, EventsPanel, InWindowContext, NearbyPanel, NoteWindowBody, PANEL_TITLES, PlacePanel, PlayerPanel, movePcsItems, useNoteName, useTabMap } from './panels'
+import { InWindowContext, NoteWindowBody, PANEL_TITLES, PlacePanel, PlayerPanel, movePcsItems, useNoteName, useTabMap } from './panels'
+import { LIST_TITLES, ListsPanel } from './lists'
 import { moveGroup } from './play-actions'
 import { ViewOnlyContext } from '../shared/view-only'
 import '../creature/statblock.css'
@@ -25,7 +25,7 @@ import '../npc/npc.css'
 import './play.css'
 
 // Notes pops out note by note (NoteWindow), never as a panel following the focused tab.
-const PANELS: PanelId[] = ['place', 'events', 'nearby', 'cast', 'player']
+const PANELS: PanelId[] = ['place', 'player', 'lists']
 
 export function PlayPopouts() {
   const popped = usePlayStore(s => s.popped)
@@ -34,11 +34,6 @@ export function PlayPopouts() {
   // Home's windows are for viewing too (shared/view-only.tsx).
   return <ViewOnlyContext.Provider value>
     {PANELS.filter(id => popped[id]).map(id => <PanelWindow key={id} id={id} onClosed={() => close(id)} />)}
-    {popped.party && (
-      <PoppedPane popKey="play-party" title="Party" className="play-window" width={720} height={420} onClosed={() => close('party')}>
-        <Party />
-      </PoppedPane>
-    )}
     {popped.map && <MapWindow onClosed={() => close('map')} />}
     {notes.map(n => <NoteWindow key={`${n.kind}:${n.id}`} entry={n} />)}
   </ViewOnlyContext.Provider>
@@ -48,15 +43,16 @@ function PanelWindow({ id, onClosed }: { id: PanelId; onClosed: () => void }) {
   const tab = useFocusedTab()
   const pcs = useAdventureStore(s => s.playerCharacters)
   const locations = useAdventureStore(s => s.locations)
-  const title = tab ? `${PANEL_TITLES[id]} · ${tabName(tab, pcs, locations)}` : PANEL_TITLES[id]
+  // The lists panel's window is named by the list it shows.
+  const list = useTabView(tab?.id).list ?? 'cast'
+  const what = id === 'lists' ? LIST_TITLES[list] : PANEL_TITLES[id]
+  const title = tab ? `${what} · ${tabName(tab, pcs, locations)}` : what
   return (
     <PoppedPane popKey={`play-${id}`} title={title} className="play-window" onClosed={onClosed}>
       <InWindowContext.Provider value>
         {tab && <div className="play-window-panel">
           {id === 'place' ? <PlacePanel tab={tab} />
-            : id === 'events' ? <EventsPanel tab={tab} />
-            : id === 'nearby' ? <NearbyPanel tab={tab} />
-            : id === 'cast' ? <CastPanel tab={tab} />
+            : id === 'lists' ? <ListsPanel tab={tab} />
             : <PlayerPanel tab={tab} />}
         </div>}
       </InWindowContext.Provider>
@@ -68,9 +64,10 @@ const now = () => new Date().toISOString()
 const saveLocation = (l: Location, patch: Partial<Location>) => window.api.entity.save('location', { ...l, ...patch, updatedAt: now() })
 
 /**
- * The map showing the focused tab's place, as the Location page draws it (pins, connections, rooms; zoom and pan): its
- * own map when it has one, else the one holding it, with it selected. Click selects, double click opens a place in the
- * tab's Notes for reference, a right click moves PCs there; PC chips drag onto pins as on the Location page.
+ * The map showing the focused tab's place, as the Location page draws it (pins, connections, rooms): its own map when it
+ * has one, else the one holding it, with it selected. For viewing (Home): zoom, fit and pan (a middle drag or Ctrl+drag),
+ * no Rotate, pin moves or other edits (its detail is the Location page's). Click selects, double click opens a place in
+ * the tab's Notes for reference, a right click moves PCs there; PC chips drag onto pins (where PCs are is play).
  */
 function MapWindow({ onClosed }: { onClosed: () => void }) {
   const tab = useFocusedTab()
@@ -110,7 +107,7 @@ function MapBody({ holder, selectId, tabId }: { holder: Location; selectId?: str
         blocks={holder.mapBlocks ?? []} selectedBlock={null} onSelectBlock={nothing} onBlockMenu={nothing}
         painting={false} onPaint={nothing} onTogglePaint={nothing} onFindRooms={nothing} onGrid={nothing} gridShown={null} busy={false}
         renamingId={null} onRenameEnd={nothing} onSave={(l, patch) => void saveLocation(l, patch)} onMoved={nothing}
-        onNewAt={nothing} onNewPlace={nothing} onSetMap={nothing} shift={false} onRotate={() => void saveLocation(holder, { mapRotation: nextRotation(holder.mapRotation) || undefined })}
+        onNewAt={nothing} onNewPlace={nothing} onSetMap={nothing} shift={false}
         selectedConnectionId={null} onConnect={nothing} onKeyPrefix={nothing} />
       {menu && <Menu x={menu.x} y={menu.y} label="Place" items={menu.items} onClose={() => setMenu(null)} />}
     </div>

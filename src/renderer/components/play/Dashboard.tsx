@@ -1,13 +1,14 @@
 // Home, once an adventure is open: the play dashboard (the "Play Dashboard and Theater Inserts" proposal, steps 4-6).
 // Location-first: a tab per group of active PCs at one place (@common/play, derived from where they are: any move
-// anywhere reshapes them), with the party together one tab and no tab bar. A tab shows its place, what can happen there
-// (Events), what the DM opened (Notes), where its group can go (Nearby), who is in the scene (Cast) and what players
-// see (Player window), every panel on one screen that never scrolls (panels scroll inside), every panel able to pop
-// out; the map and the Party panel live in windows of their own (Map, m; Party, p). Ctrl+Tab, Ctrl+Shift+Tab and
-// Ctrl+1-9 switch tabs; / or Ctrl+P is the quick search (CommandPalette, play results first); the focused tab's stage
-// (theater inserts, @common/play-player): 1-9 makes that insert speak, Shift+1-9 takes it off, x clears it; Ctrl+Z undoes
-// the last Done, reveal or stage change made here; Esc steps back in Notes; Alt+1-9 shows the nth pinned note in Notes. Combat steps aside the
-// dashboard, as before.
+// anywhere reshapes them), with the party together one tab and no tab bar. A tab shows its place (Place) and what the
+// DM opened (Notes) in the main area, side by side when it is wide enough, else stacked; in the right column what
+// players see (Player window) over one panel of lists as tabs (lists.tsx): who is in the scene (Cast), the active PCs
+// (Party), what can happen here (Events), where its group can go (Nearby); `[` and `]` cycle them, p shows Party. One
+// screen that never scrolls (panels scroll inside), every panel able to pop out; the map lives in a window of its own
+// (Map, m). Ctrl+Tab, Ctrl+Shift+Tab and Ctrl+1-9 switch tabs; / or Ctrl+P is the quick search (CommandPalette, play
+// results first); the focused tab's stage (theater inserts, @common/play-player): 1-9 makes that insert speak,
+// Shift+1-9 takes it off, x clears it; Ctrl+Z undoes the last Done, reveal or stage change made here; Esc steps back in
+// Notes; Alt+1-9 shows the nth pinned note in Notes. Combat steps aside the dashboard, as before.
 
 import { useEffect, useRef } from 'react'
 import { useAdventureStore } from '../../stores/adventure-store'
@@ -20,7 +21,8 @@ import { PcChip } from '../adventure/location-pin'
 import { Icon } from '../shared/Icon'
 import { tabName } from '@common/play'
 import { sideOf, type StageSide, type StageWho } from '@common/play-player'
-import { CastPanel, EventsPanel, NearbyPanel, NotesPanel, PlacePanel, PlayerPanel, handledHere } from './panels'
+import { NotesPanel, PlacePanel, PlayerPanel, handledHere } from './panels'
+import { ListsPanel, cycleList, showList } from './lists'
 import { ViewOnlyContext } from '../shared/view-only'
 import '../creature/statblock.css'
 import '../adventure/location-map.css'
@@ -44,7 +46,10 @@ export function Dashboard() {
     { key: 'Tab', ctrl: true, shift: true, handler: () => play().cycle(-1) },
     ...Array.from({ length: 9 }, (_, i) => ({ key: String(i + 1), ctrl: true, handler: () => { const t = play().tabs[i]; if (t) play().focus(t.id) } })),
     { key: 'm', handler: () => play().pop('map') },
-    { key: 'p', handler: () => play().pop('party') },
+    { key: 'p', handler: () => showList('party') },
+    // The lists panel's tabs (Cast, Party, Events, Nearby).
+    { key: '[', handler: () => cycleList(-1) },
+    { key: ']', handler: () => cycleList(1) },
     // The stage (theater inserts): 1-9 that insert speaks, Shift+1-9 takes it off (by the physical key), x clears it.
     ...Array.from({ length: 9 }, (_, i) => ({ key: String(i + 1), handler: () => speakSlot(i) })),
     ...Array.from({ length: 9 }, (_, i) => ({ key: String(i + 1), code: `Digit${i + 1}`, shift: true, handler: () => unstageSlot(i) })),
@@ -96,19 +101,21 @@ export function Dashboard() {
           <button className="btn btn-sm play-search" title="Quick search: places, events, NPCs, then everything (/ or Ctrl+P)" onClick={() => useUiStore.getState().setCommandPaletteOpen(true)}>
             <Icon name="search" /> Search</button>
           <button className="btn btn-sm play-map" title="The map, in its own window (m)" onClick={() => play().pop('map')}><Icon name="map" /> Map</button>
-          <button className="btn btn-sm play-party" title="The party, in its own window (p)" onClick={() => play().pop('party')}><Icon name="users" /> Party</button>
         </span>
       </div>
       {/* Home is for viewing: its panes show no editing controls, each its page by one arrow (shared/view-only.tsx). */}
       <ViewOnlyContext.Provider value>
       <div className="play-grid">
-        <div className="play-slot" style={{ gridArea: 'place' }}><PlacePanel tab={tab} /></div>
-        <div className="play-slot" style={{ gridArea: 'notes' }}><NotesPanel tab={tab} /></div>
-        <div className="play-slot" style={{ gridArea: 'events' }}><EventsPanel tab={tab} /></div>
-        <div className="play-slot" style={{ gridArea: 'nearby' }}><NearbyPanel tab={tab} /></div>
-        <div className="play-side" style={{ gridArea: 'side' }}>
+        {/* Place and Notes side by side while the main area is wide enough, else stacked (a container query, play.css). */}
+        <div className="play-main">
+          <div className="play-main-grid">
+            <div className="play-slot play-slot-place"><PlacePanel tab={tab} /></div>
+            <div className="play-slot play-slot-notes"><NotesPanel tab={tab} /></div>
+          </div>
+        </div>
+        <div className="play-side">
           <div className="play-slot play-slot-player"><PlayerPanel tab={tab} /></div>
-          <div className="play-slot play-slot-cast"><CastPanel tab={tab} /></div>
+          <div className="play-slot play-slot-lists"><ListsPanel tab={tab} /></div>
         </div>
       </div>
       </ViewOnlyContext.Provider>

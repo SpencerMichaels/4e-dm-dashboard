@@ -8,7 +8,7 @@
 // Player window panel, a click on its portraits making one speak, Shift+click taking one off, a double click opening it in Notes,
 // combat hiding the stage, Ctrl+Z), Cast rows opening in Notes (Esc back), Start combat from a tab joining only its group with its place's banner
 // behind the fight, the tabs unchanged after it, the page never scrolling at 1366×768 (and 1920×1080, light and dark),
-// pinned notes shared by the tabs (Alt+1-9) and notes popped out into windows of their own, a panel popped out, the Party and Map windows, and the Player window following the group as it moves (The party is
+// pinned notes shared by the tabs (Alt+1-9) and notes popped out into windows of their own, the lists panel (Cast, Party, Events, Nearby as tabs, [ and ], p; a condition added from Party) popped out whole, Place and Notes stacked or side by side by the main area's width, the Dead toggle on Home, the Map window for viewing (no Rotate, no pin moved), and the Player window following the group as it moves (The party is
 // here, Nearby pins; its banner, or the map holding its place). Invented content only. Windows are hidden and render offscreen.
 // Run with `npm run test:ui -- dashboard` (or `npm run build` and electron on this file).
 process.env.FOUR_E_HIDDEN_WINDOWS = '1'
@@ -27,7 +27,7 @@ process.env.FOUR_E_CONTENT_DIR = require('./test-content.cjs').testContentDir()
 require(join(process.env.FOUR_E_OUT_DIR || resolve(__dirname, '../../out'), 'main/index.js'))
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const finish = code => app.exit(code)
-const timeout = setTimeout(() => { console.error('Dashboard smoke timed out'); finish(1) }, 240000)
+const timeout = setTimeout(() => { console.error('Dashboard smoke timed out'); finish(1) }, 360000)
 
 const now = new Date().toISOString()
 const loc = (id, name, more = {}) => ({ id, name, description: '', tags: [], createdAt: now, updatedAt: now, ...more })
@@ -57,9 +57,20 @@ app.whenReady().then(async () => {
     const fail = message => { throw new Error(message) }
     // A key pressed with nothing focused (the window's listeners see it), or on the focused element.
     const press = (key, mods = {}) => js((k, m) => { document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...m })) }, key, mods)
-    const keyOn = (sel, key, mods = {}) => js((s, k, m) => { const el = document.querySelector(s); el.focus(); el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...m })) }, sel, key, mods)
+    const keyOn0 = (sel, key, mods = {}) => js((s, k, m) => { const el = document.querySelector(s); el.focus(); el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...m })) }, sel, key, mods)
     const nav = label => js(l => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith(l)).click(), label)
-    const mouse = (sel, type, opts = {}) => js((s, t, o) => { const el = document.querySelector(s); const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, ...o })) }, sel, type, opts)
+    const mouse0 = (sel, type, opts = {}) => js((s, t, o) => { const el = document.querySelector(s); const r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent(t, { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, ...o })) }, sel, type, opts)
+    // A row or a list of the lists panel (Cast, Party, Events, Nearby): its list is shown first.
+    const ensure = async sel => { const m = /\.play-(cast|events?|nearby|party)\b/.exec(sel); const l = m && { cast: 'cast', event: 'events', events: 'events', nearby: 'nearby', party: 'party' }[m[1]]; if (l && await shownList() !== l) await list(l) }
+    const keyOn = async (sel, ...a) => { await ensure(sel); return keyOn0(sel, ...a) }
+    const mouse = async (sel, ...a) => { await ensure(sel); return mouse0(sel, ...a) }
+    const click = async sel => { await ensure(sel); return js(s => document.querySelector(s).click(), sel) }
+    // The lists panel (Cast, Party, Events, Nearby as its tabs): shows one, by a click on its tab.
+    const shownList = () => js(() => document.querySelector('.play-lists-box')?.dataset.list)
+    const list = async l => {
+      await js(l => document.querySelector(`.play-list-tab[data-list="${l}"]`).click(), l)
+      await until(l => document.querySelector('.play-lists-box')?.dataset.list === l && !!document.querySelector(`.play-${l}`), 'the ' + l + ' list', l)
+    }
     const tabs = () => js(() => [...document.querySelectorAll('.play-tab')].map(t => (t.getAttribute('aria-selected') === 'true' ? '*' : '') + t.querySelector('.play-tab-name').textContent))
     const pcAt = id => js(async i => (await window.api.entity.get('player-character', i))?.locationId, id)
     const noScroll = () => js(() => {
@@ -125,10 +136,40 @@ app.whenReady().then(async () => {
     await until(() => !!document.querySelector('.play-dashboard .play-place') && document.querySelector('.play-solo')?.textContent.includes('Tidewatch Inn (H1)'), 'the dashboard with the party together')
     if (await js(() => !!document.querySelector('.play-tabs'))) fail('A tab bar with the party together')
     if (!(await js(() => document.querySelector('.play-solo .play-tab-name').textContent)).startsWith('Brannoc, Ilsa, Vela')) fail('The one tab does not name the group: ' + await js(() => document.querySelector('.play-solo').textContent))
-    if (await js(() => ['place', 'notes', 'events', 'nearby', 'cast', 'player'].map(p => document.querySelector(`.play-${p} .sb-name`)?.textContent).join()) !== 'Tidewatch Inn (H1),Notes,Events,Nearby,Cast,Player window') fail('The panels\' titles: ' + await js(() => [...document.querySelectorAll('.play-panel > .sb-header > .sb-name')].map(n => n.textContent).join()))
-    // A short title's pop-out icon sits right after it (no 6ch minimum width on fixed titles).
-    const castGap = await js(() => { const h = document.querySelector('.play-cast > .sb-header'); return Math.round(h.querySelector('.pane-popout').getBoundingClientRect().left - h.querySelector('.play-panel-title').getBoundingClientRect().right) })
-    if (castGap > 12 || castGap < 0) fail('The pop-out icon is not right after "Cast": ' + castGap + 'px apart')
+    if (await js(() => ['place', 'notes', 'player'].map(p => document.querySelector(`.play-${p} .sb-name`)?.textContent).join()) !== 'Tidewatch Inn (H1),Notes,Player window') fail('The panels\' titles: ' + await js(() => [...document.querySelectorAll('.play-panel > .sb-header > .sb-name')].map(n => n.textContent).join()))
+    // The lists are the tabs of one panel, Cast first and shown; each tab with its count; the selected one a background
+    // highlight, its text unchanged; the pop-out icon right after the tabs.
+    const listTabs = () => js(() => [...document.querySelectorAll('.play-list-tab')].map(t => (t.getAttribute('aria-selected') === 'true' ? '*' : '') + t.textContent).join('|'))
+    if (await listTabs() !== '*Cast4|Party3|Events4|Nearby3') fail('The list tabs: ' + await listTabs())
+    const tabLook = await js(() => [...document.querySelectorAll('.play-list-tab')].slice(0, 2).map(t => { const c = getComputedStyle(t); return { bg: c.backgroundColor, weight: c.fontWeight, size: c.fontSize, color: c.color } }))
+    if (tabLook[0].bg === tabLook[1].bg || tabLook[0].weight !== tabLook[1].weight || tabLook[0].size !== tabLook[1].size || tabLook[0].color !== tabLook[1].color) fail('The selected list tab is not a background highlight alone: ' + JSON.stringify(tabLook))
+    const listGap = await js(() => { const h = document.querySelector('.play-cast > .sb-header'); return Math.round(h.querySelector('.pane-popout').getBoundingClientRect().left - h.querySelector('.play-list-tabs').getBoundingClientRect().right) })
+    if (listGap > 12 || listGap < 0) fail('The pop-out icon is not right after the list tabs: ' + listGap + 'px apart')
+    // Switching lists moves nothing else: the panel keeps its box, and its tabs stay put.
+    const listBox = () => js(() => { const p = document.querySelector('.play-slot-lists').getBoundingClientRect(), t = document.querySelector('.play-list-tabs').getBoundingClientRect(); return [p.left, p.top, p.width, p.height, t.left, t.width].map(Math.round).join() })
+    const listBoxBefore = await listBox()
+    // ] and [ cycle the lists (focus anywhere on Home), p shows Party.
+    for (const [key, want] of [[']', 'party'], [']', 'events'], [']', 'nearby'], [']', 'cast'], ['[', 'nearby'], ['p', 'party']]) {
+      await press(key)
+      await until(w => document.querySelector('.play-lists-box')?.dataset.list === w, key + ' showing ' + want, want)
+      if (await listBox() !== listBoxBefore) fail('Switching lists moved the panel or its tabs: ' + listBoxBefore + ' → ' + await listBox())
+    }
+    // The Party list: a heading row names the numbers once, the rows hold values only; every PC, its conditions line.
+    if (await js(() => [...document.querySelectorAll('.play-party-columns > span')].map(s => s.textContent).join('|')) !== 'Party|AC|F|R|W|Perc|Ins') fail('The Party heading row: ' + await js(() => document.querySelector('.play-party-columns')?.textContent))
+    if (await js(() => document.querySelectorAll('.play-party-row').length) !== 3) fail('The Party list does not show three PCs')
+    if (await js(() => [...document.querySelectorAll('.play-party-row')].some(r => /AC|Perc|Ins/.test(r.textContent)))) fail('A Party row repeats the column labels')
+    // A lasting condition added from the Party list (state: play on Home).
+    await js(() => document.querySelector('.play-party-row[data-row="ilsa"] .play-party-add').click())
+    await until(() => !!document.querySelector('[role="dialog"]'), 'the PC conditions dialog')
+    await js(() => { const i = document.querySelector('[role="dialog"] .add-condition input'); i.focus(); const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(i, 'Weakened'); i.dispatchEvent(new Event('input', { bubbles: true })) })
+    await until(() => [...document.querySelectorAll('[role="dialog"] [role="option"]')].some(b => b.textContent.trim().startsWith('Weakened')), 'Weakened among the results')
+    await js(() => [...document.querySelectorAll('[role="dialog"] [role="option"]')].find(b => b.textContent.trim().startsWith('Weakened')).click())
+    await until(async () => ((await window.api.entity.get('player-character', 'ilsa')).conditions ?? []).some(c => c.kind === 'condition' && c.conditionId === 'weakened'), 'Weakened saved on Ilsa')
+    await js(() => [...document.querySelectorAll('[role="dialog"] .btn-primary')].find(b => b.textContent === 'Done').click())
+    await until(() => !document.querySelector('[role="dialog"]') && !!document.querySelector('.play-party-row[data-row="ilsa"] .home-pc-status'), 'the condition chip on Ilsa\'s row')
+    await screenshot('out/dashboard-party-1366.png')
+    // The chosen list is the dashboard tab's: back to Events for what follows.
+    await list('events')
     // Home lost Recently changed, the banner and the description (now on the Story page).
     if (await js(() => !!document.querySelector('.home-recent, .home-banner, .home-description'))) fail('Home still has Recently changed, the banner or the description')
     // The place: its banner, its notes, its encounter's absence; the events near it, in bands: Here (its Where is the inn),
@@ -142,8 +183,11 @@ app.whenReady().then(async () => {
     // Cast: the NPCs usually here, then the PCs; those the event open in Notes names join it (not every listed event's, nor
     // the place's notes'); why at the right, muted (its strongest reason only); the known-as name after the real one.
     const castRows = () => js(() => [...document.querySelectorAll('.play-cast-row .play-cast-name')].map(n => n.textContent.trim()))
+    await list('cast')
     if ((await castRows()).join('|') !== 'Maud Callow|Brannoc (Brannoc\'s player)|Ilsa (Ilsa\'s player)|Vela (Vela\'s player)') fail('The cast before an event is open: ' + (await castRows()).join('|'))
+    await list('events')
     await mouse('.play-event[data-row="' + await js(() => document.querySelector('.play-event').dataset.row) + '"]', 'dblclick')
+    await list('cast')
     await until(() => !!document.querySelector('.play-cast-npc[data-row="npc:spy"]'), 'the open event\'s stranger in the cast')
     if ((await castRows()).join('|') !== 'Maud Callow|Sefton Vane the hooded stranger|Brannoc (Brannoc\'s player)|Ilsa (Ilsa\'s player)|Vela (Vela\'s player)') fail('The cast: ' + (await castRows()).join('|'))
     if (await js(() => document.querySelector('.play-cast-npc[data-row="npc:spy"] .play-cast-why').textContent) !== 'Mentioned' || await js(() => document.querySelector('.play-cast-npc[data-row="npc:host"] .play-cast-why').textContent) !== '') fail('Why the stranger is in the cast: ' + await js(() => document.querySelector('.play-cast-npc[data-row="npc:spy"] .play-cast-why').textContent))
@@ -151,6 +195,7 @@ app.whenReady().then(async () => {
     await keyOn('.play-notes .play-panel-body', 'Escape')
     await until(() => !document.querySelector('.play-cast-npc[data-row="npc:spy"]'), 'the stranger gone with the event closed')
     // Nearby: the connection, the place inside, the linked place, the neighbours.
+    await list('nearby')
     const nearby = () => js(() => [...document.querySelectorAll('.play-nearby-row')].map(r => r.dataset.row + ':' + [...r.classList].find(c => c.startsWith('play-nearby-') && c !== 'play-nearby-row')))
     if ((await nearby()).join() !== 'chapel:play-nearby-connection,cellar:play-nearby-inside,docks:play-nearby-map') fail('Nearby: ' + (await nearby()).join())
     // Row controls in fixed columns: every Nearby row's map pin at the same x.
@@ -163,6 +208,7 @@ app.whenReady().then(async () => {
     await theme('light')
 
     // ── Events: Enter or double click opens one in Notes; Done, and Ctrl+Z puts it back ──
+    await list('events')
     await mouse('.play-event[data-row="meet"]', 'dblclick')
     await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'A stranger by the fire', 'the event in Notes')
     // No pane in pane: the event shows as Notes itself, one title bar holding its name and Notes' icons (pop-out, pin,
@@ -177,13 +223,13 @@ app.whenReady().then(async () => {
     if (bars.titleBars !== 1 || bars.name !== 'A stranger by the fire' || bars.icons.join() !== 'pane-popout,play-notes-pin,play-notes-pinned,play-notes-back,story-event-page,story-event-done' || bars.top > 2)
       fail('Notes showing an event is not one title bar with its name and the Notes icons first: ' + JSON.stringify(bars))
     await screenshot('out/dashboard-notes-event.png')
-    await js(() => document.querySelector('.play-event[data-row="rats"] .play-done').click())
+    await click('.play-event[data-row="rats"] .play-done')
     await until(async () => (await window.api.entity.get('event', 'rats')).done === true, 'the rats done')
     await until(() => document.querySelector('.play-event[data-row="rats"]').classList.contains('done'), 'the rats row done')
     await press('z', { ctrlKey: true })
     await until(async () => !(await window.api.entity.get('event', 'rats')).done, 'Ctrl+Z undoing Done')
     // j/k with Events focused, Enter opens.
-    await js(() => document.querySelector('.play-events .play-panel-body').focus())
+    await ensure('.play-events .play-panel-body'); await js(s => document.querySelector(s).focus(), '.play-events .play-panel-body')
     await keyOn('.play-events .play-panel-body', 'j')
     await keyOn('.play-events .play-panel-body', 'Enter')
     await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'Following the stranger', 'j then Enter opening the next event (Next, after Here)')
@@ -192,6 +238,7 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'A stranger by the fire', 'Esc back in Notes')
 
     // ── Cast: rows are token, name and why (muted, at the right), no attitude, no icons (the reveal and speaking are the stage portraits') ──
+    await list('cast')
     if (await js(() => document.querySelectorAll('.play-cast-row button').length)) fail('Cast rows have icon buttons: ' + await js(() => [...document.querySelectorAll('.play-cast-row button')].map(b => b.className).join()))
     if (await js(() => document.querySelectorAll('.play-cast-row .play-attitude').length)) fail('Cast rows still show attitudes')
     // Double click opens the NPC's pane in Notes; the Cast list stays, the row selected; Esc in Notes goes back.
@@ -212,6 +259,7 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'A stranger by the fire', 'Esc back to the event again')
 
     // ── Moving some PCs opens a tab for them, focused ──
+    await list('nearby')
     await mouse('.play-nearby-row[data-row="chapel"]', 'contextmenu', { button: 2 })
     await until(() => !!document.querySelector('[role="menu"] button[aria-haspopup="menu"]'), 'the Move PCs menu')
     await js(() => [...document.querySelectorAll('[role="menu"] button')].find(b => b.textContent.startsWith('Move PCs')).click())
@@ -220,7 +268,9 @@ app.whenReady().then(async () => {
     await until(() => document.querySelectorAll('.play-tab').length === 2, 'two tabs')
     if ((await tabs()).join('|') !== 'Brannoc, Ilsa · Tidewatch Inn (H1)|*Vela · Old Chapel (H3)') fail('The new tab is not focused, or names: ' + (await tabs()).join('|'))
     await until(() => document.querySelector('.play-place .sb-name')?.textContent === 'Old Chapel (H3)', 'the chapel in the focused tab')
-    // Its own Nearby: Came from first.
+    // Its own lists (Cast by default: the list shown is each tab's own), its Nearby: Came from first.
+    if (await shownList() !== 'cast') fail('The new tab does not show Cast first: ' + await shownList())
+    await list('nearby')
     await until(() => document.querySelector('.play-nearby-row')?.dataset.row === 'inn' && document.querySelector('.play-nearby-row').classList.contains('play-nearby-came-from'), 'Came from first')
     if (!(await js(() => document.querySelector('.play-nearby-came-from').textContent.startsWith('Came from: Tidewatch Inn (H1)')))) fail('Came from: ' + await js(() => document.querySelector('.play-nearby-came-from').textContent))
     await screenshot('out/dashboard-split.png')
@@ -368,7 +418,7 @@ app.whenReady().then(async () => {
     await until(() => document.querySelectorAll('.play-tab').length === 2 && document.querySelector('.play-tab[aria-selected="true"]')?.textContent.includes('Vela'), 'the tabs unchanged after the fight')
 
     // ── "Came from" moves them back: the tabs merge ──
-    await js(() => document.querySelector('.play-nearby-came-from .play-move').click())
+    await click('.play-nearby-came-from .play-move')
     await until(() => document.querySelectorAll('.play-tab').length === 0 && document.querySelector('.play-solo')?.textContent.includes('Tidewatch Inn'), 'one tab again')
     if (await pcAt('vela') !== 'inn') fail('Vela is not back at the inn')
     // The chapel's tab closed: its Player window state went with it; the inn's stays, and the Player window shows it.
@@ -381,8 +431,10 @@ app.whenReady().then(async () => {
     await js(() => { const i = document.querySelector('input[placeholder="Type a command or search..."]'); i.focus(); document.execCommand('insertText', false, 'ambush') })
     await until(() => document.querySelector('[role="option"]')?.dataset.id === 'play-event-ambush', 'the event first among the results')
     await js(() => document.querySelector('input[placeholder="Type a command or search..."]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })))
+    await list('events')
     await until(() => !!document.querySelector('.play-event[data-row="ambush"] .play-pulled') && document.querySelector('.play-notes-body .story-event-name')?.textContent === 'Bandit ambush', 'the pulled event, open in Notes')
     // Its encounter's creatures join the cast.
+    await list('cast')
     await until(() => [...document.querySelectorAll('.play-cast-creature')].some(r => r.textContent.includes('Gutter Knifer')), 'the ambush\'s creatures in the cast')
     // The NPCs its notes name join it too, as Mentioned, and stay while Notes shows something else (it is pulled in).
     await mouse('.play-cast-npc[data-row="npc:host"]', 'dblclick')
@@ -414,7 +466,8 @@ app.whenReady().then(async () => {
       fail('The Player window\'s stage is not ' + want + ' (' + what + '): ' + JSON.stringify(await onStage()))
     }
     const waitNode = async (fn, what) => { for (let i = 0; i < 60; i++) { if (await fn()) return; await sleep(100) } fail('Timed out waiting for ' + what + ': ' + JSON.stringify(await onStage())) }
-    const shiftClick = sel => js(s => { const el = document.querySelector(s); el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, shiftKey: true })); el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true })) }, sel)
+    const shiftClick = async sel => { await ensure(sel); return shiftClick0(sel) }
+    const shiftClick0 = sel => js(s => { const el = document.querySelector(s); el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true, shiftKey: true })); el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true })) }, sel)
     // An insert's state on the Player window: entering, its slide's edge, its facing, its art's transform, turned (a flip class).
     const insertState = name => pw.webContents.executeJavaScript(`(() => { const i = [...document.querySelectorAll('.stage-insert')].find(x => x.querySelector('.stage-plate')?.textContent === ${JSON.stringify(name)}); const img = i?.querySelector('img'); return i && img ? [i.classList.contains('entering'), i.style.getPropertyValue('--from'), i.dataset.side, i.dataset.facing, getComputedStyle(img).transform, /turn/.test(i.className)].join() : '' })()`)
     const untilInsert = async name => { for (let i = 0; i < 60 && !(await insertState(name)); i++) await sleep(25); return insertState(name) }
@@ -427,7 +480,7 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.play-cast-npc[data-row="npc:host"] .play-slot-no')?.textContent === '1', 'slot 1 on Maud\'s token')
     // Shift+Enter on the selected row (j/k in Cast): the stranger, on the side with fewer people (the left), his name
     // plate the known-as name; he walks in from the left facing right, as drawn.
-    await js(() => document.querySelector('.play-cast-npc[data-row="npc:spy"]').click())
+    await click('.play-cast-npc[data-row="npc:spy"]')
     await keyOn('.play-cast .play-panel-body', 'Enter', { shiftKey: true })
     if (await untilInsert('the hooded stranger') !== 'true,-110vw,left,right,none,false') fail('Entering from the left, he does not already face right: ' + await insertState('the hooded stranger'))
     await untilStage('the hooded stranger|Maud Callow', 'Shift+Enter')
@@ -562,7 +615,7 @@ app.whenReady().then(async () => {
     await js(() => window.api.combat.end())
     await untilStage(moved6, 'the stage back after the fight')
     await nav('Home')
-    await until(() => !!document.querySelector('.play-cast'), 'Home again')
+    await until(() => !!document.querySelector('.play-dashboard .play-place'), 'Home again')
     // x clears it (Clear stage is the title bar's icon); Ctrl+Z puts it back; Clear stage clears it.
     await press('x')
     await untilStage('', 'x clearing the stage')
@@ -609,9 +662,10 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.play-notes-body .location-summary-name')?.textContent === 'The Docks', 'the docks in Notes')
     if (await pcAt('brannoc') !== 'inn') fail('Opening a place for reference moved the PCs')
     // × lets the pulled event go.
-    await js(() => document.querySelector('.play-event[data-row="ambush"] .play-let-go').click())
+    await click('.play-event[data-row="ambush"] .play-let-go')
     await until(() => !document.querySelector('.play-event[data-row="ambush"]'), 'the pulled event let go')
     // Let go, with Notes on the docks: the stranger it named leaves the cast.
+    await list('cast')
     await until(() => !document.querySelector('.play-cast-npc[data-row="npc:spy"]'), 'the stranger gone with the pulled event')
     await screenshot('out/dashboard-notes-place.png')
     // An NPC added from the search: in the cast, its long name whole at 1366×768; its row's menu removes it, as Del does.
@@ -634,14 +688,34 @@ app.whenReady().then(async () => {
     if (/Remove from cast/.test(await rowMenu('.play-cast-npc[data-row="npc:host"]'))) fail('Maud (here, not added) can be removed from the cast')
     await keyOn('[role="menu"]', 'Escape'); await until(() => !document.querySelector('[role="menu"]'), 'the menu closed')
     await addClerk()
-    await js(() => document.querySelector('.play-cast-npc[data-row="npc:clerk"]').click())
-    await js(() => document.querySelector('.play-cast .play-panel-body').focus())
+    await click('.play-cast-npc[data-row="npc:clerk"]')
+    await ensure('.play-cast .play-panel-body'); await js(s => document.querySelector(s).focus(), '.play-cast .play-panel-body')
     await keyOn('.play-cast .play-panel-body', 'Delete')
     await until(() => !document.querySelector('.play-cast-npc[data-row="npc:clerk"]'), 'Del removing the clerk from the cast')
 
+    // ── Place and Notes: stacked while the main area is under 940px wide (1366×768 with the sidebar), side by side when
+    // it is wider (the sidebar a rail, Ctrl+B; 1920×1080); never a page scroll ──
+    const layout = () => js(() => {
+      const p = document.querySelector('.play-slot-place').getBoundingClientRect(), n = document.querySelector('.play-slot-notes').getBoundingClientRect()
+      return Math.abs(p.left - n.left) < 2 && n.top >= p.bottom - 1 ? 'stacked' : Math.abs(p.top - n.top) < 2 && n.left >= p.right - 1 ? 'side by side' : 'neither'
+    })
+    if (await layout() !== 'stacked') fail('Place and Notes are not stacked at 1366×768 with the sidebar: ' + await layout())
+    await press('b', { ctrlKey: true })
+    await sleep(300)
+    if (await layout() !== 'side by side') fail('Place and Notes are not side by side at 1366×768 without the sidebar: ' + await layout())
+    if (await noScroll()) fail('The dashboard scrolls at 1366×768 without the sidebar: ' + await noScroll())
+    await screenshot('out/dashboard-1366-no-sidebar.png')
+    await theme('dark')
+    await sleep(300)
+    await screenshot('out/dashboard-1366-no-sidebar-dark.png')
+    await theme('light')
+    await press('b', { ctrlKey: true })
+    await sleep(300)
+    if (await layout() !== 'stacked') fail('Place and Notes are not stacked again with the sidebar back: ' + await layout())
     // ── 1920×1080, light and dark ──
     win.setContentSize(1920, 1080)
     await sleep(400)
+    if (await layout() !== 'side by side') fail('Place and Notes are not side by side at 1920×1080: ' + await layout())
     if (await noScroll()) fail('The dashboard scrolls at 1920×1080: ' + await noScroll())
     await screenshot('out/dashboard-1920.png')
     await theme('dark')
@@ -651,20 +725,33 @@ app.whenReady().then(async () => {
     win.setContentSize(1366, 768)
     await sleep(300)
 
-    // ── A panel pops out (a placeholder stays); the Party and Map windows ──
+    // ── The lists panel pops out whole (a placeholder stays), its tabs working there; the Map window ──
+    await list('cast')
     const castWin = await popped(() => js(() => document.querySelector('.play-cast .pane-popout').click()))
-    await until(() => !!document.querySelector('.play-cast.play-placeholder'), 'the Cast placeholder')
-    await puntil(castWin, () => !!document.querySelector('.play-cast-npc[data-row="npc:host"]'), 'the Cast panel in its window')
+    await until(() => !!document.querySelector('.play-lists.play-placeholder'), 'the lists placeholder')
+    await puntil(castWin, () => !!document.querySelector('.play-cast-npc[data-row="npc:host"]'), 'the Cast list in its window')
     await pshot(castWin, 'out/dashboard-cast-window.png')
+    await press('p')
+    await puntil(castWin, () => document.querySelectorAll('.play-party-row').length === 3, 'the Party list in the window, by p')
     castWin.close()
-    await until(() => !!document.querySelector('.play-cast .play-cast-npc'), 'Cast back on the dashboard')
-    const partyWin = await popped(() => press('p'))
-    await puntil(partyWin, () => document.querySelectorAll('.home-party [role="listitem"]').length === 3, 'the Party window with three PCs')
-    await pshot(partyWin, 'out/dashboard-party.png')
-    partyWin.close()
+    await until(() => !!document.querySelector('.play-party .play-party-row'), 'the lists back on the dashboard (Party)')
+    await list('cast')
     const mapWin = await popped(() => press('m'))
     await puntil(mapWin, () => document.querySelector('.play-map-title .sb-name')?.textContent === 'Harrowmere' && !!document.querySelector('.map-pin[data-id="inn"]'), 'the map holding the inn')
     if (!(await pjs(mapWin, () => document.querySelector('.map-pin[data-id="inn"]').classList.contains('selected')))) fail('The inn is not selected on the map')
+    const mapTools = await pjs(mapWin, () => [...document.querySelectorAll('.location-map-tools button')].map(b => b.getAttribute('aria-label')).join())
+    if (mapTools !== 'Zoom in,Zoom out,Fit') fail('The Map window\'s tools are not zoom and fit alone: ' + mapTools)
+    // Shift+drag on a pin moves nothing.
+    const innPos = JSON.stringify((await js(() => window.api.entity.get('location', 'inn'))).mapPos)
+    await pjs(mapWin, () => {
+      const pin = document.querySelector('.map-pin[data-id="inn"]'), r = pin.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2
+      const o = { bubbles: true, cancelable: true, button: 0, buttons: 1, shiftKey: true, pointerId: 1, isPrimary: true }
+      pin.dispatchEvent(new PointerEvent('pointerdown', { ...o, clientX: x, clientY: y }))
+      window.dispatchEvent(new PointerEvent('pointermove', { ...o, clientX: x + 80, clientY: y + 60 }))
+      window.dispatchEvent(new PointerEvent('pointerup', { ...o, clientX: x + 80, clientY: y + 60 }))
+    })
+    await sleep(400)
+    if (JSON.stringify((await js(() => window.api.entity.get('location', 'inn'))).mapPos) !== innPos) fail('Shift+drag moved a pin in the Map window')
     await pshot(mapWin, 'out/dashboard-map.png')
     mapWin.close()
     if (await noScroll()) fail('The dashboard scrolls after the pop-outs: ' + await noScroll())
@@ -694,25 +781,26 @@ app.whenReady().then(async () => {
     await js(() => document.querySelector('.play-place .play-place-show-map').click())
     await playerMapOf('cellar', 'Cellar', 'the cellar\'s map')
     await until(() => document.querySelector('.play-place .play-place-show-map')?.getAttribute('aria-pressed') === 'true' && document.querySelector('.play-player .play-player-what')?.textContent === 'Map: Cellar (T1)', 'Show map pressed, the panel saying the map')
+    await list('nearby')
     await until(() => document.querySelector('.play-nearby-row')?.dataset.row === 'inn', 'Came from: the inn')
-    await js(() => document.querySelector('.play-nearby-row[data-row="inn"] .play-move').click())
+    await click('.play-nearby-row[data-row="inn"] .play-move')
     await until(async () => (await window.api.entity.get('player-character', 'vela')).locationId === 'inn', 'the party back at the inn')
     await playerMapOf(rootId, 'Harrowmere', 'the map holding the inn after a Nearby move')
     await until(() => document.querySelector('.play-player .play-player-what')?.textContent === 'Map: Harrowmere', 'the panel saying the map holding the inn')
     await playerShot('out/dashboard-follow-map.png')
     // The Nearby pin to the chapel: the same map holds it.
-    await js(() => document.querySelector('.play-nearby-row[data-row="chapel"] .play-move').click())
+    await click('.play-nearby-row[data-row="chapel"] .play-move')
     await until(async () => (await window.api.entity.get('player-character', 'vela')).locationId === 'chapel', 'the party at the chapel')
     await until(() => document.querySelector('.play-place .sb-name')?.textContent.startsWith('Old Chapel'), 'the chapel on the dashboard')
     await playerMapOf(rootId, 'Harrowmere', 'the map holding the chapel')
     // Its banner shown again follows the next move too.
     await js(() => document.querySelector('.play-place .play-place-show').click())
     await playerShows(chapelUrlBg, 'Old Chapel', 'the chapel\'s banner')
-    await js(() => document.querySelector('.play-nearby-row[data-row="inn"] .play-move').click())
+    await click('.play-nearby-row[data-row="inn"] .play-move')
     await playerShows(innUrl, 'Tidewatch Inn', 'the inn\'s banner after moving back')
 
     // ── Home is for viewing: a note shows no editing controls (no ⋯, pickers, adds, image editors, builder pencil,
-    // Dead, attitude or place pickers), one arrow opening its page; text stays editable by double click ──
+    // attitude or place pickers), one arrow opening its page; text stays editable by double click; state stays (Dead) ──
     await js(e => window.api.entity.save('event', e), event('mill', '5', 'A miscarriage of justice at the Old Mill', { partId: await js(() => window.api.entity.list('part').then(ps => ps[0].id)), notes: 'The miller hangs at dawn.' }))
     const homePins = ['event:mill', 'npc:host', 'place:chapel', 'creature:ambush-fight:0', 'pc:vela', 'event:rats']
     await until(() => !!document.querySelector('.play-notes .play-notes-pinned'), 'the Pinned icon')
@@ -723,7 +811,7 @@ app.whenReady().then(async () => {
     await keyOn('[role="menu"][aria-label="Pinned"] .play-pin-item', 'Escape')
     await until(() => !document.querySelector('[role="menu"]'), 'the Pinned menu closed')
     const EDITING = ['.story-event-more', '.story-where-add', '.story-where-remove', '.story-add-quest', '.location-encounter-open', '.level-mark', '.location-part-pick',
-      '.npc-pane-dead', '.npc-attitude-btn', '.npc-pane-place-pick', '.image-facing', '.npc-creature-more', '.npc-creature-edit', '.npc-creature-add', '.location-summary-adds',
+      '.npc-attitude-btn', '.npc-pane-place-pick', '.image-facing', '.npc-creature-more', '.npc-creature-edit', '.npc-creature-add', '.location-summary-adds',
       '[title="Click to upload creature image"]', '[title="Click to crop token"]', '[aria-label="More"]', '[aria-label="Remove this quest"]', '[aria-label="Remove this treasure"]', '.treasure-section .btn']
     const showPin = async (n, note) => {
       await press(String(n), { altKey: true, code: 'Digit' + n })
@@ -746,6 +834,14 @@ app.whenReady().then(async () => {
       await sleep(150)
       if (await js(() => !!document.querySelector('[role="menu"]'))) fail(note + ': a right click on its title bar opened a menu')
     }
+    // Dead is state, not detail: Maud's pane in Notes toggles it (and back).
+    await showPin(2, 'npc:host')
+    if (!(await js(() => !!document.querySelector('.play-notes .npc-pane-dead')))) fail('No Dead toggle on an NPC in Notes')
+    await js(() => document.querySelector('.play-notes .npc-pane-dead').click())
+    await until(async () => (await window.api.entity.get('npc', 'host')).dead === true, 'Maud dead from Home')
+    await until(() => document.querySelector('.play-notes .npc-pane-dead')?.getAttribute('aria-pressed') === 'true', 'the Dead toggle pressed')
+    await js(() => document.querySelector('.play-notes .npc-pane-dead').click())
+    await until(async () => !(await window.api.entity.get('npc', 'host')).dead, 'Maud alive again')
     // The rats' encounter: Start combat (play), no builder pencil; the place panel has none either.
     await showPin(6, 'event:rats')
     if (!(await js(() => !!document.querySelector('.play-notes .location-encounter-start')))) fail('The rats\' encounter in Notes lacks Start combat')
@@ -761,7 +857,7 @@ app.whenReady().then(async () => {
         return { height: Math.round(h.getBoundingClientRect().height), name: name.textContent, title: name.title, chip: c?.textContent, chipCut: !c || c.scrollWidth > c.clientWidth + 1 || p.scrollWidth > p.clientWidth + 1, nameCut: name.scrollWidth > name.clientWidth + 1, part: h.querySelector('.story-event-part')?.textContent,
           icons: [...h.querySelectorAll('.sb-header-actions > button')].every(b => b.getBoundingClientRect().width >= 18) }
       })
-      if (bar.height > 30 || bar.chipCut || (w === 1366 && !bar.nameCut) || !bar.title.includes('A miscarriage of justice at the Old Mill') || bar.chip !== 'L1' || bar.part !== 'L1' || !bar.icons) fail(`The Notes title bar at ${w}×${h} is not one line with its name and level chip: ` + JSON.stringify(bar))
+      if (bar.height > 30 || bar.chipCut || !bar.title.includes('A miscarriage of justice at the Old Mill') || bar.chip !== 'L1' || bar.part !== 'L1' || !bar.icons) fail(`The Notes title bar at ${w}×${h} is not one line with its name and level chip: ` + JSON.stringify(bar))
       await screenshot(`out/dashboard-notes-long-name-${w}.png`)
       if (await noScroll()) fail(`The dashboard scrolls at ${w}×${h} with a long event open: ` + await noScroll())
     }
@@ -789,7 +885,7 @@ app.whenReady().then(async () => {
 
     const confirms = await js(() => window.__confirms)
     if (confirms.length) fail('Unexpected confirms: ' + confirms.join(' | '))
-    console.log('DASHBOARD_SMOKE_OK: pinned notes shared by the tabs (the pin, the Pinned menu with recently viewed, Delete unpinning, Alt+1-9), two notes popped out into windows staying on them while Notes shows a third, surviving another page (out/dashboard-pins.png, out/dashboard-note-window.png), the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, two sides facing each other, Stage left / right, a drag across the middle, six fanning out, entering already facing their way, turning to leave, a hidden name plate then revealed, a drag reordering, clicks on its portraits (speak, Shift+click off, double click opening in Notes, a drag never a click), combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc; each note shown as Notes itself, one title bar with the Notes icons first: out/dashboard-notes-event.png, out/dashboard-notes-pc.png, out/dashboard-notes-creature.png), Done and reveal undone by Ctrl+Z, Cast rows opening in Notes (no icons on them, why at the right, Mentioned only from the event open in Notes or a pulled event, a long name whole; an added NPC removed by its menu and by Del; the reveal from a stage portrait\'s menu: out/dashboard-portrait-menu.png, out/dashboard-cast-long-name.png), a pulled event from the quick search, a place opened for reference, Home for viewing (no editing controls in Notes for an event, an NPC, a place, a creature or a PC; one arrow each opening its page; a long event name keeping the Notes title bar one line: out/dashboard-notes-long-name-1366.png, out/dashboard-notes-long-name-1920.png; double click still editing the place\'s notes), no scrolling at 1366×768 and 1920×1080, a panel popped out, the Party and Map windows; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
+    console.log('DASHBOARD_SMOKE_OK: pinned notes shared by the tabs (the pin, the Pinned menu with recently viewed, Delete unpinning, Alt+1-9), two notes popped out into windows staying on them while Notes shows a third, surviving another page (out/dashboard-pins.png, out/dashboard-note-window.png), the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, two sides facing each other, Stage left / right, a drag across the middle, six fanning out, entering already facing their way, turning to leave, a hidden name plate then revealed, a drag reordering, clicks on its portraits (speak, Shift+click off, double click opening in Notes, a drag never a click), combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc; each note shown as Notes itself, one title bar with the Notes icons first: out/dashboard-notes-event.png, out/dashboard-notes-pc.png, out/dashboard-notes-creature.png), Done and reveal undone by Ctrl+Z, Cast rows opening in Notes (no icons on them, why at the right, Mentioned only from the event open in Notes or a pulled event, a long name whole; an added NPC removed by its menu and by Del; the reveal from a stage portrait\'s menu: out/dashboard-portrait-menu.png, out/dashboard-cast-long-name.png), a pulled event from the quick search, a place opened for reference, Home for viewing (no editing controls in Notes for an event, an NPC, a place, a creature or a PC; one arrow each opening its page; a long event name keeping the Notes title bar one line: out/dashboard-notes-long-name-1366.png, out/dashboard-notes-long-name-1920.png; double click still editing the place\'s notes), no scrolling at 1366×768 and 1920×1080, the lists panel as tabs ([ and ], p, a condition added from Party) popped out whole, Place and Notes stacked or side by side, the Dead toggle on Home, the Map window for viewing; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
     clearTimeout(timeout)
     finish(0)
   } catch (e) {

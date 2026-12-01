@@ -4,9 +4,16 @@ import { livePins, togglePin, unpin, withRecent, sameNote, type PlayNote, type P
 import type { StageSide, StageWho, TabPlayer } from '@common/play-player'
 import { useAdventureStore } from './adventure-store'
 
-/** The dashboard's panels (each can pop out), and its two pop-outs of their own (the map and the Party panel). */
-export type PanelId = 'place' | 'events' | 'notes' | 'nearby' | 'cast' | 'player'
-export type PopoutId = PanelId | 'map' | 'party'
+/** The lists panel's tabs, in order (`[` and `]` cycle them). */
+export type ListId = 'cast' | 'party' | 'events' | 'nearby'
+export const LISTS: ListId[] = ['cast', 'party', 'events', 'nearby']
+
+/**
+ * The dashboard's panels (each can pop out), and its map in a window of its own. Cast, Party, Events and Nearby are the
+ * tabs of one panel, `lists`, which pops out whole.
+ */
+export type PanelId = 'place' | 'notes' | 'player' | 'lists' | ListId
+export type PopoutId = PanelId | 'map'
 
 /** What the Notes panel shows (@common/play `PlayNote`). */
 export type NotesEntry = PlayNote
@@ -18,7 +25,10 @@ export interface TabView {
   recent?: NotesEntry[]
   event?: string
   cast?: string
+  party?: string
   nearby?: string
+  /** The lists panel's tab shown (Cast when none). */
+  list?: ListId
 }
 
 /** What Ctrl+Z on Home puts back: a Done toggle, a reveal or a stage change made there. */

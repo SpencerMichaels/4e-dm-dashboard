@@ -71,9 +71,9 @@ app.whenReady().then(async () => {
     const partyHelpers = popoutHelpers(BrowserWindow, sleep)
     const partyWindow = async () => {
       await nav('Home')
-      await until(() => !!document.querySelector('.play-dashboard .play-party'), 'the dashboard')
-      const w = await partyHelpers.popped(() => js(() => document.querySelector('.play-dashboard .play-party').click()))
-      await partyHelpers.puntil(w, () => !!document.querySelector('.home-party'), 'the Party window')
+      await until(() => !!document.querySelector('.play-dashboard .play-list-tab[data-list="party"]'), 'the dashboard'); await js(() => document.querySelector('.play-list-tab[data-list="party"]').click()); await until(() => !!document.querySelector('.play-dashboard .play-party'), 'the Party list')
+      const w = await partyHelpers.popped(() => js(() => document.querySelector('.play-dashboard .play-party .pane-popout').click()))
+      await partyHelpers.puntil(w, () => !!document.querySelector('.play-party'), 'the Party window')
       return w
     }
     const closeWindow = async w => { w.close(); await sleep(400) }

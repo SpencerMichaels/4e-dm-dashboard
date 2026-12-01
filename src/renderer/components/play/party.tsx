@@ -1,110 +1,104 @@
-// The active party: Home's Party panel (portraits, player names, defenses, passive Perception and Insight, lasting
-// conditions with +, the level warning, where the party is), shown in a window of its own from the dashboard (its
-// Party button, or p). Its rows open the PCs page; a condition chip or the + opens the PC's conditions dialog.
+// The active party, a list of the dashboard's lists panel (Cast, Party, Events, Nearby; lists.tsx), as Home's Party
+// panel was. The right column is narrow, so the numbers have a heading row (AC, F, R, W, Perc, Ins; full names in their
+// tooltips) and each PC row shows them alone, in fixed columns: its token, its name (truncating first; its player,
+// level, race and class in the row's tooltip) with the level warning, the six numbers; under them, on every row (so
+// none jumps), its lasting conditions as chips with their + (state: play, allowed on Home), and in combat the
+// encounter's own conditions on it. Over them, where the party is and where the story is (PartyWhere). Click selects,
+// double click or Enter opens the PC's sheet in Notes, j/k move while it has focus; a chip or the + opens the PC's
+// conditions dialog.
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import type { PcCondition, PcDisease, PlayerCharacter } from '@common/types'
+import type { PlayTabRecord } from '@common/play'
+import { isActivePc, partyLevel, pcLevel } from '@common/rules/party'
+import { conditionName, pcConditionKey } from '@common/rules/pc-conditions'
+import { partyPlaces } from '@common/location-map'
+import { ancestorsOf } from '@common/location-tree'
+import { shortList, storyParts } from '@common/story-events'
+import { isOneShot, partLabel, partTitle } from '@common/story'
+import dnd4e from '@common/rules/dnd4e'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useCombatStore } from '../../stores/combat-store'
 import { useUiStore } from '../../stores/ui-store'
+import { usePlayStore, useTabView } from '../../stores/play-store'
+import { useStory } from '../../hooks/use-story'
 import { openPlace } from '../adventure/open-place'
 import { Icon } from '../shared/Icon'
 import { useDisease } from '../disease/disease-refs'
 import { ConditionPill, buildConditionLabel } from '../combat/ConditionPill'
 import { formatConditionName } from '../../utils/combat-utils'
-import dnd4e from '@common/rules/dnd4e'
-import { conditionName, pcConditionKey } from '@common/rules/pc-conditions'
 import { CombatToken } from '../combat/CombatToken'
-import { isActivePc, partyLevel, pcLevel } from '@common/rules/party'
-import { partyPlaces } from '@common/location-map'
-import { ancestorsOf } from '@common/location-tree'
-import { shortList, storyParts } from '@common/story-events'
-import { isOneShot, partLabel, partTitle } from '@common/story'
-import { useStory } from '../../hooks/use-story'
 import { PcLevelWarning } from '../adventure/level-warnings'
 import { PcConditionsDialog } from '../adventure/PcConditions'
-import type { PcCondition, PcDisease } from '@common/types'
-// Party columns: character, AC, Fort, Ref, Will, passive Perception, passive Insight, conditions.
-const PARTY_COLUMNS = 'minmax(200px, 1fr) repeat(6, 36px) minmax(120px, auto)'
+import { Panel, listKeys, useScrollToSelected } from './panels'
 
-/** The active PCs' numbers the DM asks about at the table, from their imported sheets. A row opens the PCs page. */
-export function Party() {
-  const pcs = useAdventureStore((s) => s.playerCharacters)
-  const setView = useUiStore((s) => s.setView)
-  const combat = useCombatStore((s) => s.combat)
+/** The number columns, after the token and the name: their headings, and their full names in the tooltips. */
+const NUMBERS: { label: string; title: string; of: (pc: PlayerCharacter) => number | undefined }[] = [
+  { label: 'AC', title: 'Armor Class', of: pc => pc.sheet?.defenses.ac },
+  { label: 'F', title: 'Fortitude', of: pc => pc.sheet?.defenses.fortitude },
+  { label: 'R', title: 'Reflex', of: pc => pc.sheet?.defenses.reflex },
+  { label: 'W', title: 'Will', of: pc => pc.sheet?.defenses.will },
+  { label: 'Perc', title: 'Passive Perception', of: pc => pc.sheet?.passivePerception },
+  { label: 'Ins', title: 'Passive Insight', of: pc => pc.sheet?.passiveInsight },
+]
+
+export function PartyList({ tab }: { tab: PlayTabRecord }) {
+  const pcs = useAdventureStore(s => s.playerCharacters)
+  const combat = useCombatStore(s => s.combat)
+  const view = useTabView(tab.id)
   const [conditionsOf, setConditionsOf] = useState<string | null>(null)
+  const box = useRef<HTMLDivElement>(null)
+  useScrollToSelected(box, view.party)
   const active = pcs.filter(isActivePc)
   const level = partyLevel(pcs)
-  const conditionsPc = pcs.find(pc => pc.id === conditionsOf)
-  const toPcs = () => setView({ type: 'entity-list', entityType: 'player-character' })
-  const num = (n: number | undefined) => <span>{n ?? <span style={{ color: 'var(--muted)' }}>–</span>}</span>
-
+  const conditionsPc = active.find(pc => pc.id === conditionsOf)
+  const ids = active.map(pc => pc.id)
+  const select = (id: string) => usePlayStore.getState().setView(tab.id, { party: id })
+  const open = (id: string) => { select(id); usePlayStore.getState().openNotes(tab.id, { kind: 'pc', id }) }
   return (
-    <div className="stat-block-4e home-party" style={{ flexShrink: 0 }}>
-      <div className="sb-header" style={{ alignItems: 'center', gap: 'var(--space-2)' }}>
-        <span className="sb-name" style={{ flex: 1 }}>Party{level != null && ` (Level ${level})`}</span>
-        <span>{active.length} {active.length === 1 ? 'Player' : 'Players'}</span>
-      </div>
+    <Panel id="party" bodyRef={box} onKeyDown={listKeys(ids, view.party, select, open)}>
       <PartyWhere />
-      {active.length === 0 ? (
-        <div style={{ padding: 'var(--space-2)', color: 'var(--muted)', fontSize: 'var(--font-size-xs)' }}>
-          No active PCs. Add or import them on the <button className="btn btn-sm" onClick={toPcs}>PCs</button> page.
-        </div>
-      ) : <>
-        <div className="sb-columns" style={{ gridTemplateColumns: PARTY_COLUMNS }}>
-          <span>Character</span>
-          <span title="Armor Class">AC</span><span title="Fortitude">Fort</span><span title="Reflex">Ref</span><span title="Will">Will</span>
-          <span title="Passive Perception">Perc</span><span title="Passive Insight">Ins</span>
-          <span>Conditions</span>
-        </div>
-        <div className="striped-rows" role="list">
-          {active.map(pc => {
-            const sheet = pc.sheet
-            const open = () => setConditionsOf(pc.id)
-            // In combat, the encounter's own conditions on this PC, on top of its lasting ones (those were carried in).
-            const combatant = combat && Object.values(combat.combatants).find(c => c.entityId === pc.id)
-            const encounterOnly = (combatant?.conditions ?? []).filter(c => !c.carried && c.conditionId !== 'reacted')
-            return (
-              <div key={pc.id} role="listitem" className="sb-list-row" onClick={toPcs} title="Open the PCs page" style={{ gridTemplateColumns: PARTY_COLUMNS, cursor: 'pointer', padding: '3px var(--space-2)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-2)' }}>
-                  <CombatToken name={pc.name || '?'} imageId={pc.imageId} tokenImageId={pc.tokenImageId} hp={1} maxHp={1} size={36} hideHpRing={!!pc.color} solidRingColor={pc.color} />
-                  <div style={{ minWidth: 0 }}>
-                    <b>{pc.name || 'Unnamed Character'}</b>
-                    {pc.playerName && <span style={{ color: 'var(--muted)' }}> ({pc.playerName})</span>}
-                    <div style={{ color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 4 }}>
-                      {[pcLevel(pc) != null ? `Level ${pcLevel(pc)}` : 'No level', sheet?.race, sheet?.class].filter(Boolean).join(' ')}{sheet ? '' : ' (no sheet)'}
-                      <PcLevelWarning pc={pc} partyLevel={level} />
-                    </div>
-                  </div>
-                </div>
-                {num(sheet?.defenses.ac)}
-                {num(sheet?.defenses.fortitude)}
-                {num(sheet?.defenses.reflex)}
-                {num(sheet?.defenses.will)}
-                {num(sheet?.passivePerception)}
-                {num(sheet?.passiveInsight)}
-                {/* Lasting conditions open the PC's conditions dialog; the + adds one. */}
-                <div className="home-pc-conditions" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 4, whiteSpace: 'normal' }}>
-                  {(pc.conditions ?? []).map(c => <LastingCondition key={pcConditionKey(c)} condition={c} onOpen={open} />)}
-                  {encounterOnly.map((c, i) => {
-                    const name = formatConditionName(c.conditionId, dnd4e.conditions, c.customName)
-                    return <ConditionPill key={c.conditionId + i} conditionId={c.conditionId} customColor={c.customColor} customIcon={c.customIcon} damageType={c.customDescription} title={`${name}: this encounter only`}
-                      label={buildConditionLabel({ conditionId: c.conditionId, name, value: c.value, customDescription: c.customDescription, damageType: c.customDescription })} />
-                  })}
-                  <button className="btn btn-icon btn-sm" aria-label="Add a condition" title="Add a lasting condition, disease, or effect for this PC"
-                    onClick={(e) => { e.stopPropagation(); open() }}><Icon name="plus" /></button>
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </>}
+      {!active.length && <div className="play-empty" title="Add or import them on the PCs page">No active PCs</div>}
+      {active.length > 0 && <div className="sb-columns play-party-columns">
+        <span className="play-party-character" title="The party level: the most common level among the active PCs">Party{level != null && ` (Level ${level})`}</span>
+        {NUMBERS.map(n => <span key={n.label} title={n.title}>{n.label}</span>)}
+      </div>}
+      <div className="striped-rows" role="list">{active.map(pc => {
+        const sheet = pc.sheet
+        // In combat, the encounter's own conditions on this PC, on top of its lasting ones (those were carried in).
+        const combatant = combat && Object.values(combat.combatants).find(c => c.entityId === pc.id)
+        const encounterOnly = (combatant?.conditions ?? []).filter(c => !c.carried && c.conditionId !== 'reacted')
+        const about = [pcLevel(pc) != null ? `Level ${pcLevel(pc)}` : 'No level', sheet?.race, sheet?.class].filter(Boolean).join(' ') + (sheet ? '' : ' (no sheet)')
+        const name = pc.name || 'Unnamed Character'
+        return (
+          <div key={pc.id} role="listitem" data-row={pc.id} className="sb-list-row play-row play-party-row" aria-selected={view.party === pc.id}
+            title={`${name}${pc.playerName ? ` (${pc.playerName})` : ''}: ${about}`} onClick={() => select(pc.id)} onDoubleClick={() => open(pc.id)}>
+            <span className="play-party-token">
+              <CombatToken name={pc.name || '?'} imageId={pc.imageId} tokenImageId={pc.tokenImageId} hp={1} maxHp={1} size={28} hideHpRing={!!pc.color} solidRingColor={pc.color} />
+            </span>
+            <span className="play-party-name"><span className="play-party-name-text">{name}</span><PcLevelWarning pc={pc} partyLevel={level} /></span>
+            {NUMBERS.map(n => { const v = n.of(pc); return <span key={n.label} className="play-party-number" title={`${n.title} ${v ?? '(no sheet)'}`}>{v ?? '–'}</span> })}
+            {/* Lasting conditions open the PC's conditions dialog; the + adds one. */}
+            <span className="home-pc-conditions play-party-conditions">
+              {(pc.conditions ?? []).map(c => <LastingCondition key={pcConditionKey(c)} condition={c} onOpen={() => setConditionsOf(pc.id)} />)}
+              {encounterOnly.map((c, i) => {
+                const cname = formatConditionName(c.conditionId, dnd4e.conditions, c.customName)
+                return <ConditionPill key={c.conditionId + i} conditionId={c.conditionId} customColor={c.customColor} customIcon={c.customIcon} damageType={c.customDescription} title={`${cname}: this encounter only`}
+                  label={buildConditionLabel({ conditionId: c.conditionId, name: cname, value: c.value, customDescription: c.customDescription, damageType: c.customDescription })} />
+              })}
+              <button className="btn btn-icon btn-sm play-party-add" aria-label="Add a condition" title="Add a lasting condition, disease, or effect for this PC"
+                onClick={e => { e.stopPropagation(); setConditionsOf(pc.id) }} onDoubleClick={e => e.stopPropagation()}><Icon name="plus" /></button>
+            </span>
+          </div>
+        )
+      })}</div>
       {conditionsPc && <PcConditionsDialog pc={conditionsPc} onClose={() => setConditionsOf(null)} />}
-    </div>
+    </Panel>
   )
 }
 
 /**
- * Where the party is, under the Party panel's title: the path of places to the active PCs' place, or each PC's place
+ * Where the party is, over the Party list: the path of places to the active PCs' place, or each PC's place
  * when they are split; each place a link to its page. At the right, the Parts where the story is (storyParts: "Part 2:
  * The Old Chapel" for one, "Part 2, Part 3" for two, "Part 2 +2" for more, the rest in the tooltip), each a link to it on
  * the Story page (not in a one-shot, isOneShot). Nothing while there is neither.
@@ -152,7 +146,7 @@ function PartyWhere() {
 /** A chip for one of a PC's lasting conditions; it opens the PC's conditions dialog. */
 function LastingCondition({ condition, onOpen }: { condition: PcCondition; onOpen: () => void }) {
   const chip = (className: string, title: string, label: React.ReactNode) => (
-    <button className={`btn btn-sm home-pc-condition ${className}`} onClick={(e) => { e.stopPropagation(); onOpen() }} title={title}>{label}</button>
+    <button className={`btn btn-sm home-pc-condition ${className}`} onClick={e => { e.stopPropagation(); onOpen() }} onDoubleClick={e => e.stopPropagation()} title={title}>{label}</button>
   )
   switch (condition.kind) {
     case 'disease': return <LastingDisease carried={condition} chip={chip} />
@@ -167,4 +161,3 @@ function LastingDisease({ carried, chip }: { carried: PcDisease; chip: (classNam
   return chip('home-pc-disease', 'Stages and Endurance checks',
     <>{disease?.name ?? 'Unknown disease'} <span style={{ color: 'var(--muted)' }}>{carried.stage === 'exposed' ? 'exposed' : `stage ${carried.stage}`}</span></>)
 }
-
