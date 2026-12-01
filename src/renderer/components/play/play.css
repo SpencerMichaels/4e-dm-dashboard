@@ -96,7 +96,6 @@
 .play-cast-name .known-as { margin-left: 4px; }
 
 /* The place: its banner, its notes, its sections. */
-.play-place .play-place-art { height: 90px; background: center / cover no-repeat; }
 .play-place .play-place-notes { padding: var(--space-2) var(--space-3); font-family: var(--font-sheet, Georgia, serif); border-bottom: 1px solid var(--sb-separator); }
 .play-sections { display: flex; flex-direction: column; }
 .play-sections:empty { display: none; }

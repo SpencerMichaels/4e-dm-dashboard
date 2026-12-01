@@ -127,7 +127,8 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
           <LevelChip level={story.levels.levelOf('event', ev.id)} inPart={part?.part.id} short={viewOnly} about={viewOnly ? partText : undefined} />
         </span>
       </div>
-      {art && <div className="location-summary-art" style={{ backgroundImage: `url("${art}")` }} title="Its banner: the Player window's background in its fight" />}
+      {/* No banner on Home: the Player window preview shows the art, and space is for the notes (2026-12-01). */}
+      {art && !viewOnly && <div className="location-summary-art" style={{ backgroundImage: `url("${art}")` }} title="Its banner: the Player window's background in its fight" />}
       {showWhen && (
         <div className="story-when">
           <span className="story-when-label">When</span>

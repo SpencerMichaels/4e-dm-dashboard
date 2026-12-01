@@ -450,7 +450,7 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd, ac
           {(!viewOnly || !enc.difficulty) && <>Level {enc.level}</>}{enc.difficulty && <DifficultyPill difficulty={enc.difficulty} />}
         </span>}
       </div>
-      {art && <div className="location-summary-art" style={{ backgroundImage: `url("${art}")` }} />}
+      {art && !viewOnly && <div className="location-summary-art" style={{ backgroundImage: `url("${art}")` }} />}
       <Description className="location-summary-prose" value={place.description} onChange={description => save({ description })} />
       <div className="location-facts-lines">
         <PartLine location={place} onSave={save} />

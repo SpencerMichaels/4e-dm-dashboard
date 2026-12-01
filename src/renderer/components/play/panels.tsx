@@ -17,7 +17,6 @@ import { eventLabel } from '@common/story-events'
 import { isActivePc } from '@common/rules/party'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { togglePinned, unpinNote, usePins, usePlayStore, useStage, useTabPlayer, useTabView, type NotesEntry, type PanelId } from '../../stores/play-store'
-import { useImage } from '../../hooks/use-image'
 import { Icon } from '../shared/Icon'
 import { PopoutButton } from '../shared/popped-pane'
 import { RecordHeaderContext, useRecordHeader } from '../shared/record-header'
@@ -197,7 +196,6 @@ export function PlacePanel({ tab }: { tab: PlayTabRecord }) {
 function PlaceBody({ stored, tab }: { stored: Location; tab: PlayTabRecord }) {
   const [place, save] = useLiveRecord(stored, 'location')
   const locations = useAdventureStore(s => s.locations)
-  const art = useImage(place.sceneImageId)
   const treasure = usePlaceTreasure({ locationId: place.id })
   const worth = worthText(useUnfoundWorth().get(place.id))
   const open = notesOpener(tab.id)
@@ -222,7 +220,6 @@ function PlaceBody({ stored, tab }: { stored: Location; tab: PlayTabRecord }) {
       </>}>
       <EntityOpenContext.Provider value={open}>
         <TabCombat tab={tab}>
-          {art && <div className="location-summary-art play-place-art" style={{ backgroundImage: `url("${art}")` }} />}
           <Description className="location-summary-prose play-place-notes" value={place.description} onChange={description => save({ description })} />
           <div className="play-sections">
             <EncounterSection location={place} editing={false} />

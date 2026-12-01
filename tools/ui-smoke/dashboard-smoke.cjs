@@ -175,7 +175,7 @@ app.whenReady().then(async () => {
     // The place: its banner, its notes, its encounter's absence; the events near it, in bands: Here (its Where is the inn),
     // Next (linked to one here), Nearby (at a Nearby place: the cellar inside it, the chapel connected; the place muted
     // at the right, a place inside by its name alone), never the vault's (two levels inside).
-    if (!(await js(() => !!document.querySelector('.play-place .play-place-art') && document.querySelector('.play-place .play-place-notes').textContent.includes('warm common room')))) fail('The place panel lacks its banner or notes')
+    if (!(await js(() => !document.querySelector('.play-place .play-place-art') && !document.querySelector('.play-place .location-summary-art') && document.querySelector('.play-place .play-place-notes').textContent.includes('warm common room')))) fail('The place panel shows a banner (none on Home: the Player window shows the art) or lacks its notes')
     const eventRows = () => js(() => [...document.querySelectorAll('.play-event')].map(r => r.querySelector('.play-event-name').textContent))
     const eventBands = () => js(() => [...document.querySelectorAll('.play-events .play-event-band')].map(b => b.querySelector('.play-band').textContent + ':' + [...b.querySelectorAll('.play-event')].map(r => r.dataset.row + (r.querySelector('.play-event-at').textContent ? '@' + r.querySelector('.play-event-at').textContent : '')).join(',')).join('|'))
     if (await eventBands() !== 'Here:meet|Next:after|Nearby:rats@Cellar,bell@Old Chapel (H3)') fail('The events near the inn: ' + await eventBands())
