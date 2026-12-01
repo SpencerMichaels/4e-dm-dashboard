@@ -7,30 +7,22 @@ interface Props {
   scene: SceneState
 }
 
-/** What players see outside combat (the focused dashboard tab's): a place's banner and name, or a map, and the stage over either. */
+/**
+ * What players see outside combat (the focused dashboard tab's): a place's banner or a map, and the stage over either.
+ * Never a place's name: it may give away what is there ("Hydra's Lair"), or be the DM's alone.
+ */
 export function StoryDisplay({ scene }: Props) {
   const bgUrl = useImage(scene.backgroundImageId)
   const stage = scene.stage ?? []
   if (scene.map) return (
-    <div style={{ position: 'relative', height: '100vh', overflow: 'hidden' }}>
+    <div className="player-map-scene" data-map={scene.mapOf?.locationId} style={{ position: 'relative', height: '100vh', overflow: 'hidden' }}>
       <PlayerMap map={scene.map} />
       <Stage inserts={stage} />
     </div>
   )
 
   return (
-    <div style={{
-      height: '100vh',
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      // With people on stage, the title goes to the top, clear of them.
-      justifyContent: stage.length ? 'flex-start' : 'center',
-      background: 'var(--background)',
-      color: 'var(--text)',
-      position: 'relative',
-      overflow: 'hidden',
-    }}>
+    <div className="player-banner-scene" style={{ height: '100vh', background: 'var(--background)', position: 'relative', overflow: 'hidden' }}>
       {bgUrl && (
         <div className="player-background" style={{
           position: 'absolute', inset: 0,
@@ -39,20 +31,6 @@ export function StoryDisplay({ scene }: Props) {
           backgroundPosition: 'center',
         }} />
       )}
-
-      {scene.title && (
-        <h1 style={{
-          fontSize: stage.length ? '2.6rem' : '4rem',
-          fontWeight: 700,
-          textAlign: 'center',
-          textShadow: '0 2px 20px var(--player-text-shadow)',
-          margin: stage.length ? '3vh 0 0' : undefined,
-          zIndex: 1,
-        }}>
-          {scene.title}
-        </h1>
-      )}
-
       <Stage inserts={stage} />
     </div>
   )

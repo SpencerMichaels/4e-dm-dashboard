@@ -130,13 +130,13 @@ export function partyLocation(locations: readonly Place[], pcs: readonly PlayerC
 }
 
 /**
- * What the Player window shows of `place`'s map: its image (or a blank sketch) and only the pins revealed or with PCs
+ * What the Player window shows of `place`'s map: its image (or a blank sketch), never the place's name, and only the pins revealed or with PCs
  * in them (a hidden place shows while PCs are there), each with its name and the PCs in it; no keys, encounters or
  * treasure.
  */
 export function playerMap(locations: readonly Location[], pcs: readonly PlayerCharacter[], place: Location): PlayerMap {
   const active = pcs.filter(isActivePc)
-  const map = { name: place.name, imageId: place.mapImageId, sketch: place.mapSketch, rotation: place.mapRotation }
+  const map = { imageId: place.mapImageId, sketch: place.mapSketch, rotation: place.mapRotation }
   const pins = placesIn(locations, place.id).flatMap(l => {
     const here = pcsWithin(locations, active, l.id)
     if (!l.mapPos || (!l.revealed && !here.length)) return []
@@ -145,7 +145,7 @@ export function playerMap(locations: readonly Location[], pcs: readonly PlayerCh
       pcs: here.map(pc => ({ id: pc.id, name: pc.name, color: pc.color, imageId: pc.tokenImageId, inside: pcPlace(locations, pc) !== l.id })),
     }]
   })
-  return { title: map.name, imageId: map.imageId, sketch: !map.imageId && !!map.sketch, ...(map.rotation && { rotation: map.rotation }), pins }
+  return { imageId: map.imageId, sketch: !map.imageId && !!map.sketch, ...(map.rotation && { rotation: map.rotation }), pins }
 }
 
 // ── Showing a map: rotation in quarter turns, zoom and pan ──

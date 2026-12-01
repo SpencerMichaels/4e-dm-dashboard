@@ -117,7 +117,7 @@ describe('where the party is', () => {
 describe('the players\' map', () => {
   it('shows revealed pins and pins with PCs there, with names and PCs only', () => {
     const map = playerMap(town, [pc('a', 'nave', { color: 'red' }), pc('b', 'chapel'), pc('z', 'inn', { active: false })], town[1])
-    expect(map.title).toBe('Harrowmere')
+    expect(map).not.toHaveProperty('title')
     expect(map.imageId).toBe('town.png')
     expect(map.pins.map(p => p.id)).toEqual(['market', 'chapel'])
     expect(map.pins[1]).toEqual({ id: 'chapel', name: 'Chapel', x: 0.7, y: 0.3, faceImageId: undefined, pcs: [

@@ -442,9 +442,10 @@ app.whenReady().then(async () => {
     // Over the place shown (a location's banner).
     const harbour = await js(async () => { const c = document.createElement('canvas'); c.width = 800; c.height = 450; const g = c.getContext('2d'); const grad = g.createLinearGradient(0, 0, 0, 450); grad.addColorStop(0, '#7a9bb5'); grad.addColorStop(1, '#2d4a5e'); g.fillStyle = grad; g.fillRect(0, 0, 800, 450); return window.api.image.saveData(c.toDataURL('image/png').split(',')[1], 'png') })
     await js(b => window.api.entity.get('location', 'town').then(t => window.api.entity.save('location', { ...t, sceneImageId: b, updatedAt: new Date().toISOString() })).then(() => window.api.play.player({ kind: 'show', locationId: 'town' })), harbour)
-    await untilPlayer(() => document.body.innerText.includes('Harrowmere'), 'the town')
+    // Its banner alone: never the place's name (it may give away what is there, or be the DM's alone).
+    await untilPlayer(() => !!document.querySelector('.player-banner-scene .player-background') && !document.querySelector('h1') && !document.documentElement.outerHTML.includes('Harrowmere'), 'the town\'s banner without its name')
     await js(() => document.querySelector('.npc-pane .npc-pane-show').click())
-    await untilPlayer(() => [...document.querySelectorAll('.stage-insert:not(.leaving) .stage-plate')].map(p => p.textContent).join('|') === 'Corvin Hale' && document.querySelector('.stage-insert img')?.complete === true && document.body.innerText.includes('Harrowmere'), 'the NPC on stage over the town')
+    await untilPlayer(() => [...document.querySelectorAll('.stage-insert:not(.leaving) .stage-plate')].map(p => p.textContent).join('|') === 'Corvin Hale' && document.querySelector('.stage-insert img')?.complete === true && !!document.querySelector('.player-background') && !document.documentElement.outerHTML.includes('Harrowmere'), 'the NPC on stage over the town, unnamed')
     await until(() => document.querySelector('.npc-pane .npc-pane-show')?.getAttribute('aria-pressed') === 'true' && document.querySelector('.npc-pane .npc-pane-show').title === 'On stage (click: take off)', 'the monitor pressed')
     if (await pjs(() => /Hostile|smuggler|Moss Troll/.test(document.body.innerText))) fail('The Player window shows more than the portrait and name')
     await sleep(600)
@@ -514,6 +515,86 @@ app.whenReady().then(async () => {
     await waitNpc('Corvin Hale', n => n.knownAs === undefined, 'the known-as name cleared')
     await until(() => !document.querySelector('.npc-pane .npc-pane-reveal'), 'no reveal toggle without a known-as name')
     await untilPlayer(() => [...document.querySelectorAll('.stage-insert:not(.leaving) .stage-plate')].map(p => p.textContent).join('|') === 'Corvin Hale', 'the real name without a known-as name')
+
+    // ── The stage's look (screenshots for the DM): name plates in their three looks (`data-plate` on <html>, a dev switch;
+    //    a long name with descenders, a known-as name) over a light and a dark scene; large portraits on a sparse stage,
+    //    smaller in a crowd, all at one scale; 16:9 and 4:3 ──
+    {
+      const figure = (body, trim) => js(async ([c, t]) => {
+        const cv = document.createElement('canvas'); cv.width = 300; cv.height = 640; const g = cv.getContext('2d')
+        g.fillStyle = c; g.beginPath(); g.moveTo(150, 150); g.bezierCurveTo(250, 170, 270, 420, 285, 640); g.lineTo(15, 640); g.bezierCurveTo(30, 420, 50, 170, 150, 150); g.fill()
+        g.fillStyle = t; g.fillRect(130, 150, 40, 490); g.fillStyle = '#e8c9a8'; g.beginPath(); g.arc(150, 95, 55, 0, 7); g.fill()
+        g.fillStyle = c; g.beginPath(); g.arc(150, 80, 58, Math.PI, 0); g.fill()
+        return window.api.image.saveData(cv.toDataURL('image/png').split(',')[1], 'png')
+      }, [body, trim])
+      const scene = (top, bottom) => js(async ([a, b]) => { const c = document.createElement('canvas'); c.width = 800; c.height = 450; const g = c.getContext('2d'); const grad = g.createLinearGradient(0, 0, 0, 450); grad.addColorStop(0, a); grad.addColorStop(1, b); g.fillStyle = grad; g.fillRect(0, 0, 800, 450); g.fillStyle = 'rgba(0,0,0,0.08)'; for (let x = 0; x < 800; x += 40) g.fillRect(x, 300, 20, 150); return window.api.image.saveData(c.toDataURL('image/png').split(',')[1], 'png') }, [top, bottom])
+      const light = await scene('#f4f1e6', '#cfd9de'), dark = await scene('#20242c', '#07080b')
+      const colours = ['#3d5a80', '#7a2e2e', '#4b6b3a', '#6b4f8a', '#8a6a2e', '#2e6b6b', '#5a3d2e', '#80603d', '#3a3a5a', '#6b2e4f']
+      const names = ['Lucian Groy', 'Maud Callow', 'Sister Ygraine', 'Old Pell', 'Tamsin Rook', 'Gyles Fairweather', 'Hob', 'Yvette Quayle', 'Brother Egg', 'Captain Jory']
+      const extras = []
+      for (let i = 0; i < 10; i++) extras.push({ id: 'cast-' + i, name: names[i], imageId: await figure(colours[i], i % 2 ? '#c9a35a' : '#d8d2c4'), ...(i === 1 && { knownAs: 'the grey-eyed widow' }), createdAt: now, updatedAt: now })
+      await js(ns => Promise.all(ns.map(n => window.api.entity.save('npc', n))), extras)
+      const showOn = bg => js(b => window.api.entity.get('location', 'town').then(t => window.api.entity.save('location', { ...t, sceneImageId: b, updatedAt: new Date().toISOString() })).then(() => window.api.play.player({ kind: 'show', locationId: 'town' })), bg)
+      const stageOf = async (n, sides) => {
+        await js(() => window.api.play.player({ kind: 'clear-stage' }))
+        for (let i = 0; i < n; i++) await js(([w, side]) => window.api.play.player({ kind: 'stage', who: w, side }), ['npc:cast-' + i, sides?.[i] ?? 'right'])
+        await untilPlayer(`() => { const f = [...document.querySelectorAll('.stage-insert')]; return f.length === ${n} && f.every(i => !i.matches('.leaving') && i.querySelector('img')?.complete) }`, n + ' on stage')
+        await sleep(600)
+      }
+      // The whole window; with `zoom`, also its first name plate close up (three times its size), to judge its type.
+      const shoot = async (path, zoom) => {
+        let f = null
+        const onPaint = (_e, _d, image) => { f = image }
+        player.webContents.on('paint', onPaint); player.webContents.invalidate()
+        for (let i = 0; i < 50 && !f; i++) await sleep(100)
+        player.webContents.off('paint', onPaint)
+        if (f && !f.isEmpty()) writeFileSync(join(process.cwd(), path), f.toPNG())
+        if (f && !f.isEmpty() && zoom) {
+          const r = await pjs(() => { const b = document.querySelector('.stage-nameplate').getBoundingClientRect(); return { x: b.left - 16, y: b.top - 16, width: b.width + 32, height: b.height + 32, w: innerWidth } })
+          const k = f.getSize().width / r.w
+          const rect = { x: Math.max(0, Math.round(r.x * k)), y: Math.max(0, Math.round(r.y * k)), width: Math.round(r.width * k), height: Math.round(r.height * k) }
+          writeFileSync(join(process.cwd(), zoom), f.crop(rect).resize({ width: Math.round(r.width * 3), quality: 'best' }).toPNG())
+        }
+      }
+      const size = async (w, h) => { player.setContentSize(w, h); for (let i = 0; i < 30 && (await pjs(() => innerWidth + 'x' + innerHeight)) !== w + 'x' + h; i++) await sleep(100); await sleep(500) }
+      const wasSize = player.getContentSize()
+      const boxes = () => pjs(() => JSON.stringify([...document.querySelectorAll('.stage-insert')].map(i => { const r = i.getBoundingClientRect(), p = document.querySelector(`.stage-nameplate[data-key="${i.dataset.key}"]`).getBoundingClientRect(); return { h: r.height, w: r.width, left: r.left, right: r.right, bottom: innerHeight - r.bottom, plate: innerHeight - p.bottom, vh: innerHeight } }))).then(JSON.parse)
+      await size(1600, 900)
+      await showOn(light)
+      await stageOf(3)
+      // A sparse stage: each nearly the window's height, standing on the bottom; the plate a margin above the edge.
+      { const b = await boxes()
+        if (!b.every(x => Math.abs(x.h - 0.88 * x.vh) < 2 && Math.abs(x.bottom) < 1 && x.plate >= 12)) fail('The portraits are not 88% of the window tall on the bottom, plates lifted: ' + JSON.stringify(b)) }
+      if (await pjs(() => [...document.querySelectorAll('.stage-plate')].map(p => p.textContent).join('|')) !== 'Lucian Groy|the grey-eyed widow|Sister Ygraine') fail('The plates: ' + await pjs(() => document.body.innerText))
+      for (const plate of ['a', 'b', 'c']) {
+        await pjs(`() => { document.documentElement.dataset.plate = '${plate}' }`)
+        for (const [bg, url] of [['light', light], ['dark', dark]]) {
+          await showOn(url)
+          await sleep(500)
+          await shoot(`out/stage-plate-${plate}-${bg}.png`, `out/stage-plate-${plate}-${bg}-zoom.png`)
+        }
+      }
+      await pjs(() => { delete document.documentElement.dataset.plate })
+      await showOn(light)
+      // A crowd stands smaller, all at one scale (stageScale); 1, 2, 4, 6 and 10 at 16:9 and 4:3, and two sides.
+      for (const [w, h, tag] of [[1600, 900, '16x9'], [1200, 900, '4x3']]) {
+        await size(w, h)
+        for (const n of [1, 2, 4, 6, 10]) { await stageOf(n); await shoot(`out/stage-${n}-${tag}.png`) }
+        await stageOf(4, ['left', 'left', 'right', 'right']); await shoot(`out/stage-2v2-${tag}.png`)
+      }
+      { const b = await boxes()
+        if (new Set(b.map(x => Math.round(x.h))).size !== 1 || !(b[0].h < 0.88 * 0.909 * b[0].vh + 1) || b.some((x, i) => i && x.left < b[i - 1].right - 0.5)) fail('Two and two are not at one smaller size, apart: ' + JSON.stringify(b)) }
+      await stageOf(10)
+      { const b = await boxes()
+        if (new Set(b.map(x => Math.round(x.h))).size !== 1 || Math.abs(b[0].h - 0.711 * 0.88 * b[0].vh) > 3) fail('Ten are not at one crowd scale: ' + JSON.stringify(b)) }
+      // Their plates over all the art, in two rows, none over another.
+      { const overlaps = await pjs(() => { const r = [...document.querySelectorAll('.stage-nameplate')].map(p => p.getBoundingClientRect()); return r.flatMap((a, i) => r.slice(i + 1).filter(b => a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5)).length })
+        if (overlaps) fail('Crowded name plates overlap: ' + overlaps) }
+      await size(...wasSize)
+      await js(() => window.api.play.player({ kind: 'clear-stage' }))
+      await js(ids => Promise.all(ids.map(id => window.api.entity.delete('npc', id))), extras.map(n => n.id))
+      await showOn(harbour)
+    }
 
     // ── Pop-out (step 9 of the Story and NPCs plan): the NPC pane into an OS window of its own; the page's pane a
     // placeholder; the window following the list's selection; its links (another NPC in place with Esc back, a place

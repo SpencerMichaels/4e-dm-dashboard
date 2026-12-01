@@ -303,11 +303,12 @@ app.whenReady().then(async () => {
     }
     const imageUrl = id => js(i => window.api.image.get(i), id)
     const [innUrl, chapelUrlBg] = [await imageUrl(innArt), await imageUrl(chapelArt)]
-    const playerShows = async (url, title, what) => {
+    // Its banner, never its name (a place's name may give away what is there, or be the DM's alone).
+    const playerShows = async (url, name, what) => {
       const pw = await playerWindow()
       for (let i = 0; i < 60; i++) {
-        const seen = await pw.webContents.executeJavaScript(`[[...document.querySelectorAll('*')].map(e => getComputedStyle(e).backgroundImage).find(b => b.startsWith('url(')) ?? '', document.querySelector('h1')?.textContent ?? '']`).catch(() => ['', ''])
-        if (seen[0].includes(url.slice(30, 90)) && seen[1] === title) return
+        const seen = await pw.webContents.executeJavaScript(`[[...document.querySelectorAll('*')].map(e => getComputedStyle(e).backgroundImage).find(b => b.startsWith('url(')) ?? '', !document.querySelector('h1') && !document.documentElement.outerHTML.includes(${JSON.stringify(name)})]`).catch(() => ['', false])
+        if (seen[0].includes(url.slice(30, 90)) && seen[1]) return
         await sleep(100)
       }
       fail('The Player window does not show ' + what + ': ' + (await pw.webContents.executeJavaScript('document.body.innerText')).slice(0, 200))
@@ -674,24 +675,25 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.play-place .sb-name')?.textContent.startsWith('Cellar') && document.querySelector('.play-place .play-place-show')?.getAttribute('aria-pressed') === 'true', 'the cellar on the dashboard, shown')
     if (await js(() => document.querySelector('.play-player .play-player-what')?.textContent) !== 'Cellar (T1)') fail('The Player window panel: ' + await js(() => document.querySelector('.play-player .play-player-what')?.textContent))
     // Its map shown; then a Nearby pin (Came from: the inn) moves the group, and the map holding the inn shows.
-    const playerMapTitle = async (title, what) => {
-      for (let i = 0; i < 60; i++) { if (await pw.webContents.executeJavaScript(`!!document.querySelector('.player-map') && document.querySelector('.player-map-title')?.textContent`).catch(() => '') === title) return; await sleep(100) }
+    // The map of that place, untitled: no place's name but its revealed pins'.
+    const playerMapOf = async (id, name, what) => {
+      for (let i = 0; i < 60; i++) { if (await pw.webContents.executeJavaScript(`!!document.querySelector('.player-map') && document.querySelector('.player-map-scene')?.dataset.map === ${JSON.stringify(id)} && !document.querySelector('h1') && !document.documentElement.outerHTML.includes(${JSON.stringify(name)})`).catch(() => false)) return; await sleep(100) }
       fail('The Player window does not show ' + what + ': ' + (await pw.webContents.executeJavaScript('document.body.innerText')).slice(0, 200))
     }
     await js(() => document.querySelector('.play-place .play-place-show-map').click())
-    await playerMapTitle('Cellar', 'the cellar\'s map')
+    await playerMapOf('cellar', 'Cellar', 'the cellar\'s map')
     await until(() => document.querySelector('.play-place .play-place-show-map')?.getAttribute('aria-pressed') === 'true' && document.querySelector('.play-player .play-player-what')?.textContent === 'Map: Cellar (T1)', 'Show map pressed, the panel saying the map')
     await until(() => document.querySelector('.play-nearby-row')?.dataset.row === 'inn', 'Came from: the inn')
     await js(() => document.querySelector('.play-nearby-row[data-row="inn"] .play-move').click())
     await until(async () => (await window.api.entity.get('player-character', 'vela')).locationId === 'inn', 'the party back at the inn')
-    await playerMapTitle('Harrowmere', 'the map holding the inn after a Nearby move')
+    await playerMapOf(rootId, 'Harrowmere', 'the map holding the inn after a Nearby move')
     await until(() => document.querySelector('.play-player .play-player-what')?.textContent === 'Map: Harrowmere', 'the panel saying the map holding the inn')
     await playerShot('out/dashboard-follow-map.png')
     // The Nearby pin to the chapel: the same map holds it.
     await js(() => document.querySelector('.play-nearby-row[data-row="chapel"] .play-move').click())
     await until(async () => (await window.api.entity.get('player-character', 'vela')).locationId === 'chapel', 'the party at the chapel')
     await until(() => document.querySelector('.play-place .sb-name')?.textContent.startsWith('Old Chapel'), 'the chapel on the dashboard')
-    await playerMapTitle('Harrowmere', 'the map holding the chapel')
+    await playerMapOf(rootId, 'Harrowmere', 'the map holding the chapel')
     // Its banner shown again follows the next move too.
     await js(() => document.querySelector('.play-place .play-place-show').click())
     await playerShows(chapelUrlBg, 'Old Chapel', 'the chapel\'s banner')

@@ -7,7 +7,7 @@ import { MapImage, MapPin, PcChip, SKETCH_SIZE, useBoxSize, useImageSize, usePin
 
 /**
  * A map shown to players (the location page's Show map): the whole image fitted to the window, turned as the DM reads
- * it, with its pins (only the revealed ones and those with PCs there, main decides), each with its name and the PCs on it.
+ * it, never titled with its place's name, with its pins (only the revealed ones and those with PCs there, main decides), each with its name and the PCs on it.
  * A map whose places have areas (rooms found on a battle map) is dark but for the revealed areas.
  */
 export function PlayerMap({ map }: { map: PlayerMapState }) {
@@ -22,8 +22,7 @@ export function PlayerMap({ map }: { map: PlayerMapState }) {
   const pins = view && size ? map.pins.map(p => ({ pin: p, at: toScreen(p, size, rotation, view) })) : []
   const labels = usePinLabels(() => box.current, pins.map(({ pin: p, at }) => ({ id: p.id, at, name: p.name, chips: p.pcs.length })))
   return (
-    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12, padding: 24, boxSizing: 'border-box', background: 'var(--background)', color: 'var(--text)' }}>
-      <h1 className="player-map-title" style={{ margin: 0, fontFamily: 'var(--font-display)', fontSize: '2.2rem', textAlign: 'center' }}>{map.title}</h1>
+    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: 24, boxSizing: 'border-box', background: 'var(--background)', color: 'var(--text)' }}>
       <div ref={box} className="player-map" data-rotation={rotation} style={{ flex: 1, minHeight: 0, width: '100%', position: 'relative', overflow: 'hidden' }}>
         {view && size && <MapImage url={map.imageId ? url : null} size={size} rotation={rotation} view={view} />}
         {view && size && map.masked && map.grid && <AreaMask areas={map.areas ?? []} grid={map.grid} size={size} rotation={rotation} view={view} />}

@@ -194,9 +194,19 @@ export function keepPlayerStates(incoming: readonly PlayTabRecord[], stored: rea
 
 // ── The stage ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** An insert's box, as a fraction of the window's width (its height is `INSERT_HEIGHT` of the window's). */
+/**
+ * An insert's box on a sparse stage, as a fraction of the window's width for the layout (the art's own width follows its
+ * aspect, up to its slot's `maxWidth`), and of its height: the art stands on the bottom, up to `INSERT_HEIGHT` tall.
+ * A crowd stands smaller (`stageScale`).
+ */
 export const INSERT_WIDTH = 0.22
-export const INSERT_HEIGHT = 0.8
+export const INSERT_HEIGHT = 0.88
+/** Alone on the stage (or one a side), an insert may be this wide: wide art (a dragon) has the room. */
+export const INSERT_MAX_WIDTH = 0.4
+/** How small a crowd gets, a share of the full size (about 0.6 of the window's height). */
+export const STAGE_MIN_SCALE = 0.68
+/** Up to this many (one side alone; twice the most on a side with two sides) stand at full size. */
+export const STAGE_FULL = 3
 /** With one side alone: up to this many stand apart; more overlap, the span staying the same. */
 export const STAGE_APART = 4
 /** Centres one gap apart while they stand apart; the outermost centres of a crowded stage. */
@@ -222,6 +232,26 @@ export interface StageSpot {
   facing: Facing
   /** Both sides have people (each faces the other); else one side alone spreads over the whole stage. */
   twoSided: boolean
+  /** How large everyone on the stage stands (`stageScale`): one for all, so no one is smaller than the rest. */
+  scale: number
+  /**
+   * How wide its art may be, a share of the window's width, one for all: the room its slot leaves, so those standing
+   * apart never overlap (a crowd fans out over it). Art too wide for it (wide art, or a narrow window) stands shorter.
+   */
+  maxWidth: number
+}
+
+/**
+ * How large the stage's people stand, given each one's side: full size while it is sparse (up to `STAGE_FULL` on one
+ * side alone; with two sides, the most on a side counts double, its span being half the stage), then smaller as it
+ * fills, "zooming out" on a smooth curve toward `STAGE_MIN_SCALE`, so a crowd still reads.
+ */
+export function stageScale(sides: readonly StageSide[]): number {
+  const lefts = sides.filter(s => s === 'left').length
+  const rights = sides.length - lefts
+  const crowd = lefts && rights ? 2 * Math.max(lefts, rights) : sides.length
+  if (crowd <= STAGE_FULL) return 1
+  return STAGE_MIN_SCALE + (1 - STAGE_MIN_SCALE) * Math.exp(-(crowd - STAGE_FULL) / 3)
 }
 
 /** The way a side faces: toward the other side. */
@@ -233,28 +263,30 @@ export const sideFacing = (side: StageSide): Facing => side === 'left' ? 'right'
  * ends, more spread over it like a fanned deck), the right side's mirrored, the inner ones over the outer ones; each
  * faces its side's way, so the two groups face each other across the open middle. With one side alone, they spread over
  * the whole stage: up to `STAGE_APART` apart, centred, more overlapping over the same span, later ones over earlier
- * ones; each faces the middle (the one in the middle, its side's way).
+ * ones; each faces the middle (the one in the middle, its side's way). A crowd stands smaller (`stageScale`).
  */
 export function stageLayout(sides: readonly StageSide[], speaking?: number): StageSpot[] {
   const n = sides.length
   const lefts = sides.filter(s => s === 'left').length
   const twoSided = lefts > 0 && lefts < n
+  const scale = stageScale(sides)
+  const rights = n - lefts
+  const maxWidth = twoSided ? (lefts === 1 && rights === 1 ? INSERT_MAX_WIDTH : SIDE_INNER - SIDE_EDGE) : n === 1 ? INSERT_MAX_WIDTH : GAP
   if (!twoSided) {
     const gap = n <= STAGE_APART ? GAP : SPAN / (n - 1)
     return sides.map((side, i) => {
       const x = 0.5 + (i - (n - 1) / 2) * gap
       const facing = Math.abs(x - 0.5) < 1e-6 ? sideFacing(side) : x < 0.5 ? 'right' : 'left'
-      return { x, z: i === speaking ? n + 1 : i + 1, side, facing, twoSided }
+      return { x, z: i === speaking ? n + 1 : i + 1, side, facing, twoSided, scale, maxWidth }
     })
   }
   // From the edge inward, `k` on a side: the j-th from its edge.
   const fromEdge = (j: number, k: number) => k === 1 ? (SIDE_EDGE + SIDE_INNER) / 2 : SIDE_EDGE + j * (SIDE_INNER - SIDE_EDGE) / (k - 1)
-  const rights = n - lefts
   return sides.map((side, i) => {
     const j = side === 'left' ? i : n - 1 - i
     const k = side === 'left' ? lefts : rights
     const d = fromEdge(j, k)
-    return { x: side === 'left' ? d : 1 - d, z: i === speaking ? n + 1 : j + 1, side, facing: sideFacing(side), twoSided }
+    return { x: side === 'left' ? d : 1 - d, z: i === speaking ? n + 1 : j + 1, side, facing: sideFacing(side), twoSided, scale, maxWidth }
   })
 }
 
@@ -346,19 +378,18 @@ function artIn(world: SceneWorld) {
 }
 
 /**
- * What players see for a tab's state, its group at `placeId` (`playerShows`): a place's banner and name, or a map (only
- * what players may see: `playerMap`, `withPlayerAreas`), else nothing; the stage over either, each insert named as
+ * What players see for a tab's state, its group at `placeId` (`playerShows`): a place's banner (never its name: it may
+ * give away what is there, or be the DM's alone), or a map (only what players may see: `playerMap`, `withPlayerAreas`), else nothing; the stage over either, each insert named as
  * players know it (never the real name before the reveal).
  */
 export function sceneOfTab(player: TabPlayer | undefined, world: SceneWorld, placeId?: string): SceneState {
   const scene: SceneState = { mode: 'story' }
   const shows = playerShows(player, placeId, world.locations)
   const shown = shows.banner ? world.locations.find(l => l.id === shows.banner) : undefined
-  if (shown) Object.assign(scene, { locationId: shown.id, backgroundImageId: shown.sceneImageId, title: shown.name })
+  if (shown) Object.assign(scene, { locationId: shown.id, backgroundImageId: shown.sceneImageId })
   const mapOf = shows.map ? world.locations.find(l => l.id === shows.map) : undefined
   if (mapOf) {
     scene.mapOf = { locationId: mapOf.id }
-    scene.title = mapOf.name
     // A map whose places or blocks have areas shows only the revealed ones' squares (@common/location-areas).
     scene.map = withPlayerAreas(playerMap(world.locations, world.pcs, mapOf), placesIn(world.locations, mapOf.id), mapOf.mapImageId ? mapOf.mapGrid : undefined, mapOf.mapBlocks ?? [])
   }

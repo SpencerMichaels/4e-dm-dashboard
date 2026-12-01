@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Location, Npc, PlayerCharacter } from './types'
 import {
-  applyPlayerAction, autoSide, entryEdge, exitEdge, focusedTab, insertFacing, insertKey, INSERT_WIDTH, SIDE_EDGE, SIDE_INNER, keepPlayerStates, moved, npcArt, playerInserts, playerShows, sceneOfTab, stageLayout,
+  applyPlayerAction, autoSide, entryEdge, STAGE_FULL, STAGE_MIN_SCALE, stageScale, exitEdge, focusedTab, insertFacing, insertKey, INSERT_MAX_WIDTH, INSERT_WIDTH, SIDE_EDGE, SIDE_INNER, keepPlayerStates, moved, npcArt, playerInserts, playerShows, sceneOfTab, stageLayout,
   STAGE_APART, TURN_MARGIN, type StageSide, type TabPlayer,
 } from './play-player'
 import type { PlayTabRecord } from './play'
@@ -120,6 +120,42 @@ describe('the stage layout', () => {
     expect(gaps[0]).toBeGreaterThan(gaps[1])
     expect(gaps[1]).toBeGreaterThan(gaps[2])
   })
+  it('a crowd stands smaller, everyone at one scale, on a smooth curve to a floor', () => {
+    const scales = Array.from({ length: 10 }, (_, i) => stageScale(right(i + 1)))
+    expect(scales.map(s => +s.toFixed(3))).toEqual([1, 1, 1, 0.909, 0.844, 0.798, 0.764, 0.74, 0.723, 0.711])
+    expect(scales.slice(0, STAGE_FULL)).toEqual([1, 1, 1])
+    scales.forEach((s, i) => { if (i >= STAGE_FULL) { expect(s).toBeLessThan(scales[i - 1]); expect(s).toBeGreaterThan(STAGE_MIN_SCALE) } })
+    // No sudden jump: each one more takes off at most a tenth.
+    scales.forEach((s, i) => { if (i) expect(scales[i - 1] - s).toBeLessThanOrEqual(0.1) })
+    expect(scales[9]).toBeLessThan(0.72)
+    // Everyone on a stage at the same scale, the layout's own.
+    for (let n = 1; n <= 10; n++) {
+      const lay = stageLayout(right(n), 0)
+      expect(new Set(lay.map(p => p.scale)).size).toBe(1)
+      expect(lay[0].scale).toBe(scales[n - 1])
+    }
+    // With two sides, the most on a side counts double (half the stage each): 2 and 2 stand full size, 3 and 1 smaller.
+    expect(stageScale(['left', 'right'])).toBe(1)
+    expect(stageScale(['left', 'right', 'right'])).toBeLessThan(1)
+    expect(stageScale(['left', 'left', 'right', 'right'])).toBe(stageScale(right(4)))
+    expect(stageScale(['left', 'right', 'right', 'right'])).toBe(stageScale(right(6)))
+  })
+  it('art is at most as wide as its slot leaves room for: those standing apart never overlap, every box in the window', () => {
+    const layouts = [...Array.from({ length: 10 }, (_, i) => right(i + 1)), ['left', 'right'], ['left', 'left', 'right'], ['left', 'left', 'right', 'right'],
+      ['left', 'right', 'right', 'right']] as StageSide[][]
+    for (const sides of layouts) {
+      const lay = stageLayout(sides)
+      expect(new Set(lay.map(p => p.maxWidth)).size).toBe(1)
+      const w = lay[0].maxWidth
+      lay.forEach(p => { expect(p.x - w / 2).toBeGreaterThanOrEqual(0); expect(p.x + w / 2).toBeLessThanOrEqual(1) })
+      // Standing apart (up to four on one side alone, two a side), neighbours' boxes never overlap.
+      const lefts = sides.filter(s => s === 'left').length, rights = sides.length - lefts
+      const apart = lefts && rights ? Math.max(lefts, rights) <= 2 : sides.length <= STAGE_APART
+      if (apart) lay.forEach((p, i) => { if (i) expect(p.x - lay[i - 1].x).toBeGreaterThanOrEqual(w - 1e-9) })
+    }
+    expect(stageLayout(right(1))[0].maxWidth).toBe(INSERT_MAX_WIDTH)
+    expect(stageLayout(['left', 'right'])[0].maxWidth).toBe(INSERT_MAX_WIDTH)
+  })
   it('the speaker comes to the front', () => {
     expect(stageLayout(right(6), 2).map(p => p.z)).toEqual([1, 2, 7, 4, 5, 6])
   })
@@ -223,14 +259,17 @@ describe('per-tab scenes', () => {
   const tabs = [inn, chapel]
 
   it('each tab has its own background and stage; switching tabs switches the scene', () => {
-    expect(sceneOfTab(focusedTab(tabs, 'a')?.player, world)).toEqual({ mode: 'story', locationId: 'inn', backgroundImageId: 'amber.png', title: 'Inn',
+    expect(sceneOfTab(focusedTab(tabs, 'a')?.player, world)).toEqual({ mode: 'story', locationId: 'inn', backgroundImageId: 'amber.png',
       stage: [{ key: insertKey('npc:host'), name: 'Maud Callow', imageId: 'maud-token.png' }] })
-    expect(sceneOfTab(focusedTab(tabs, 'b')?.player, world)).toEqual({ mode: 'story', locationId: 'chapel', backgroundImageId: 'blue.png', title: 'Chapel' })
+    expect(sceneOfTab(focusedTab(tabs, 'b')?.player, world)).toEqual({ mode: 'story', locationId: 'chapel', backgroundImageId: 'blue.png' })
   })
   it('the first tab drives the Player window until one has focus (or after the focused one closed)', () => {
     expect(focusedTab(tabs, null)?.id).toBe('a')
     expect(focusedTab(tabs, 'gone')?.id).toBe('a')
     expect(focusedTab([], 'a')).toBeUndefined()
+  })
+  it('a banner shows without its place\'s name', () => {
+    expect(JSON.stringify(sceneOfTab(focusedTab(tabs, 'b')?.player, world))).not.toContain('Chapel')
   })
   it('a tab with nothing shown shows players nothing', () => {
     expect(sceneOfTab(undefined, world)).toEqual({ mode: 'story' })
@@ -239,7 +278,10 @@ describe('per-tab scenes', () => {
   it('a map shows only what players may see, shared by every tab (pins are the places\' own)', () => {
     const scene = sceneOfTab({ show: 'inn', map: 'town' }, world)
     expect(scene.mapOf).toEqual({ locationId: 'town' })
-    expect(scene.title).toBe('Town')
+    // The map's place is never named to players (it may give away what is there, or be the DM's alone); its pins are.
+    expect(scene).not.toHaveProperty('title')
+    expect(scene.map).not.toHaveProperty('title')
+    expect(JSON.stringify(scene)).not.toContain('Town')
     // The inn is revealed; the hidden chapel shows because Vela is there.
     expect(scene.map?.pins.map(p => p.id)).toEqual(['inn', 'chapel'])
     expect(sceneOfTab({ map: 'town' }, { ...world, pcs: [] }).map?.pins.map(p => p.id)).toEqual(['inn'])
@@ -280,7 +322,7 @@ describe('the Player window follows its group', () => {
   it('showing a place\'s banner, it shows the new place\'s', () => {
     const t = move({ view: 'banner', stage: ['pc:vela'] }, 'inn', 'chapel')
     expect(t.player).toEqual({ view: 'banner', stage: ['pc:vela'] })
-    expect(sceneOfTab(t.player, w, t.placeId)).toMatchObject({ locationId: 'chapel', backgroundImageId: 'blue.png', title: 'Chapel' })
+    expect(sceneOfTab(t.player, w, t.placeId)).toMatchObject({ locationId: 'chapel', backgroundImageId: 'blue.png' })
   })
   it('showing a map, it shows the map holding the new place: its own, else the closest up, else its banner', () => {
     const shows = (to: string) => { const t = move({ view: 'map' }, 'inn', to); return playerShows(t.player, t.placeId, places) }
