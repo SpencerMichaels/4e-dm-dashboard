@@ -220,21 +220,6 @@ export function deriveTabs(groups: readonly { placeId: string; pcs: string[] }[]
 }
 
 /**
- * The place an event takes the DM to from a tab, when it happens elsewhere: the one place its `where` names, unless that
- * is the tab's place or a place inside it (the top level, `rootId`, holds every place). None without a `where` or with
- * several places in it (2026-12-01: picking the first of them was arbitrary; such an event opens in the tab it is
- * opened from). Opening such an event opens a tab with no PCs there (or focuses the tab already there).
- */
-export function eventElsewhere(event: Pick<StoryEvent, 'where'>, tabPlaceId: string, locations: readonly Place[], rootId?: string): string | undefined {
-  const where = whereOf(event, locations)
-  if (where.length !== 1) return undefined
-  const at = where[0]
-  if (at === tabPlaceId || tabPlaceId === rootId) return undefined
-  if (ancestorsOf(locations, at).some(l => l.id === tabPlaceId)) return undefined
-  return at
-}
-
-/**
  * The event to open when a tab's group arrives at a place (or a tab with no PCs opens on it): the one event happening
  * there (its `where` names the place: the Here band) that is not done, when there is exactly one; else none.
  */

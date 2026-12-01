@@ -1,6 +1,6 @@
 // What the dashboard does to the adventure, shared by its panels, its windows and the quick search (CommandPalette).
 
-import { arrivalEvent, eventElsewhere, type PlayTabRecord } from '@common/play'
+import { arrivalEvent, type PlayTabRecord } from '@common/play'
 import { ancestorsOf } from '@common/location-tree'
 import { movePcs } from '../adventure/location-places'
 import { useAdventureStore } from '../../stores/adventure-store'
@@ -24,26 +24,14 @@ export function openArrival(tabId: string, placeId: string) {
 }
 
 /**
- * Opens an event from a tab (Events, a link in Notes, Leads to and Comes after, the quick search). One set elsewhere
- * (its Where is one place, not the tab's place nor inside it, @common/play `eventElsewhere`; several places: here) and not pulled into the
- * tab opens on its place's tab: the tab already there, else a new tab with no PCs, focused; the tab it came from is left
- * as it was. Otherwise it opens in this tab's Notes. The id of the tab it opened in.
+ * Opens an event from a tab (Events, a link in Notes, Leads to and Comes after, the quick search): always in this tab's
+ * Notes, wherever it happens (2026-12-01: taking the DM to its place's tab was too surprising; the event's title bar has
+ * a button per Where place instead, `EventPlaces` in panels.tsx, which moves the group there).
  */
-export function openEvent(tabId: string, eventId: string): string {
+export function openEvent(tabId: string, eventId: string) {
   const p = usePlayStore.getState()
-  const { events, locations, adventure } = useAdventureStore.getState()
-  const tab = p.tabs.find(t => t.id === tabId)
-  const ev = events.find(e => e.id === eventId)
-  const at = tab && ev && !(tab.pulled ?? []).includes(eventId) ? eventElsewhere(ev, tab.placeId, locations, adventure?.rootLocationId) : undefined
-  let target = tabId
-  if (at) {
-    const opened = p.openPlaceTab(at)
-    target = opened.id
-    if (opened.created) openArrival(target, at)
-  }
-  p.setView(target, { event: eventId })
-  p.openNotes(target, { kind: 'event', id: eventId })
-  return target
+  p.setView(tabId, { event: eventId })
+  p.openNotes(tabId, { kind: 'event', id: eventId })
 }
 
 /**

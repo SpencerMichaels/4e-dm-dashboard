@@ -1,5 +1,6 @@
 // A story event's pane (the Story page's right pane with an event selected). Its header: number and name (edited in
-// place by double click), ⋯ (its menu: story-menus.tsx; a right click on the header too), Done, its Part at the right.
+// place by double click), ⋯ (its menu: story-menus.tsx; a right click on the header too), Done, its Part at the right
+// (on Home, then the host's `places`: a button per Where place, moving the group there).
 // Then its banner; its When line (edited in place; When… in its menu adds it); its notes (edited in place); one icon-led
 // line per fact it has (Where it happens: its places, set by the DM with a place picker in the pane, never inferred
 // from its notes; the NPCs its notes link; the events it comes after and leads to with their labels; its traps); its level mark beside its number (level-mark.tsx); its encounter as the Location page shows a place's (edit in the builder, Start combat); its quests (story awards, with + in their header);
@@ -52,8 +53,10 @@ export function Chips({ kind: k, ids, name }: { kind: string; ids: string[]; nam
   return <>{ids.map((id, i) => <span key={id}><EntityChip kind={kind} id={id} label={name(id)} editable={() => false} />{i < ids.length - 1 && ',\u00a0'}</span>)}</>
 }
 
-export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, onPopout }: {
+export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, onPopout, places }: {
   event: StoryEvent
+  /** At the right end of its title bar, after its level (Home: a button per Where place, moving the group there). */
+  places?: React.ReactNode
   /** Opens it in its own window (not in that window). */
   onPopout?: () => void
   /** Its menu, at a point (⋯, or a right click on its header). */
@@ -115,7 +118,7 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
         {!viewOnly && <LevelMark on="event" id={ev.id} mark={ev.levelMark} inEffect={story.levels.levelOf('event', ev.id).level} where="pane" className="story-event-mark" />}
         <InPlaceText className="sb-name story-event-name" value={ev.name} label="Name" placeholder="Unnamed event"
           title={viewOnly ? `${ev.name || 'Unnamed event'}${partText ? ` · ${partText}` : ''} (double click to rename)` : 'Double click to rename'}
-          style={{ flex: '0 1 auto', minWidth: 0 }} onCommit={name => { if (name) save({ name }) }} />
+          style={{ flex: places ? '0 1000 auto' : '0 1 auto', minWidth: 0 }} onCommit={name => { if (name) save({ name }) }} />
         <span className="sb-header-actions" style={{ marginLeft: 2 }}>
           {host}
           {onPopout && <PopoutButton onClick={onPopout} />}
@@ -129,11 +132,12 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
             title={ev.done ? 'Done (click to undo)' : 'Not done yet (click when it has happened)'} onClick={() => save({ done: ev.done ? undefined : true })}>
             <Icon name={ev.done ? 'circle-check' : 'circle'} /></button>
         </span>
-        <span className="story-event-part" style={{ marginLeft: 'auto', whiteSpace: 'nowrap', fontWeight: 'normal', fontSize: 'var(--font-size-xs)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+        <span className="story-event-part" style={{ marginLeft: 'auto', whiteSpace: 'nowrap', ...(places ? { flex: 'none' } : {}), fontWeight: 'normal', fontSize: 'var(--font-size-xs)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {!viewOnly && part && !isOneShot(story) && <span title={partTitle(part)}>{partLabel(part)} · </span>}
           {!viewOnly && !part && <span title="In no Part">No part · </span>}
           <LevelChip level={story.levels.levelOf('event', ev.id)} inPart={part?.part.id} short={viewOnly} about={viewOnly ? partText : undefined} />
         </span>
+        {places}
       </div>
       {/* No banner on Home: the Player window preview shows the art, and space is for the notes (2026-12-01). */}
       {art && !viewOnly && <div className="location-summary-art" style={{ backgroundImage: `url("${art}")` }} title="Its banner: the Player window's background in its fight" />}

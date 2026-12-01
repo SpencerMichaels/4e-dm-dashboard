@@ -7,13 +7,13 @@
 // Lists: click selects, double click (or Enter) opens, j/k move
 // while the list has focus; a row's controls sit in fixed columns.
 
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Encounter, Location, Npc, PlayerInsert, StoryEvent } from '@common/types'
 import { EVENT_BANDS, groupHistory, mapHolder, NEARBY_GROUPS, sameNote, tabCast, tabEvents, tabName, tabNearby, type CastRow, type NearbyKind, type PlayTabRecord } from '@common/play'
 import { insertKey, playerShows, sideOf, type StageSide } from '@common/play-player'
 import { hiddenAs } from '@common/known-as'
 import { keyNeighbours, placeKey, placeLabel } from '@common/location-map'
-import { eventLabel } from '@common/story-events'
+import { eventLabel, whereOf } from '@common/story-events'
 import { isActivePc } from '@common/rules/party'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { togglePinned, unpinNote, usePins, usePlayStore, useStage, useTabPlayer, useTabView, type NotesEntry, type PanelId } from '../../stores/play-store'
@@ -297,7 +297,7 @@ export function stepFocusedPlace(dir: -1 | 1) {
   if (to) stepPlace(tab, to.id)
 }
 
-/** Links in the dashboard only show things: an NPC, an event, a place or a PC in this tab's Notes (an event set elsewhere on its place's tab, play-actions `openEvent`); anything else opens its page. */
+/** Links in the dashboard only show things: an NPC, an event, a place or a PC in this tab's Notes (play-actions `openEvent`); anything else opens its page. */
 export function notesOpener(tabId: string) {
   return (kind: string, id: string) => {
     if (kind !== 'npc' && kind !== 'event' && kind !== 'location' && kind !== 'pc') return false
@@ -330,7 +330,7 @@ export function EventsPanel({ tab }: { tab: PlayTabRecord }) {
   const ids = facts.events.map(r => r.event.id)
   const bands = EVENT_BANDS.filter(b => facts.events.some(r => r.band === b.band))
   const select = (id: string) => usePlayStore.getState().setView(tab.id, { event: id })
-  // One set elsewhere opens on its place's tab (play-actions `openEvent`).
+  // In this tab's Notes, wherever it happens (play-actions `openEvent`).
   const open = (id: string) => { select(id); openEvent(tab.id, id) }
   const letGo = (id: string) => usePlayStore.getState().patchTab(tab.id, { pulled: (tab.pulled ?? []).filter(x => x !== id) })
   // The place an Around or Nearby event happens at: its name and key ("Sitting Room (A8)"), a place directly inside this one its name alone.
@@ -400,6 +400,63 @@ function EventEncounter({ eventId }: { eventId: string }) {
   )
 }
 
+/** Each place button keeps at least this width before the last ones go into "+N". */
+const EVENT_PLACE_MIN = 64
+
+/**
+ * At the right end of an event's title bar on Home: a button per place its Where names other than the tab's place,
+ * styled as Place's previous / next place ("Mill (H4)", faintly bordered, truncating): a click moves the tab's group
+ * there as those do (play-actions `stepPlace`: history, the Player window, the arrival rule; a tab with no PCs goes
+ * there itself). The DM moves the group; opening an event never does (2026-12-01). The event's name truncates first,
+ * then these; when they would get narrower than EVENT_PLACE_MIN, the last ones go into a "+N" menu.
+ */
+function EventPlaces({ tab, event }: { tab: PlayTabRecord; event: StoryEvent }) {
+  const locations = useAdventureStore(s => s.locations)
+  const places = whereOf(event, locations).filter(id => id !== tab.placeId).flatMap(id => locations.filter(l => l.id === id))
+  const box = useRef<HTMLSpanElement>(null)
+  const [width, setWidth] = useState(0)
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null)
+  // How many fit, for this header width and these places (all again when either changes, then one fewer while one is too narrow).
+  const sig = `${width}|${places.map(l => l.id).join()}`
+  const [fit, setFit] = useState({ sig, n: places.length })
+  const n = fit.sig === sig ? Math.min(fit.n, places.length) : places.length
+  useEffect(() => {
+    const header = box.current?.parentElement
+    if (!header) return
+    const win = header.ownerDocument.defaultView ?? window
+    const ro = new win.ResizeObserver(() => setWidth(Math.round(header.clientWidth)))
+    ro.observe(header)
+    return () => ro.disconnect()
+  }, [places.length > 0])
+  useLayoutEffect(() => {
+    const narrow = [...(box.current?.querySelectorAll<HTMLElement>('.play-event-place') ?? [])].some(b => {
+      const name = b.querySelector<HTMLElement>('.play-place-step-name')
+      return b.getBoundingClientRect().width < EVENT_PLACE_MIN && !!name && name.scrollWidth > name.clientWidth
+    })
+    if (n > 1 && narrow) setFit({ sig, n: n - 1 })
+    else if (fit.sig !== sig) setFit({ sig, n })
+  })
+  if (!places.length) return null
+  const go = (id: string) => stepPlace(tab, id)
+  const rest = places.slice(n)
+  return (
+    <span ref={box} className="play-place-steps play-event-places">
+      {places.slice(0, n).map(l => {
+        const label = placeLabel(l, locations)
+        return <button key={l.id} className="play-place-step play-event-place" data-id={l.id} aria-label={label} title={label} onClick={() => go(l.id)}>
+          <Icon name="map-pin" /><span className="play-place-step-name">{label}</span>
+        </button>
+      })}
+      {rest.length > 0 && <button className="play-place-step play-event-places-more" aria-haspopup="menu" aria-expanded={!!menu} aria-label={`${rest.length} more places`}
+        title={rest.map(l => placeLabel(l, locations)).join(', ')}
+        onMouseDown={e => e.stopPropagation()}
+        onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setMenu(m => m ? null : { x: r.left, y: r.bottom + 4 }) }}>+{rest.length}</button>}
+      {menu && <Menu x={menu.x} y={menu.y} label="Places" onClose={() => setMenu(null)}
+        items={rest.map((l): MenuItem => ({ label: placeLabel(l, locations), icon: 'map-pin', className: 'play-event-place-item', onSelect: () => go(l.id) }))} />}
+    </span>
+  )
+}
+
 // ── Notes ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /** Each kind of note's icon (the Pinned menu). */
@@ -451,7 +508,7 @@ function useNoteView(tab: PlayTabRecord | undefined, entry: NotesEntry | undefin
     : entry.kind === 'pc' ? <PcBlock key={entry.id} id={entry.id} tabId={tab?.id} />
     : entry.kind === 'place' ? <PlaceReference key={entry.id} id={entry.id} onOpen={id => openPlace(id)} actions={moveHere} />
     : !event ? <div className="play-empty">This event no longer exists</div>
-    : <EventPane key={event.id} event={event} onGo={id => open('event', id)} onMenu={() => {}} />
+    : <EventPane key={event.id} event={event} onGo={id => open('event', id)} onMenu={() => {}} places={tab && <EventPlaces tab={tab} event={event} />} />
   const body = <EntityOpenContext.Provider value={open}>{tab ? <TabCombat tab={tab}>{note}</TabCombat> : note}</EntityOpenContext.Provider>
   return { body, back, hosted }
 }

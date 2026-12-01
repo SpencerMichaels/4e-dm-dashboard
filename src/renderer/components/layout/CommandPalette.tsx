@@ -13,7 +13,6 @@ import { Glyph, Icon } from '../shared/Icon'
 import { usePlayStore } from '../../stores/play-store'
 import { useTabFacts } from '../play/panels'
 import { moveGroup, openEvent, openPlace } from '../play/play-actions'
-import { eventElsewhere } from '@common/play'
 import { ancestorsOf } from '@common/location-tree'
 import styles from './CommandPalette.module.css'
 
@@ -31,8 +30,8 @@ interface Command {
  * The command palette, and on Home the dashboard's quick search (the same box, / or Ctrl+P): its play results first,
  * for the focused tab (components/play/): places (Enter shows this tab's place or one inside it in Notes for
  * reference, opens any other on its tab, the one there or a new one with no PCs; the map pin, or Ctrl+Enter,
- * moves the group there), events (Enter pulls one into the tab and opens it; one already there just opens; one set
- * elsewhere opens on its place's tab, play-actions `openEvent`), NPCs
+ * moves the group there), events (Enter pulls one into the tab and opens it in its Notes; one already there just
+ * opens, play-actions `openEvent`), NPCs
  * (Enter adds one to the cast); then everything else, acting as everywhere.
  */
 
@@ -60,7 +59,7 @@ export function CommandPalette() {
     const store = usePlayStore.getState
     const here = new Set(listed?.events.map(r => r.event.id))
     const group = tab.pcs.map(id => playerCharacters.find(p => p.id === id)?.name || '?').join(', ')
-    // A place or an event elsewhere opens on its place's tab: the one there ("Its tab"), else a new one with no PCs.
+    // A place elsewhere opens on its tab: the one there ("Its tab"), else a new one with no PCs. An event opens in this tab's Notes.
     const rootId = adventure?.rootLocationId
     const tabHint = (placeId: string) => tabs.some(t => t.placeId === placeId) ? 'Its tab' : 'New tab'
     const inside = (placeId: string) => tab.placeId === rootId || ancestorsOf(locations, placeId).some(l => l.id === tab.placeId)
@@ -71,11 +70,10 @@ export function CommandPalette() {
         ...(tab.pcs.length && { alt: { icon: 'map-pin', title: `Move ${group} here (Ctrl+Enter)`, action: () => moveGroup(tab, l.id) } }),
       })),
       ...events.map((ev): Command => {
-        const at = (tab.pulled ?? []).includes(ev.id) ? undefined : eventElsewhere(ev, tab.placeId, locations, rootId)
         return {
-          id: `play-event-${ev.id}`, icon: 'scroll-text', label: eventLabel(ev), hint: at ? tabHint(at) : here.has(ev.id) ? 'Open' : 'Pull in',
+          id: `play-event-${ev.id}`, icon: 'scroll-text', label: eventLabel(ev), hint: here.has(ev.id) ? 'Open' : 'Pull in',
           action: () => {
-            if (!at && !here.has(ev.id)) store().patchTab(tab.id, { pulled: [...(tab.pulled ?? []), ev.id] })
+            if (!here.has(ev.id)) store().patchTab(tab.id, { pulled: [...(tab.pulled ?? []), ev.id] })
             openEvent(tab.id, ev.id)
           },
         }

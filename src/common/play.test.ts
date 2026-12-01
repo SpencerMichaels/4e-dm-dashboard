@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deriveTabs, arrivalEvent, eventElsewhere, withPlaceTab, withoutTab, livePins, noteExists, togglePin, unpin, withRecent, RECENT_NOTES, type PlayNote, groupHistory, groupsOf, mapHolder, sameTabs, tabCast, tabEvents, tabName, tabNearby, withVisit, withoutArrivedPlace, HISTORY_LENGTH, type PlayTabRecord } from './play'
+import { deriveTabs, arrivalEvent, withPlaceTab, withoutTab, livePins, noteExists, togglePin, unpin, withRecent, RECENT_NOTES, type PlayNote, groupHistory, groupsOf, mapHolder, sameTabs, tabCast, tabEvents, tabName, tabNearby, withVisit, withoutArrivedPlace, HISTORY_LENGTH, type PlayTabRecord } from './play'
 
 const at = '2026-11-30T00:00:00.000Z'
 const loc = (id: string, parentId?: string, extra: Record<string, unknown> = {}) => ({ id, name: id[0].toUpperCase() + id.slice(1), parentId, description: '', tags: [], createdAt: at, updatedAt: at, ...extra })
@@ -136,21 +136,8 @@ describe('tabs with no PCs', () => {
   })
 })
 
-describe('events elsewhere and arriving', () => {
+describe('arriving', () => {
   const ev = (id: string, where?: string[], done?: boolean) => ({ id, where, done })
-
-  it('an event set at one place elsewhere takes the DM there; here, inside, nowhere or several places: none', () => {
-    expect(eventElsewhere(ev('x', ['docks']), 'inn', locations, 'town')).toBe('docks')
-    // Several Where places, wherever they are: it opens in this tab.
-    expect(eventElsewhere(ev('x', ['docks', 'inn']), 'inn', locations, 'town')).toBeUndefined()
-    expect(eventElsewhere(ev('x', ['docks', 'chapel']), 'inn', locations, 'town')).toBeUndefined()
-    expect(eventElsewhere(ev('x', ['inn']), 'inn', locations, 'town')).toBeUndefined()
-    expect(eventElsewhere(ev('x', ['hall']), 'inn', locations, 'town')).toBeUndefined()
-    expect(eventElsewhere(ev('x', ['inn']), 'hall', locations, 'town')).toBe('inn')
-    expect(eventElsewhere(ev('x'), 'inn', locations, 'town')).toBeUndefined()
-    // The top level holds every place.
-    expect(eventElsewhere(ev('x', ['docks']), 'town', locations, 'town')).toBeUndefined()
-  })
 
   it('arriving opens the one event there not done; with two, none', () => {
     const events = [ev('a', ['docks']), ev('b', ['docks'], true), ev('c', ['hall']), ev('d', ['inn'])]
