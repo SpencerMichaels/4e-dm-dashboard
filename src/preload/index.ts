@@ -8,6 +8,7 @@ import type {
   CompendiumAnnotation,
   EncounterCreature,
   EntityType,
+  PlayerCombatState,
   SceneState,
 } from '@common/types'
 import type { EncounterContents } from '@common/encounter-name'
@@ -192,8 +193,8 @@ const api = {
   // Player window
   playerWindow: {
     show: () => ipcRenderer.invoke(CMD.PLAYER_WINDOW_SHOW),
-    /** What it shows now, small (a PNG data URL), or null when it is closed. */
-    thumbnail: () => ipcRenderer.invoke(CMD.PLAYER_WINDOW_THUMBNAIL) as Promise<string | null>,
+    /** What it shows now, as sent to it (player-safe), and its size (null while closed): the dashboard's miniature. */
+    view: () => ipcRenderer.invoke(CMD.PLAYER_WINDOW_VIEW) as Promise<{ scene: SceneState; combat: PlayerCombatState | null; size: { width: number; height: number } | null }>,
   },
 
   // The DM window (a link in a popped-out pane opens its page there)
@@ -227,6 +228,17 @@ const api = {
       const handler = (_event: Electron.IpcRendererEvent, state: SceneState | null) => callback(state)
       ipcRenderer.on(SYNC.SCENE_STATE, handler)
       return () => ipcRenderer.removeListener(SYNC.SCENE_STATE, handler)
+    },
+    /** The fight as players see it (the miniature of the Player window). */
+    playerCombatState: (callback: (state: PlayerCombatState | null) => void) => {
+      const handler = (_event: Electron.IpcRendererEvent, state: PlayerCombatState | null) => callback(state)
+      ipcRenderer.on(SYNC.PLAYER_STATE, handler)
+      return () => ipcRenderer.removeListener(SYNC.PLAYER_STATE, handler)
+    },
+    playerWindowSize: (callback: (size: { width: number; height: number } | null) => void) => {
+      const handler = (_event: Electron.IpcRendererEvent, size: { width: number; height: number } | null) => callback(size)
+      ipcRenderer.on(SYNC.PLAYER_WINDOW_SIZE, handler)
+      return () => ipcRenderer.removeListener(SYNC.PLAYER_WINDOW_SIZE, handler)
     },
     appSettings: (callback: (settings: AppSettings) => void) => {
       const handler = (_event: Electron.IpcRendererEvent, settings: AppSettings) => callback(settings)

@@ -114,8 +114,9 @@ export const CMD = {
   PLAY_FOCUS: 'play:focus',
   PLAY_PLAYER: 'play:player',
   PLAYER_WINDOW_SHOW: 'player-window:show',
-  /** A small image of what the Player window shows now (the dashboard's Player window panel), or null when it is closed. */
-  PLAYER_WINDOW_THUMBNAIL: 'player-window:thumbnail',
+  /** What the Player window shows now, as it is sent to it (the scene, the fight's player-safe state), and its size (null
+   * while closed): the dashboard's miniature of it. */
+  PLAYER_WINDOW_VIEW: 'player-window:view',
   /** Raises the DM window (a link in a popped-out pane opens its page there). */
   DM_WINDOW_FOCUS: 'dm-window:focus',
 } as const
@@ -128,7 +129,10 @@ export const SYNC = {
   /** One Library record type's entries changed: { entityType, key, data }. */
   LIBRARY_UPDATE: 'sync:library-update',
   COMBAT_STATE: 'sync:combat-state',
+  /** The fight as players see it (`toPlayerCombatState`): the Player window's, and the DM window's for its miniature. */
   PLAYER_STATE: 'sync:player-state',
+  /** The Player window's size in CSS pixels, null once closed (the DM window's miniature of it). */
+  PLAYER_WINDOW_SIZE: 'sync:player-window-size',
   SCENE_STATE: 'sync:scene-state',
   ANNOTATIONS: 'sync:annotations',
   APP_SETTINGS: 'sync:app-settings',

@@ -139,11 +139,8 @@
 .play-hosted .play-notes-body > .stat-block-4e + .stat-block-4e,
 .play-hosted .play-notes-body > .stat-block-4e + .location-picker { border-top: 1px solid var(--sb-separator); }
 
-/* The Player window's thumbnail. */
+/* The Player window's miniature (PlayerMiniature.tsx, player-miniature.css), letterboxed on black. */
 .play-thumb { aspect-ratio: 16 / 9; background: #000; display: grid; place-items: center; overflow: hidden; }
-.play-thumb-frame { position: relative; max-width: 100%; max-height: 100%; display: grid; place-items: center; }
-.play-thumb-frame > img { width: 100%; height: 100%; object-fit: contain; display: block; }
-.play-thumb-none { color: #bbb; font-size: var(--font-size-xs); }
 
 /* In a window of its own. */
 .popped-pane.play-window { height: 100vh; }

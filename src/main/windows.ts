@@ -1,6 +1,7 @@
 import { BrowserWindow, shell, screen } from 'electron'
 import { join } from 'path'
 import { isDarkTheme } from './data/app-settings-store'
+import { SYNC } from '@common/ipc-channels'
 const isDev = process.env.NODE_ENV !== 'production'
 
 // Shown before the page paints; matches --background in vendor/4e-kit/styles/tokens.css
@@ -113,8 +114,14 @@ export function createPlayerWindow(): BrowserWindow {
     playerWindow.loadFile(join(__dirname, '../renderer/player/index.html'))
   }
 
+  // The dashboard's miniature of it (play/PlayerMiniature.tsx) takes its size.
+  const sendSize = () => broadcastToDm(SYNC.PLAYER_WINDOW_SIZE, playerWindowSize())
+  playerWindow.on('resize', sendSize)
+  playerWindow.webContents.on('did-finish-load', sendSize)
+  sendSize()
   playerWindow.on('closed', () => {
     playerWindow = null
+    sendSize()
   })
 
   return playerWindow
@@ -131,4 +138,12 @@ export function broadcastToPlayer(channel: string, ...args: unknown[]): void {
 export function broadcastToAll(channel: string, ...args: unknown[]): void {
   broadcastToDm(channel, ...args)
   broadcastToPlayer(channel, ...args)
+}
+
+/** The Player window's size in CSS pixels (its content), or null while it is closed. */
+export function playerWindowSize(): { width: number; height: number } | null {
+  if (!playerWindow || playerWindow.isDestroyed()) return null
+  const [width, height] = playerWindow.getContentSize()
+  const zoom = playerWindow.webContents.getZoomFactor() || 1
+  return width > 0 && height > 0 ? { width: Math.round(width / zoom), height: Math.round(height / zoom) } : null
 }

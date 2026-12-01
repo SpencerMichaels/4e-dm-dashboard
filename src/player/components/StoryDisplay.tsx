@@ -15,14 +15,14 @@ export function StoryDisplay({ scene }: Props) {
   const bgUrl = useImage(scene.backgroundImageId)
   const stage = scene.stage ?? []
   if (scene.map) return (
-    <div className="player-map-scene" data-map={scene.mapOf?.locationId} style={{ position: 'relative', height: '100vh', overflow: 'hidden' }}>
+    <div className="player-map-scene" data-map={scene.mapOf?.locationId} style={{ position: 'relative', height: '100cqh', overflow: 'hidden' }}>
       <PlayerMap map={scene.map} />
       <Stage inserts={stage} />
     </div>
   )
 
   return (
-    <div className="player-banner-scene" style={{ height: '100vh', background: 'var(--background)', position: 'relative', overflow: 'hidden' }}>
+    <div className="player-banner-scene" style={{ height: '100cqh', background: 'var(--background)', position: 'relative', overflow: 'hidden' }}>
       {bgUrl && (
         <div className="player-background" style={{
           position: 'absolute', inset: 0,

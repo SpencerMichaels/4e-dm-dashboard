@@ -7,7 +7,7 @@ import { getLibraryRecord } from '../data/library-store'
 import { getKitEntry } from '../compendium/kit'
 import * as engine from '../combat/combat-engine'
 import { getActiveAdventureId, getEntity, listEntities, saveEntity } from '../data/adventure-store'
-import { broadcastToAll, broadcastToDm, broadcastToPlayer, getPlayerWindow, createPlayerWindow } from '../windows'
+import { broadcastToAll, broadcastToDm, getPlayerWindow, createPlayerWindow, playerWindowSize } from '../windows'
 import { enterCombatScene, getCurrentScene, leaveCombatScene, refreshScene } from './system-handlers'
 import { fightBackground } from '@common/location-map'
 import { broadcastEntityUpdate } from './adventure-handlers'
@@ -34,16 +34,16 @@ function broadcastCombatState(): void {
   const state = engine.getCombatState()
   if (!state) {
     broadcastToDm(SYNC.COMBAT_STATE, null)
-    broadcastToPlayer(SYNC.PLAYER_STATE, null)
+    broadcastToAll(SYNC.PLAYER_STATE, null)
     return
   }
 
   // The full state (real names, hit points, stat blocks) is the DM window's alone.
   broadcastToDm(SYNC.COMBAT_STATE, state)
 
-  // Player gets stripped version
+  // Player gets stripped version (and the DM window, for its miniature of the Player window: what players see)
   const playerState = engine.toPlayerCombatState(state)
-  broadcastToPlayer(SYNC.PLAYER_STATE, playerState)
+  broadcastToAll(SYNC.PLAYER_STATE, playerState)
 }
 
 /** An NPC was saved: its known-as name and reveal reach its combatants and the portrait players see, at once. */
@@ -136,6 +136,12 @@ export function registerCombatHandlers(): void {
     engine.refreshEndOfTurnPreview()
     broadcastCombatState()
     return state
+  })
+
+  // The dashboard's miniature of the Player window: what it shows now, as sent to it, and its size (none: closed).
+  ipcMain.handle(CMD.PLAYER_WINDOW_VIEW, async () => {
+    const state = engine.getCombatState()
+    return { scene: getCurrentScene(), combat: state ? engine.toPlayerCombatState(state) : null, size: playerWindowSize() }
   })
 
   // Player window signals it's ready — re-broadcast all state

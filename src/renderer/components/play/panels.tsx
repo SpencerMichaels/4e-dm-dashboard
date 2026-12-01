@@ -8,9 +8,9 @@
 // while the list has focus; a row's controls sit in fixed columns.
 
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
-import type { Encounter, Location, Npc, StoryEvent } from '@common/types'
+import type { Encounter, Location, Npc, PlayerInsert, StoryEvent } from '@common/types'
 import { EVENT_BANDS, groupHistory, mapHolder, NEARBY_GROUPS, sameNote, tabCast, tabEvents, tabName, tabNearby, type CastRow, type NearbyKind, type PlayTabRecord } from '@common/play'
-import { INSERT_HEIGHT, INSERT_WIDTH, playerShows, sideOf, stageLayout, type StageSide } from '@common/play-player'
+import { insertKey, playerShows, sideOf, type StageSide } from '@common/play-player'
 import { hiddenAs } from '@common/known-as'
 import { placeKey, placeLabel } from '@common/location-map'
 import { eventLabel } from '@common/story-events'
@@ -49,6 +49,9 @@ import { encounterRowName } from '@common/npcs'
 import { CombatPcsDialog } from './combat-pcs'
 import { Modal } from '../shared/Modal'
 import { PlacePicker } from '../adventure/place-picker'
+import { PlayerMiniature, usePlayerView } from './PlayerMiniature'
+import { useStageLayout } from '@player/components/Stage'
+import type { PlayerViewport } from '@player/components/viewport'
 
 /** Inside a pop-out window: the panel is there, so it has no pop-out icon of its own. */
 export const InWindowContext = createContext(false)
@@ -899,50 +902,34 @@ function PcBlock({ id, tabId }: { id: string; tabId?: string }) {
 
 /**
  * What players see for the focused tab (@common/play-player: each tab keeps its own, and the Player window shows the
- * focused one's), as a live thumbnail of the Player window: taken every second or so while the panel shows, and soon
- * after what it shows changes. Over it the stage's inserts, where they stand (`stageLayout`), each with its slot number:
- * drag one to reorder. Clear stage (x) is an icon in the title bar. At the right, what the tab shows (a place,
- * a map), in words.
+ * focused one's), as a live miniature of the Player window (PlayerMiniature: its own components, fed the same
+ * player-safe state, at its size and scaled down; while it is closed, what it would show). Over it the stage's inserts,
+ * where they stand (`useStageLayout`, as on the Player window), each with its slot number: drag one to reorder. Clear
+ * stage (x) is an icon in the title bar. At the right, what the tab shows (a place, a map), in words.
  */
 export function PlayerPanel({ tab }: { tab: PlayTabRecord }) {
-  const [shot, setShot] = useState<string | null | undefined>(undefined)
-  const [aspect, setAspect] = useState(16 / 9)
+  const view = usePlayerView()
   const player = useTabPlayer(tab.id)
   const locations = useAdventureStore(s => s.locations)
-  useEffect(() => {
-    let live = true
-    const take = () => void window.api.playerWindow.thumbnail().then(s => { if (live) setShot(s) }).catch(() => {})
-    take()
-    const t = window.setInterval(take, 1200)
-    // A new scene: a fresh picture as soon as it has drawn (a frame or few: the caption has already changed, and an
-    // old picture under it read as the Player window still showing the last tab's banner), again once an image has
-    // loaded and an insert has slid in.
-    const off = window.api.on.sceneState(() => { for (const ms of [60, 250, 700]) window.setTimeout(take, ms) })
-    return () => { live = false; window.clearInterval(t); off() }
-  }, [])
   const place = (id: string | undefined) => { const l = id ? locations.find(x => x.id === id) : undefined; return l ? placeLabel(l, locations) : undefined }
   const shows = playerShows(player, tab.placeId, locations)
   const map = place(shows.map)
   const shown = place(shows.banner)
   const what = map ? `Map: ${map}` : shown ?? 'Nothing shown'
   const until = shows.following ? ', following the group as it moves' : ', until the group moves (then it follows the group again)'
-  const whatTitle = map ? `This tab shows players the map of ${map}${until}` : shown ? `This tab shows players ${shown}${until}`
-    : 'This tab shows players nothing yet: Show on Player window on a place sends it here'
+  const closed = view && !view.size ? 'Closed: what it would show. ' : ''
+  const whatTitle = closed + (map ? `This tab shows players the map of ${map}${until}` : shown ? `This tab shows players ${shown}${until}`
+    : 'This tab shows players nothing yet: Show on Player window on a place sends it here')
   const stage = player?.stage ?? []
-  // The picture's own shape (the Player window's), so the inserts' boxes sit on the portraits.
-  const wide = aspect >= 16 / 9
   return (
-    <Panel id="player" right={<span className="play-player-what" title={whatTitle}>{what}</span>}
+    <Panel id="player" right={<span className="play-player-what" data-closed={closed ? '' : undefined} title={whatTitle}>{what}</span>}
       actions={<><button className="sb-icon-btn play-player-show" aria-label="Show the Player window" title="Show the Player window (it opens if closed)"
         onClick={() => void window.api.playerWindow.show()}><Icon name="monitor" /></button>
       <button className="sb-icon-btn play-clear-stage" disabled={!stage.length} aria-label="Clear stage" title="Clear stage (x)"
         onClick={() => void window.api.play.player({ kind: 'clear-stage' }, tab.id)}><Icon name="user-x" /></button></>}>
-      <div className="play-thumb" title="What players see now. Shift+click someone in Cast to put them on stage. A portrait: click speaks, Shift+click takes off, double click opens, drag reorders (1-9 speak, Shift+1-9 off)">
-        <div className="play-thumb-frame" style={{ aspectRatio: String(aspect), ...(wide ? { width: '100%' } : { height: '100%' }) }}>
-          {shot ? <img src={shot} alt="The Player window" onLoad={e => { const i = e.currentTarget; if (i.naturalWidth && i.naturalHeight) setAspect(i.naturalWidth / i.naturalHeight) }} />
-            : <span className="play-thumb-none">{shot === null ? 'Closed' : ''}</span>}
-          <StagePreview tabId={tab.id} stage={stage} sides={player?.sides} speaking={player?.speaking} />
-        </div>
+      <div className="play-thumb" title={`${closed}What players see now. Shift+click someone in Cast to put them on stage. A portrait: click speaks, Shift+click takes off, double click opens, drag reorders (1-9 speak, Shift+1-9 off)`}>
+        <PlayerMiniature view={view} overlay={size => <StagePreview tabId={tab.id} stage={stage} sides={player?.sides} speaking={player?.speaking}
+          size={size} inserts={view?.scene.stage} />} />
       </div>
     </Panel>
   )
@@ -971,7 +958,9 @@ const DOUBLE_CLICK_MS = 300
  * makes one speak (again: nobody), Shift+click takes it off, double click opens it in Notes; a drag is never a click.
  * A right click opens its menu: Speaking, Stage left / right, Name hidden (an NPC with a known-as name), Open, Off stage.
  */
-function StagePreview({ tabId, stage, sides: sideMap, speaking }: { tabId: string; stage: string[]; sides?: Record<string, StageSide>; speaking?: string }) {
+function StagePreview({ tabId, stage, sides: sideMap, speaking, size, inserts }: { tabId: string; stage: string[]; sides?: Record<string, StageSide>; speaking?: string
+  /** The Player window's size, and what its stage shows (its art), so each box stands where the miniature draws its insert. */
+  size: PlayerViewport; inserts?: readonly PlayerInsert[] }) {
   const box = useRef<HTMLDivElement>(null)
   const nameOf = useStageNames()
   const [drag, setDrag] = useState<{ who: string; x0: number; at: number; moved: boolean } | null>(null)
@@ -996,7 +985,8 @@ function StagePreview({ tabId, stage, sides: sideMap, speaking }: { tabId: strin
     if (!e.shiftKey) openPerson(tabId, who)
   }
   const sides = stage.map(w => sideOf({ sides: sideMap }, w))
-  const lay = stageLayout(sides, speaking ? stage.indexOf(speaking) : undefined)
+  const shownArt = new Map((inserts ?? []).map(i => [i.key, i.imageId]))
+  const lay = useStageLayout(stage.map((who, i) => ({ imageId: shownArt.get(insertKey(who)), side: sides[i], speaking: who === speaking })), size)
   // Where a dragged insert would go: its index among the others, by where their centres are; dropped across the middle
   // from where it stands, onto the side of the half it lands in.
   const others = (who: string) => lay.filter((_, j) => stage[j] !== who).map(p => p.x)
@@ -1030,14 +1020,15 @@ function StagePreview({ tabId, stage, sides: sideMap, speaking }: { tabId: strin
   if (drag?.moved) {
     const xs = others(drag.who)
     const to = slotAt(drag.at, drag.who)
-    line = !xs.length ? undefined : to === 0 ? xs[0] - INSERT_WIDTH / 2 : to >= xs.length ? xs[xs.length - 1] + INSERT_WIDTH / 2 : (xs[to - 1] + xs[to]) / 2
+    const ws = lay.filter((_, j) => stage[j] !== drag.who).map(p => p.width)
+    line = !xs.length ? undefined : to === 0 ? xs[0] - ws[0] / 2 : to >= xs.length ? xs[xs.length - 1] + ws[xs.length - 1] / 2 : (xs[to - 1] + xs[to]) / 2
   }
   return (
     <div ref={box} className="play-stage-preview">
       {stage.map((who, i) => (
         <div key={who} className={`play-insert${who === speaking ? ' speaking' : ''}${drag?.who === who && drag.moved ? ' dragging' : ''}`} data-who={who} data-slot={i + 1} data-side={sides[i]}
           title={`${i + 1}. ${nameOf(who)}${who === speaking ? ' (speaking)' : ''}, stage ${sides[i]}\nClick: speaks (${i + 1}) · Shift+click: off (Shift+${i + 1}) · Double click: open · Right click: menu (reveal the name) · Drag: reorder, across the middle: other side`}
-          style={{ left: `${(lay[i].x - INSERT_WIDTH / 2) * 100}%`, width: `${INSERT_WIDTH * 100}%`, height: `${INSERT_HEIGHT * 100}%`, zIndex: lay[i].z }}
+          style={{ left: `${(lay[i].x - lay[i].width / 2) * 100}%`, width: `${lay[i].width * 100}%`, height: `${lay[i].height * 100}%`, bottom: `${lay[i].strip * 100}%`, zIndex: lay[i].z }}
           onPointerDown={e => { if (e.button !== 0) return; e.preventDefault(); dragged.current = false; const r = box.current!.getBoundingClientRect(); setDrag({ who, x0: e.clientX, at: (e.clientX - r.left) / r.width, moved: false }) }}
           onClick={e => click(e, who)} onDoubleClick={e => open(e, who)}
           onContextMenu={e => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, who }) }}>

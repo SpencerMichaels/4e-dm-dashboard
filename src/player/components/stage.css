@@ -24,7 +24,7 @@
    padding centres the name optically; descenders hang into the bottom padding, which leaves them room. It carries its
    own light and dark, so it reads over any scene. Its height is PLATE_EM of its text plus PLATE_BORDER (play-player). */
 .stage-plates { position: absolute; inset: 0; z-index: 1000; }
-.stage-nameplate { position: absolute; transform: translate(-50%, 50%); margin: 0; width: max-content; max-width: min(40vw, calc(var(--room, 100vw) - 10px)); box-sizing: border-box;
+.stage-nameplate { position: absolute; transform: translate(-50%, 50%); margin: 0; width: max-content; max-width: min(40cqw, calc(var(--room, 100cqw) - 10px)); box-sizing: border-box;
   font-family: var(--font-display); white-space: nowrap;
   padding: 0.5em 1.05em 0.52em; color: #f4e7c5; letter-spacing: 0.05em; font-weight: 600;
   background: linear-gradient(rgb(34 26 17 / 94%), rgb(20 15 9 / 95%));

@@ -1,0 +1,4 @@
+/* The Player window panel's miniature (PlayerMiniature.tsx): the Player window's view at its real size, scaled down to
+   the frame (its shape, in the box the panel gives it). */
+.play-mini-frame { position: relative; max-width: 100%; max-height: 100%; overflow: hidden; }
+.play-mini { position: absolute; left: 0; top: 0; transform-origin: 0 0; pointer-events: none; }

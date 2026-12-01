@@ -390,6 +390,34 @@ app.whenReady().then(async () => {
       for (let i = 0; i < 50; i++) { const w = BrowserWindow.getAllWindows().find(x => x !== win && x.webContents.getURL().includes('player') && !x.webContents.isLoading()); if (w) return w; await sleep(100) }
       fail('No Player window')
     }
+    // The Player window panel is a live miniature of it: its own components on the same player-safe state, at its size,
+    // scaled down. What each shows, as structure and text (never pixels): the background, the scene, the stage's
+    // inserts and plates, the map's pins and revealed areas, the fight's names.
+    const viewOf = root => {
+      if (!root) return null
+      const bg = [...root.querySelectorAll('*')].map(e => getComputedStyle(e).backgroundImage).find(b => b.startsWith('url(')) ?? ''
+      const scene = root.querySelector('.player-map-scene') ? 'map:' + root.querySelector('.player-map-scene').dataset.map : root.querySelector('.player-banner-scene') ? 'banner' : 'fight'
+      return JSON.stringify({ bg: bg.length + ':' + bg.slice(0, 200), scene,
+        inserts: [...root.querySelectorAll('.stage-insert:not(.leaving)')].map(i => [i.querySelector('.stage-plate').textContent, i.dataset.side, i.dataset.facing, !!i.dataset.flipped, i.classList.contains('speaking')].join()),
+        plates: [...root.querySelectorAll('.stage-nameplate:not(.leaving)')].map(p => p.textContent + '@' + p.dataset.row),
+        pins: [...root.querySelectorAll('.map-pin')].map(p => p.dataset.id + ':' + p.textContent),
+        areas: root.querySelectorAll('.player-map-area').length,
+        fight: scene === 'fight' ? root.textContent.slice(0, 400) : '' })
+    }
+    const playerView = async () => (await playerWindow()).webContents.executeJavaScript(`(${viewOf})(document.querySelector('.player-viewport'))`).catch(() => null)
+    const miniView = () => wc.executeJavaScript(`(${viewOf})(document.querySelector('.play-player .play-mini'))`)
+    const miniMatches = async what => {
+      let a, b
+      for (let i = 0; i < 60; i++) { [a, b] = [await playerView(), await miniView()]; if (a && a === b) return a; await sleep(100) }
+      await screenshot('out/dashboard-smoke-failure.png')
+      fail('The Player window panel\'s miniature does not show what the Player window does (' + what + '):\n  window: ' + a + '\n  miniature: ' + b)
+    }
+    // Where the dashboard shows (Home): its Player window panel too.
+    const miniMatchesHere = async what => { if (await js(() => !!document.querySelector('.play-player .play-mini'))) await miniMatches(what) }
+    // No pictures of the window are taken: the miniature draws it.
+    let captures = 0
+    const watchCaptures = w => { if (w.__counted) return; w.__counted = true; const take = w.webContents.capturePage.bind(w.webContents); w.webContents.capturePage = (...a) => { captures++; return take(...a) } }
+    if (await js(() => typeof window.api.playerWindow.thumbnail !== 'undefined')) fail('The Player window still has a thumbnail call')
     const imageUrl = id => js(i => window.api.image.get(i), id)
     const [innUrl, chapelUrlBg] = [await imageUrl(innArt), await imageUrl(chapelArt)]
     // Its banner, never its name (a place's name may give away what is there, or be the DM's alone).
@@ -397,7 +425,7 @@ app.whenReady().then(async () => {
       const pw = await playerWindow()
       for (let i = 0; i < 60; i++) {
         const seen = await pw.webContents.executeJavaScript(`[[...document.querySelectorAll('*')].map(e => getComputedStyle(e).backgroundImage).find(b => b.startsWith('url(')) ?? '', !document.querySelector('h1') && !document.documentElement.outerHTML.includes(${JSON.stringify(name)})]`).catch(() => ['', false])
-        if (seen[0].includes(url.slice(30, 90)) && seen[1]) return
+        if (seen[0].includes(url.slice(30, 90)) && seen[1]) { watchCaptures(pw); await miniMatchesHere(what); return }
         await sleep(100)
       }
       fail('The Player window does not show ' + what + ': ' + (await pw.webContents.executeJavaScript('document.body.innerText')).slice(0, 200))
@@ -442,6 +470,12 @@ app.whenReady().then(async () => {
     }
     const joined = await player.webContents.executeJavaScript(`document.body.innerText`)
     if (!joined.includes('Vela') || joined.includes('Brannoc') || joined.includes('Ilsa')) fail('Not only the chapel\'s group joined the fight: ' + joined.slice(0, 400))
+    // Home during the fight: the Player window panel's miniature shows the fight as players see it, with no stage slots.
+    await nav('Home')
+    await until(() => !!document.querySelector('.play-player .play-mini'), 'the Player window panel during the fight')
+    if (!JSON.parse(await miniMatches('the fight')).fight.includes('Vela')) fail('The miniature does not show the fight')
+    if (await js(() => !!document.querySelector('.play-player .play-stage-preview'))) fail('Stage slots over the fight in the miniature')
+    await screenshot('out/dashboard-miniature-combat.png')
     await js(() => window.api.combat.end())
     // The focused tab's state comes back (its title over its banner, not the fight's display).
     await playerShows(chapelUrlBg, 'Old Chapel', 'the chapel\'s tab again after the fight')
@@ -490,6 +524,7 @@ app.whenReady().then(async () => {
     ]), art)
     const pw = await playerWindow()
     pw.setContentSize(1600, 900)
+    await until(() => { const m = document.querySelector('.play-player .play-mini'); return m?.style.width === '1600px' && m.style.height === '900px' }, 'the miniature at the Player window\'s new size')
     const stageOf = () => js(async () => JSON.stringify((await window.api.adventure.list())[0].play.tabs[0].player?.stage ?? []))
     const onStage = () => pw.webContents.executeJavaScript(`JSON.stringify([...document.querySelectorAll('.stage-insert:not(.leaving)')].map(i => [i.querySelector('.stage-plate').textContent, i.dataset.facing, !!i.dataset.flipped, i.classList.contains('speaking')]))`).then(JSON.parse)
     const untilStage = async (want, what) => {
@@ -506,14 +541,14 @@ app.whenReady().then(async () => {
     // Shift+click on Maud's row puts her on stage (alone: the right side, in the middle); her token gets slot 1, the row no tint.
     await shiftClick('.play-cast-npc[data-row="npc:host"]')
     // Mid-entry she already faces the way she walks in from the right: left, her art mirrored, no flip.
-    if (await untilInsert('Maud Callow') !== 'true,110vw,right,left,matrix(-1, 0, 0, 1, 0, 0),false') fail('Entering from the right, Maud does not already face left: ' + await insertState('Maud Callow'))
+    if (await untilInsert('Maud Callow') !== 'true,110cqw,right,left,matrix(-1, 0, 0, 1, 0, 0),false') fail('Entering from the right, Maud does not already face left: ' + await insertState('Maud Callow'))
     await untilStage('Maud Callow', 'Shift+click')
     await until(() => document.querySelector('.play-cast-npc[data-row="npc:host"] .play-slot-no')?.textContent === '1', 'slot 1 on Maud\'s token')
     // Shift+Enter on the selected row (j/k in Cast): the stranger, on the side with fewer people (the left), his name
     // plate the known-as name; he walks in from the left facing right, as drawn.
     await click('.play-cast-npc[data-row="npc:spy"]')
     await keyOn('.play-cast .play-panel-body', 'Enter', { shiftKey: true })
-    if (await untilInsert('the hooded stranger') !== 'true,-110vw,left,right,none,false') fail('Entering from the left, he does not already face right: ' + await insertState('the hooded stranger'))
+    if (await untilInsert('the hooded stranger') !== 'true,-110cqw,left,right,none,false') fail('Entering from the left, he does not already face right: ' + await insertState('the hooded stranger'))
     await untilStage('the hooded stranger|Maud Callow', 'Shift+Enter')
     // No row tint: Maud's row (on stage) has the background Brannoc's (off stage, the same stripe) has.
     const bg = sel => js(s => getComputedStyle(document.querySelector(s)).backgroundColor, sel)
@@ -547,10 +582,24 @@ app.whenReady().then(async () => {
       if (f && !f.isEmpty()) writeFileSync(join(process.cwd(), path), f.toPNG())
     }
     await playerShot('out/dashboard-stage-player-6.png')
+    // The miniature shows the same six, plates and facing; each numbered slot stands on its portrait there.
+    await miniMatches('six on stage')
+    const misaligned = await js(() => {
+      const minis = [...document.querySelectorAll('.play-player .play-mini .stage-insert:not(.leaving)')]
+      return [...document.querySelectorAll('.play-player .play-insert')].map((slot, i) => {
+        const a = slot.getBoundingClientRect(), b = minis[i]?.getBoundingClientRect()
+        if (!b) return slot.dataset.who + ' has no portrait'
+        const off = Math.max(Math.abs((a.left + a.right) / 2 - (b.left + b.right) / 2), Math.abs(a.bottom - b.bottom), Math.abs(a.width - b.width), Math.abs(a.height - b.height))
+        return off > 1.5 ? `${slot.dataset.who} off by ${off.toFixed(1)}px` : ''
+      }).filter(Boolean).join('; ')
+    })
+    if (misaligned) fail('The stage\'s slots don\'t line up with the miniature\'s portraits: ' + misaligned)
+    await screenshot('out/dashboard-miniature-stage.png')
     // 3 makes the stranger speak (he comes forward, the others dim); 3 again: nobody.
     await press('3')
     await waitNode(async () => (await onStage()).map(x => x[3]).join() === 'false,false,true,false,false,false', 'the stranger speaking')
     await until(() => document.querySelector('.play-insert[data-who="npc:spy"]')?.classList.contains('speaking'), 'his portrait speaking in the preview')
+    await miniMatches('the stranger speaking')
     await sleep(500)
     await playerShot('out/dashboard-stage-player-speaking.png')
     await screenshot('out/dashboard-stage.png')
@@ -561,7 +610,7 @@ app.whenReady().then(async () => {
     await js(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '$', code: 'Digit4', shiftKey: true, bubbles: true, cancelable: true })))
     const leaving = () => pw.webContents.executeJavaScript(`(() => { const i = document.querySelector('.stage-insert.leaving'); return i ? [i.querySelector('.stage-plate').textContent, i.dataset.facing, i.classList.contains('turning'), i.style.getPropertyValue('--from')].join() : '' })()`)
     for (let i = 0; i < 40 && !(await leaving()); i++) await sleep(25)
-    if (await leaving() !== 'Maud Callow,right,true,110vw') fail('Leaving by the right, Maud does not turn to face right: ' + await leaving())
+    if (await leaving() !== 'Maud Callow,right,true,110cqw') fail('Leaving by the right, Maud does not turn to face right: ' + await leaving())
     await untilStage('Vela|Brannoc|the hooded stranger|Gutter Knifer|Ilsa', 'Shift+4')
     if ((await onStage()).slice(3).map(x => x[1]).join() !== 'left,left') fail('Her side turned as she left: ' + JSON.stringify(await onStage()))
     // Ctrl+Z puts her back, on her side.
@@ -580,7 +629,7 @@ app.whenReady().then(async () => {
     await untilStage(moved6, 'dragging Vela across the middle to the right end')
     await until(() => document.querySelector('.play-cast-pc[data-row="pc:vela"] .play-slot-no')?.textContent === '6' && document.querySelector('.play-insert[data-who="pc:vela"]')?.dataset.side === 'right', 'Vela\'s badge now 6, on the right in the preview')
     // Once the turn (through edge-on) is over, she stands as drawn.
-    await waitNode(async () => await insertState('Vela') === 'false,110vw,right,left,none,true', 'Vela turned to face left on the right side: ' + await insertState('Vela'))
+    await waitNode(async () => await insertState('Vela') === 'false,110cqw,right,left,none,true', 'Vela turned to face left on the right side: ' + await insertState('Vela'))
     // The click that follows a drag's release is the drag's: nobody speaks.
     await js(() => document.querySelector('.play-insert[data-who="pc:vela"]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })))
     await sleep(700)
@@ -679,7 +728,7 @@ app.whenReady().then(async () => {
     if (!/^Open[^|]*\|Stage left\|Stage right$/.test(await rowMenu('.play-cast-pc[data-row="pc:ilsa"]'))) fail('Ilsa\'s stage menu (off stage)')
     await pick('Stage right')
     await untilStage('Maud Callow|Vela|the hooded stranger|Brannoc|Ilsa', 'Stage right putting Ilsa at the right edge')
-    if (await insertState('Ilsa') !== 'true,110vw,right,left,matrix(-1, 0, 0, 1, 0, 0),false') fail('Ilsa did not walk in from the right facing left: ' + await insertState('Ilsa'))
+    if (await insertState('Ilsa') !== 'true,110cqw,right,left,matrix(-1, 0, 0, 1, 0, 0),false') fail('Ilsa did not walk in from the right facing left: ' + await insertState('Ilsa'))
     await rowMenu('.play-cast-npc[data-row="npc:host"]')
     await pick('Off stage')
     await untilStage('Vela|the hooded stranger|Brannoc|Ilsa', 'Off stage')
@@ -881,7 +930,7 @@ app.whenReady().then(async () => {
     // Its map shown; then a Nearby pin (Came from: the inn) moves the group, and the map holding the inn shows.
     // The map of that place, untitled: no place's name but its revealed pins'.
     const playerMapOf = async (id, name, what) => {
-      for (let i = 0; i < 60; i++) { if (await pw.webContents.executeJavaScript(`!!document.querySelector('.player-map') && document.querySelector('.player-map-scene')?.dataset.map === ${JSON.stringify(id)} && !document.querySelector('h1') && !document.documentElement.outerHTML.includes(${JSON.stringify(name)})`).catch(() => false)) return; await sleep(100) }
+      for (let i = 0; i < 60; i++) { if (await pw.webContents.executeJavaScript(`!!document.querySelector('.player-map') && document.querySelector('.player-map-scene')?.dataset.map === ${JSON.stringify(id)} && !document.querySelector('h1') && !document.documentElement.outerHTML.includes(${JSON.stringify(name)})`).catch(() => false)) { await miniMatchesHere(what); return }; await sleep(100) }
       fail('The Player window does not show ' + what + ': ' + (await pw.webContents.executeJavaScript('document.body.innerText')).slice(0, 200))
     }
     await js(() => document.querySelector('.play-place .play-place-show-map').click())
@@ -894,6 +943,7 @@ app.whenReady().then(async () => {
     await playerMapOf(rootId, 'Harrowmere', 'the map holding the inn after a Nearby move')
     await until(() => document.querySelector('.play-player .play-player-what')?.textContent === 'Map: Harrowmere', 'the panel saying the map holding the inn')
     await playerShot('out/dashboard-follow-map.png')
+    await screenshot('out/dashboard-miniature-map.png')
     // The Nearby pin to the chapel: the same map holds it.
     await click('.play-nearby-row[data-row="chapel"] .play-move')
     await until(async () => (await window.api.entity.get('player-character', 'vela')).locationId === 'chapel', 'the party at the chapel')
@@ -1021,26 +1071,15 @@ app.whenReady().then(async () => {
     await list('cast')
     if (await js(() => document.querySelectorAll('.play-cast-pc').length)) fail('Cast lists PCs in a tab with none')
     // It shows players nothing, and the Player window follows the focused tab: no banner left from the inn's tab (the
-    // hidden window's own page), and the panel's thumbnail is the blank window too, one colour all over.
+    // hidden window's own page), and the panel's miniature shows nothing either.
     if (await js(() => document.querySelector('.play-player .play-player-what')?.textContent) !== 'Nothing shown') fail('The mill tab shows players something: ' + await js(() => document.querySelector('.play-player .play-player-what')?.textContent))
     {
       const pw = await playerWindow()
       const banner = () => pw.webContents.executeJavaScript(`[...document.querySelectorAll('*')].map(e => getComputedStyle(e).backgroundImage).find(b => b.startsWith('url(')) ?? ''`)
       for (let i = 0; i < 60 && await banner(); i++) await sleep(100)
       if (await banner()) fail('The Player window still shows a banner for a tab that shows nothing')
-      const blankThumb = () => js(() => new Promise(done => {
-        const img = document.querySelector('.play-player .play-thumb img')
-        if (!img?.complete || !img.naturalWidth) return done(false)
-        const c = document.createElement('canvas'); c.width = 48; c.height = 27
-        const g = c.getContext('2d'); g.drawImage(img, 0, 0, 48, 27)
-        const d = g.getImageData(0, 0, 48, 27).data
-        let lo = [255, 255, 255], hi = [0, 0, 0]
-        for (let i = 0; i < d.length; i += 4) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], d[i + k]); hi[k] = Math.max(hi[k], d[i + k]) }
-        done(hi.every((h, k) => h - lo[k] < 12))
-      }))
-      let blank = false
-      for (let i = 0; i < 60 && !(blank = await blankThumb()); i++) await sleep(100)
-      if (!blank) { await screenshot('out/dashboard-smoke-failure.png'); fail('The Player window panel\'s thumbnail still shows a picture for a tab that shows nothing') }
+      // The miniature too: no banner, the same as the window.
+      if (JSON.parse(await miniMatches('a tab that shows nothing')).bg !== '0:') fail('The Player window panel\'s miniature still shows a banner for a tab that shows nothing')
     }
     await screenshot('out/dashboard-no-pc-tab.png')
     const millTab = await focusedTabId()
@@ -1202,6 +1241,17 @@ app.whenReady().then(async () => {
     await until(async () => !(await window.api.entity.get('npc', 'orryn')).with, 'Orryn left the party')
     await until(() => !document.querySelector('.play-cast-companion'), 'no Companions band')
 
+    // Closed, the miniature still shows what the Player window would (16:9, the size it opens at), and says so.
+    {
+      const before = await miniView()
+      const pw = await playerWindow()
+      pw.close()
+      await until(() => document.querySelector('.play-player .play-player-what')?.title.startsWith('Closed: what it would show') && document.querySelector('.play-mini-frame')?.hasAttribute('data-closed'), 'the panel saying the Player window is closed')
+      if (await miniView() !== before) fail('Closing the Player window changed the miniature: ' + await miniView())
+      const shape = await js(() => { const r = document.querySelector('.play-mini-frame').getBoundingClientRect(); return r.width / r.height })
+      if (Math.abs(shape - 16 / 9) > 0.02) fail('The closed miniature is not 16:9: ' + shape)
+    }
+    if (captures) fail(`The Player window was captured ${captures} times`)
     const confirms = await js(() => window.__confirms)
     if (confirms.length) fail('Unexpected confirms: ' + confirms.join(' | '))
     console.log('DASHBOARD_SMOKE_OK: NPCs and companions (Cast\'s Move to…: out/dashboard-move-npc.png; With the party, the Companions band and the group\'s chips: out/dashboard-companion.png; the companion following its PC with history; the Player window\'s map with the NPCs at the PCs\' place, never a hidden one: out/dashboard-player-npcs.png; the companion joining combat as an ally, by its known-as name to players: out/dashboard-companion-combat.png, out/dashboard-companion-combat-player.png; Leave the party), tabs with no PCs (an event set elsewhere opening a focused tab on its place, the PCs\' tab untouched, opened again focusing it, × closing it, the search\'s place elsewhere opening one, the party moving there merging into its tab, a PC joining one, out/dashboard-no-pc-tab.png, out/dashboard-merged.png), arriving opening the one open event there (none with two), pinned notes shared by the tabs (the pin, the Pinned menu with recently viewed, Delete unpinning, Alt+1-9), two notes popped out into windows staying on them while Notes shows a third, surviving another page (out/dashboard-pins.png, out/dashboard-note-window.png), the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, two sides facing each other, Stage left / right, a drag across the middle, six fanning out, entering already facing their way, turning to leave, a hidden name plate then revealed, a drag reordering, clicks on its portraits (speak, Shift+click off, double click opening in Notes, a drag never a click), combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner; from a tab with no PCs a dialog asking which join, Esc starting nothing, an unticked PC left out: out/dashboard-combat-pcs.png), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc; each note shown as Notes itself, one title bar with the Notes icons first: out/dashboard-notes-event.png, out/dashboard-notes-pc.png, out/dashboard-notes-creature.png), Done and reveal undone by Ctrl+Z, Cast rows opening in Notes (no icons on them, why at the right, Mentioned only from the event open in Notes or a pulled event, a long name whole; an added NPC removed by its menu and by Del; the reveal from a stage portrait\'s menu: out/dashboard-portrait-menu.png, out/dashboard-cast-long-name.png), a pulled event from the quick search, a place opened for reference, Home for viewing (no editing controls in Notes for an event, an NPC, a place, a creature or a PC; one arrow each opening its page; a long event name keeping the Notes title bar one line: out/dashboard-notes-long-name-1366.png, out/dashboard-notes-long-name-1920.png; double click still editing the place\'s notes), no scrolling at 1366×768 and 1920×1080, the lists panel as tabs ([ and ], p, a condition added from Party) popped out whole, Place over Notes in one column (sized to content, capped at 40%, taking the column with nothing in Notes, folded by click and z per tab: out/dashboard-no-description-*.png, out/dashboard-long-description-*.png, out/dashboard-folded-*.png, out/dashboard-notes-empty-*.png), the right column\'s width and Party on one line, the Dead toggle on Home, the Map window for viewing; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')

@@ -45,15 +45,6 @@ export function registerSystemHandlers(): void {
     else getPlayerWindow()?.focus()
   })
 
-  // The dashboard's Player window panel: what it shows now, small. An offscreen window (the UI tests') may give nothing.
-  ipcMain.handle(CMD.PLAYER_WINDOW_THUMBNAIL, async () => {
-    const win = getPlayerWindow()
-    if (!win || win.isDestroyed()) return null
-    const image = await win.webContents.capturePage().catch(() => null)
-    if (!image || image.isEmpty()) return ''
-    return image.resize({ width: 480 }).toDataURL()
-  })
-
   // A hidden window (the UI tests') stays hidden: focus would show it.
   ipcMain.handle(CMD.DM_WINDOW_FOCUS, async () => {
     const win = getDmWindow()

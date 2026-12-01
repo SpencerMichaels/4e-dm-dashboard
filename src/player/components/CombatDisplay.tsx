@@ -64,7 +64,7 @@ export function CombatDisplay({ combat: incomingCombat, backgroundImageId }: Pro
 
     return (
       <div style={{
-        height: '100vh', display: 'flex',
+        height: '100cqh', display: 'flex',
         background: 'var(--background)', color: 'var(--text)',
         position: 'relative', overflow: 'hidden',
       }}>
@@ -135,7 +135,7 @@ export function CombatDisplay({ combat: incomingCombat, backgroundImageId }: Pro
 
   return (
     <div style={{
-      height: '100vh', display: 'flex',
+      height: '100cqh', display: 'flex',
       background: 'var(--background)', color: 'var(--text)',
       position: 'relative', overflow: 'hidden',
     }}>
@@ -322,7 +322,7 @@ function CreatureSpotlight({ combatant: c }: { combatant: PlayerCombatantState }
     }}>
       {imageUrl ? (
         <div style={{
-          width: '100%', height: '50vh',
+          width: '100%', height: '50cqh',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
         }}>
           <img src={imageUrl} style={{

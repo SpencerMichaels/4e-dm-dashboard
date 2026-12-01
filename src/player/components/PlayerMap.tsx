@@ -23,7 +23,7 @@ export function PlayerMap({ map }: { map: PlayerMapState }) {
   const pins = view && size ? map.pins.map(p => ({ pin: p, at: toScreen(p, size, rotation, view) })) : []
   const labels = usePinLabels(() => box.current, pins.map(({ pin: p, at }) => ({ id: p.id, at, name: p.name, chips: p.pcs.length + (p.npcs?.length ?? 0) })))
   return (
-    <div style={{ height: '100vh', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: 24, boxSizing: 'border-box', background: 'var(--background)', color: 'var(--text)' }}>
+    <div style={{ height: '100cqh', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: 24, boxSizing: 'border-box', background: 'var(--background)', color: 'var(--text)' }}>
       <div ref={box} className="player-map" data-rotation={rotation} style={{ flex: 1, minHeight: 0, width: '100%', position: 'relative', overflow: 'hidden' }}>
         {view && size && <MapImage url={map.imageId ? url : null} size={size} rotation={rotation} view={view} />}
         {view && size && map.masked && map.grid && <AreaMask areas={map.areas ?? []} grid={map.grid} size={size} rotation={rotation} view={view} />}

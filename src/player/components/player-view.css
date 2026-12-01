@@ -1,0 +1,3 @@
+/* The box the player view is laid out in (viewport.tsx): the Player window, or the dashboard's miniature of it. Its
+   descendants size themselves in its container units (cqw, cqh). */
+.player-viewport { position: relative; overflow: hidden; container-type: size; background: var(--background); color: var(--text); }

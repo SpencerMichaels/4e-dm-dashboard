@@ -1,7 +1,6 @@
 import { useEffect } from 'react'
 import { usePlayerStore } from '../stores/player-store'
-import { CombatDisplay } from './CombatDisplay'
-import { StoryDisplay } from './StoryDisplay'
+import { PlayerView } from './PlayerView'
 import { initThemeSync } from '../../renderer/theme'
 
 declare global {
@@ -25,9 +24,10 @@ export function PlayerShell() {
     return () => unsubs.forEach(fn => fn())
   }, [])
 
-  if (combat && combat.phase !== 'ended') {
-    return <CombatDisplay combat={combat} backgroundImageId={scene.backgroundImageId} />
-  }
-
-  return <StoryDisplay scene={scene} />
+  // The window is the viewport (viewport.tsx); the dashboard's miniature draws the same view in a box of this size.
+  return (
+    <div className="player-viewport" style={{ width: '100vw', height: '100vh' }}>
+      <PlayerView combat={combat} scene={scene} />
+    </div>
+  )
 }

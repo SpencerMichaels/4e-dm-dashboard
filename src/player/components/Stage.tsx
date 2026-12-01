@@ -10,11 +10,12 @@
 // crowded stage they alternate between two rows, each as wide as its row leaves room for. The layout knows each art's
 // aspect (learned as it loads, kept per image) and the window's size, and follows both.
 
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import type { Facing, PlayerInsert } from '@common/types'
 import { entryEdge, exitEdge, insertFacing, stageLayout, type StageSpot } from '@common/play-player'
 import { useImage } from '@renderer/hooks/use-image'
 import './stage.css'
+import { usePlayerViewport, type PlayerViewport } from './viewport'
 
 type Shown = {
   insert: PlayerInsert
@@ -34,28 +35,34 @@ const TURN_MS = 200
 const SLIDE_MS = 450
 /** Each image's aspect (width over height), once it has loaded: the layout sizes its box by it. */
 const aspects = new Map<string, number>()
+const aspectListeners = new Set<() => void>()
+let aspectsVersion = 0
+const learn = (imageId: string, aspect: number) => {
+  if (aspects.get(imageId) === aspect) return
+  aspects.set(imageId, aspect)
+  aspectsVersion++
+  aspectListeners.forEach(f => f())
+}
+const subscribeAspects = (f: () => void) => { aspectListeners.add(f); return () => { aspectListeners.delete(f) } }
 
-function useWindowSize() {
-  const [size, setSize] = useState({ width: window.innerWidth, height: window.innerHeight })
-  useEffect(() => {
-    const on = () => setSize({ width: window.innerWidth, height: window.innerHeight })
-    window.addEventListener('resize', on)
-    return () => window.removeEventListener('resize', on)
-  }, [])
-  return size
+/**
+ * Where each insert stands at rest (`stageLayout` at the viewport's size, with the arts' aspects learned so far),
+ * followed as either changes: the stage's, and the dashboard's slots over its miniature (play/panels.tsx), which line
+ * up with it so.
+ */
+export function useStageLayout(inserts: readonly Pick<PlayerInsert, 'imageId' | 'side' | 'speaking'>[], size: PlayerViewport): StageSpot[] {
+  useSyncExternalStore(subscribeAspects, () => aspectsVersion)
+  const speaking = inserts.findIndex(i => i.speaking)
+  return stageLayout(inserts.map(i => i.side ?? 'right'), speaking >= 0 ? speaking : undefined,
+    { width: size.width, height: size.height, arts: inserts.map(i => i.imageId ? aspects.get(i.imageId) : undefined) })
 }
 
 export function Stage({ inserts }: { inserts: PlayerInsert[] }) {
   const [shown, setShown] = useState<Shown[]>([])
-  const [, setLoaded] = useState(0)
   const before = useRef<Shown[]>([])
-  const { width, height } = useWindowSize()
+  const now = useStageLayout(inserts, usePlayerViewport())
   const key = JSON.stringify(inserts)
-  const layout = () => {
-    const speaking = inserts.findIndex(i => i.speaking)
-    return stageLayout(inserts.map(i => i.side ?? 'right'), speaking >= 0 ? speaking : undefined,
-      { width, height, arts: inserts.map(i => i.imageId ? aspects.get(i.imageId) : undefined) })
-  }
+  const layout = () => now
   useEffect(() => {
     const lay = layout()
     const was = new Map(before.current.filter(s => !s.leaving).map(s => [s.insert.key, s]))
@@ -86,7 +93,6 @@ export function Stage({ inserts }: { inserts: PlayerInsert[] }) {
   // Where each stands now (the art's aspects and the window may have changed since it came on); those leaving keep theirs.
   const lay = layout()
   const spotOf = (s: Shown) => { const i = s.leaving ? -1 : inserts.findIndex(x => x.key === s.insert.key); return i >= 0 && lay[i] ? lay[i] : s.spot }
-  const learn = (imageId: string, aspect: number) => { if (aspects.get(imageId) !== aspect) { aspects.set(imageId, aspect); setLoaded(n => n + 1) } }
   const speaker = inserts.some(i => i.speaking)
   return (
     <div className={`stage${speaker ? ' has-speaker' : ''}`} aria-label="Stage">
@@ -104,8 +110,8 @@ function Plate({ shown: { insert, turning, entering, leaving }, spot }: { shown:
   const cls = ['stage-nameplate', insert.speaking ? 'speaking' : '', entering ? 'entering' : '', leaving ? 'leaving' : '', turning ? 'turning' : ''].filter(Boolean).join(' ')
   return (
     <div className={cls} data-key={insert.key} data-row={spot.plateRow}
-      style={{ left: `${spot.x * 100}%`, bottom: `${spot.plateY * 100}vh`, fontSize: `${spot.plateFont}px`, zIndex: spot.z, '--from': edge === 'left' ? '-110vw' : '110vw',
-        ...(spot.plateRoom !== undefined && { '--room': `${spot.plateRoom * 100}vw` }) } as CSSProperties}>
+      style={{ left: `${spot.x * 100}%`, bottom: `${spot.plateY * 100}cqh`, fontSize: `${spot.plateFont}px`, zIndex: spot.z, '--from': edge === 'left' ? '-110cqw' : '110cqw',
+        ...(spot.plateRoom !== undefined && { '--room': `${spot.plateRoom * 100}cqw` }) } as CSSProperties}>
       <span className="stage-plate-text">{insert.name}</span>
     </div>
   )
@@ -121,8 +127,8 @@ function Insert({ shown: { insert, facing, turns, turning, entering, leaving }, 
     turns ? `turned-${turns % 2}` : '', turning ? 'turning' : ''].filter(Boolean).join(' ')
   return (
     <figure className={cls} data-key={insert.key} data-side={spot.side} data-facing={facing} data-flipped={flipped || undefined}
-      style={{ left: `${spot.x * 100}%`, width: `${spot.width * 100}vw`, height: `${spot.height * 100}vh`, bottom: `${spot.strip * 100}vh`, zIndex: spot.z,
-        '--from': edge === 'left' ? '-110vw' : '110vw', '--turn-from': flipped ? 1 : -1, '--turn-to': flipped ? -1 : 1 } as CSSProperties}>
+      style={{ left: `${spot.x * 100}%`, width: `${spot.width * 100}cqw`, height: `${spot.height * 100}cqh`, bottom: `${spot.strip * 100}cqh`, zIndex: spot.z,
+        '--from': edge === 'left' ? '-110cqw' : '110cqw', '--turn-from': flipped ? 1 : -1, '--turn-to': flipped ? -1 : 1 } as CSSProperties}>
       {url ? <img className="stage-art" src={url} alt=""
         onLoad={e => { const i = e.currentTarget; if (insert.imageId && i.naturalWidth && i.naturalHeight) learn(insert.imageId, i.naturalWidth / i.naturalHeight) }} />
         : <span className="stage-art stage-art-none" />}
