@@ -8,7 +8,7 @@
 // Player window panel, a click on its portraits making one speak, Shift+click taking one off, a double click opening it in Notes,
 // combat hiding the stage, Ctrl+Z), Cast rows opening in Notes (Esc back), Start combat from a tab joining only its group with its place's banner
 // behind the fight, the tabs unchanged after it, the page never scrolling at 1366×768 (and 1920×1080, light and dark),
-// pinned notes shared by the tabs (Alt+1-9) and notes popped out into windows of their own, the lists panel (Cast, Party, Events, Nearby as tabs, [ and ], p; a condition added from Party) popped out whole, Place and Notes stacked or side by side by the main area's width, the Dead toggle on Home, the Map window for viewing (no Rotate, no pin moved), and the Player window following the group as it moves (The party is
+// pinned notes shared by the tabs (Alt+1-9) and notes popped out into windows of their own, the lists panel (Cast, Party, Events, Nearby as tabs, [ and ], p; a condition added from Party) popped out whole, Place over Notes in one reading column (Place sized to its content up to 40%, taking the column with nothing in Notes, folded by a click on its title bar or z, each tab its own) beside a right column growing with the width, the Dead toggle on Home, the Map window for viewing (no Rotate, no pin moved), and the Player window following the group as it moves (The party is
 // here, Nearby pins; its banner, or the map holding its place), tabs with no PCs (an event set elsewhere, the search's place elsewhere; ×; PCs joining one; merging), and arriving opening the one open event there, NPCs moved from Cast (Move to…) and companions (With the party: following their PC, in the Companions band, on the Player window's map with the NPCs at the PCs' place, joining combat as allies). Invented content only. Windows are hidden and render offscreen.
 // Run with `npm run test:ui -- dashboard` (or `npm run build` and electron on this file).
 process.env.FOUR_E_HIDDEN_WINDOWS = '1'
@@ -184,9 +184,9 @@ app.whenReady().then(async () => {
     const nearbyPlacesWhole = async layout => {
       await list('events')
       const cut = await js(() => [...document.querySelectorAll('.play-event-band-nearby .play-event')].map(r => { const at = r.querySelector('.play-event-at'); return { id: r.dataset.row, text: at.textContent, whole: !!at.textContent && at.scrollWidth <= at.clientWidth + 1 } }))
-      if (!cut.length || cut.some(c => !c.whole)) fail(`A Nearby event's place is cut at 1366×768 (${layout}): ` + JSON.stringify(cut))
+      if (!cut.length || cut.some(c => !c.whole)) fail(`A Nearby event's place is cut at ${layout}: ` + JSON.stringify(cut))
     }
-    await nearbyPlacesWhole('stacked')
+    await nearbyPlacesWhole('1366')
     // The columns named once in a header row (labels stay out of the cells): the Lvl cell is the bare level and the difficulty dot.
     if (await js(() => [...document.querySelectorAll('.play-events .play-event-columns > span')].map(s => s.textContent).join('|')) !== '#|Event||Lvl||') fail('The Events header row: ' + await js(() => document.querySelector('.play-event-columns')?.textContent))
     await until(() => /^\d+$/.test(document.querySelector('.play-event[data-row="rats"] .play-encounter')?.textContent ?? ''), 'the rats\' encounter level')
@@ -295,6 +295,18 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.play-tab[aria-selected="true"]')?.textContent.includes('Brannoc'), 'Ctrl+Tab to the inn')
     await press('2', { ctrlKey: true })
     await until(() => document.querySelector('.play-tab[aria-selected="true"]')?.textContent.includes('Vela'), 'Ctrl+2 to the chapel')
+    // Place folded is each tab's: z folds the chapel's; the inn's tab keeps its own; back on the chapel's, still folded.
+    const placeFolded = () => js(() => document.querySelector('.play-place')?.getAttribute('aria-expanded') === 'false')
+    await press('z')
+    await until(() => document.querySelector('.play-place')?.getAttribute('aria-expanded') === 'false', 'z folding the chapel\'s Place')
+    await press('1', { ctrlKey: true })
+    await until(() => document.querySelector('.play-place .sb-name')?.textContent === 'Tidewatch Inn (H1)', 'Ctrl+1 to the inn')
+    if (await placeFolded()) fail('Folding the chapel\'s Place folded the inn\'s tab\'s too')
+    await press('2', { ctrlKey: true })
+    await until(() => document.querySelector('.play-place .sb-name')?.textContent === 'Old Chapel (H3)', 'Ctrl+2 to the chapel again')
+    if (!(await placeFolded())) fail('The chapel\'s tab forgot its Place folded')
+    await press('z')
+    await until(() => document.querySelector('.play-place')?.getAttribute('aria-expanded') === 'true', 'z unfolding it')
 
     // ── Pinned notes, shared by every tab; Alt+1-9; notes popped out into windows that stay on them ──
     const pinsSaved = () => js(async () => JSON.stringify(((await window.api.adventure.list())[0].play.pins ?? []).map(p => p.kind + ':' + p.id)))
@@ -714,32 +726,104 @@ app.whenReady().then(async () => {
     await keyOn('.play-cast .play-panel-body', 'Delete')
     await until(() => !document.querySelector('.play-cast-npc[data-row="npc:clerk"]'), 'Del removing the clerk from the cast')
 
-    // ── Place and Notes: stacked while the main area is under 940px wide (1366×768 with the sidebar), side by side when
-    // it is wider (the sidebar a rail, Ctrl+B; 1920×1080); never a page scroll ──
-    const layout = () => js(() => {
-      const p = document.querySelector('.play-slot-place').getBoundingClientRect(), n = document.querySelector('.play-slot-notes').getBoundingClientRect()
-      return Math.abs(p.left - n.left) < 2 && n.top >= p.bottom - 1 ? 'stacked' : Math.abs(p.top - n.top) < 2 && n.left >= p.right - 1 ? 'side by side' : 'neither'
+    // ── One reading column: Place on top sized to its content (at most 40%), Notes under it filling the rest; with
+    // nothing in Notes, Place takes the column; Place folded by a click on its title bar or z, only the boundary moving;
+    // the right column wider with the width (a third at 1366, two fifths at 1920); never a page scroll ──
+    await press('1', { ctrlKey: true })
+    await until(() => document.querySelector('.play-place .sb-name')?.textContent === 'Tidewatch Inn (H1)', 'the inn\'s tab for the layout')
+    const geo = () => js(() => {
+      const r = sel => { const b = document.querySelector(sel)?.getBoundingClientRect(); return b && { top: b.top, bottom: b.bottom, left: b.left, width: b.width, height: b.height } }
+      const body = document.querySelector('.play-place .play-panel-body')
+      return { main: r('.play-main'), place: r('.play-slot-place'), notes: r('.play-slot-notes'), placeBar: r('.play-place > .sb-header'),
+        notesBar: r('.play-slot-notes .sb-header'), side: r('.play-side'), grid: r('.play-grid'), gap: parseFloat(getComputedStyle(document.querySelector('.play-main')).rowGap),
+        scrolls: !!body && body.offsetParent !== null && body.scrollHeight > body.clientHeight + 1 }
     })
-    if (await layout() !== 'stacked') fail('Place and Notes are not stacked at 1366×768 with the sidebar: ' + await layout())
-    await press('b', { ctrlKey: true })
-    await sleep(300)
-    if (await layout() !== 'side by side') fail('Place and Notes are not side by side at 1366×768 without the sidebar: ' + await layout())
-    if (await noScroll()) fail('The dashboard scrolls at 1366×768 without the sidebar: ' + await noScroll())
-    await nearbyPlacesWhole('side by side')
-    await screenshot('out/dashboard-1366-no-sidebar.png')
-    await theme('dark')
-    await sleep(300)
-    await screenshot('out/dashboard-1366-no-sidebar-dark.png')
-    await theme('light')
-    await press('b', { ctrlKey: true })
-    await sleep(300)
-    if (await layout() !== 'stacked') fail('Place and Notes are not stacked again with the sidebar back: ' + await layout())
-    // ── 1920×1080, light and dark ──
-    win.setContentSize(1920, 1080)
-    await sleep(400)
-    if (await layout() !== 'side by side') fail('Place and Notes are not side by side at 1920×1080: ' + await layout())
-    if (await noScroll()) fail('The dashboard scrolls at 1920×1080: ' + await noScroll())
-    await screenshot('out/dashboard-1920.png')
+    const near = (a, b, d = 3) => Math.abs(a - b) <= d
+    const oneColumn = g => near(g.place.left, g.main.left, 1) && near(g.notes.left, g.main.left, 1) && near(g.place.width, g.main.width, 1) && near(g.notes.width, g.main.width, 1) && g.notes.top >= g.place.bottom - 1
+    const notesShows = async note => {
+      if (note) { await list('events'); await mouse(`.play-event[data-row="${note}"]`, 'dblclick'); await until(n => document.querySelector('.play-notes-body')?.dataset.notes === 'event:' + n, 'the ' + note + ' event in Notes', note); return }
+      for (let i = 0; i < 30 && await js(() => !!document.querySelector('.play-notes-body')?.dataset.notes); i++) await keyOn('.play-notes .play-panel-body', 'Escape')
+      await until(() => document.querySelector('.play-notes-body')?.dataset.notes === '', 'nothing in Notes')
+    }
+    const innSaved = await js(() => window.api.entity.get('location', 'inn'))
+    const describe = text => js(async t => { const l = await window.api.entity.get('location', 'inn'); await window.api.entity.save('location', { ...l, description: t, updatedAt: new Date().toISOString() }) }, text)
+    const LONG = Array.from({ length: 24 }, (_, i) => `Paragraph ${i + 1}: the common room smells of brine and pipe smoke; fishermen argue over the price of eels while the fire spits.`).join('\n\n')
+    // Each size: one column; the Place sizes (short, none, long), nothing in Notes, folding by click and by z.
+    const sizes = [['1366', 1366, 768, false], ['1366-rail', 1366, 768, true], ['1920', 1920, 1080, false]]
+    for (const [name, w, h, rail] of sizes) {
+      win.setContentSize(w, h)
+      if (rail) await press('b', { ctrlKey: true })
+      await sleep(400)
+      await notesShows('meet')
+      let g = await geo()
+      if (!oneColumn(g)) fail(`Place and Notes are not one column at ${name}: ` + JSON.stringify(g))
+      if (await noScroll()) fail(`The dashboard scrolls at ${name}: ` + await noScroll())
+      // The right column: about a third of the dashboard at 1366, two fifths at 1920.
+      const share = g.side.width / g.grid.width
+      const [lo, hi] = w === 1920 ? [0.35, 0.42] : rail ? [0.31, 0.38] : [0.30, 0.36]
+      if (share < lo || share > hi) fail(`The right column is ${Math.round(share * 100)}% of the dashboard at ${name} (want ${lo * 100}-${hi * 100}%): ${Math.round(g.side.width)}px of ${Math.round(g.grid.width)}px`)
+      // Party: its heading and every row's numbers on one line, the heading whole.
+      await list('party')
+      const party = await js(() => {
+        const tops = el => new Set([...el.children].filter(c => !c.classList.contains('play-party-conditions') && !c.classList.contains('play-party-token')).map(c => Math.round(c.getBoundingClientRect().top))).size
+        const head = document.querySelector('.play-party-columns'), ch = head.querySelector('.play-party-character')
+        return { head: tops(head), whole: ch.scrollWidth <= ch.clientWidth + 1, rows: [...document.querySelectorAll('.play-party-row')].map(tops), names: [...document.querySelectorAll('.play-party-name-text')].every(n => n.scrollWidth <= n.clientWidth + 1) }
+      })
+      if (party.head !== 1 || !party.whole || party.rows.some(n => n !== 1) || !party.names) fail(`The Party list does not fit on one line at ${name}: ` + JSON.stringify(party))
+      await nearbyPlacesWhole(name)
+      await list('cast')
+      // A short description: Place as tall as its content, under 40%, not scrolling.
+      if (g.scrolls || g.place.height > g.main.height * 0.4 - 4) fail(`Place with a short description is not sized to its content at ${name}: ` + JSON.stringify(g))
+      const short = g.place.height
+      await screenshot(`out/dashboard-column-${name}.png`)
+      // No description: it shrinks to its title bar and its facts (the empty description not shown on Home).
+      await describe('')
+      await until(() => !!document.querySelector('.play-place') && !document.querySelector('.play-place .play-place-notes'), 'the inn without a description')
+      g = await geo()
+      if (!(g.place.height < short - 30) || g.scrolls) fail(`Place without a description did not shrink to its title bar and facts at ${name}: ${short} → ` + JSON.stringify(g))
+      await screenshot(`out/dashboard-no-description-${name}.png`)
+      if (name !== '1366-rail') { await theme('dark'); await sleep(300); await screenshot(`out/dashboard-no-description-${name}-dark.png`); await theme('light') }
+      // A long description: capped at 40% of the column, scrolling inside.
+      await describe(LONG)
+      await until(() => document.querySelector('.play-place .play-place-notes')?.textContent.includes('Paragraph 24'), 'the inn\'s long description')
+      g = await geo()
+      if (!near(g.place.height, g.main.height * 0.4, 3) || !g.scrolls) fail(`Place with a long description is not capped at 40% at ${name}: ` + JSON.stringify(g))
+      if (await noScroll()) fail(`The dashboard scrolls with a long description at ${name}: ` + await noScroll())
+      await screenshot(`out/dashboard-long-description-${name}.png`)
+      if (name !== '1366-rail') { await theme('dark'); await sleep(300); await screenshot(`out/dashboard-long-description-${name}-dark.png`); await theme('light') }
+      // Folded by a click on its title bar (not on its icons): its title bar alone, where it was; Notes takes the rest.
+      const barTop = g.placeBar.top
+      await js(() => document.querySelector('.play-place .play-place-show').click())
+      await sleep(150)
+      if (await placeFolded()) fail('A click on a Place icon folded it')
+      await js(() => document.querySelector('.play-place > .sb-header .play-panel-title').click())
+      await until(() => document.querySelector('.play-place')?.getAttribute('aria-expanded') === 'false', 'a click on its title bar folding Place')
+      g = await geo()
+      if (!near(g.place.height, g.placeBar.height, 2) || !near(g.placeBar.top, barTop, 1) || !near(g.notes.bottom, g.main.bottom, 1) || !near(g.notes.top, g.place.bottom + g.gap, 2)) fail(`Folded Place is not its title bar alone, Notes the rest, at ${name}: ` + JSON.stringify(g))
+      await screenshot(`out/dashboard-folded-${name}.png`)
+      if (name !== '1366-rail') { await theme('dark'); await sleep(300); await screenshot(`out/dashboard-folded-${name}-dark.png`); await theme('light') }
+      // z unfolds it, the title bar staying put.
+      await press('z')
+      await until(() => document.querySelector('.play-place')?.getAttribute('aria-expanded') === 'true', 'z unfolding Place')
+      g = await geo()
+      if (!near(g.placeBar.top, barTop, 1) || !near(g.place.height, g.main.height * 0.4, 3)) fail(`Unfolding moved Place's title bar or lost its size at ${name}: ` + JSON.stringify(g))
+      // Nothing in Notes: Place takes the column, Notes its title bar.
+      await describe(innSaved.description)
+      await until(() => document.querySelector('.play-place .play-place-notes')?.textContent.includes('warm common room'), 'the inn\'s description back')
+      await notesShows(null)
+      g = await geo()
+      if (!near(g.notes.height, g.notesBar.height, 2) || !near(g.notes.bottom, g.main.bottom, 1) || !near(g.place.bottom + g.gap, g.notes.top, 2) || g.place.height < g.main.height * 0.6) fail(`With nothing in Notes, Place does not take the column at ${name}: ` + JSON.stringify(g))
+      if (await js(() => document.querySelector('.play-notes .play-panel-right')?.textContent) !== 'Nothing open') fail('The empty Notes title bar does not say Nothing open')
+      await screenshot(`out/dashboard-notes-empty-${name}.png`)
+      // Folded with nothing in Notes: Notes takes the rest and says so in its body.
+      await press('z')
+      await until(() => document.querySelector('.play-place')?.getAttribute('aria-expanded') === 'false', 'z folding Place with nothing in Notes')
+      g = await geo()
+      if (!near(g.notes.bottom, g.main.bottom, 1) || !near(g.place.height, g.placeBar.height, 2) || !(await js(() => document.querySelector('.play-notes .play-empty')?.offsetParent !== null))) fail(`Folded with nothing in Notes at ${name}: ` + JSON.stringify(g))
+      await press('z')
+      await until(() => document.querySelector('.play-place')?.getAttribute('aria-expanded') === 'true', 'z unfolding Place again')
+      if (rail) { await press('b', { ctrlKey: true }); await sleep(300) }
+    }
     await theme('dark')
     await sleep(300)
     await screenshot('out/dashboard-1920-dark.png')
@@ -1120,7 +1204,7 @@ app.whenReady().then(async () => {
 
     const confirms = await js(() => window.__confirms)
     if (confirms.length) fail('Unexpected confirms: ' + confirms.join(' | '))
-    console.log('DASHBOARD_SMOKE_OK: NPCs and companions (Cast\'s Move to…: out/dashboard-move-npc.png; With the party, the Companions band and the group\'s chips: out/dashboard-companion.png; the companion following its PC with history; the Player window\'s map with the NPCs at the PCs\' place, never a hidden one: out/dashboard-player-npcs.png; the companion joining combat as an ally, by its known-as name to players: out/dashboard-companion-combat.png, out/dashboard-companion-combat-player.png; Leave the party), tabs with no PCs (an event set elsewhere opening a focused tab on its place, the PCs\' tab untouched, opened again focusing it, × closing it, the search\'s place elsewhere opening one, the party moving there merging into its tab, a PC joining one, out/dashboard-no-pc-tab.png, out/dashboard-merged.png), arriving opening the one open event there (none with two), pinned notes shared by the tabs (the pin, the Pinned menu with recently viewed, Delete unpinning, Alt+1-9), two notes popped out into windows staying on them while Notes shows a third, surviving another page (out/dashboard-pins.png, out/dashboard-note-window.png), the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, two sides facing each other, Stage left / right, a drag across the middle, six fanning out, entering already facing their way, turning to leave, a hidden name plate then revealed, a drag reordering, clicks on its portraits (speak, Shift+click off, double click opening in Notes, a drag never a click), combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner; from a tab with no PCs a dialog asking which join, Esc starting nothing, an unticked PC left out: out/dashboard-combat-pcs.png), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc; each note shown as Notes itself, one title bar with the Notes icons first: out/dashboard-notes-event.png, out/dashboard-notes-pc.png, out/dashboard-notes-creature.png), Done and reveal undone by Ctrl+Z, Cast rows opening in Notes (no icons on them, why at the right, Mentioned only from the event open in Notes or a pulled event, a long name whole; an added NPC removed by its menu and by Del; the reveal from a stage portrait\'s menu: out/dashboard-portrait-menu.png, out/dashboard-cast-long-name.png), a pulled event from the quick search, a place opened for reference, Home for viewing (no editing controls in Notes for an event, an NPC, a place, a creature or a PC; one arrow each opening its page; a long event name keeping the Notes title bar one line: out/dashboard-notes-long-name-1366.png, out/dashboard-notes-long-name-1920.png; double click still editing the place\'s notes), no scrolling at 1366×768 and 1920×1080, the lists panel as tabs ([ and ], p, a condition added from Party) popped out whole, Place and Notes stacked or side by side, the Dead toggle on Home, the Map window for viewing; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
+    console.log('DASHBOARD_SMOKE_OK: NPCs and companions (Cast\'s Move to…: out/dashboard-move-npc.png; With the party, the Companions band and the group\'s chips: out/dashboard-companion.png; the companion following its PC with history; the Player window\'s map with the NPCs at the PCs\' place, never a hidden one: out/dashboard-player-npcs.png; the companion joining combat as an ally, by its known-as name to players: out/dashboard-companion-combat.png, out/dashboard-companion-combat-player.png; Leave the party), tabs with no PCs (an event set elsewhere opening a focused tab on its place, the PCs\' tab untouched, opened again focusing it, × closing it, the search\'s place elsewhere opening one, the party moving there merging into its tab, a PC joining one, out/dashboard-no-pc-tab.png, out/dashboard-merged.png), arriving opening the one open event there (none with two), pinned notes shared by the tabs (the pin, the Pinned menu with recently viewed, Delete unpinning, Alt+1-9), two notes popped out into windows staying on them while Notes shows a third, surviving another page (out/dashboard-pins.png, out/dashboard-note-window.png), the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, two sides facing each other, Stage left / right, a drag across the middle, six fanning out, entering already facing their way, turning to leave, a hidden name plate then revealed, a drag reordering, clicks on its portraits (speak, Shift+click off, double click opening in Notes, a drag never a click), combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner; from a tab with no PCs a dialog asking which join, Esc starting nothing, an unticked PC left out: out/dashboard-combat-pcs.png), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc; each note shown as Notes itself, one title bar with the Notes icons first: out/dashboard-notes-event.png, out/dashboard-notes-pc.png, out/dashboard-notes-creature.png), Done and reveal undone by Ctrl+Z, Cast rows opening in Notes (no icons on them, why at the right, Mentioned only from the event open in Notes or a pulled event, a long name whole; an added NPC removed by its menu and by Del; the reveal from a stage portrait\'s menu: out/dashboard-portrait-menu.png, out/dashboard-cast-long-name.png), a pulled event from the quick search, a place opened for reference, Home for viewing (no editing controls in Notes for an event, an NPC, a place, a creature or a PC; one arrow each opening its page; a long event name keeping the Notes title bar one line: out/dashboard-notes-long-name-1366.png, out/dashboard-notes-long-name-1920.png; double click still editing the place\'s notes), no scrolling at 1366×768 and 1920×1080, the lists panel as tabs ([ and ], p, a condition added from Party) popped out whole, Place over Notes in one column (sized to content, capped at 40%, taking the column with nothing in Notes, folded by click and z per tab: out/dashboard-no-description-*.png, out/dashboard-long-description-*.png, out/dashboard-folded-*.png, out/dashboard-notes-empty-*.png), the right column\'s width and Party on one line, the Dead toggle on Home, the Map window for viewing; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
     clearTimeout(timeout)
     finish(0)
   } catch (e) {

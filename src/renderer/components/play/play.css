@@ -21,17 +21,29 @@
 .play-tools { margin-left: auto; display: inline-flex; gap: 6px; align-items: center; padding-bottom: 4px; flex-shrink: 0; }
 .play-tools .btn { display: inline-flex; align-items: center; gap: 4px; }
 
-/* Place and Notes in the main area; at the right the Player window over the lists panel (Cast, Party, Events, Nearby). */
+/* One reading column (Place over Notes); at the right the Player window over the lists panel (Cast, Party, Events,
+   Nearby). The right column grows with the width, about a third of the dashboard at 1366 and two fifths at 1920 (the
+   reading column needs no more than a comfortable line; the lists need room for names, Party for its numbers on one
+   line): 48% − 170px, from 300px up to 760px. */
 .play-grid { flex: 1; min-height: 0; display: grid; gap: var(--space-3);
-  grid-template-columns: minmax(0, 1fr) clamp(280px, 23vw, 440px); }
-/* Side by side while the main area is at least 940px wide (the DM asked ~1000: 940 lets 1366×768 with the sidebar
-   as its rail, Ctrl+B, put them side by side, about 960px), else stacked (Place 45%, Notes 55%: Notes holds the
-   reading): measured on the main area itself (a container query), not the window. */
-.play-main { container: play-main / inline-size; min-height: 0; min-width: 0; }
-.play-main-grid { height: 100%; display: grid; gap: var(--space-3); grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 45fr) minmax(0, 55fr); }
-@container play-main (min-width: 940px) {
-  .play-main-grid { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
-}
+  grid-template-columns: minmax(0, 1fr) clamp(300px, calc(48% - 170px), 760px); }
+/* The reading column (the DM, 2026-12-01: an event at a place is usually a paragraph of its description, so two full
+   panes side by side were rarely right): Place on top sized to its content, at most 40% of the column (it scrolls
+   inside), Notes under it filling the rest. With nothing in Notes, Place takes the column and Notes is its title bar;
+   Place folded (z, a click on its title bar), its title bar alone and Notes everything. Only the boundary moves. */
+.play-main { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; min-width: 0; }
+.play-main > .play-slot-place { flex: 0 1 auto; max-height: 40%; }
+.play-main > .play-slot-notes { flex: 1 1 0; }
+.play-main.notes-empty:not(.place-folded) > .play-slot-place { flex: 1 1 0; max-height: none; }
+.play-main.notes-empty:not(.place-folded) > .play-slot-notes { flex: 0 0 auto; }
+.play-main.notes-empty:not(.place-folded) > .play-slot-notes .play-panel-body,
+.play-main.place-folded > .play-slot-place .play-panel-body { display: none; }
+.play-main.place-folded > .play-slot-place { flex: 0 0 auto; max-height: none; }
+/* A title bar that folds its panel: the chevron before the title says which way. */
+.play-panel > .sb-header.play-foldable { cursor: pointer; user-select: none; }
+.play-fold-mark { flex-shrink: 0; margin-right: -2px; opacity: 0.8; }
+/* Notes empty says so in its title bar, or, with Place folded, in its body. */
+.play-main.place-folded .play-notes .play-panel-right { display: none; }
 .play-side { display: flex; flex-direction: column; gap: var(--space-3); min-height: 0; min-width: 0; }
 .play-slot { display: flex; min-height: 0; min-width: 0; }
 .play-slot > .play-panel, .play-slot > .play-lists-box > .play-panel { flex: 1; }

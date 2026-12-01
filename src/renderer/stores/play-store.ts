@@ -30,6 +30,8 @@ export interface TabView {
   nearby?: string
   /** The lists panel's tab shown (Cast when none). */
   list?: ListId
+  /** Place folded to its title bar, Notes taking the column (a click on its title bar, or z). */
+  placeFolded?: boolean
 }
 
 /** What Ctrl+Z on Home puts back: a Done toggle, a reveal or a stage change made there. */

@@ -1,7 +1,8 @@
 // Home, once an adventure is open: the play dashboard (the "Play Dashboard and Theater Inserts" proposal, steps 4-6).
 // Location-first: a tab per group of active PCs at one place (@common/play, derived from where they are: any move
 // anywhere reshapes them), with the party together one tab and no tab bar. A tab shows its place (Place) and what the
-// DM opened (Notes) in the main area, side by side when it is wide enough, else stacked; in the right column what
+// DM opened (Notes) in one reading column, Place on top sized to its content (z or a click on its title bar folds
+// it), Notes under it filling the rest; in the right column what
 // players see (Player window) over one panel of lists as tabs (lists.tsx): who is in the scene (Cast), the active PCs
 // (Party), what can happen here (Events), where its group can go (Nearby); `[` and `]` cycle them, p shows Party. One
 // screen that never scrolls (panels scroll inside), every panel able to pop out; the map lives in a window of its own
@@ -14,7 +15,7 @@ import { useEffect, useRef } from 'react'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useCombatStore } from '../../stores/combat-store'
 import { useUiStore } from '../../stores/ui-store'
-import { pinsNow, useFocusedTab, usePlayStore } from '../../stores/play-store'
+import { pinsNow, useFocusedTab, usePlayStore, useTabView } from '../../stores/play-store'
 import { useHotkeys } from '../../hooks/use-hotkeys'
 import { combatTitleText, useCombatTitle } from '../combat/combat-title'
 import { NpcChip, PcChip } from '../adventure/location-pin'
@@ -40,6 +41,7 @@ export function Dashboard() {
   const combat = useCombatStore(s => s.combat)
   const setView = useUiStore(s => s.setView)
   const combatTitle = useCombatTitle(combat)
+  const view = useTabView(tab?.id)
   useHomeUndo()
 
   const play = usePlayStore.getState
@@ -48,6 +50,7 @@ export function Dashboard() {
     { key: 'Tab', ctrl: true, shift: true, handler: () => play().cycle(-1) },
     ...Array.from({ length: 9 }, (_, i) => ({ key: String(i + 1), ctrl: true, handler: () => { const t = play().tabs[i]; if (t) play().focus(t.id) } })),
     { key: 'm', handler: () => play().pop('map') },
+    { key: 'z', handler: toggleFold },
     { key: 'p', handler: () => showList('party') },
     // The lists panel's tabs (Cast, Party, Events, Nearby).
     { key: '[', handler: () => cycleList(-1) },
@@ -120,12 +123,11 @@ export function Dashboard() {
       {/* Home is for viewing: its panes show no editing controls, each its page by one arrow (shared/view-only.tsx). */}
       <ViewOnlyContext.Provider value>
       <div className="play-grid">
-        {/* Place and Notes side by side while the main area is wide enough, else stacked (a container query, play.css). */}
-        <div className="play-main">
-          <div className="play-main-grid">
-            <div className="play-slot play-slot-place"><PlacePanel tab={tab} /></div>
-            <div className="play-slot play-slot-notes"><NotesPanel tab={tab} /></div>
-          </div>
+        {/* One reading column (play.css): Place on top sized to its content (at most 40%), Notes filling the rest; with
+            nothing in Notes, Place takes it all and Notes is its title bar; Place folded, its title bar alone. */}
+        <div className={`play-main${view.notes.length ? '' : ' notes-empty'}${view.placeFolded ? ' place-folded' : ''}`}>
+          <div className="play-slot play-slot-place"><PlacePanel tab={tab} folded={!!view.placeFolded} onFold={toggleFold} /></div>
+          <div className="play-slot play-slot-notes"><NotesPanel tab={tab} /></div>
         </div>
         <div className="play-side">
           <div className="play-slot play-slot-player"><PlayerPanel tab={tab} /></div>
@@ -135,6 +137,13 @@ export function Dashboard() {
       </ViewOnlyContext.Provider>
     </div>
   )
+}
+
+/** Folds the focused tab's Place to its title bar, or unfolds it (z, a click on its title bar): remembered per tab. */
+function toggleFold() {
+  const p = usePlayStore.getState()
+  const tab = p.tabs.find(t => t.id === p.focused) ?? p.tabs[0]
+  if (tab) p.setView(tab.id, { placeFolded: !p.views[tab.id]?.placeFolded })
 }
 
 /** Puts back the last Done, reveal or stage change made on Home (Ctrl+Z). */

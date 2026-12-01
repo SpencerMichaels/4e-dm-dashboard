@@ -79,6 +79,7 @@ export const HOME_HOTKEYS: HotkeySection[] = [
       { key: 'Double click', desc: 'Open / edit text' },
       { key: 'Right click', desc: 'Menu (Move PCs; Cast: side, remove)' },
       { key: 'm', desc: 'Map in its own window' },
+      { key: 'z', desc: 'Fold / unfold Place (or click its title bar)' },
       { key: 'p', desc: 'Party (the lists)' },
       { key: 'Shift+click', desc: 'On stage / off (Cast)' },
       { key: 'Shift+Enter', desc: 'On stage / off (the selected in Cast)' },

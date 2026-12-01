@@ -63,7 +63,7 @@ export const PANEL_TITLES: Record<PanelId, string> = { place: 'Place', events: '
  * Inside the lists panel (lists.tsx) its tab bar is the title (ListTabsContext), `right` is left out (each tab has its
  * count) and the pop-out icon pops out the whole lists panel.
  */
-export function Panel({ id, title, actions, right, children, onKeyDown, bodyRef, popout, hosted }: {
+export function Panel({ id, title, actions, right, children, onKeyDown, bodyRef, popout, hosted, fold }: {
   id: PanelId
   title?: React.ReactNode
   actions?: React.ReactNode
@@ -73,6 +73,8 @@ export function Panel({ id, title, actions, right, children, onKeyDown, bodyRef,
   bodyRef?: React.Ref<HTMLDivElement>
   popout?: { onClick: () => void; disabled?: boolean; title: string }
   hosted?: boolean
+  /** A click on its title bar (not on its icons) folds it to the title bar, or unfolds it (Place: Dashboard.tsx). */
+  fold?: { folded: boolean; onToggle: () => void; key?: string }
 }) {
   const inWindow = useContext(InWindowContext)
   const listTabs = useContext(ListTabsContext)
@@ -94,8 +96,12 @@ export function Panel({ id, title, actions, right, children, onKeyDown, bodyRef,
     {actions}
   </>
   return (
-    <section className={`stat-block-4e play-panel play-${id}${hosted ? ' play-hosted' : ''}`} data-panel={id}>
-      {!hosted && <div className="sb-header">
+    <section className={`stat-block-4e play-panel play-${id}${hosted ? ' play-hosted' : ''}${fold?.folded ? ' folded' : ''}`} data-panel={id}
+      aria-expanded={fold ? !fold.folded : undefined}>
+      {!hosted && <div className={`sb-header${fold ? ' play-foldable' : ''}`}
+        title={fold ? `${fold.folded ? 'Unfold' : 'Fold'} (click the title bar${fold.key ? ` or ${fold.key}` : ''})` : undefined}
+        onClick={fold ? e => { if (!(e.target as HTMLElement).closest('button, a, input, [role="menu"]')) fold.onToggle() } : undefined}>
+        {fold && <Icon name={fold.folded ? 'chevron-right' : 'chevron-down'} className="play-fold-mark" />}
         {listTabs ?? <span className="sb-name play-panel-title">{title ?? PANEL_TITLES[id]}</span>}
         <span className="sb-header-actions">{icons}</span>
         {!listTabs && right !== undefined && <span className="play-panel-right">{right}</span>}
@@ -201,13 +207,14 @@ export function useScrollToSelected(box: React.RefObject<HTMLDivElement | null>,
  * the builder, and Start combat for this group here), its traps, its treasure. Its name (and key) in the title; after
  * it, the Map window (m) and its page.
  */
-export function PlacePanel({ tab }: { tab: PlayTabRecord }) {
+export function PlacePanel({ tab, folded, onFold }: { tab: PlayTabRecord; folded?: boolean; onFold?: () => void }) {
   const stored = useAdventureStore(s => s.locations.find(l => l.id === tab.placeId))
-  if (!stored) return <Panel id="place"><div className="play-empty">This place no longer exists</div></Panel>
-  return <PlaceBody key={stored.id} stored={stored} tab={tab} />
+  const fold = onFold ? { folded: !!folded, onToggle: onFold, key: 'z' } : undefined
+  if (!stored) return <Panel id="place" fold={fold}><div className="play-empty">This place no longer exists</div></Panel>
+  return <PlaceBody key={stored.id} stored={stored} tab={tab} fold={fold} />
 }
 
-function PlaceBody({ stored, tab }: { stored: Location; tab: PlayTabRecord }) {
+function PlaceBody({ stored, tab, fold }: { stored: Location; tab: PlayTabRecord; fold?: { folded: boolean; onToggle: () => void; key?: string } }) {
   const [place, save] = useLiveRecord(stored, 'location')
   const locations = useAdventureStore(s => s.locations)
   const treasure = usePlaceTreasure({ locationId: place.id })
@@ -220,7 +227,7 @@ function PlaceBody({ stored, tab }: { stored: Location; tab: PlayTabRecord }) {
   const showsBanner = shows.banner === place.id
   const showsMap = !!holder && shows.map === holder.holderId
   return (
-    <Panel id="place"
+    <Panel id="place" fold={fold}
       title={<RefName name={place.name || 'Unnamed location'} refKey={placeKey(place, locations) || undefined} />}
       actions={<>
         <button className="sb-icon-btn play-place-show" aria-label="Show on Player window" aria-pressed={showsBanner}
@@ -234,7 +241,8 @@ function PlaceBody({ stored, tab }: { stored: Location; tab: PlayTabRecord }) {
       </>}>
       <EntityOpenContext.Provider value={open}>
         <TabCombat tab={tab}>
-          <Description className="location-summary-prose play-place-notes" value={place.description} onChange={description => save({ description })} />
+          {/* Without a description, Place is its title bar and facts (written on its page). */}
+          {!!place.description?.trim() && <Description className="location-summary-prose play-place-notes" value={place.description} onChange={description => save({ description })} />}
           <div className="play-sections">
             <EncounterSection location={place} editing={false} />
             {!!place.traps?.length && (
@@ -432,7 +440,7 @@ export function NotesPanel({ tab }: { tab: PlayTabRecord }) {
   const note = useNoteView(tab, top, () => usePlayStore.getState().backNotes(tab.id), notesOpener(tab.id))
   const pinned = !!top && pins.some(p => sameNote(p, top))
   return (
-    <Panel id="notes" hosted={note.hosted} popout={{ onClick: () => top && usePlayStore.getState().popNote(top), disabled: !top, title: 'This note in its own window (it stays on it)' }} actions={<>
+    <Panel id="notes" hosted={note.hosted} right={top ? undefined : <span title="Double click an event, a place in Nearby, or someone in Cast; links in it show here">Nothing open</span>} popout={{ onClick: () => top && usePlayStore.getState().popNote(top), disabled: !top, title: 'This note in its own window (it stays on it)' }} actions={<>
       <button className="sb-icon-btn play-notes-pin" aria-pressed={pinned} aria-label={pinned ? 'Unpin' : 'Pin'} disabled={!top}
         title={pinned ? 'Pinned for every tab (click: unpin)' : 'Pin: quick access from every tab (Pinned, Alt+1-9)'} onClick={() => top && void togglePinned(top)}><Icon name="pin" /></button>
       <button className="sb-icon-btn play-notes-pinned" aria-label="Pinned" aria-haspopup="menu" aria-expanded={!!pinMenu}
