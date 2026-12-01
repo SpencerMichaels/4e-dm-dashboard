@@ -430,20 +430,32 @@ app.whenReady().then(async () => {
       }
       fail('The Player window does not show ' + what + ': ' + (await pw.webContents.executeJavaScript('document.body.innerText')).slice(0, 200))
     }
-    await js(() => document.querySelector('.play-place .play-place-show').click())
-    await playerShows(chapelUrlBg, 'Old Chapel', 'the chapel for its tab')
-    await until(() => document.querySelector('.play-player .play-player-what')?.textContent === 'Old Chapel (H3)', 'the Player window panel naming what the tab shows')
+    // Every tab follows its place's art by default: a fresh tab shows its banner without a click (the Player window
+    // opened from its panel, which chooses nothing).
+    await js(() => document.querySelector('.play-player .play-player-show').click())
+    await playerShows(chapelUrlBg, 'Old Chapel', 'the chapel for its tab, without a click')
+    await until(() => document.querySelector('.play-player .play-player-what')?.textContent === 'Old Chapel (H3)' && document.querySelector('.play-place .play-place-show')?.getAttribute('aria-pressed') === 'true', 'the Player window panel naming what the tab shows, the monitor pressed')
     await press('1', { ctrlKey: true })
-    await until(() => document.querySelector('.play-place .sb-name')?.textContent === 'Tidewatch Inn (H1)' && document.querySelector('.play-player .play-player-what')?.textContent === 'Nothing shown', 'the inn tab, showing players nothing yet')
+    await until(() => document.querySelector('.play-place .sb-name')?.textContent === 'Tidewatch Inn (H1)' && document.querySelector('.play-player .play-player-what')?.textContent === 'Tidewatch Inn (H1)', 'the inn tab, showing players its banner')
+    await playerShows(innUrl, 'Tidewatch Inn', 'the inn for its tab, without a click')
+    // Its monitor turned off shows players nothing; on again, the banner.
     await js(() => document.querySelector('.play-place .play-place-show').click())
-    await playerShows(innUrl, 'Tidewatch Inn', 'the inn for its tab')
+    await until(() => document.querySelector('.play-player .play-player-what')?.textContent === 'Nothing shown' && document.querySelector('.play-place .play-place-show')?.getAttribute('aria-pressed') === 'false', 'the inn\'s monitor turned off')
+    {
+      const pw = await playerWindow()
+      const banner = () => pw.webContents.executeJavaScript(`[...document.querySelectorAll('*')].map(e => getComputedStyle(e).backgroundImage).find(b => b.startsWith('url(')) ?? ''`)
+      for (let i = 0; i < 60 && await banner(); i++) await sleep(100)
+      if (await banner()) fail('The Player window still shows a banner with the monitor turned off')
+    }
+    await js(() => document.querySelector('.play-place .play-place-show').click())
+    await playerShows(innUrl, 'Tidewatch Inn', 'the inn for its tab, turned on again')
     await press('2', { ctrlKey: true })
     await playerShows(chapelUrlBg, 'Old Chapel', 'the chapel again on switching to its tab')
     await press('1', { ctrlKey: true })
     await playerShows(innUrl, 'Tidewatch Inn', 'the inn again on switching back')
     // Each tab's state is saved with it.
     const tabStates = () => js(async () => JSON.stringify((await window.api.adventure.list())[0].play.tabs.map(t => [t.pcs.join('+'), t.player ?? null])))
-    if (await tabStates() !== JSON.stringify([['brannoc+ilsa', { view: 'banner' }], ['vela', { view: 'banner' }]])) fail('The tabs\' Player window states are not saved with them: ' + await tabStates())
+    if (await tabStates() !== JSON.stringify([['brannoc+ilsa', { view: 'banner' }], ['vela', null]])) fail('The tabs\' Player window states are not saved with them: ' + await tabStates())
     await press('2', { ctrlKey: true })
     await until(() => document.querySelector('.play-tab[aria-selected="true"]')?.textContent.includes('Vela'), 'Ctrl+2 to the chapel again')
 
@@ -842,6 +854,9 @@ app.whenReady().then(async () => {
       if (name !== '1366-rail') { await theme('dark'); await sleep(300); await screenshot(`out/dashboard-long-description-${name}-dark.png`); await theme('light') }
       // Folded by a click on its title bar (not on its icons): its title bar alone, where it was; Notes takes the rest.
       const barTop = g.placeBar.top
+      // (twice: it turns the banner off, then on)
+      await js(() => document.querySelector('.play-place .play-place-show').click())
+      await sleep(150)
       await js(() => document.querySelector('.play-place .play-place-show').click())
       await sleep(150)
       if (await placeFolded()) fail('A click on a Place icon folded it')
@@ -1102,16 +1117,16 @@ app.whenReady().then(async () => {
     if (await js(() => document.querySelectorAll('.play-tab-close').length) !== 1 || !(await js(() => !!document.querySelector('.play-tab-free .play-tab[aria-selected="true"]')))) fail('Not only the tab with no PCs has a ×')
     await list('cast')
     if (await js(() => document.querySelectorAll('.play-cast-pc').length)) fail('Cast lists PCs in a tab with none')
-    // It shows players nothing, and the Player window follows the focused tab: no banner left from the inn's tab (the
-    // hidden window's own page), and the panel's miniature shows nothing either.
-    if (await js(() => document.querySelector('.play-player .play-player-what')?.textContent) !== 'Nothing shown') fail('The mill tab shows players something: ' + await js(() => document.querySelector('.play-player .play-player-what')?.textContent))
+    // It shows players its place's banner, and the mill has none: the Player window follows the focused tab, no banner
+    // left from the inn's tab (the hidden window's own page), and the panel's miniature shows none either.
+    if (await js(() => document.querySelector('.play-player .play-player-what')?.textContent) !== 'The Old Mill (H4)') fail('The mill tab does not follow its place: ' + await js(() => document.querySelector('.play-player .play-player-what')?.textContent))
     {
       const pw = await playerWindow()
       const banner = () => pw.webContents.executeJavaScript(`[...document.querySelectorAll('*')].map(e => getComputedStyle(e).backgroundImage).find(b => b.startsWith('url(')) ?? ''`)
       for (let i = 0; i < 60 && await banner(); i++) await sleep(100)
-      if (await banner()) fail('The Player window still shows a banner for a tab that shows nothing')
+      if (await banner()) fail('The Player window still shows a banner for a place without one')
       // The miniature too: no banner, the same as the window.
-      if (JSON.parse(await miniMatches('a tab that shows nothing')).bg !== '0:') fail('The Player window panel\'s miniature still shows a banner for a tab that shows nothing')
+      if (JSON.parse(await miniMatches('a place without a banner')).bg !== '0:') fail('The Player window panel\'s miniature still shows a banner for a place without one')
     }
     await screenshot('out/dashboard-no-pc-tab.png')
     const millTab = await focusedTabId()

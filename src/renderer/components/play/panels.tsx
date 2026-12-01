@@ -235,8 +235,8 @@ function PlaceBody({ stored, tab, fold }: { stored: Location; tab: PlayTabRecord
       title={<RefName name={place.name || 'Unnamed location'} refKey={placeKey(place, locations) || undefined} />}
       actions={<>
         <button className="sb-icon-btn play-place-show" aria-label="Show on Player window" aria-pressed={showsBanner}
-          title={showsBanner ? 'Shown on the Player window, following the group as it moves' : 'Show on Player window (for this tab; it follows the group as it moves)'}
-          onClick={() => void window.api.play.player({ kind: 'show', locationId: place.id }, tab.id)}><Icon name="monitor" /></button>
+          title={showsBanner ? 'Shown on the Player window, following the group as it moves (click: show players nothing)' : 'Show on Player window (for this tab; it follows the group as it moves)'}
+          onClick={() => void window.api.play.player(showsBanner && shows.following ? { kind: 'hide' } : { kind: 'show', locationId: place.id }, tab.id)}><Icon name="monitor" /></button>
         <button className="sb-icon-btn play-place-show-map" aria-label="Show map on Player window" aria-pressed={showsMap} disabled={!holder}
           title={!holder ? 'No map shows this place' : showsMap ? `Its map is on the Player window${shows.following ? ', following the group as it moves' : ''}` : 'Show map on Player window (for this tab; it follows the group as it moves)'}
           onClick={() => { if (holder) void window.api.play.player({ kind: 'map', locationId: place.id }, tab.id) }}><Icon name="monitor-play" /></button>
@@ -924,7 +924,8 @@ export function PlayerPanel({ tab }: { tab: PlayTabRecord }) {
   const closed = view && !view.size ? 'Closed: what it would show. ' : ''
   const whatTitle = closed + (map ? `This tab shows players the map of ${map}${until}` : event ? `This tab shows players the banner of the event ${event}${until}`
     : shown ? `This tab shows players ${shown}${until}`
-    : 'This tab shows players nothing yet: Show on Player window on a place sends it here')
+    : shows.view === 'none' ? 'This tab shows players nothing, as it moves too, until you show something (the Place panel\'s monitor shows its banner)'
+    : 'This tab shows players nothing: its place has no banner')
   const stage = player?.stage ?? []
   return (
     <Panel id="player" right={<span className="play-player-what" data-closed={closed ? '' : undefined} title={whatTitle}>{what}</span>}

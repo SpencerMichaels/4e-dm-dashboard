@@ -298,6 +298,7 @@ describe('per-tab scenes', () => {
   })
   it('a tab with nothing shown shows players nothing', () => {
     expect(sceneOfTab(undefined, world)).toEqual({ mode: 'story' })
+    expect(sceneOfTab({ view: 'none' }, world, 'inn')).toEqual({ mode: 'story' })
     expect(sceneOfTab({ show: 'gone' }, world)).toEqual({ mode: 'story' })
   })
   it('a map shows only what players may see, shared by every tab (pins are the places\' own)', () => {
@@ -345,9 +346,10 @@ describe('keepPlayerStates', () => {
     const party: PlayTabRecord = { id: 'a', pcs: ['x'], placeId: 'inn', player: { view: 'banner', stage: ['npc:spy'] } }
     const [merged] = keepPlayerStates([{ id: 'a', pcs: ['x'], placeId: 'chapel' }], [party, free])
     expect(merged.player).toEqual({ view: 'banner', stage: ['npc:priest', 'npc:spy'], sides: { 'npc:priest': 'left' }, speaking: 'npc:priest' })
-    // A tab showing nothing takes the other's view.
+    // A tab turned off takes the other's view; one with no view of its own (its place's banner) keeps it.
     expect(mergePlayer(undefined, free.player)).toEqual(free.player)
-    expect(mergePlayer({ stage: ['pc:x'] }, { view: 'map' })).toEqual({ view: 'map', stage: ['pc:x'] })
+    expect(mergePlayer({ view: 'none', stage: ['pc:x'] }, { view: 'map' })).toEqual({ view: 'map', stage: ['pc:x'] })
+    expect(mergePlayer({ stage: ['pc:x'] }, { view: 'map' })).toEqual({ stage: ['pc:x'] })
   })
 })
 
@@ -371,10 +373,28 @@ describe('the Player window follows its group', () => {
     const t = move({ view: 'map' }, 'chapel', 'cellar')
     expect(sceneOfTab(t.player, w, t.placeId).mapOf).toEqual({ locationId: 'cellar' })
   })
-  it('showing nothing, it shows nothing', () => {
+  it('by default it shows its place\'s banner (a new tab, an older file without a view), following the group', () => {
     expect(move(undefined, 'inn', 'chapel').player).toBeUndefined()
-    expect(sceneOfTab(move({ stage: ['pc:vela'] }, 'inn', 'chapel').player, w, 'chapel')).toMatchObject({ mode: 'story', stage: [{ name: 'Vela' }] })
-    expect(sceneOfTab(undefined, w, 'chapel')).toEqual({ mode: 'story' })
+    expect(sceneOfTab(undefined, w, 'chapel')).toEqual({ mode: 'story', locationId: 'chapel', backgroundImageId: 'blue.png' })
+    expect(playerShows(undefined, 'chapel', places)).toEqual({ view: 'banner', banner: 'chapel', following: true })
+    expect(sceneOfTab(move({ stage: ['pc:vela'] }, 'inn', 'chapel').player, w, 'chapel')).toMatchObject({ mode: 'story', backgroundImageId: 'blue.png', stage: [{ name: 'Vela' }] })
+    // A new tab split off starts on its own place's banner.
+    expect(sceneOfTab(keepPlayerStates([{ id: 'n', pcs: ['z'], placeId: 'moor' }], [])[0].player, w, 'moor')).toMatchObject({ locationId: 'moor', backgroundImageId: 'grey.png' })
+    // A place without art shows no art; no place, nothing.
+    expect(sceneOfTab(undefined, w, 'town')).toEqual({ mode: 'story', locationId: 'town' })
+    expect(sceneOfTab(undefined, w)).toEqual({ mode: 'story' })
+  })
+  it('turned off (the Place panel\'s monitor), it shows nothing, across moves, until the DM shows something', () => {
+    const off = applyPlayerAction({ view: 'banner', at: 'moor', stage: ['pc:vela'] }, { kind: 'hide' }, 'inn')
+    expect(off).toEqual({ view: 'none', stage: ['pc:vela'] })
+    expect(applyPlayerAction({ view: 'banner', event: 'trial' }, { kind: 'hide' }, 'inn')).toEqual({ view: 'none' })
+    expect(sceneOfTab(off, w, 'inn')).toMatchObject({ mode: 'story', stage: [{ name: 'Vela' }] })
+    expect(sceneOfTab(off, w, 'inn')).not.toHaveProperty('backgroundImageId')
+    const t = move(off, 'inn', 'chapel')
+    expect(t.player).toEqual({ view: 'none', stage: ['pc:vela'] })
+    expect(playerShows(t.player, t.placeId, places)).toEqual({ view: 'none', following: true })
+    expect(applyPlayerAction(t.player, { kind: 'show', locationId: 'chapel' }, 'chapel')).toEqual({ view: 'banner', stage: ['pc:vela'] })
+    expect(applyPlayerAction(t.player, { kind: 'map', locationId: 'chapel' }, 'chapel')).toEqual({ view: 'map', stage: ['pc:vela'] })
   })
   it('another place shown stays until the group moves, which brings it back to following', () => {
     const shown = applyPlayerAction({ view: 'banner' }, { kind: 'show', locationId: 'moor' }, 'inn')

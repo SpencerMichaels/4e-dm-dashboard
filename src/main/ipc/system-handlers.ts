@@ -100,13 +100,13 @@ async function storyScene(): Promise<SceneState> {
   const focusedId = focusedTabId()
   if (tabs?.length && focusedId && !tabs.some(t => t.id === focusedId)) return storyShown
   const tab = tabs?.length ? focusedTab(tabs, focusedId) : undefined
+  // No state is the default: the group's place's banner (a tab with no place shows nothing).
   const player = tabs?.length ? tab?.player : loosePlayer
-  if (!player) return { mode: 'story' }
   const [locations, pcs, npcs, events] = await Promise.all([
     store.listEntities<Location>('location'), store.listEntities<PlayerCharacter>('player-character'), store.listEntities<Npc>('npc'),
-    player.event ? store.listEntities<StoryEvent>('event') : Promise.resolve([] as StoryEvent[]),
+    player?.event ? store.listEntities<StoryEvent>('event') : Promise.resolve([] as StoryEvent[]),
   ])
-  return sceneOfTab(player, { locations, pcs, npcs, events, stageArt: await stageArt(player.stage ?? [], npcs) }, tab?.placeId)
+  return sceneOfTab(player, { locations, pcs, npcs, events, stageArt: await stageArt(player?.stage ?? [], npcs) }, tab?.placeId)
 }
 
 /**
