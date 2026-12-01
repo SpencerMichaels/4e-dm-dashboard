@@ -16,7 +16,7 @@ import { eventLabel } from '@common/story-events'
 import { isActivePc } from '@common/rules/party'
 import { attitudeOf } from '@common/npcs'
 import { useAdventureStore } from '../../stores/adventure-store'
-import { usePlayStore, useStage, useTabPlayer, useTabView, type CastShown, type PanelId } from '../../stores/play-store'
+import { usePlayStore, useStage, useTabPlayer, useTabView, type PanelId } from '../../stores/play-store'
 import { useUiStore } from '../../stores/ui-store'
 import { useImage } from '../../hooks/use-image'
 import { useStory } from '../../hooks/use-story'
@@ -47,6 +47,7 @@ import { EventConnectPicker, eventMenu } from '../story/story-menus'
 import { Dnd4eCreatureViewer } from '../creature/Dnd4eCreatureViewer'
 import { kitViewCreature } from '../creature/kit-view'
 import { useGlossary } from '../compendium/use-glossary'
+import { PcSheetRows, sheetSubtitle } from '../adventure/PcSheet'
 import { encounterRowName } from '@common/npcs'
 
 /** Inside a pop-out window: the panel is there, so it has no pop-out icon of its own. */
@@ -223,10 +224,10 @@ function PlaceBody({ stored, tab }: { stored: Location; tab: PlayTabRecord }) {
   )
 }
 
-/** Links in the dashboard only show things: an NPC, an event or a place in this tab's Notes; anything else opens its page. */
+/** Links in the dashboard only show things: an NPC, an event, a place or a PC in this tab's Notes; anything else opens its page. */
 export function notesOpener(tabId: string) {
   return (kind: string, id: string) => {
-    if (kind !== 'npc' && kind !== 'event' && kind !== 'location') return false
+    if (kind !== 'npc' && kind !== 'event' && kind !== 'location' && kind !== 'pc') return false
     usePlayStore.getState().openNotes(tabId, { kind: kind === 'location' ? 'place' : kind, id })
     return true
   }
@@ -302,9 +303,10 @@ function EventEncounter({ eventId }: { eventId: string }) {
 // ── Notes ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * The event opened (its pane, as the Story page's: Done, its menu, Where, Leads to…), an NPC's pane, or a place opened
- * for reference (its summary, with the map pin that moves the group there). Links in it only show things here; Esc
- * (or the back arrow) steps back.
+ * The event opened (its pane, as the Story page's: Done, its menu, Where, Leads to…), an NPC's pane, a place opened
+ * for reference (its summary, with the map pin that moves the group there), or someone opened from Cast or the stage
+ * (an NPC's pane, a creature's stat block, a PC's sheet; a creature or PC with its stage toggle). Links in it only
+ * show things here; Esc (or the back arrow) steps back.
  */
 export function NotesPanel({ tab }: { tab: PlayTabRecord }) {
   const view = useTabView(tab.id)
@@ -316,21 +318,31 @@ export function NotesPanel({ tab }: { tab: PlayTabRecord }) {
   const [connecting, setConnecting] = useState(false)
   const [whenId, setWhenId] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<StoryEvent | null>(null)
+  const { stage } = useStage(tab.id)
   useEffect(() => { setConnecting(false); setMenu(null) }, [top?.kind, top?.id])
   const back = () => { if (connecting) setConnecting(false); else usePlayStore.getState().backNotes(tab.id) }
   const event = top?.kind === 'event' ? events.find(e => e.id === top.id) : undefined
   const moveHere = top?.kind === 'place' && top.id !== tab.placeId && tab.pcs.length > 0 && (
     <button className="sb-icon-btn play-move-here" aria-label="Move here" title="Move this group here (Ctrl+Enter)" onClick={() => moveGroup(tab, top.id)}><Icon name="map-pin" /></button>
   )
+  // Someone in Cast: a creature's or a PC's stage toggle (an NPC's is its pane's monitor).
+  const who = top?.kind === 'creature' || top?.kind === 'pc' ? `${top.kind}:${top.id}` : undefined
+  const onStage = !!who && stage.includes(who)
   const body = !top ? <div className="play-empty" title="Double click an event, a place in Nearby, or someone in Cast; links in it show here">Nothing open</div>
     : top.kind === 'npc' ? <NpcPane key={top.id} id={top.id} onGone={back} />
+    : top.kind === 'creature' ? <CreatureBlock key={top.id} id={top.id} />
+    : top.kind === 'pc' ? <PcBlock key={top.id} id={top.id} />
     : top.kind === 'place' ? <PlaceReference key={top.id} id={top.id} onOpen={id => openPlace(id)} actions={moveHere} />
     : !event ? <div className="play-empty">This event no longer exists</div>
     : connecting ? <EventConnectPicker from={event} onDone={() => setConnecting(false)} />
     : <EventPane key={event.id} event={event} onGo={id => open('event', id)} onMenu={(x, y) => setMenu({ x, y })}
         editWhen={whenId === event.id} onWhenEnd={() => setWhenId(null)} />
   return (
-    <Panel id="notes" actions={view.notes.length > 0 && <button className="sb-icon-btn play-notes-back" aria-label="Back" title="Back (Esc)" onClick={back}><Icon name="arrow-left" /></button>}
+    <Panel id="notes" actions={<>
+      {view.notes.length > 0 && <button className="sb-icon-btn play-notes-back" aria-label="Back" title="Back (Esc)" onClick={back}><Icon name="arrow-left" /></button>}
+      {who && <button className="sb-icon-btn play-notes-stage" aria-pressed={onStage} aria-label={onStage ? 'Take off stage' : 'Put on stage'}
+        title={onStage ? 'On stage (click: take off)' : 'Put on stage (the Player window, for this tab)'} onClick={() => toggleStage(tab.id, who)}><Icon name="monitor" /></button>}
+    </>}
       onKeyDown={e => {
         if (e.defaultPrevented) return
         if (e.key === 'Escape') { handle(e); back() }
@@ -498,7 +510,7 @@ function SpeakCell({ tabId, who, slot, speaking }: { tabId: string; who: string;
  * creatures, this group's PCs; why each is there in its tooltip. Columns: token (with its stage slot as a badge while on
  * stage), name (and the name players know), attitude, the reveal (an NPC with a known-as name), speaking (on stage), ×
  * (an NPC added). Shift+click (or Shift+Enter) puts someone on the tab's stage or takes them off. Double click (or
- * Enter) shows an NPC's pane, or a creature's stat block, in the panel (Esc back); a PC's, the Party window.
+ * Enter) opens them in Notes (an NPC's pane, a creature's stat block, a PC's sheet; Esc there steps back), the list staying.
  */
 export function CastPanel({ tab }: { tab: PlayTabRecord }) {
   const facts = useTabFacts(tab)
@@ -512,20 +524,10 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
   useScrollToSelected(box, view.cast)
   const fights = facts?.fights ?? []
   if (!facts) return null
-  const shown = view.castShown
-  const setShown = (s: CastShown | undefined) => usePlayStore.getState().setView(tab.id, { castShown: s })
-  if (shown) return <CastShownPanel tab={tab} shown={shown} onBack={() => setShown(undefined)} />
   const rows = facts.cast
   const ids = rows.map(castKey)
   const select = (key: string) => usePlayStore.getState().setView(tab.id, { cast: key })
-  const open = (key: string) => {
-    select(key)
-    const r = rows.find(x => castKey(x) === key)
-    if (!r) return
-    if (r.kind === 'npc') setShown({ kind: 'npc', id: r.id })
-    else if (r.kind === 'creature') setShown({ kind: 'creature', encounterId: r.encounterId, index: r.index })
-    else usePlayStore.getState().pop('party')
-  }
+  const open = (key: string) => openPerson(tab.id, key)
   const remove = (id: string) => usePlayStore.getState().patchTab(tab.id, { cast: (tab.cast ?? []).filter(x => x !== id) })
   const reveal = (id: string, revealed: boolean) => {
     const n = useAdventureStore.getState().npcs.find(x => x.id === id)
@@ -614,43 +616,51 @@ function CreatureRow({ rowProps, encounter, index, count, slot, speak }: { rowPr
   )
 }
 
-/** The Cast panel showing an NPC's pane, or a creature's stat block, in place of its list: Esc (or the back arrow) goes back. */
-function CastShownPanel({ tab, shown, onBack }: { tab: PlayTabRecord; shown: CastShown; onBack: () => void }) {
-  const encounter = useAdventureStore(s => shown.kind === 'creature' ? s.encounters.find(e => e.id === shown.encounterId) : undefined)
-  const { stage } = useStage(tab.id)
-  const npcOpen = (kind: string, id: string) => {
-    if (kind === 'npc') { usePlayStore.getState().setView(tab.id, { castShown: { kind: 'npc', id } }); return true }
-    return notesOpener(tab.id)(kind, id)
-  }
-  // A creature's stage toggle (an NPC's is its pane's monitor).
-  const who = shown.kind === 'creature' ? `creature:${shown.encounterId}:${shown.index}` : undefined
-  const onStage = !!who && stage.includes(who)
-  return (
-    <Panel id="cast" actions={<>
-      <button className="sb-icon-btn play-cast-back" aria-label="Back" title="Back (Esc)" onClick={onBack}><Icon name="arrow-left" /></button>
-      {who && <button className="sb-icon-btn play-cast-stage" aria-pressed={onStage} aria-label={onStage ? 'Take off stage' : 'Put on stage'}
-        title={onStage ? 'On stage (click: take off)' : 'Put on stage (the Player window, for this tab)'} onClick={() => toggleStage(tab.id, who)}><Icon name="monitor" /></button>}
-    </>}
-      onKeyDown={e => { if (e.key === 'Escape' && !e.defaultPrevented) { handle(e); onBack() } }}>
-      <div className="play-cast-shown">
-        <EntityOpenContext.Provider value={npcOpen}>
-          {shown.kind === 'npc'
-            ? <NpcPane key={shown.id} id={shown.id} onGone={onBack} />
-            : <CreatureBlock encounter={encounter} index={shown.index} />}
-        </EntityOpenContext.Provider>
-      </div>
-    </Panel>
-  )
+/**
+ * Opens someone in Cast (or on the stage) in the tab's Notes: an NPC's pane, a creature's stat block, a PC's sheet;
+ * their Cast row selected.
+ */
+export function openPerson(tabId: string, who: string) {
+  const p = usePlayStore.getState()
+  p.setView(tabId, { cast: who })
+  const at = who.indexOf(':')
+  const kind = who.slice(0, at), id = who.slice(at + 1)
+  if (kind === 'npc' || kind === 'pc' || kind === 'creature') p.openNotes(tabId, { kind, id })
 }
 
-function CreatureBlock({ encounter, index }: { encounter: Encounter | undefined; index: number }) {
+/** An encounter creature's stat block (`id`: "<encounterId>:<row index>"), as the builder resolves its row. */
+function CreatureBlock({ id }: { id: string }) {
+  const at = id.lastIndexOf(':')
+  const encounter = useAdventureStore(s => s.encounters.find(e => e.id === id.slice(0, at)))
+  const index = Number(id.slice(at + 1))
   const previews = useRowPreviews(encounter?.creatures ?? [])
   const { tooltip } = useGlossary()
   const p = previews?.[index]
   const ec = encounter?.creatures[index]
-  if (!p || !ec) return <div className="play-empty">{previews ? 'Missing creature' : 'Loading…'}</div>
+  if (!p || !ec) return <div className="play-empty">{previews || !encounter ? 'Missing creature' : 'Loading…'}</div>
   return <div className="stat-block-4e play-creature"><Dnd4eCreatureViewer creature={kitViewCreature(p.monster, p.attribution, { id: 'selected', name: encounterRowName(ec, p) })}
     tooltip={tooltip} compendiumId={ec.compendiumId} /></div>
+}
+
+/** A PC: its name and player, and its imported sheet's rows (as the PCs page shows them); its page by the arrow. */
+function PcBlock({ id }: { id: string }) {
+  const pc = useAdventureStore(s => s.playerCharacters.find(p => p.id === id))
+  const setView = useUiStore(s => s.setView)
+  if (!pc) return <div className="play-empty">This PC no longer exists</div>
+  const sheet = pc.sheet
+  return (
+    <div className="stat-block-4e play-pc">
+      <div className="sb-header">
+        <span className="sb-name">{pc.name || 'Unnamed'}</span>
+        <span className="sb-header-actions">
+          <button className="sb-icon-btn play-pc-page" aria-label="Open its page" title="Open it on the PCs page"
+            onClick={() => setView({ type: 'entity-list', entityType: 'player-character' })}><Icon name="arrow-right" /></button>
+        </span>
+      </div>
+      <div className="sb-row"><span>{[sheet ? sheetSubtitle(sheet) : pc.level != null ? `Level ${pc.level}` : '', pc.playerName && `played by ${pc.playerName}`].filter(Boolean).join(', ') || 'No sheet'}</span></div>
+      {sheet ? <PcSheetRows sheet={sheet} /> : <div className="sb-row play-muted"><span>No sheet imported</span></div>}
+    </div>
+  )
 }
 
 // ── Player window ──────────────────────────────────────────────────────────────────────────────────────────────────
@@ -699,7 +709,7 @@ export function PlayerPanel({ tab }: { tab: PlayTabRecord }) {
         </div>
       </div>
       <div className="play-stage-foot">
-        <span className="play-muted" title="Shift+click someone in Cast to put them on stage; 1-9 makes one speak, Shift+1-9 takes one off">
+        <span className="play-muted" title="Shift+click someone in Cast to put them on stage. A portrait: click speaks, Shift+click takes off, double click opens, drag reorders (1-9 speak, Shift+1-9 off)">
           {stage.length ? `${stage.length} on stage` : 'Nobody on stage'}</span>
         <button className="btn btn-sm play-clear-stage" disabled={!stage.length} title="Clear stage (x)"
           onClick={() => void window.api.play.player({ kind: 'clear-stage' }, tab.id)}>Clear stage</button>
@@ -722,9 +732,13 @@ function useStageNames() {
   }
 }
 
+/** How long a click on the stage preview waits for a second press (a double click opens instead). */
+const DOUBLE_CLICK_MS = 300
+
 /**
  * The stage over the thumbnail: a box where each insert stands, its slot number at its foot; drag one sideways to
- * reorder (an accent line marks where it goes; Esc cancels), across the middle to move it to the other side.
+ * reorder (an accent line marks where it goes; Esc cancels), across the middle to move it to the other side. A click
+ * makes one speak (again: nobody), Shift+click takes it off, double click opens it in Notes; a drag is never a click.
  */
 function StagePreview({ tabId, stage, sides: sideMap, speaking }: { tabId: string; stage: string[]; sides?: Record<string, StageSide>; speaking?: string }) {
   const box = useRef<HTMLDivElement>(null)
@@ -732,6 +746,23 @@ function StagePreview({ tabId, stage, sides: sideMap, speaking }: { tabId: strin
   const [drag, setDrag] = useState<{ who: string; x0: number; at: number; moved: boolean } | null>(null)
   const dragRef = useRef(drag)
   dragRef.current = drag
+  // The click after a drag's release is the drag's, not a click. A plain click waits out a double click's second
+  // press, so a double click (open) never makes someone speak and stop.
+  const dragged = useRef(false)
+  const clickTimer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearTimeout(clickTimer.current), [])
+  const click = (e: React.MouseEvent, who: string) => {
+    if (dragged.current) { dragged.current = false; return }
+    if (e.detail > 1) return
+    window.clearTimeout(clickTimer.current)
+    if (e.shiftKey) void window.api.play.player({ kind: 'unstage', who }, tabId)
+    else clickTimer.current = window.setTimeout(() => void window.api.play.player({ kind: 'speak', who }, tabId), DOUBLE_CLICK_MS)
+  }
+  const open = (e: React.MouseEvent, who: string) => {
+    window.clearTimeout(clickTimer.current)
+    if (dragged.current) { dragged.current = false; return }
+    if (!e.shiftKey) openPerson(tabId, who)
+  }
   const sides = stage.map(w => sideOf({ sides: sideMap }, w))
   const lay = stageLayout(sides, speaking ? stage.indexOf(speaking) : undefined)
   // Where a dragged insert would go: its index among the others, by where their centres are; dropped across the middle
@@ -751,6 +782,7 @@ function StagePreview({ tabId, stage, sides: sideMap, speaking }: { tabId: strin
       const d = dragRef.current
       setDrag(null)
       if (!d?.moved && Math.abs(e.clientX - (d?.x0 ?? e.clientX)) <= 3) return
+      dragged.current = true
       const at = fraction(e.clientX)
       const to = slotAt(at, d!.who), side = sideAt(at, d!.who)
       if (to !== stage.indexOf(d!.who) || side !== sides[stage.indexOf(d!.who)]) void window.api.play.player({ kind: 'move-insert', who: d!.who, to, side }, tabId)
@@ -772,9 +804,10 @@ function StagePreview({ tabId, stage, sides: sideMap, speaking }: { tabId: strin
     <div ref={box} className="play-stage-preview">
       {stage.map((who, i) => (
         <div key={who} className={`play-insert${who === speaking ? ' speaking' : ''}${drag?.who === who && drag.moved ? ' dragging' : ''}`} data-who={who} data-slot={i + 1} data-side={sides[i]}
-          title={`${i + 1}. ${nameOf(who)}${who === speaking ? ' (speaking)' : ''}, stage ${sides[i]}: drag to reorder, across the middle to the other side; ${i + 1} speaks, Shift+${i + 1} takes off`}
+          title={`${i + 1}. ${nameOf(who)}${who === speaking ? ' (speaking)' : ''}, stage ${sides[i]}\nClick: speaks (${i + 1}) · Shift+click: off (Shift+${i + 1}) · Double click: open · Drag: reorder, across the middle: other side`}
           style={{ left: `${(lay[i].x - INSERT_WIDTH / 2) * 100}%`, width: `${INSERT_WIDTH * 100}%`, height: `${INSERT_HEIGHT * 100}%`, zIndex: lay[i].z }}
-          onPointerDown={e => { if (e.button !== 0) return; e.preventDefault(); const r = box.current!.getBoundingClientRect(); setDrag({ who, x0: e.clientX, at: (e.clientX - r.left) / r.width, moved: false }) }}>
+          onPointerDown={e => { if (e.button !== 0) return; e.preventDefault(); dragged.current = false; const r = box.current!.getBoundingClientRect(); setDrag({ who, x0: e.clientX, at: (e.clientX - r.left) / r.width, moved: false }) }}
+          onClick={e => click(e, who)} onDoubleClick={e => open(e, who)}>
           <span className="play-slot-no">{i + 1}</span>
         </div>
       ))}

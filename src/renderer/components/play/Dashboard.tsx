@@ -6,7 +6,7 @@
 // out; the map and the Party panel live in windows of their own (Map, m; Party, p). Ctrl+Tab, Ctrl+Shift+Tab and
 // Ctrl+1-9 switch tabs; / or Ctrl+P is the quick search (CommandPalette, play results first); the focused tab's stage
 // (theater inserts, @common/play-player): 1-9 makes that insert speak, Shift+1-9 takes it off, x clears it; Ctrl+Z undoes
-// the last Done, reveal or stage change made here; Esc steps back (Cast's pane, then Notes). Combat steps aside the
+// the last Done, reveal or stage change made here; Esc steps back in Notes. Combat steps aside the
 // dashboard, as before.
 
 import { useEffect, useRef } from 'react'
@@ -50,8 +50,8 @@ export function Dashboard() {
     { key: 'x', handler: clearStage },
     { key: 'z', ctrl: true, handler: () => void undoLast() },
   ])
-  // Esc steps back: Cast's pane, then Notes. Its own listener: the app's Esc (closing the command palette) marks every
-  // Esc handled, and a panel's own (Notes, Cast) or a field's comes first.
+  // Esc steps back in Notes. Its own listener: the app's Esc (closing the command palette) marks every Esc handled, and
+  // a panel's own (Notes') or a field's comes first.
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.ctrlKey || e.altKey || e.shiftKey || e.metaKey) return
@@ -61,8 +61,7 @@ export function Dashboard() {
       const p = play()
       const tab = p.tabs.find(x => x.id === p.focused) ?? p.tabs[0]
       if (!tab) return
-      if (p.views[tab.id]?.castShown) p.setView(tab.id, { castShown: undefined })
-      else p.backNotes(tab.id)
+      p.backNotes(tab.id)
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)

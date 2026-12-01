@@ -74,7 +74,7 @@
 .play-section-right { margin-left: auto; font-weight: normal; font-size: var(--font-size-xs); white-space: nowrap; }
 
 /* Notes and Cast show the app's own panes inside the panel. */
-.play-notes-body, .play-cast-shown { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); }
+.play-notes-body { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-2); }
 .play-notes-body:has(> .play-empty) { padding: 0; }
 
 /* The Player window's thumbnail. */

@@ -8,11 +8,11 @@ import { useAdventureStore } from './adventure-store'
 export type PanelId = 'place' | 'events' | 'notes' | 'nearby' | 'cast' | 'player'
 export type PopoutId = PanelId | 'map' | 'party'
 
-/** What the Notes panel shows: an event, an NPC's pane, or a place opened for reference. */
-export type NotesEntry = { kind: 'event' | 'npc' | 'place'; id: string }
-
-/** What the Cast panel shows in place of its list: an NPC's pane, or an encounter creature's stat block. */
-export type CastShown = { kind: 'npc'; id: string } | { kind: 'creature'; encounterId: string; index: number }
+/**
+ * What the Notes panel shows: an event, an NPC's pane, a place opened for reference, a PC's sheet, or an encounter
+ * creature's stat block (its id "<encounterId>:<row index>").
+ */
+export type NotesEntry = { kind: 'event' | 'npc' | 'place' | 'pc' | 'creature'; id: string }
 
 /** A tab's view, for this session: what Notes shows (a stack: Esc steps back), the selection in each list. */
 export interface TabView {
@@ -20,7 +20,6 @@ export interface TabView {
   event?: string
   cast?: string
   nearby?: string
-  castShown?: CastShown
 }
 
 /** What Ctrl+Z on Home puts back: a Done toggle, a reveal or a stage change made there. */

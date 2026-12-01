@@ -5,7 +5,8 @@
 // search, the cast's reveal toggle (and Ctrl+Z), theater inserts (Shift+click and Shift+Enter in Cast, 1-9 speaking,
 // Shift+digit and x, two sides facing each other (Stage left / right from a row's menu, a drag across the middle),
 // six fanning out per side, entering already facing the way they walk, turning to leave, a known-as name plate then revealed, a drag reordering in the
-// Player window panel, combat hiding the stage, Ctrl+Z), Start combat from a tab joining only its group with its place's banner
+// Player window panel, a click on its portraits making one speak, Shift+click taking one off, a double click opening it in Notes,
+// combat hiding the stage, Ctrl+Z), Cast rows opening in Notes (Esc back), Start combat from a tab joining only its group with its place's banner
 // behind the fight, the tabs unchanged after it, the page never scrolling at 1366×768 (and 1920×1080, light and dark),
 // a panel popped out, the Party and Map windows, and the Player window following the group as it moves (The party is
 // here, Nearby pins; its banner, or the map holding its place). Invented content only. Windows are hidden and render offscreen.
@@ -162,11 +163,20 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.play-cast-npc[data-row="npc:spy"] .play-reveal')?.getAttribute('aria-pressed') === 'false', 'the toggle off once revealed')
     await press('z', { ctrlKey: true })
     await until(async () => !(await window.api.entity.get('npc', 'spy')).nameRevealed, 'Ctrl+Z hiding the name again')
-    // Double click shows the NPC's pane in the Cast panel; Esc goes back.
+    // Double click opens the NPC's pane in Notes; the Cast list stays, the row selected; Esc in Notes goes back.
     await mouse('.play-cast-npc[data-row="npc:host"]', 'dblclick')
-    await until(() => document.querySelector('.play-cast .npc-pane-name')?.textContent === 'Maud Callow', "Maud's pane in Cast")
+    await until(() => document.querySelector('.play-notes-body .npc-pane-name')?.textContent === 'Maud Callow', "Maud's pane in Notes")
+    if (!(await js(() => document.querySelector('.play-cast-npc[data-row="npc:host"]')?.getAttribute('aria-selected') === 'true' && !document.querySelector('.play-cast .npc-pane')))) fail('The Cast list is not shown with Maud selected')
+    await keyOn('.play-notes .play-panel-body', 'Escape')
+    await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'A stranger by the fire', 'Esc in Notes back to the event')
+    // A PC's row: its sheet in Notes (no sheet imported here), then back.
+    await keyOn('.play-cast .play-panel-body', 'Enter')
+    await mouse('.play-cast-pc[data-row="pc:brannoc"]', 'dblclick')
+    await until(() => document.querySelector('.play-notes-body .play-pc .sb-name')?.textContent === 'Brannoc', "Brannoc's sheet in Notes")
     await press('Escape')
-    await until(() => !!document.querySelector('.play-cast-npc[data-row="npc:host"]'), 'the cast list again')
+    await until(() => document.querySelector('.play-notes-body .npc-pane-name')?.textContent === 'Maud Callow', 'Esc back to Maud (Enter on the selected row opened her)')
+    await press('Escape')
+    await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'A stranger by the fire', 'Esc back to the event again')
 
     // ── Moving some PCs opens a tab for them, focused ──
     await mouse('.play-nearby-row[data-row="chapel"]', 'contextmenu', { button: 2 })
@@ -372,6 +382,40 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.play-cast-pc[data-row="pc:vela"] .play-slot-no')?.textContent === '6' && document.querySelector('.play-insert[data-who="pc:vela"]')?.dataset.side === 'right', 'Vela\'s badge now 6, on the right in the preview')
     // Once the turn (through edge-on) is over, she stands as drawn.
     await waitNode(async () => await insertState('Vela') === 'false,110vw,right,left,none,true', 'Vela turned to face left on the right side: ' + await insertState('Vela'))
+    // The click that follows a drag's release is the drag's: nobody speaks.
+    await js(() => document.querySelector('.play-insert[data-who="pc:vela"]').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1 })))
+    await sleep(700)
+    if ((await onStage()).some(x => x[3])) fail('A drag counted as a click: ' + JSON.stringify(await onStage()))
+    // A click on a portrait in the preview makes it speak (on the Player window); again: nobody.
+    const preview = (who, type, opts = {}) => js(async (w, t, o) => {
+      const el = document.querySelector(`.play-insert[data-who="${w}"]`), r = el.getBoundingClientRect(), at = { bubbles: true, cancelable: true, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, ...o }
+      el.dispatchEvent(new PointerEvent('pointerdown', { ...at, button: 0, pointerId: 1 }))
+      // The release once the press has taken (its listeners are on the window from then on).
+      await new Promise(r => setTimeout(r, 50))
+      window.dispatchEvent(new PointerEvent('pointerup', { ...at, button: 0, pointerId: 1 }))
+      if (t === 'dblclick') { el.dispatchEvent(new MouseEvent('click', { ...at, detail: 1 })); el.dispatchEvent(new MouseEvent('click', { ...at, detail: 2 })); el.dispatchEvent(new MouseEvent('dblclick', { ...at, detail: 2 })) }
+      else el.dispatchEvent(new MouseEvent('click', { ...at, detail: 1 }))
+    }, who, type, opts)
+    await preview('npc:host', 'click')
+    await waitNode(async () => (await onStage()).map(x => x[3]).join() === 'false,false,true,false,false,false', 'Maud speaking after a click on her portrait')
+    await until(() => document.querySelector('.play-insert[data-who="npc:host"]')?.classList.contains('speaking'), 'her portrait speaking in the preview')
+    await preview('npc:host', 'click')
+    await waitNode(async () => !(await onStage()).some(x => x[3]), 'nobody speaking after a second click')
+    // Shift+click takes her off; Ctrl+Z puts her back.
+    await preview('npc:host', 'click', { shiftKey: true })
+    await untilStage('Brannoc|the hooded stranger|Gutter Knifer|Ilsa|Vela', 'Shift+click on a portrait')
+    await press('z', { ctrlKey: true })
+    await untilStage(moved6, 'Ctrl+Z after Shift+click on a portrait')
+    // Double click opens her pane in Notes, and nobody speaks; the creature's opens its stat block. Esc steps back.
+    await preview('npc:host', 'dblclick')
+    await until(() => document.querySelector('.play-notes-body .npc-pane-name')?.textContent === 'Maud Callow', "Maud's pane in Notes from the preview")
+    await preview('creature:ambush-fight:0', 'dblclick')
+    await until(() => document.querySelector('.play-notes-body')?.dataset.notes === 'creature:ambush-fight:0' && document.querySelector('.play-notes-body .play-creature')?.textContent.includes('Gutter Knifer'), "the knifer's stat block in Notes")
+    if (await js(() => document.querySelector('.play-notes .play-notes-stage')?.getAttribute('aria-pressed')) !== 'true') fail('The creature in Notes has no pressed stage toggle')
+    await sleep(500)
+    if ((await onStage()).some(x => x[3])) fail('A double click made someone speak: ' + JSON.stringify(await onStage()))
+    await press('Escape')
+    await until(() => document.querySelector('.play-notes-body .npc-pane-name')?.textContent === 'Maud Callow', 'Esc back to Maud in Notes')
     // The reveal: his plate then says his name.
     await js(() => document.querySelector('.play-cast-npc[data-row="npc:spy"] .play-reveal').click())
     await untilStage('Brannoc|Sefton Vane|Maud Callow|Gutter Knifer|Ilsa|Vela', 'the revealed name on his plate')
@@ -506,7 +550,7 @@ app.whenReady().then(async () => {
 
     const confirms = await js(() => window.__confirms)
     if (confirms.length) fail('Unexpected confirms: ' + confirms.join(' | '))
-    console.log('DASHBOARD_SMOKE_OK: the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, two sides facing each other, Stage left / right, a drag across the middle, six fanning out, entering already facing their way, turning to leave, a hidden name plate then revealed, a drag reordering, combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc), Done and reveal undone by Ctrl+Z, a pulled event from the quick search, a place opened for reference, no scrolling at 1366×768 and 1920×1080, a panel popped out, the Party and Map windows; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
+    console.log('DASHBOARD_SMOKE_OK: the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, two sides facing each other, Stage left / right, a drag across the middle, six fanning out, entering already facing their way, turning to leave, a hidden name plate then revealed, a drag reordering, clicks on its portraits (speak, Shift+click off, double click opening in Notes, a drag never a click), combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc), Done and reveal undone by Ctrl+Z, Cast rows opening in Notes, a pulled event from the quick search, a place opened for reference, no scrolling at 1366×768 and 1920×1080, a panel popped out, the Party and Map windows; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
     clearTimeout(timeout)
     finish(0)
   } catch (e) {
