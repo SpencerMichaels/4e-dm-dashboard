@@ -59,3 +59,19 @@ export function openPlace(tabId: string, placeId: string) {
   const opened = p.openPlaceTab(placeId)
   if (opened.created) openArrival(opened.id, placeId)
 }
+
+/**
+ * The previous / next place by key (the Place panel's chevrons, `,` and `.`; @common/location-map `keyNeighbours`): a
+ * tab's group moves there as Nearby's pin moves it. A tab with no PCs follows nothing, so the tab itself goes there (its
+ * Notes keeping what they had, the place's one open event opening), or to the tab already there.
+ */
+export function stepPlace(tab: PlayTabRecord, placeId: string) {
+  if (placeId === tab.placeId) return
+  if (tab.pcs.length) { moveGroup(tab, placeId); return }
+  const p = usePlayStore.getState()
+  const there = p.tabs.find(t => t.id !== tab.id && t.placeId === placeId)
+  if (there) { p.focus(there.id); return }
+  p.patchTab(tab.id, { placeId })
+  p.arrivedNotes(tab.id, placeId)
+  openArrival(tab.id, placeId)
+}

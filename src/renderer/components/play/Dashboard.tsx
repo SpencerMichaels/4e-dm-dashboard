@@ -4,7 +4,8 @@
 // DM opened (Notes) in one reading column, Place on top sized to its content (z or a click on its title bar folds
 // it), Notes under it filling the rest; in the right column what
 // players see (Player window) over one panel of lists as tabs (lists.tsx): who is in the scene (Cast), the active PCs
-// (Party), what can happen here (Events), where its group can go (Nearby); `[` and `]` cycle them, p shows Party. One
+// (Party), what can happen here (Events), where its group can go (Nearby); `[` and `]` cycle them, p shows Party; `,` and `.`
+// move the group to the previous / next place by key (Place's chevrons). One
 // screen that never scrolls (panels scroll inside), every panel able to pop out; the map lives in a window of its own
 // (Map, m). Ctrl+Tab, Ctrl+Shift+Tab and Ctrl+1-9 switch tabs; / or Ctrl+P is the quick search (CommandPalette, play
 // results first); the focused tab's stage (theater inserts, @common/play-player): 1-9 makes that insert speak,
@@ -23,7 +24,7 @@ import { companionsOf } from '@common/npcs'
 import { Icon } from '../shared/Icon'
 import { tabName } from '@common/play'
 import { sideOf, type StageSide, type StageWho } from '@common/play-player'
-import { NotesPanel, PlacePanel, PlayerPanel, handledHere } from './panels'
+import { NotesPanel, PlacePanel, PlayerPanel, handledHere, stepFocusedPlace } from './panels'
 import { ListsPanel, cycleList, showList } from './lists'
 import { ViewOnlyContext } from '../shared/view-only'
 import '../creature/statblock.css'
@@ -52,6 +53,9 @@ export function Dashboard() {
     { key: 'm', handler: () => play().pop('map') },
     { key: 'z', handler: toggleFold },
     { key: 'p', handler: () => showList('party') },
+    // The previous / next place by key (the Place panel's chevrons).
+    { key: ',', handler: () => stepFocusedPlace(-1) },
+    { key: '.', handler: () => stepFocusedPlace(1) },
     // The lists panel's tabs (Cast, Party, Events, Nearby).
     { key: '[', handler: () => cycleList(-1) },
     { key: ']', handler: () => cycleList(1) },

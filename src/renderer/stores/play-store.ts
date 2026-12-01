@@ -65,8 +65,8 @@ export interface PlayStoreState {
   backNotes: (tabId: string) => boolean
   /** The tab's group arrived at a place: that place, open in its Notes for reference, leaves Notes (it is the Place now). */
   arrivedNotes: (tabId: string, placeId: string) => void
-  /** Changes what a tab keeps (pulled events, its cast), saved in adventure.json. */
-  patchTab: (tabId: string, patch: Partial<Pick<PlayTabRecord, 'pulled' | 'cast'>>) => void
+  /** Changes what a tab keeps (pulled events, its cast; a tab with no PCs, its place), saved in adventure.json. */
+  patchTab: (tabId: string, patch: Partial<Pick<PlayTabRecord, 'pulled' | 'cast' | 'placeId'>>) => void
   /**
    * Focuses the tab on a place: the one already there, else a new tab with no PCs (saved with the adventure). Its id,
    * and whether it was opened now.

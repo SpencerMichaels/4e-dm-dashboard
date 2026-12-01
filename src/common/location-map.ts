@@ -7,7 +7,7 @@
 
 import type { Location, Npc, PlayerCharacter, PlayerMap } from './types'
 import { playerName } from './known-as'
-import { ancestorsOf, byName, childrenOf } from './location-tree'
+import { ancestorsOf, byName, childrenOf, parentOf } from './location-tree'
 import { isActivePc } from './rules/party'
 
 type Place = Pick<Location, 'id' | 'name' | 'parentId' | 'key' | 'mapPos'>
@@ -24,6 +24,21 @@ export function byKey(a: Place, b: Place): number {
 /** The places directly in `parentId`: the pins of its map and the rows of its table. */
 export function placesIn<T extends Place>(locations: readonly T[], parentId: string): T[] {
   return childrenOf(locations, parentId).sort(byKey)
+}
+
+/**
+ * The places before and after `id` by key on its map (the play dashboard's previous / next place, a best guess at where
+ * a party goes next): its siblings with a key, in key order (`byKey`: 1, 2, 3, 3a, 3b, 4, 10, as the Location page's
+ * table). Unkeyed places are skipped; `keyed` is false when it has none (no key, or no parent: the top level), and at
+ * either end of its map's keys that side is undefined. Places inside a place are their own map's sequence.
+ */
+export function keyNeighbours<T extends Place>(locations: readonly T[], id: string): { keyed: boolean; prev?: T; next?: T } {
+  const place = locations.find(l => l.id === id)
+  const parent = place && parentOf(locations, place)
+  if (!place?.key || !parent) return { keyed: false }
+  const seq = childrenOf(locations, parent).filter(l => l.key).sort(byKey)
+  const i = seq.findIndex(l => l.id === id)
+  return { keyed: true, prev: seq[i - 1], next: seq[i + 1] }
 }
 
 /** A key as shown: the map's letter and the place's number ("C3"); empty without a key. */

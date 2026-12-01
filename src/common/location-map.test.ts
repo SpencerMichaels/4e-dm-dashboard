@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Location, Npc, PlayerCharacter } from './types'
 import {
-  duplicateKeys, fightBackground, placeKey, placeLabel, fitView, keyLabel, keysAfterDrop, nextKey, nextKeyPrefix, nextRotation, parseKey, partyLocation, partyPlaces, npcsOnPin, npcsWithin, pcsWithin, placesIn, playerMap, playerNpcKey, readingOrder,
+  duplicateKeys, fightBackground, keyNeighbours, placeKey, placeLabel, fitView, keyLabel, keysAfterDrop, nextKey, nextKeyPrefix, nextRotation, parseKey, partyLocation, partyPlaces, npcsOnPin, npcsWithin, pcsWithin, placesIn, playerMap, playerNpcKey, readingOrder,
   renumberChanges, rotatePoint, rotatedSize, toImage, toScreen, unrotatePoint, zoomAt,
 } from './location-map'
 
@@ -278,5 +278,43 @@ describe('NPCs on the players\' map', () => {
     expect(npcsOnPin(deep, cast, 'chapel').map(({ npc: n, inside }) => [n.id, inside])).toEqual([['c', false], ['v', true]])
     // PCs still show at any depth.
     expect(pcsWithin(deep, [pc('p', 'crypt')], 'town').map(p => p.id)).toEqual(['p'])
+  })
+})
+
+describe('keyNeighbours', () => {
+  const map = [
+    loc('root', 'World'),
+    loc('manor', 'Manor', { parentId: 'root', keyPrefix: 'A', key: '1' }),
+    loc('a10', 'Gallery', { parentId: 'manor', key: '10' }),
+    loc('a3b', 'Pantry', { parentId: 'manor', key: '3b' }),
+    loc('a2', 'Hall', { parentId: 'manor', key: '2' }),
+    loc('a3', 'Kitchen', { parentId: 'manor', key: '3' }),
+    loc('hallway', 'Hallway', { parentId: 'manor' }),
+    loc('a3a', 'Larder', { parentId: 'manor', key: '3a' }),
+    loc('a1', 'Gate', { parentId: 'manor', key: '1' }),
+    loc('a4', 'Study', { parentId: 'manor', key: '4' }),
+    loc('a8', 'Sitting Room', { parentId: 'manor', key: '8' }),
+    loc('a8a', 'Closet', { parentId: 'a8', key: '1' }),
+    loc('a8b', 'Wardrobe', { parentId: 'a8', key: '2' }),
+  ]
+  const ids = (id: string) => { const n = keyNeighbours(map, id); return [n.keyed, n.prev?.id, n.next?.id] }
+  it('steps through the keys in natural order, skipping unkeyed places', () => {
+    expect(ids('a2')).toEqual([true, 'a1', 'a3'])
+    expect(ids('a3')).toEqual([true, 'a2', 'a3a'])
+    expect(ids('a3a')).toEqual([true, 'a3', 'a3b'])
+    expect(ids('a3b')).toEqual([true, 'a3a', 'a4'])
+    expect(ids('a8')).toEqual([true, 'a4', 'a10'])
+  })
+  it('has nothing past either end', () => {
+    expect(ids('a1')).toEqual([true, undefined, 'a2'])
+    expect(ids('a10')).toEqual([true, 'a8', undefined])
+  })
+  it('gives nothing for an unkeyed place or the top level', () => {
+    expect(ids('hallway')).toEqual([false, undefined, undefined])
+    expect(ids('root')).toEqual([false, undefined, undefined])
+  })
+  it('keeps places inside a place to their own map', () => {
+    expect(ids('a8a')).toEqual([true, undefined, 'a8b'])
+    expect(ids('manor')).toEqual([true, undefined, undefined])
   })
 })

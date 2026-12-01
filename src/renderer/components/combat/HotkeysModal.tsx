@@ -81,6 +81,7 @@ export const HOME_HOTKEYS: HotkeySection[] = [
       { key: 'm', desc: 'Map in its own window' },
       { key: 'z', desc: 'Fold / unfold Place (or click its title bar)' },
       { key: 'p', desc: 'Party (the lists)' },
+      { key: ', / .', desc: 'Move this group to the previous / next place by key' },
       { key: 'Shift+click', desc: 'On stage / off (Cast)' },
       { key: 'Shift+Enter', desc: 'On stage / off (the selected in Cast)' },
       { key: '1-9', desc: 'That insert speaks (again: nobody)' },

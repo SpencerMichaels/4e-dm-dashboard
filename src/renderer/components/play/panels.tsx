@@ -12,7 +12,7 @@ import type { Encounter, Location, Npc, PlayerInsert, StoryEvent } from '@common
 import { EVENT_BANDS, groupHistory, mapHolder, NEARBY_GROUPS, sameNote, tabCast, tabEvents, tabName, tabNearby, type CastRow, type NearbyKind, type PlayTabRecord } from '@common/play'
 import { insertKey, playerShows, sideOf, type StageSide } from '@common/play-player'
 import { hiddenAs } from '@common/known-as'
-import { placeKey, placeLabel } from '@common/location-map'
+import { keyNeighbours, placeKey, placeLabel } from '@common/location-map'
 import { eventLabel } from '@common/story-events'
 import { isActivePc } from '@common/rules/party'
 import { useAdventureStore } from '../../stores/adventure-store'
@@ -37,7 +37,7 @@ import { Menu, type MenuItem } from '../adventure/location-menus'
 import { openPlace } from '../adventure/open-place'
 import { useLiveRecord, useParty } from '../treasure/treasure-data'
 import { useEncounterXp } from '../rewards/encounter-xp'
-import { moveGroup, openEvent } from './play-actions'
+import { moveGroup, openEvent, stepPlace } from './play-actions'
 import { CombatToken } from '../combat/CombatToken'
 import { NpcPane } from '../npc/NpcPane'
 import { EventPane } from '../story/EventPane'
@@ -230,7 +230,7 @@ function PlaceBody({ stored, tab, fold }: { stored: Location; tab: PlayTabRecord
   const shows = playerShows(useTabPlayer(tab.id), tab.placeId, locations, events)
   const showsMap = !!holder && shows.map === holder.holderId
   return (
-    <Panel id="place" fold={fold}
+    <Panel id="place" fold={fold} right={<PlaceSteps tab={tab} />}
       title={<RefName name={place.name || 'Unnamed location'} refKey={placeKey(place, locations) || undefined} />}
       actions={<>
         <button className="sb-icon-btn play-place-show-map" aria-label="Show map on Player window" aria-pressed={showsMap} disabled={!holder}
@@ -262,6 +262,39 @@ function PlaceBody({ stored, tab, fold }: { stored: Location; tab: PlayTabRecord
       </EntityOpenContext.Provider>
     </Panel>
   )
+}
+
+/**
+ * The previous / next place by key on the map holding the tab's place (`keyNeighbours`: its keyed siblings in key order,
+ * a best guess at where the group goes next), at the right end of Place's title bar, fixed slots: a click (`,` / `.`)
+ * moves the group there (a tab with no PCs goes there itself, play-actions `stepPlace`). Disabled without a key or at an end.
+ */
+function PlaceSteps({ tab }: { tab: PlayTabRecord }) {
+  const locations = useAdventureStore(s => s.locations)
+  const { keyed, prev, next } = keyNeighbours(locations, tab.placeId)
+  const step = (dir: -1 | 1, to: Location | undefined) => {
+    const key = dir < 0 ? ',' : '.'
+    const title = to ? `${tab.pcs.length ? 'Move this group to' : 'Go to'} ${placeLabel(to, locations)} (${key})`
+      : !keyed ? `No ${dir < 0 ? 'previous' : 'next'} place: this place has no key on its map`
+      : dir < 0 ? 'No previous place: the first by key on this map' : 'No next place: the last by key on this map'
+    return (
+      <button className={`sb-icon-btn play-place-${dir < 0 ? 'prev' : 'next'}`} aria-label={dir < 0 ? 'Previous place' : 'Next place'}
+        title={title} disabled={!to} onClick={() => { if (to) stepPlace(tab, to.id) }}>
+        <Icon name={dir < 0 ? 'chevron-left' : 'chevron-right'} />
+      </button>
+    )
+  }
+  return <span className="sb-header-actions play-place-steps">{step(-1, prev)}{step(1, next)}</span>
+}
+
+/** The focused tab's previous (-1) or next (1) place by key (`,` and `.` on Home): as the Place panel's chevrons. */
+export function stepFocusedPlace(dir: -1 | 1) {
+  const p = usePlayStore.getState()
+  const tab = p.tabs.find(t => t.id === p.focused) ?? p.tabs[0]
+  if (!tab) return
+  const n = keyNeighbours(useAdventureStore.getState().locations, tab.placeId)
+  const to = dir < 0 ? n.prev : n.next
+  if (to) stepPlace(tab, to.id)
 }
 
 /** Links in the dashboard only show things: an NPC, an event, a place or a PC in this tab's Notes (an event set elsewhere on its place's tab, play-actions `openEvent`); anything else opens its page. */
