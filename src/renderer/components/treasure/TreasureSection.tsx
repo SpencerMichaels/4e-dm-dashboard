@@ -6,7 +6,7 @@ import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { Icon } from '../shared/Icon'
 import { ItemSearch, useItemFacts } from './item-refs'
-import { TreasureRow } from './TreasureRow'
+import { TreasureHeader, TreasureRow, treasureColumns } from './TreasureRow'
 import { createTreasure, usePlaces } from './treasure-data'
 import { useFrames } from '../../hooks/use-story'
 import { useViewOnly } from '../shared/view-only'
@@ -45,6 +45,7 @@ export function TreasureSection({ place, label, encounterStyle, level: frame, se
       {encounterStyle
         ? <div className="sb-row" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}><b className="sb-label">Treasure</b>{controls}</div>
         : <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{label}{controls}</div>}
+      {here.length > 0 && <TreasureHeader {...treasureColumns({ showPlace: false, viewOnly })} />}
       {here.map(t => <TreasureRow key={t.id} treasure={t} facts={t.item ? facts(t.item) : undefined} showPlace={false} />)}
     </div>
   )

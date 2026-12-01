@@ -21,7 +21,13 @@ import { useViewOnly } from '../shared/view-only'
 
 const small = { fontSize: 'var(--font-size-xs)' }
 const KINDS = Object.keys(QUEST_KIND_LABELS) as QuestKind[]
-const xpEach = (kind: QuestKind, level: number, size: number) => Math.round(questXp(kind, level, size) / size).toLocaleString('en-US')
+const num = (n: number) => Math.round(n).toLocaleString('en-US')
+const pcs = (n: number) => `${n} ${n === 1 ? 'PC' : 'PCs'}`
+// A table: a header names each column once (done, Quest, Kind, XP each, its reward, remove), the rows hold only values,
+// in fixed widths so the rows line up with the header (each row is its own grid, its reward treasure opening under it).
+const questColumns = (remove: boolean) => ['16px', 'minmax(0, 1fr)', '78px', '52px', '84px', remove && '16px'].filter(Boolean).join(' ')
+const questGrid = (remove: boolean) => ({ display: 'grid', gridTemplateColumns: questColumns(remove), columnGap: 'var(--space-2)', alignItems: 'center' })
+const figures = { textAlign: 'right' as const, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' as const }
 
 /**
  * The quests of a Part (its own and its events') or of an event (the Story page's panes); adding one puts it there
@@ -32,6 +38,7 @@ export function QuestSection({ partId, eventId, header }: { partId?: string; eve
   const events = useAdventureStore(s => s.events)
   const { partySize, questFrame } = useFrames()
   const [made, setMade] = useState<string | null>(null)
+  const viewOnly = useViewOnly()
   const shown = quests
     .filter(q => eventId ? q.eventId === eventId : questPart(q, events) === partId)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
@@ -42,6 +49,11 @@ export function QuestSection({ partId, eventId, header }: { partId?: string; eve
       {!header && <div className="sb-row" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
         <b className="sb-label">Quests</b>
         <button className="btn btn-sm" onClick={add} title="A quest: XP and treasure for reaching its goal (DMG p. 122)">+ Quest</button>
+      </div>}
+      {shown.length > 0 && <div className="sb-columns quest-columns" role="row" style={questGrid(!viewOnly)}>
+        <span title="Done" /><span>Quest</span><span title="Minor, Moderate or Major (DMG p. 122, RC pp. 294-295)">Kind</span>
+        <span title={`XP per PC, for the ${pcs(partySize)} the adventure is designed for`} style={{ textAlign: 'right' }}>XP each</span>
+        <span />{!viewOnly && <span />}
       </div>}
       {shown.map(q => <QuestRow key={q.id} quest={q} level={questFrame(q)} partySize={partySize} showEvent={!eventId} naming={made === q.id} />)}
       {shown.length === 0 && <div style={{ ...small, color: 'var(--muted)', padding: '2px var(--space-2)' }}>No quests</div>}
@@ -70,6 +82,7 @@ function QuestRow({ quest, level, partySize, showEvent, naming }: { quest: Quest
   // A new quest's name is typed at once.
   useEffect(() => { if (naming) { name.current?.focus(); name.current?.select() } }, [naming])
   const rewards = treasures.filter(t => t.questId === q.id).length
+  const xp = questXp(q.kind, level, partySize)
   // On Home: Done (play) and what it is; no inputs or remove.
   const viewOnly = useViewOnly()
   const kindTitle: Record<QuestKind, string> = {
@@ -79,28 +92,32 @@ function QuestRow({ quest, level, partySize, showEvent, naming }: { quest: Quest
   }
   return (
     <div className="quest-row-wrap">
-      <div className="quest-row sb-row" data-id={q.id} style={{ display: 'flex', gap: 6, alignItems: 'center', ...small }}>
-        <input type="checkbox" checked={!!q.done} title="The party has completed this quest (offers its reward treasure)" aria-label="Done"
+      <div className="quest-row sb-row" data-id={q.id} style={{ ...questGrid(!viewOnly), ...small }}>
+        <input type="checkbox" style={{ margin: 0 }} checked={!!q.done} title="The party has completed this quest (offers its reward treasure)" aria-label="Done"
           onChange={async e => {
             const done = e.target.checked
             if (done && await askGrant({ questId: q.id }, `Grant the reward: ${q.name || 'the quest'}`) === 'cancel') return
             update({ done: done || undefined })
           }} />
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+          {viewOnly
+            ? <span className="quest-name" style={{ ...small, flex: 1, minWidth: 0, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{q.name || 'Quest'}</span>
+            : <input ref={name} className="ghost quest-name" value={q.name} onChange={e => update({ name: e.target.value })} placeholder="Quest" aria-label="Quest name" style={{ ...small, flex: 1, minWidth: 0, fontWeight: 600 }}
+            onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); e.currentTarget.blur() } }} />}
+          {showEvent && <QuestEvent eventId={q.eventId} />}
+        </span>
         {viewOnly
-          ? <span className="quest-name" style={{ ...small, flex: 1, minWidth: 0, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{q.name || 'Quest'}</span>
-          : <input ref={name} className="ghost quest-name" value={q.name} onChange={e => update({ name: e.target.value })} placeholder="Quest" aria-label="Quest name" style={{ ...small, flex: 1, minWidth: 0, fontWeight: 600 }}
-          onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); e.currentTarget.blur() } }} />}
-        {showEvent && <QuestEvent eventId={q.eventId} />}
-        {viewOnly
-          ? <span style={{ ...small, color: 'var(--muted)', whiteSpace: 'nowrap' }} title={kindTitle[q.kind]}>{QUEST_KIND_LABELS[q.kind]} ({xpEach(q.kind, level, partySize)} XP each)</span>
-          : <select className="ghost" value={q.kind} onChange={e => update({ kind: e.target.value as QuestKind })} aria-label="Quest kind" title={kindTitle[q.kind]} style={small}>
-          {KINDS.map(k => <option key={k} value={k} title={kindTitle[k]}>{QUEST_KIND_LABELS[k]} ({xpEach(k, level, partySize)} XP each)</option>)}
+          ? <span className="quest-kind" style={{ ...small, color: 'var(--muted)', whiteSpace: 'nowrap' }} title={kindTitle[q.kind]}>{QUEST_KIND_LABELS[q.kind]}</span>
+          : <select className="ghost quest-kind" value={q.kind} onChange={e => update({ kind: e.target.value as QuestKind })} aria-label="Quest kind" title={kindTitle[q.kind]} style={{ ...small, width: '100%', minWidth: 0 }}>
+          {KINDS.map(k => <option key={k} value={k} title={kindTitle[k]}>{QUEST_KIND_LABELS[k]}</option>)}
         </select>}
-        <button className="btn btn-sm" onClick={() => setOpen(o => !o)} aria-expanded={open} title="The treasure this quest rewards">
+        <span className="quest-xp" style={{ ...small, ...figures, color: 'var(--muted)' }}
+          title={`${num(xp)} XP for the party, ${num(xp / partySize)} each for ${pcs(partySize)}`}>{num(xp / partySize)}</span>
+        <button className="btn btn-sm" onClick={() => setOpen(o => !o)} aria-expanded={open} title="The treasure this quest rewards" style={{ justifySelf: 'end' }}>
           Reward{rewards ? ` (${rewards})` : ''}
         </button>
         {!viewOnly && <button onClick={() => void window.api.entity.delete('quest', q.id)} title="Remove this quest" aria-label="Remove this quest"
-          style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', display: 'inline-flex' }}><Icon name="x" /></button>}
+          style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', display: 'inline-flex', padding: 0 }}><Icon name="x" /></button>}
       </div>
       {open && <div style={{ paddingLeft: 'var(--space-4)' }}><TreasureSection place={{ questId: q.id }} level={level} encounterStyle /></div>}
     </div>

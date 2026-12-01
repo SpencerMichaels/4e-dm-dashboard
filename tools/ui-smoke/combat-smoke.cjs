@@ -560,6 +560,9 @@ app.whenReady().then(async () => {
     await sleep(300)
     const quest = (await js(() => window.api.entity.list('quest')))[0]
     if (quest?.name !== 'Find the idol' || quest.kind !== 'major' || quest.partId !== partId || 'level' in quest || !(await treasures()).some(t => t.questId === quest.id)) throw new Error('The quest or its reward was not saved: ' + JSON.stringify(quest))
+    // The quests and the reward's treasure are tables: one header names the columns, the cells hold values alone.
+    if (await js(() => document.querySelector('.story-part-quests .quest-columns')?.textContent !== 'QuestKindXP each' || document.querySelector('.story-part-quests .quest-row .quest-xp')?.textContent.includes('XP') || !document.querySelector('.story-part-quests .quest-row-wrap .treasure-columns'))) throw new Error('The quests or their reward have no column header, or labels in their cells')
+    await screenshot('out/quest-reward.png')
     await js(() => [...document.querySelectorAll('.story-part-quests .quest-row button')].find(b => b.textContent.trim().startsWith('Reward')).click())
     // Suggest fills the money parcels as printed; the fixture pack has no permanent level 6 item, so parcel 3 stays open.
     await js(() => [...document.querySelectorAll('.story-part-treasure button')].find(b => b.textContent.trim() === 'Suggest').click())
@@ -570,6 +573,7 @@ app.whenReady().then(async () => {
       throw new Error(e.message.split('\n')[0] + '; files ' + JSON.stringify(files) + '; main has ' + JSON.stringify((await treasures()).map(t => t.slot ?? t.money?.text ?? t.item?.compendiumId)) + ', the page ' + JSON.stringify(await js(() => [...document.querySelectorAll('.treasure-slot')].map(s => s.dataset.slot + (s.querySelector('.treasure-row') ? '+' : '')))))
     }
     await sleep(300)
+    if (await js(() => document.querySelector('.story-part-treasure .treasure-others .treasure-columns')?.textContent !== 'TreasureLvlKindValueSlotWhere' || [...document.querySelectorAll('.story-part-treasure .treasure-slot .treasure-row .treasure-value')].some(v => !/^[\d,]+ gp$/.test(v.textContent.trim()) && !v.querySelector('input')))) throw new Error('The plan\'s treasure lists have no column header, or a slot row\'s value is labelled')
     await screenshot('out/treasure-dmg.png')
 
     // Back on Rewards: the quest's XP planned; the parcels' 1,210 gp, the idol's 250 and the Lantern's 840 placed.

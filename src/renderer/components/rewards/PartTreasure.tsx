@@ -8,12 +8,13 @@
 
 import type { Treasure, TreasureMode, TreasureSlot } from '@common/types'
 import { MODE_LABELS, rollRcLevel, treasureShare } from '@common/rules/treasure'
-import { fillsSlot } from '@common/rules/rewards-overview'
+import { fillsSlot, slotMismatch } from '@common/rules/rewards-overview'
+import { useViewOnly } from '../shared/view-only'
 import type { PartInfo } from '@common/story'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useFrames } from '../../hooks/use-story'
 import { ItemSearch, randomItem, useItemChoices, useItemFacts } from '../treasure/item-refs'
-import { TreasureRow } from '../treasure/TreasureRow'
+import { TreasureHeader, TreasureRow, treasureColumns } from '../treasure/TreasureRow'
 import { createTreasure, gp, levelTreasure, planMode, saveLevelPlan, saveTreasure, useLevelPlan, usePlaces } from '../treasure/treasure-data'
 
 const small = { fontSize: 'var(--font-size-xs)' }
@@ -33,6 +34,9 @@ export function PartTreasure({ info, level = info.level, plain }: { info: PartIn
   const filling = (slot: TreasureSlot) => s.treasures.find(t => t.slot === slot.key && fillsSlot(t, level, [slot]))
   const emptySlots = s.slots.filter(x => !filling(x))
   const others = s.treasures.filter(t => !fillsSlot(t, level, s.slots))
+  // A Slot column while the plan has slots (or a row fills another level's, to clear it).
+  const slotColumn = s.slots.length > 0 || others.some(t => slotMismatch(t, level))
+  const viewOnly = useViewOnly()
   const kindOf = (t: Treasure) => treasureShare(t, t.item ? facts(t.item) : undefined, level).item ? 'item' : 'money'
   const add = (patch: Partial<Treasure>) => owner ? createTreasure({ partId: owner.id, ...patch, ...(patch.slot ? { slotLevel: level } : {}) }) : Promise.resolve()
 
@@ -101,7 +105,8 @@ export function PartTreasure({ info, level = info.level, plain }: { info: PartIn
             <button className="btn btn-sm" onClick={() => void add({ money: { text: '', gp: 0 } })} title="Add coins, gems, or art objects">+ Currency</button>
           </span>}
         </div>
-        {others.map(t => <TreasureRow key={t.id} treasure={t} facts={t.item ? facts(t.item) : undefined} level={level} slots={emptySlots.filter(x => x.kind === kindOf(t))} />)}
+        {others.length > 0 && <TreasureHeader {...treasureColumns({ slots: slotColumn, viewOnly })} />}
+        {others.map(t => <TreasureRow key={t.id} treasure={t} facts={t.item ? facts(t.item) : undefined} level={level} slots={slotColumn ? emptySlots.filter(x => x.kind === kindOf(t)) : undefined} />)}
         {others.length === 0 && <div style={{ ...small, color: 'var(--muted)', padding: '2px var(--space-2)' }}>{s.slots.length ? 'Treasure outside the slots shows here; it counts toward the bars too.' : 'No treasure at this level yet.'}</div>}
       </div>
   </>

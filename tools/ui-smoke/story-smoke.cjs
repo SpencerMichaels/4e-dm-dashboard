@@ -1288,7 +1288,7 @@ app.whenReady().then(async () => {
     const countess = (await js(() => window.api.entity.list('quest')))[0]
     await js((n, q) => window.api.entity.save('treasure', { id: 'mask', questId: q, money: { text: 'a jeweled mask', gp: 90 }, createdAt: n, updatedAt: n }), now, countess.id)
     // Level 2's Minor quest: 125 XP shared (DMG p. 122), 25 each for five.
-    await until(() => document.querySelector('.story-event-quests .quest-row select')?.selectedOptions[0]?.textContent === 'Minor (25 XP each)', 'the quest priced at level 2')
+    await until(() => document.querySelector('.story-event-quests .quest-row select')?.selectedOptions[0]?.textContent === 'Minor' && document.querySelector('.story-event-quests .quest-row .quest-xp')?.textContent === '25' && document.querySelector('.story-event-quests .quest-columns')?.textContent.includes('XP each'), 'the quest priced at level 2, its XP in its own column under a header')
     await audit('an event pane with a quest')
     await sleep(200)
     await screenshot('out/story-event-quest.png')
