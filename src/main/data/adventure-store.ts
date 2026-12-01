@@ -99,6 +99,8 @@ export async function openAdventure(adventureId: string): Promise<Adventure | nu
   // Campaigns became adventures, and encounters' "campaign:<id>" template and theme refs "adventure:<id>" (2026-11-19).
   // Level frames became the story's Parts (2026-11-19), then Parts gave their levels to level marks (2026-11-20).
   await withWriteLock(getAdventureMetaPath(adventureId), async () => {
+    // What a change made while it waited for the lock wrote.
+    Object.assign(meta, await readJson<typeof meta>(getAdventureMetaPath(adventureId)))
     await migrateLegacyItems(getEntityDir(adventureId, 'item'))
     await migrateLegacyCreatures(getEntityDir(adventureId, 'creature'))
     if (meta.partyLevel != null) await migratePartyLevel(getEntityDir(adventureId, 'player-character'), meta.partyLevel)
@@ -140,10 +142,11 @@ export async function openAdventure(adventureId: string): Promise<Adventure | nu
       meta.mapVersion = 2
     }
     delete meta.partyLevel
+    // Under the lock, so a change to adventure.json waiting on it (updateAdventure) reads what this writes.
+    meta.lastOpenedAt = new Date().toISOString()
+    await atomicWriteJson(getAdventureMetaPath(adventureId), meta)
   })
 
-  meta.lastOpenedAt = new Date().toISOString()
-  await atomicWriteJson(getAdventureMetaPath(adventureId), meta)
   activeAdventureId = adventureId
   return meta
 }
@@ -153,13 +156,17 @@ export async function getActiveAdventure(): Promise<Adventure | null> {
   return readJson<Adventure>(getAdventureMetaPath(activeAdventureId))
 }
 
-export async function updateAdventure(patch: Partial<Adventure>): Promise<Adventure | null> {
+/** Changes adventure.json: a patch, or one made from what is stored now (serialized with every other change to it). */
+export async function updateAdventure(patch: Partial<Adventure> | ((meta: Adventure) => Partial<Adventure>)): Promise<Adventure | null> {
   if (!activeAdventureId) throw new Error('No active adventure')
-  const meta = await readJson<Adventure>(getAdventureMetaPath(activeAdventureId))
-  if (!meta) return null
-  const updated = { ...meta, ...patch, id: meta.id }
-  await atomicWriteJson(getAdventureMetaPath(activeAdventureId), updated)
-  return updated
+  const path = getAdventureMetaPath(activeAdventureId)
+  return withWriteLock(path, async () => {
+    const meta = await readJson<Adventure>(path)
+    if (!meta) return null
+    const updated = { ...meta, ...(typeof patch === 'function' ? patch(meta) : patch), id: meta.id }
+    await atomicWriteJson(path, updated)
+    return updated
+  })
 }
 
 export async function deleteAdventure(adventureId: string): Promise<void> {

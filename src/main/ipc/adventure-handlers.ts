@@ -253,6 +253,15 @@ const entityTypeToStoreKey: Record<EntityType, string> = {
   ...Object.fromEntries(Object.entries(RECORD_STORAGE).map(([type, s]) => [type, s.storeKey])) as Record<RecordType, string>,
 }
 
+// The DM window's adventure broadcasts, one at a time (each lists, then sends): a whole adventure's state that started
+// listing before a record was saved must not arrive after that record's own update and hide it.
+let dmQueue: Promise<unknown> = Promise.resolve()
+function inOrder(run: () => Promise<void>): Promise<void> {
+  const next = dmQueue.then(run, run)
+  dmQueue = next.catch(() => {})
+  return next
+}
+
 // One entity type's update at a time: saves don't wait for their broadcast, so two listings could overlap
 // and a slow one that started earlier arrive last, hiding newer records. A request while one runs runs
 // once more after it, so the last update sent always comes from a listing started after the last change.
@@ -264,7 +273,7 @@ export function broadcastEntityUpdate(entityType: EntityType): Promise<void> {
   const state = { running: Promise.resolve(), again: false }
   state.running = (async () => {
     try {
-      do { state.again = false; await sendEntityUpdate(entityType) } while (state.again)
+      do { state.again = false; await inOrder(() => sendEntityUpdate(entityType)) } while (state.again)
     } finally { broadcasting.delete(entityType) }
   })()
   broadcasting.set(entityType, state)
@@ -285,7 +294,11 @@ async function sendEntityUpdate(entityType: EntityType): Promise<void> {
   })
 }
 
-export async function broadcastAdventureState(): Promise<void> {
+export function broadcastAdventureState(): Promise<void> {
+  return inOrder(sendAdventureState)
+}
+
+async function sendAdventureState(): Promise<void> {
   const adventureId = store.getActiveAdventureId()
   if (!adventureId) return
 
