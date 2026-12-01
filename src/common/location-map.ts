@@ -117,6 +117,20 @@ export function npcsWithin<N extends Pick<Npc, 'locationId'>>(locations: readonl
   return npcs.filter(n => !!n.locationId && locations.some(l => l.id === n.locationId) && isWithin(locations, n.locationId, id))
 }
 
+/**
+ * The NPCs a pin for `id` shows on the DM's map and in the places table: those at `id` and those directly inside it
+ * (`inside`, drawn dashed), nothing deeper, so a place holding a deep tree (a manor holding a demiplane) stays readable.
+ * PC chips keep showing every PC at any depth (`pcsWithin`): the party is a few chips, and where it is matters most.
+ */
+export function npcsOnPin<N extends Pick<Npc, 'locationId'>>(locations: readonly Place[], npcs: readonly N[], id: string): { npc: N; inside: boolean }[] {
+  return npcs.flatMap((n): { npc: N; inside: boolean }[] => {
+    const at = n.locationId ? locations.find(l => l.id === n.locationId) : undefined
+    if (!at) return []
+    if (at.id === id) return [{ npc: n, inside: false }]
+    return at.parentId === id ? [{ npc: n, inside: true }] : []
+  })
+}
+
 /** An NPC's key on the Player window: opaque (no id), stable. */
 export function playerNpcKey(id: string): string {
   let h = 0x811c9dc5

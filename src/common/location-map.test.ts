@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Location, Npc, PlayerCharacter } from './types'
 import {
-  duplicateKeys, fightBackground, placeKey, placeLabel, fitView, keyLabel, keysAfterDrop, nextKey, nextKeyPrefix, nextRotation, parseKey, partyLocation, partyPlaces, npcsWithin, pcsWithin, placesIn, playerMap, playerNpcKey, readingOrder,
+  duplicateKeys, fightBackground, placeKey, placeLabel, fitView, keyLabel, keysAfterDrop, nextKey, nextKeyPrefix, nextRotation, parseKey, partyLocation, partyPlaces, npcsOnPin, npcsWithin, pcsWithin, placesIn, playerMap, playerNpcKey, readingOrder,
   renumberChanges, rotatePoint, rotatedSize, toImage, toScreen, unrotatePoint, zoomAt,
 } from './location-map'
 
@@ -269,5 +269,14 @@ describe('NPCs on the players\' map', () => {
 
   it('finds the NPCs in a place or inside it (DM side)', () => {
     expect(npcsWithin(town, [npc('v', 'vestry'), npc('m', 'inn'), npc('g', 'gone')], 'chapel').map(n => n.id)).toEqual(['v'])
+  })
+
+  it("shows on a pin the NPCs at it and one level inside it (dashed), nothing deeper", () => {
+    const deep = [...town, loc('crypt', 'Crypt', { parentId: 'vestry' })]
+    const cast = [npc('t', 'town'), npc('c', 'chapel'), npc('v', 'vestry'), npc('x', 'crypt'), npc('m', 'market'), npc('g', 'gone')]
+    expect(npcsOnPin(deep, cast, 'town').map(({ npc: n, inside }) => [n.id, inside])).toEqual([['t', false], ['c', true], ['m', true]])
+    expect(npcsOnPin(deep, cast, 'chapel').map(({ npc: n, inside }) => [n.id, inside])).toEqual([['c', false], ['v', true]])
+    // PCs still show at any depth.
+    expect(pcsWithin(deep, [pc('p', 'crypt')], 'town').map(p => p.id)).toEqual(['p'])
   })
 })

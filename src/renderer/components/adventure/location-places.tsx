@@ -4,7 +4,7 @@
 import { useMemo } from 'react'
 import type { Location, Npc, PlayerCharacter } from '@common/types'
 import { ancestorsOf } from '@common/location-tree'
-import { npcsWithin, pcPlace, pcsWithin, placeLabel } from '@common/location-map'
+import { npcsOnPin, pcPlace, pcsWithin, placeLabel } from '@common/location-map'
 import { byName } from '@common/npcs'
 import { isActivePc } from '@common/rules/party'
 import { isSkillChallenge } from '@common/rules/rewards'
@@ -130,10 +130,13 @@ export function PcChips({ pcs, draggable }: { pcs: PinPc[]; draggable?: boolean 
   ))}</>
 }
 
-/** The NPCs in a place (or inside it) as a pin's chips show them (DM side: every one, hidden and dead too), by name. */
+/**
+ * The NPCs in a place and in the places directly inside it (dashed), as a pin's chips and the table's Who show them
+ * (DM side: every one, hidden and dead too), by name; nothing deeper (`npcsOnPin`).
+ */
 export function pinNpcs(locations: readonly Location[], npcs: readonly Npc[], id: string): PinNpc[] {
-  return [...npcsWithin(locations, npcs, id)].sort(byName).map(n => ({
-    id: n.id, name: n.name || '?', imageId: n.tokenImageId, inside: n.locationId !== id, dead: n.dead, hidden: n.hidden,
+  return npcsOnPin(locations, npcs, id).sort((a, b) => byName(a.npc, b.npc)).map(({ npc: n, inside }) => ({
+    id: n.id, name: n.name || '?', imageId: n.tokenImageId, inside, dead: n.dead, hidden: n.hidden,
     at: locations.find(l => l.id === n.locationId)?.name,
   }))
 }

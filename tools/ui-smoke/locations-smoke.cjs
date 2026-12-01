@@ -868,6 +868,15 @@ app.whenReady().then(async () => {
     await sleep(200)
     await screenshot('out/locations-npc-chips.png')
     await shot(win, 'out/locations-npc-chips-crop.png', await js(s => { const r = document.querySelector(s).getBoundingClientRect(); return { x: Math.round(r.left - 30), y: Math.round(r.top - 30), width: 160, height: 90 } }, pin('market')))
+    // A pin shows the NPCs at it and one level inside (the Nave's Tobin on the chapel), nothing deeper: one in a crypt
+    // under the Nave stays off the chapel's pin; then put back.
+    await js(l => window.api.entity.save('location', l), loc('crypt', 'Crypt', { parentId: 'nave', key: '1' }))
+    await js(n => window.api.entity.save('npc', n), { id: 'deep', name: 'Crypt Keeper', locationId: 'crypt', createdAt: now, updatedAt: now })
+    await until(() => window.api.entity.get('npc', 'deep').then(n => !!n), 'the crypt keeper saved')
+    await sleep(300)
+    const chapelNpcs = await js(s => [...document.querySelectorAll(s + ' .npc-chip')].map(c => c.dataset.npc).join(), pin('chapel'))
+    if (chapelNpcs !== 'ghost') fail('The chapel\'s NPC chips should be Tobin alone (one level in), not ' + chapelNpcs)
+    await js(() => Promise.all([window.api.entity.delete('npc', 'deep'), window.api.entity.delete('location', 'crypt')]))
     // The Player window: Maud is where Brannoc is (the market), named as players know her; the hidden Sefton is not,
     // nor the dead Tobin in the Nave (a place inside the chapel, where Ilsa is: not the PCs' own place).
     const playerNpcs = () => pjs(() => [...document.querySelectorAll('.player-map .map-pin')].map(p => `${p.dataset.id}:${[...p.querySelectorAll('.npc-chip')].map(c => c.title + (c.classList.contains('dead') ? '(dead)' : '')).join('+')}`).filter(s => !s.endsWith(':')).join(', '))
