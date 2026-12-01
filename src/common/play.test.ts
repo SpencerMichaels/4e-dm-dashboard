@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deriveTabs, arrivalEvent, withPlaceTab, withoutTab, livePins, noteExists, togglePin, unpin, withRecent, RECENT_NOTES, type PlayNote, groupHistory, groupsOf, mapHolder, sameTabs, tabCast, tabEvents, tabName, tabNearby, withVisit, withoutArrivedPlace, HISTORY_LENGTH, type PlayTabRecord } from './play'
+import { deriveTabs, arrivalEvent, withPlaceTab, withoutTab, livePins, noteExists, togglePin, unpin, withRecent, withNote, RECENT_NOTES, type PlayNote, groupHistory, groupsOf, mapHolder, sameTabs, tabCast, tabEvents, tabName, tabNearby, withVisit, withoutArrivedPlace, HISTORY_LENGTH, type PlayTabRecord } from './play'
 
 const at = '2026-11-30T00:00:00.000Z'
 const loc = (id: string, parentId?: string, extra: Record<string, unknown> = {}) => ({ id, name: id[0].toUpperCase() + id.slice(1), parentId, description: '', tags: [], createdAt: at, updatedAt: at, ...extra })
@@ -360,5 +360,30 @@ describe('pinned notes', () => {
     for (let i = 0; i < 20; i++) recent = withRecent(recent, { kind: 'event', id: `e${i}` })
     expect(recent).toHaveLength(RECENT_NOTES)
     expect(recent[0]).toEqual({ kind: 'event', id: 'e19' })
+  })
+})
+
+describe('withNote', () => {
+  const ev = (id: string): PlayNote => ({ kind: 'event', id })
+  it('pushes a preview over a note opened otherwise, then replaces it with the next preview', () => {
+    let s = withNote([ev('a')], false, ev('b'), true)
+    expect(s).toEqual({ notes: [ev('a'), ev('b')], preview: true })
+    s = withNote(s.notes, s.preview, { kind: 'npc', id: 'c' }, true)
+    s = withNote(s.notes, s.preview, ev('d'), true)
+    expect(s).toEqual({ notes: [ev('a'), ev('d')], preview: true })
+  })
+  it('pushes anything not a preview, even over a preview', () => {
+    expect(withNote([ev('a'), ev('b')], true, ev('c'), false)).toEqual({ notes: [ev('a'), ev('b'), ev('c')], preview: false })
+  })
+  it('keeps the same note one, a deliberate open ending its preview', () => {
+    expect(withNote([ev('a')], false, ev('a'), true)).toEqual({ notes: [ev('a')], preview: false })
+    expect(withNote([ev('a')], true, ev('a'), true)).toEqual({ notes: [ev('a')], preview: true })
+    expect(withNote([ev('a')], true, ev('a'), false)).toEqual({ notes: [ev('a')], preview: false })
+  })
+  it('a preview of the note under a preview goes back to it', () => {
+    expect(withNote([ev('a'), ev('b')], true, ev('a'), true)).toEqual({ notes: [ev('a')], preview: false })
+  })
+  it('starts a stack with a preview', () => {
+    expect(withNote([], false, ev('a'), true)).toEqual({ notes: [ev('a')], preview: true })
   })
 })

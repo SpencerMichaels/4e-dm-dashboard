@@ -95,6 +95,25 @@ export const withRecent = (recent: readonly PlayNote[] | undefined, note: PlayNo
   [{ kind: note.kind, id: note.id }, ...(recent ?? []).filter(r => !sameNote(r, note))].slice(0, RECENT_NOTES)
 
 /**
+ * A tab's Notes stack after showing `note` (2026-12-01). A preview (a list row clicked, its Enter or double click, j/k
+ * moving the selection) replaces the top when the top is itself a preview, so clicking through rows leaves one entry
+ * and Esc goes back to what was open before them; else it pushes. Anything else (a link, the quick search, a pin,
+ * arriving) always pushes. The same note as the top stays one (opened any other way, it is no longer a preview); a
+ * preview of the note just under a preview pops back to it. `preview` says whether the top is a preview now.
+ */
+export function withNote(notes: readonly PlayNote[], topIsPreview: boolean, note: PlayNote, preview: boolean, max = 20): { notes: PlayNote[]; preview: boolean } {
+  const entry = { kind: note.kind, id: note.id }
+  const top = notes[notes.length - 1]
+  if (sameNote(top, note)) return { notes: [...notes], preview: topIsPreview && preview }
+  if (preview && topIsPreview && top) {
+    const under = notes.slice(0, -1)
+    if (sameNote(under[under.length - 1], note)) return { notes: under, preview: false }
+    return { notes: [...under, entry], preview: true }
+  }
+  return { notes: [...notes, entry].slice(-max), preview }
+}
+
+/**
  * A tab's Notes stack after its group moved to `placeId`: that place, opened for reference, "moves from Notes to Place"
  * (each such entry goes, so Notes shows what was under it); everything else stays.
  */

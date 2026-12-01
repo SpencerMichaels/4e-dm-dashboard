@@ -16,10 +16,10 @@ import { ListTabsContext } from './list-tabs'
 
 export const LIST_TITLES: Record<ListId, string> = { cast: 'Cast', party: 'Party', events: 'Events', nearby: 'Nearby' }
 const LIST_TIPS: Record<ListId, string> = {
-  cast: 'Who is in the scene. j / k move, Enter opens; Shift+click or Shift+Enter puts someone on stage or takes them off',
-  party: 'The active PCs. j / k move, Enter opens a sheet in Notes',
-  events: 'What can happen here. j / k move, Enter opens',
-  nearby: 'Where this group can go. j / k move, Enter opens, Ctrl+Enter moves them',
+  cast: 'Who is in the scene. Click (or j / k) shows someone in Notes; double click, Shift+click or Shift+Enter puts someone on stage or takes them off',
+  party: 'The active PCs. Click (or j / k) shows a sheet in Notes',
+  events: 'What can happen here. Click (or j / k) shows one in Notes',
+  nearby: 'Where this group can go. Click (or j / k) shows one in Notes, Ctrl+Enter moves them',
 }
 
 /** The list a tab shows. */

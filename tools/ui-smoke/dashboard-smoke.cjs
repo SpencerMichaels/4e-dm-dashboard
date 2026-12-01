@@ -6,7 +6,7 @@
 // Shift+digit and x, two sides facing each other (Stage left / right from a row's menu, a drag across the middle),
 // six fanning out per side, entering already facing the way they walk, turning to leave, a known-as name plate then revealed, a drag reordering in the
 // Player window panel, a click on its portraits making one speak, Shift+click taking one off, a double click opening it in Notes,
-// combat hiding the stage, Ctrl+Z), Cast rows opening in Notes (Esc back), Start combat from a tab joining only its group with its place's banner
+// combat hiding the stage, Ctrl+Z), a click on a row of Events, Cast, Nearby or Party showing it in Notes (clicking through rows leaving one preview entry, Esc back past them; the Done checkbox and Shift+click opening nothing), a double click on a Cast row staging them (again: off), Start combat from a tab joining only its group with its place's banner
 // behind the fight, the tabs unchanged after it, the page never scrolling at 1366×768 (and 1920×1080, light and dark),
 // pinned notes shared by the tabs (Alt+1-9) and notes popped out into windows of their own, the lists panel (Cast, Party, Events, Nearby as tabs, [ and ], p; a condition added from Party) popped out whole, Place over Notes in one reading column (Place sized to its content up to 40%, taking the column with nothing in Notes, folded by a click on its title bar or z, each tab its own) beside a right column growing with the width, the Dead toggle on Home, the Map window for viewing (no Rotate, no pin moved), and the Player window following the group as it moves (The party is
 // here, Nearby pins; its banner, or the map holding its place), tabs with no PCs (the search's place elsewhere; ×; PCs joining one; merging), and arriving opening the one open event there, NPCs moved from Cast (Move to…) and companions (With the party: following their PC, in the Companions band, on the Player window's map with the NPCs at the PCs' place, joining combat as allies). Invented content only. Windows are hidden and render offscreen.
@@ -198,7 +198,7 @@ app.whenReady().then(async () => {
     await list('cast')
     if ((await castRows()).join('|') !== 'Maud Callow|Brannoc (Brannoc\'s player)|Ilsa (Ilsa\'s player)|Vela (Vela\'s player)') fail('The cast before an event is open: ' + (await castRows()).join('|'))
     await list('events')
-    await mouse('.play-event[data-row="' + await js(() => document.querySelector('.play-event').dataset.row) + '"]', 'dblclick')
+    await mouse('.play-event[data-row="' + await js(() => document.querySelector('.play-event').dataset.row) + '"]', 'click')
     await list('cast')
     await until(() => !!document.querySelector('.play-cast-npc[data-row="npc:spy"]'), 'the open event\'s stranger in the cast')
     if ((await castRows()).join('|') !== 'Maud Callow|Sefton Vane the hooded stranger|Brannoc (Brannoc\'s player)|Ilsa (Ilsa\'s player)|Vela (Vela\'s player)') fail('The cast: ' + (await castRows()).join('|'))
@@ -219,10 +219,10 @@ app.whenReady().then(async () => {
     await screenshot('out/dashboard-1366-dark.png')
     await theme('light')
 
-    // ── Events: Enter or double click opens one in Notes; Done, and Ctrl+Z puts it back ──
+    // ── Events: a click shows one in Notes (a preview: the next replaces it); Done, and Ctrl+Z puts it back ──
     await list('events')
-    await mouse('.play-event[data-row="meet"]', 'dblclick')
-    await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'A stranger by the fire', 'the event in Notes')
+    await mouse('.play-event[data-row="meet"]', 'click')
+    await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'A stranger by the fire', 'a click on an Events row showing it in Notes')
     // No pane in pane: the event shows as Notes itself, one title bar holding its name and Notes' icons (pop-out, pin,
     // Pinned, back) first among the event's own (⋯, Done).
     const bars = await js(() => {
@@ -235,40 +235,64 @@ app.whenReady().then(async () => {
     if (bars.titleBars !== 1 || bars.name !== 'A stranger by the fire' || bars.icons.join() !== 'pane-popout,play-notes-pin,play-notes-pinned,play-notes-back,story-event-page,story-event-done' || bars.top > 2)
       fail('Notes showing an event is not one title bar with its name and the Notes icons first: ' + JSON.stringify(bars))
     await screenshot('out/dashboard-notes-event.png')
+    // The Done checkbox is the row's own: it opens nothing.
     await click('.play-event[data-row="rats"] .play-done')
     await until(async () => (await window.api.entity.get('event', 'rats')).done === true, 'the rats done')
     await until(() => document.querySelector('.play-event[data-row="rats"]').classList.contains('done'), 'the rats row done')
+    if (await js(() => document.querySelector('.play-notes-body')?.dataset.notes) !== 'event:meet') fail('The Done checkbox opened its event: ' + await js(() => document.querySelector('.play-notes-body')?.dataset.notes))
     await press('z', { ctrlKey: true })
     await until(async () => !(await window.api.entity.get('event', 'rats')).done, 'Ctrl+Z undoing Done')
-    // j/k with Events focused, Enter opens.
+    // A double click adds nothing to the click: still one entry (Esc: nothing open).
+    await mouse0('.play-event[data-row="meet"]', 'dblclick')
+    await sleep(200)
+    if (await js(() => document.querySelector('.play-notes-body')?.dataset.notes) !== 'event:meet') fail('A double click on an Events row changed Notes')
+    await keyOn('.play-notes .play-panel-body', 'Escape')
+    await until(() => document.querySelector('.play-notes-body')?.dataset.notes === '', 'Esc from the one preview: nothing open')
+    // A link pushes (not a preview): the stranger's meeting, then Leads to, then Comes after back to it, so the meeting is
+    // open twice, the second time by a link.
+    await mouse('.play-event[data-row="meet"]', 'click')
+    await until(() => document.querySelector('.play-notes-body')?.dataset.notes === 'event:meet', 'the meeting in Notes again')
+    await js(() => document.querySelector('.play-notes .story-event-link[data-id="after"] .story-event-go').click())
+    await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'Following the stranger', 'Leads to showing the next event')
+    await js(() => document.querySelector('.play-notes .story-event-link[data-id="meet"] .story-event-go').click())
+    await until(() => document.querySelector('.play-notes-body')?.dataset.notes === 'event:meet', 'Comes after back to the meeting')
+    // j/k with Events focused show the selected row in Notes (Enter too).
     await ensure('.play-events .play-panel-body'); await js(s => document.querySelector(s).focus(), '.play-events .play-panel-body')
     await keyOn('.play-events .play-panel-body', 'j')
+    await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'Following the stranger', 'j showing the next event (Next, after Here)')
     await keyOn('.play-events .play-panel-body', 'Enter')
-    await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'Following the stranger', 'j then Enter opening the next event (Next, after Here)')
-    // Esc steps back to the event before.
+    // Clicking through rows of every list (Events, Cast, Nearby, Party) replaces that preview each time: one entry.
+    await mouse('.play-event[data-row="rats"]', 'click')
+    await until(() => document.querySelector('.play-notes-body')?.dataset.notes === 'event:rats', 'a click on another Events row')
+    await mouse('.play-cast-npc[data-row="npc:host"]', 'click')
+    await until(() => document.querySelector('.play-notes-body .npc-pane-name')?.textContent === 'Maud Callow', 'a click on a Cast row showing Maud in Notes')
+    await mouse('.play-nearby-row[data-row="chapel"]', 'click')
+    await until(() => document.querySelector('.play-notes-body')?.dataset.notes === 'place:chapel', 'a click on a Nearby row showing the chapel in Notes')
+    await mouse('.play-party-row[data-row="ilsa"]', 'click')
+    await until(() => document.querySelector('.play-notes-body')?.dataset.notes === 'pc:ilsa', 'a click on a Party row showing Ilsa in Notes')
+    // Esc steps back past them all, to the meeting opened by its link.
     await press('Escape')
-    await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'A stranger by the fire', 'Esc back in Notes')
+    await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'A stranger by the fire', 'Esc back past the previews to the meeting')
 
     // ── Cast: rows are token, name and why (muted, at the right), no attitude, no icons (the reveal and speaking are the stage portraits') ──
     await list('cast')
     if (await js(() => document.querySelectorAll('.play-cast-row button').length)) fail('Cast rows have icon buttons: ' + await js(() => [...document.querySelectorAll('.play-cast-row button')].map(b => b.className).join()))
     if (await js(() => document.querySelectorAll('.play-cast-row .play-attitude').length)) fail('Cast rows still show attitudes')
-    // Double click opens the NPC's pane in Notes; the Cast list stays, the row selected; Esc in Notes goes back.
-    await mouse('.play-cast-npc[data-row="npc:host"]', 'dblclick')
+    // A click shows the NPC's pane in Notes; the Cast list stays, the row selected; Esc in Notes goes back.
+    await mouse('.play-cast-npc[data-row="npc:host"]', 'click')
     await until(() => document.querySelector('.play-notes-body .npc-pane-name')?.textContent === 'Maud Callow', "Maud's pane in Notes")
     if (!(await js(() => document.querySelector('.play-cast-npc[data-row="npc:host"]')?.getAttribute('aria-selected') === 'true' && !document.querySelector('.play-cast .npc-pane')))) fail('The Cast list is not shown with Maud selected')
     await keyOn('.play-notes .play-panel-body', 'Escape')
     await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'A stranger by the fire', 'Esc in Notes back to the event')
-    // A PC's row: its sheet in Notes (no sheet imported here), then back.
+    // A PC's row: its sheet in Notes (no sheet imported here), replacing Maud's preview (Enter on her selected row); Esc back to the event.
     await keyOn('.play-cast .play-panel-body', 'Enter')
-    await mouse('.play-cast-pc[data-row="pc:brannoc"]', 'dblclick')
+    await until(() => document.querySelector('.play-notes-body .npc-pane-name')?.textContent === 'Maud Callow', 'Enter on the selected row showing Maud')
+    await mouse('.play-cast-pc[data-row="pc:brannoc"]', 'click')
     await until(() => document.querySelector('.play-notes-body .play-pc .sb-name')?.textContent === 'Brannoc', "Brannoc's sheet in Notes")
     if (await js(() => document.querySelectorAll('.play-notes .sb-header').length) !== 1) fail('Notes showing a PC has more than one title bar')
     await screenshot('out/dashboard-notes-pc.png')
     await press('Escape')
-    await until(() => document.querySelector('.play-notes-body .npc-pane-name')?.textContent === 'Maud Callow', 'Esc back to Maud (Enter on the selected row opened her)')
-    await press('Escape')
-    await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'A stranger by the fire', 'Esc back to the event again')
+    await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'A stranger by the fire', 'Esc back past Brannoc\'s preview (it replaced Maud\'s) to the event')
 
     // ── Moving some PCs opens a tab for them, focused ──
     await list('nearby')
@@ -315,7 +339,7 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.play-notes-body')?.dataset.notes === 'event:meet', 'the stranger\'s event in the inn tab\'s Notes')
     await js(() => document.querySelector('.play-notes .play-notes-pin').click())
     await until(() => document.querySelector('.play-notes .play-notes-pin')?.getAttribute('aria-pressed') === 'true', 'the pin pressed')
-    await mouse('.play-cast-npc[data-row="npc:host"]', 'dblclick')
+    await mouse('.play-cast-npc[data-row="npc:host"]', 'click')
     await until(() => document.querySelector('.play-notes-body .npc-pane-name')?.textContent === 'Maud Callow' && document.querySelector('.play-notes .play-notes-pin')?.getAttribute('aria-pressed') === 'false', "Maud in Notes, not pinned")
     await js(() => document.querySelector('.play-notes .play-notes-pin').click())
     for (let i = 0; i < 50 && await pinsSaved() !== '["event:meet","npc:host"]'; i++) await sleep(100)
@@ -339,7 +363,7 @@ app.whenReady().then(async () => {
     await js(() => document.querySelector('.play-notes .play-notes-pinned').click())
     await until(() => document.querySelectorAll('[role="menu"][aria-label="Pinned"] .play-pin-item').length === 2, 'the inn tab\'s Pinned menu')
     const recentRows = await js(() => [...document.querySelectorAll('[role="menu"] .play-recent-item')].map(b => b.textContent))
-    if (recentRows.join('|') !== 'Brannoc|7 · Following the stranger') fail('Recently viewed in the inn tab: ' + recentRows.join('|'))
+    if (recentRows.join('|') !== 'Brannoc|Ilsa|Old Chapel (H3)|2 · Rats in the cellar|7 · Following the stranger') fail('Recently viewed in the inn tab: ' + recentRows.join('|'))
     // Delete in the menu unpins (the menu stays); pin it again.
     await keyOn('[role="menu"][aria-label="Pinned"] .play-pin-item', 'Delete')
     await until(() => document.querySelectorAll('[role="menu"][aria-label="Pinned"] .play-pin-item').length === 1, 'Delete unpinning in the menu')
@@ -362,7 +386,7 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.play-notes-body')?.dataset.notes === 'npc:host', 'Alt+1 showing Maud')
     const maudWin = await popped(() => js(() => document.querySelector('.play-notes .pane-popout').click()))
     await puntil(maudWin, () => document.querySelector('.play-note-window .npc-pane-name')?.textContent === 'Maud Callow', 'Maud in her own window')
-    await mouse('.play-cast-npc[data-row="npc:priest"]', 'dblclick')
+    await mouse('.play-cast-npc[data-row="npc:priest"]', 'click')
     await until(() => document.querySelector('.play-notes-body .npc-pane-name')?.textContent === 'Brother Ansel' && !document.querySelector('.play-notes.play-placeholder'), 'Brother Ansel in Notes, the panel still there')
     await sleep(300)
     if (!(await pjs(eventWin, () => document.querySelector('.play-note-window')?.dataset.note === 'event:meet'))) fail('The event\'s window followed Notes')
@@ -504,7 +528,7 @@ app.whenReady().then(async () => {
     await list('cast')
     await until(() => [...document.querySelectorAll('.play-cast-creature')].some(r => r.textContent.includes('Gutter Knifer')), 'the ambush\'s creatures in the cast')
     // The NPCs its notes name join it too, as Mentioned, and stay while Notes shows something else (it is pulled in).
-    await mouse('.play-cast-npc[data-row="npc:host"]', 'dblclick')
+    await mouse('.play-cast-npc[data-row="npc:host"]', 'click')
     await until(() => document.querySelector('.play-notes-body .npc-pane-name')?.textContent === 'Maud Callow', 'Maud in Notes over the pulled event')
     if (await js(() => document.querySelector('.play-cast-npc[data-row="npc:spy"] .play-cast-why')?.textContent) !== 'Mentioned') fail('The pulled event\'s stranger is not in the cast as Mentioned: ' + await js(() => document.querySelector('.play-cast').innerText))
     await keyOn('.play-notes .play-panel-body', 'Escape')
@@ -540,8 +564,18 @@ app.whenReady().then(async () => {
     const insertState = name => pw.webContents.executeJavaScript(`(() => { const i = [...document.querySelectorAll('.stage-insert')].find(x => x.querySelector('.stage-plate')?.textContent === ${JSON.stringify(name)}); const img = i?.querySelector('img'); return i && img ? [i.classList.contains('entering'), i.style.getPropertyValue('--from'), i.dataset.side, i.dataset.facing, getComputedStyle(img).transform, /turn/.test(i.className)].join() : '' })()`)
     const untilInsert = async name => { for (let i = 0; i < 60 && !(await insertState(name)); i++) await sleep(25); return insertState(name) }
     const flips = () => pw.webContents.executeJavaScript(`[...document.querySelectorAll('.stage-insert')].filter(i => /turn/.test(i.className)).map(i => i.querySelector('.stage-plate').textContent).join('|')`)
-    // Shift+click on Maud's row puts her on stage (alone: the right side, in the middle); her token gets slot 1, the row no tint.
+    // A double click on a Cast row puts them on stage (its first click showing them in Notes); again takes them off.
+    const dblclick = async sel => { await ensure(sel); return js(s => { const el = document.querySelector(s); for (const d of [1, 2]) el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: d })); el.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, detail: 2 })) }, sel) }
+    await dblclick('.play-cast-pc[data-row="pc:brannoc"]')
+    await untilStage('Brannoc', 'a double click on his Cast row')
+    await until(() => document.querySelector('.play-notes-body')?.dataset.notes === 'pc:brannoc', 'the double click\'s first click showing Brannoc in Notes')
+    await dblclick('.play-cast-pc[data-row="pc:brannoc"]')
+    await untilStage('', 'a second double click on his Cast row')
+    // Shift+click on Maud's row puts her on stage (alone: the right side, in the middle) and opens nothing; her token gets slot 1, the row no tint.
+    const notesBefore = await js(() => document.querySelector('.play-notes-body')?.dataset.notes)
     await shiftClick('.play-cast-npc[data-row="npc:host"]')
+    await sleep(200)
+    if (await js(() => document.querySelector('.play-notes-body')?.dataset.notes) !== notesBefore) fail('Shift+click on a Cast row opened it in Notes')
     // Mid-entry she already faces the way she walks in from the right: left, her art mirrored, no flip.
     if (await untilInsert('Maud Callow') !== 'true,110cqw,right,left,matrix(-1, 0, 0, 1, 0, 0),false') fail('Entering from the right, Maud does not already face left: ' + await insertState('Maud Callow'))
     await untilStage('Maud Callow', 'Shift+click')
@@ -792,7 +826,7 @@ app.whenReady().then(async () => {
     const near = (a, b, d = 3) => Math.abs(a - b) <= d
     const oneColumn = g => near(g.place.left, g.main.left, 1) && near(g.notes.left, g.main.left, 1) && near(g.place.width, g.main.width, 1) && near(g.notes.width, g.main.width, 1) && g.notes.top >= g.place.bottom - 1
     const notesShows = async note => {
-      if (note) { await list('events'); await mouse(`.play-event[data-row="${note}"]`, 'dblclick'); await until(n => document.querySelector('.play-notes-body')?.dataset.notes === 'event:' + n, 'the ' + note + ' event in Notes', note); return }
+      if (note) { await list('events'); await mouse(`.play-event[data-row="${note}"]`, 'click'); await until(n => document.querySelector('.play-notes-body')?.dataset.notes === 'event:' + n, 'the ' + note + ' event in Notes', note); return }
       for (let i = 0; i < 30 && await js(() => !!document.querySelector('.play-notes-body')?.dataset.notes); i++) await keyOn('.play-notes .play-panel-body', 'Escape')
       await until(() => document.querySelector('.play-notes-body')?.dataset.notes === '', 'nothing in Notes')
     }
@@ -1023,7 +1057,7 @@ app.whenReady().then(async () => {
     await screenshot('out/dashboard-event-banner.png')
     // An event without a banner has no monitor.
     await list('events')
-    await mouse('.play-event[data-row="meet"]', 'dblclick')
+    await mouse('.play-event[data-row="meet"]', 'click')
     await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'A stranger by the fire', 'the meeting in Notes')
     if (await js(() => !!document.querySelector('.play-notes .story-event-show'))) fail('An event without a banner offers Show on Player window')
     // The group moves: the tab follows it again.
@@ -1143,7 +1177,7 @@ app.whenReady().then(async () => {
     await list('events')
     await until(() => !!document.querySelector('.play-event-band-nearby .play-event[data-row="mill"]'), 'the mill\'s event among the inn\'s Nearby events')
     const innNotes = await notesShow()
-    await mouse('.play-event[data-row="mill"]', 'dblclick')
+    await mouse('.play-event[data-row="mill"]', 'click')
     await until(() => document.querySelector('.play-notes-body')?.dataset.notes === 'event:mill', 'the mill\'s event in the inn tab\'s Notes')
     await sleep(300)
     if (await js(() => document.querySelectorAll('.play-tab').length) || await js(() => document.querySelector('.play-place .sb-name')?.textContent) !== 'Tidewatch Inn (H1)') fail('Opening an event set elsewhere switched tabs: ' + (await tabs()).join('|'))
@@ -1210,7 +1244,7 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.play-place .sb-name')?.textContent === 'Tidewatch Inn (H1)', 'the inn tab again')
     if (await notesShow() !== innNotes) fail('Opening a tab elsewhere changed the PCs\' tab\'s Notes: ' + innNotes + ' → ' + await notesShow())
     // Opening the event again, with the mill's tab open, keeps this tab. The tab with no PCs is saved with the adventure.
-    await mouse('.play-event[data-row="mill"]', 'dblclick')
+    await mouse('.play-event[data-row="mill"]', 'click')
     await until(() => document.querySelector('.play-notes-body')?.dataset.notes === 'event:mill', 'the mill\'s event in the inn tab again')
     await sleep(300)
     if (await focusedTabId() === millTab || (await tabIds()).length !== 2) fail('Opening the event again changed tabs: ' + (await tabs()).join('|'))
@@ -1228,7 +1262,7 @@ app.whenReady().then(async () => {
     const partyTab = (await tabIds())[0]
     // Something open in its Notes: it shows in the merged tab.
     await list('nearby')
-    await mouse('.play-nearby-row[data-row="inn"]', 'dblclick')
+    await mouse('.play-nearby-row[data-row="inn"]', 'click')
     await until(() => document.querySelector('.play-notes-body')?.dataset.notes === 'place:inn', 'the inn in the docks tab\'s Notes')
     await press('1', { ctrlKey: true })
     await until(() => document.querySelector('.play-place .sb-name')?.textContent === 'Tidewatch Inn (H1)', 'the inn tab before the move')
@@ -1350,7 +1384,7 @@ app.whenReady().then(async () => {
     if (await nearbyWhy('oldmill') !== 'In A stranger by the fire · Same map') fail('The mill\'s reasons: ' + await nearbyWhy('oldmill'))
     if (!(await js(() => document.querySelector('.play-nearby-row[data-row="oldmill"] .play-nearby-name').textContent)).endsWith(' · In A stranger by the fire')) fail('The mill\'s row: ' + await js(() => document.querySelector('.play-nearby-row[data-row="oldmill"] .play-nearby-name').textContent))
     const underMill = await notesShow()
-    await mouse('.play-nearby-row[data-row="oldmill"]', 'dblclick')
+    await mouse('.play-nearby-row[data-row="oldmill"]', 'click')
     await until(() => document.querySelector('.play-notes-body')?.dataset.notes === 'place:oldmill', 'the mill in Notes for reference')
     await click('.play-nearby-row[data-row="oldmill"] .play-move')
     await until(() => document.querySelector('.play-place .sb-name')?.textContent === 'The Old Mill (H4)', 'the group at the mill')
@@ -1402,7 +1436,7 @@ app.whenReady().then(async () => {
     await js(async () => { const e = await window.api.entity.get('event', 'bell'); await window.api.entity.save('event', { ...e, where: ['chapel', 'docks'], updatedAt: new Date().toISOString() }) })
     await list('events')
     await until(() => !!document.querySelector('.play-event[data-row="bell"]'), 'the bell among the mill\'s events')
-    await mouse('.play-event[data-row="bell"]', 'dblclick')
+    await mouse('.play-event[data-row="bell"]', 'click')
     await until(() => document.querySelector('.play-notes-body')?.dataset.notes === 'event:bell', 'the bell in the mill tab\'s Notes')
     await sleep(300)
     if (await js(() => document.querySelectorAll('.play-tab').length) || await placeName() !== 'The Old Mill (H4)') fail('An event with several Where places opened a tab: ' + (await tabs()).join('|'))
@@ -1461,7 +1495,7 @@ app.whenReady().then(async () => {
     if (captures) fail(`The Player window was captured ${captures} times`)
     const confirms = await js(() => window.__confirms)
     if (confirms.length) fail('Unexpected confirms: ' + confirms.join(' | '))
-    console.log('DASHBOARD_SMOKE_OK: an event set elsewhere opening in this tab\'s Notes with a button per Where place in its title bar (out/dashboard-event-place.png; a click moving the group with history, or a tab with no PCs itself; several places, several buttons; none on the Story page), an event with several Where places opening in this tab, the Around band (an event of the place two levels up, never the top level\'s: out/dashboard-around.png), previous / next place by key (Place\'s chevrons and , / ., the group moved with history, disabled at the ends, a tab with no PCs going there itself or to the tab there: out/dashboard-place-steps.png), Nearby saying where a link is (this place\'s notes, an event here), a place open in Notes leaving it when the group moves there, NPCs and companions (Cast\'s Move to…: out/dashboard-move-npc.png; With the party, the Companions band and the group\'s chips: out/dashboard-companion.png; the companion following its PC with history; the Player window\'s map with the NPCs at the PCs\' place, never a hidden one: out/dashboard-player-npcs.png; the companion joining combat as an ally, by its known-as name to players: out/dashboard-companion-combat.png, out/dashboard-companion-combat-player.png; Leave the party), tabs with no PCs (the search\'s place elsewhere opening a focused one, the PCs\' tab untouched, × closing it, the party moving there merging into its tab, a PC joining one, out/dashboard-no-pc-tab.png, out/dashboard-merged.png), arriving opening the one open event there (none with two), pinned notes shared by the tabs (the pin, the Pinned menu with recently viewed, Delete unpinning, Alt+1-9), two notes popped out into windows staying on them while Notes shows a third, surviving another page (out/dashboard-pins.png, out/dashboard-note-window.png), the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), an event\'s banner shown from Notes until the group moves (out/dashboard-event-banner.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, two sides facing each other, Stage left / right, a drag across the middle, six fanning out, entering already facing their way, turning to leave, a hidden name plate then revealed, a drag reordering, clicks on its portraits (speak, Shift+click off, double click opening in Notes, a drag never a click), combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner; from a tab with no PCs a dialog asking which join, Esc starting nothing, an unticked PC left out: out/dashboard-combat-pcs.png), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc; each note shown as Notes itself, one title bar with the Notes icons first: out/dashboard-notes-event.png, out/dashboard-notes-pc.png, out/dashboard-notes-creature.png), Done and reveal undone by Ctrl+Z, Cast rows opening in Notes (no icons on them, why at the right, Mentioned only from the event open in Notes or a pulled event, a long name whole; an added NPC removed by its menu and by Del; the reveal from a stage portrait\'s menu: out/dashboard-portrait-menu.png, out/dashboard-cast-long-name.png), a pulled event from the quick search, a place opened for reference, Home for viewing (no editing controls in Notes for an event, an NPC, a place, a creature or a PC; one arrow each opening its page; a long event name keeping the Notes title bar one line: out/dashboard-notes-long-name-1366.png, out/dashboard-notes-long-name-1920.png; double click still editing the place\'s notes), no scrolling at 1366×768 and 1920×1080, the lists panel as tabs ([ and ], p, a condition added from Party) popped out whole, Place over Notes in one column (sized to content, capped at 40%, taking the column with nothing in Notes, folded by click and z per tab: out/dashboard-no-description-*.png, out/dashboard-long-description-*.png, out/dashboard-folded-*.png, out/dashboard-notes-empty-*.png), the right column\'s width and Party on one line, the Dead toggle on Home, the Map window for viewing; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
+    console.log('DASHBOARD_SMOKE_OK: an event set elsewhere opening in this tab\'s Notes with a button per Where place in its title bar (out/dashboard-event-place.png; a click moving the group with history, or a tab with no PCs itself; several places, several buttons; none on the Story page), an event with several Where places opening in this tab, the Around band (an event of the place two levels up, never the top level\'s: out/dashboard-around.png), previous / next place by key (Place\'s chevrons and , / ., the group moved with history, disabled at the ends, a tab with no PCs going there itself or to the tab there: out/dashboard-place-steps.png), Nearby saying where a link is (this place\'s notes, an event here), a place open in Notes leaving it when the group moves there, NPCs and companions (Cast\'s Move to…: out/dashboard-move-npc.png; With the party, the Companions band and the group\'s chips: out/dashboard-companion.png; the companion following its PC with history; the Player window\'s map with the NPCs at the PCs\' place, never a hidden one: out/dashboard-player-npcs.png; the companion joining combat as an ally, by its known-as name to players: out/dashboard-companion-combat.png, out/dashboard-companion-combat-player.png; Leave the party), tabs with no PCs (the search\'s place elsewhere opening a focused one, the PCs\' tab untouched, × closing it, the party moving there merging into its tab, a PC joining one, out/dashboard-no-pc-tab.png, out/dashboard-merged.png), arriving opening the one open event there (none with two), pinned notes shared by the tabs (the pin, the Pinned menu with recently viewed, Delete unpinning, Alt+1-9), two notes popped out into windows staying on them while Notes shows a third, surviving another page (out/dashboard-pins.png, out/dashboard-note-window.png), the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), an event\'s banner shown from Notes until the group moves (out/dashboard-event-banner.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, two sides facing each other, Stage left / right, a drag across the middle, six fanning out, entering already facing their way, turning to leave, a hidden name plate then revealed, a drag reordering, clicks on its portraits (speak, Shift+click off, double click opening in Notes, a drag never a click), combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner; from a tab with no PCs a dialog asking which join, Esc starting nothing, an unticked PC left out: out/dashboard-combat-pcs.png), tabs unchanged after combat, Came from merging the tabs, events listed and shown in Notes by a click (j/k, Enter, Esc; clicking through rows of every list one preview entry; a double click in Cast staging; each note shown as Notes itself, one title bar with the Notes icons first: out/dashboard-notes-event.png, out/dashboard-notes-pc.png, out/dashboard-notes-creature.png), Done and reveal undone by Ctrl+Z, Cast rows opening in Notes (no icons on them, why at the right, Mentioned only from the event open in Notes or a pulled event, a long name whole; an added NPC removed by its menu and by Del; the reveal from a stage portrait\'s menu: out/dashboard-portrait-menu.png, out/dashboard-cast-long-name.png), a pulled event from the quick search, a place opened for reference, Home for viewing (no editing controls in Notes for an event, an NPC, a place, a creature or a PC; one arrow each opening its page; a long event name keeping the Notes title bar one line: out/dashboard-notes-long-name-1366.png, out/dashboard-notes-long-name-1920.png; double click still editing the place\'s notes), no scrolling at 1366×768 and 1920×1080, the lists panel as tabs ([ and ], p, a condition added from Party) popped out whole, Place over Notes in one column (sized to content, capped at 40%, taking the column with nothing in Notes, folded by click and z per tab: out/dashboard-no-description-*.png, out/dashboard-long-description-*.png, out/dashboard-folded-*.png, out/dashboard-notes-empty-*.png), the right column\'s width and Party on one line, the Dead toggle on Home, the Map window for viewing; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
     clearTimeout(timeout)
     finish(0)
   } catch (e) {

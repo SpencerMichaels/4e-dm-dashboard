@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { useMemo } from 'react'
-import { livePins, togglePin, unpin, withRecent, sameNote, withPlaceTab, withoutTab, withoutArrivedPlace, type PlayNote, type PlayTabRecord } from '@common/play'
+import { livePins, togglePin, unpin, withRecent, withNote, sameNote, withPlaceTab, withoutTab, withoutArrivedPlace, type PlayNote, type PlayTabRecord } from '@common/play'
 import { generateId } from '@common/utils/id'
 import type { StageSide, StageWho, TabPlayer } from '@common/play-player'
 import { useAdventureStore } from './adventure-store'
@@ -32,6 +32,8 @@ export interface TabView {
   list?: ListId
   /** Place folded to its title bar, Notes taking the column (a click on its title bar, or z). */
   placeFolded?: boolean
+  /** The top of Notes was shown from a list (a click, Enter, double click or j/k): the next such replaces it (@common/play `withNote`). */
+  preview?: boolean
 }
 
 /** What Ctrl+Z on Home puts back: a Done toggle, a reveal or a stage change made there. */
@@ -59,8 +61,11 @@ export interface PlayStoreState {
   /** The next (1) or previous (-1) tab, wrapping. */
   cycle: (delta: number) => void
   setView: (tabId: string, patch: Partial<TabView>) => void
-  /** Shows something in a tab's Notes (on top of what it showed; the same thing again stays one). */
-  openNotes: (tabId: string, entry: NotesEntry) => void
+  /**
+   * Shows something in a tab's Notes (on top of what it showed; the same thing again stays one). `preview`: shown from a
+   * list row, replacing the top when that was too (@common/play `withNote`).
+   */
+  openNotes: (tabId: string, entry: NotesEntry, preview?: boolean) => void
   /** One step back in Notes; false when there was nothing to step back from. */
   backNotes: (tabId: string) => boolean
   /** The tab's group arrived at a place: that place, open in its Notes for reference, leaves Notes (it is the Place now). */
@@ -116,24 +121,24 @@ export const usePlayStore = create<PlayStoreState>()((set, get) => ({
     set({ focused: tabs[(i + delta + tabs.length) % tabs.length].id })
   },
   setView: (tabId, patch) => set(s => ({ views: { ...s.views, [tabId]: { ...(s.views[tabId] ?? EMPTY_VIEW), ...patch } } })),
-  openNotes: (tabId, entry) => set(s => {
+  openNotes: (tabId, entry, preview = false) => set(s => {
     const view = s.views[tabId] ?? EMPTY_VIEW
-    const top = view.notes[view.notes.length - 1]
-    const recent = withRecent(view.recent, entry)
-    if (top && top.kind === entry.kind && top.id === entry.id) return {}
-    return { views: { ...s.views, [tabId]: { ...view, notes: [...view.notes, entry].slice(-20), recent } } }
+    const next = withNote(view.notes, !!view.preview, entry, preview)
+    if (sameNote(view.notes[view.notes.length - 1], entry) && next.preview === !!view.preview) return {}
+    return { views: { ...s.views, [tabId]: { ...view, notes: next.notes, preview: next.preview, recent: withRecent(view.recent, entry) } } }
   }),
   backNotes: tabId => {
     const view = get().views[tabId]
     if (!view?.notes.length) return false
-    set(s => ({ views: { ...s.views, [tabId]: { ...view, notes: view.notes.slice(0, -1) } } }))
+    // Under a preview is never one (a preview replaces a preview).
+    set(s => ({ views: { ...s.views, [tabId]: { ...view, notes: view.notes.slice(0, -1), preview: false } } }))
     return true
   },
   arrivedNotes: (tabId, placeId) => set(s => {
     const view = s.views[tabId]
     if (!view) return {}
     const notes = withoutArrivedPlace(view.notes, placeId)
-    return notes.length === view.notes.length ? {} : { views: { ...s.views, [tabId]: { ...view, notes } } }
+    return notes.length === view.notes.length ? {} : { views: { ...s.views, [tabId]: { ...view, notes, preview: !!view.preview && sameNote(notes[notes.length - 1], view.notes[view.notes.length - 1]) } } }
   }),
   patchTab: (tabId, patch) => {
     const tabs = get().tabs.map(t => {
@@ -168,7 +173,7 @@ export const usePlayStore = create<PlayStoreState>()((set, get) => ({
     let recent: NotesEntry[] | undefined
     for (const n of [...b.recent ?? []].reverse()) recent = withRecent(recent, n)
     for (const n of [...a.recent ?? []].reverse()) recent = withRecent(recent, n)
-    return { views: { ...s.views, [into]: { ...a, notes: [...a.notes, ...b.notes].slice(-20), recent } } }
+    return { views: { ...s.views, [into]: { ...a, notes: [...a.notes, ...b.notes].slice(-20), recent, preview: b.notes.length ? !!b.preview : a.preview } } }
   }),
   pop: id => set(s => ({ popped: { ...s.popped, [id]: true } })),
   unpop: id => set(s => ({ popped: { ...s.popped, [id]: false } })),

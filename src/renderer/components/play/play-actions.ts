@@ -26,12 +26,13 @@ export function openArrival(tabId: string, placeId: string) {
 /**
  * Opens an event from a tab (Events, a link in Notes, Leads to and Comes after, the quick search): always in this tab's
  * Notes, wherever it happens (2026-12-01: taking the DM to its place's tab was too surprising; the event's title bar has
- * a button per Where place instead, `EventPlaces` in panels.tsx, which moves the group there).
+ * a button per Where place instead, `EventPlaces` in panels.tsx, which moves the group there). `preview`: from the
+ * Events list (a click, Enter, j/k), replacing a preview on top of Notes (the play store's `openNotes`).
  */
-export function openEvent(tabId: string, eventId: string) {
+export function openEvent(tabId: string, eventId: string, preview = false) {
   const p = usePlayStore.getState()
   p.setView(tabId, { event: eventId })
-  p.openNotes(tabId, { kind: 'event', id: eventId })
+  p.openNotes(tabId, { kind: 'event', id: eventId }, preview)
 }
 
 /**

@@ -4,7 +4,9 @@
 // happen here, and the events pulled in), Notes (the event opened, an NPC, or a place opened for reference: the app's
 // own panes), Nearby (where the group can go: Came from first), Cast (who is in the scene; with Party, Events and Nearby
 // the tabs of one lists panel, lists.tsx) and Player window (what players see now). Every panel shows the focused tab.
-// Lists: click selects, double click (or Enter) opens, j/k move
+// Lists: a click on a row (or Enter, j/k moving to it) selects it and shows it in Notes, as a preview: the next replaces
+// it, so clicking through rows leaves one entry (@common/play `withNote`). A double click adds nothing to the click, but
+// in Cast, where it puts someone on stage or takes them off (as Shift+click does).
 // while the list has focus; a row's controls sit in fixed columns.
 
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -185,7 +187,7 @@ export function TabCombat({ tab, children }: { tab: PlayTabRecord; children: Rea
   )
 }
 
-/** A list's j/k (and the arrows), Enter, Ctrl+Enter and Shift+Enter, while it has focus. */
+/** A list's j/k (and the arrows), Enter, Ctrl+Enter and Shift+Enter, while it has focus. The lists pass their preview as `select` too: j/k show the row in Notes. */
 export function listKeys(ids: string[], selected: string | undefined, select: (id: string) => void, open: (id: string) => void, ctrlOpen?: (id: string) => void, shiftOpen?: (id: string) => void) {
   return (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget || e.altKey || e.metaKey) return
@@ -329,9 +331,8 @@ export function EventsPanel({ tab }: { tab: PlayTabRecord }) {
   if (!facts) return null
   const ids = facts.events.map(r => r.event.id)
   const bands = EVENT_BANDS.filter(b => facts.events.some(r => r.band === b.band))
-  const select = (id: string) => usePlayStore.getState().setView(tab.id, { event: id })
-  // In this tab's Notes, wherever it happens (play-actions `openEvent`).
-  const open = (id: string) => { select(id); openEvent(tab.id, id) }
+  // In this tab's Notes, wherever it happens (play-actions `openEvent`), as a preview (a click, Enter, j/k).
+  const open = (id: string) => openEvent(tab.id, id, true)
   const letGo = (id: string) => usePlayStore.getState().patchTab(tab.id, { pulled: (tab.pulled ?? []).filter(x => x !== id) })
   // The place an Around or Nearby event happens at: its name and key ("Sitting Room (A8)"), a place directly inside this one its name alone.
   const name = (id: string, inside: boolean) => {
@@ -341,7 +342,7 @@ export function EventsPanel({ tab }: { tab: PlayTabRecord }) {
   }
   const BAND_TIPS: Record<string, string> = { here: 'Happens here', pulled: 'Pulled into this tab', around: 'Happens in a place holding this one', next: 'Next in the story: linked to an event here, pulled in or open in Notes', nearby: 'Happens at a nearby place' }
   return (
-    <Panel id="events" right={<span title="j / k move, Enter opens">{ids.length}</span>} bodyRef={box} onKeyDown={listKeys(ids, view.event, select, open)}>
+    <Panel id="events" right={<span title="Click shows one in Notes; j / k move">{ids.length}</span>} bodyRef={box} onKeyDown={listKeys(ids, view.event, open, open)}>
       {!ids.length && <div className="play-empty" title="Events are listed when they happen here or at a nearby place, or follow one of those in the story; the quick search (/) pulls one in">Nothing here</div>}
       {/* The columns named once (labels stay out of the cells): Lvl is its encounter's level and difficulty. */}
       {ids.length > 0 && <div className="sb-columns play-event-columns">
@@ -359,7 +360,7 @@ export function EventsPanel({ tab }: { tab: PlayTabRecord }) {
         {facts.events.filter(r => r.band === b.band).map(({ event: e, at, atKind, pulled, band }) => (
           <div key={e.id} role="listitem" data-row={e.id} className={`sb-list-row play-row play-event${e.done ? ' done' : ''}`} aria-selected={view.event === e.id}
             title={[eventLabel(e), BAND_TIPS[band], at && `${band === 'around' ? 'in' : 'at'} ${name(at, atKind === 'inside')}`, e.when && `When: ${e.when}`].filter(Boolean).join(' · ')}
-            onClick={() => select(e.id)} onDoubleClick={() => open(e.id)}>
+            onClick={() => open(e.id)}>
             <span className="play-event-number">{e.number}</span>
             <span className="play-event-name">
               {pulled && <span className="play-pulled" title="Pulled into this tab"><Icon name="arrow-down-to-line" label="Pulled in" /></span>}
@@ -502,7 +503,7 @@ function useNoteView(tab: PlayTabRecord | undefined, entry: NotesEntry | undefin
   const moveHere = tab && entry?.kind === 'place' && entry.id !== tab.placeId && tab.pcs.length > 0 && (
     <button className="sb-icon-btn play-move-here" aria-label="Move here" title="Move this group here (Ctrl+Enter)" onClick={() => moveGroup(tab, entry.id)}><Icon name="map-pin" /></button>
   )
-  const note = !entry ? <div className="play-empty" title="Double click an event, a place in Nearby, or someone in Cast; links in it show here">Nothing open</div>
+  const note = !entry ? <div className="play-empty" title="Click an event, a place in Nearby, someone in Cast or a PC in Party; links in it show here">Nothing open</div>
     : entry.kind === 'npc' ? <NpcPane key={entry.id} id={entry.id} onGone={onBack} />
     : entry.kind === 'creature' ? <CreatureBlock key={entry.id} id={entry.id} tabId={tab?.id} />
     : entry.kind === 'pc' ? <PcBlock key={entry.id} id={entry.id} tabId={tab?.id} />
@@ -610,7 +611,7 @@ export function movePcsItems(placeId: string, pcs: { id: string; name: string; c
 /**
  * Where the group can go: Came from first (the place it left last; earlier ones behind the history icon), then the
  * connections, the places inside, those the notes link, where the cast's NPCs are, and the neighbours on the
- * same map. The map pin in each row (or Ctrl+Enter) moves the group there; double click (or Enter) opens it in Notes
+ * same map. The map pin in each row (or Ctrl+Enter) moves the group there; a click (or Enter, j/k) shows it in Notes
  * for reference; a right click, Move PCs ▸.
  */
 export function NearbyPanel({ tab }: { tab: PlayTabRecord }) {
@@ -631,7 +632,7 @@ export function NearbyPanel({ tab }: { tab: PlayTabRecord }) {
   const rows = facts.nearby
   const ids = rows.map(r => r.id)
   const select = (id: string) => usePlayStore.getState().setView(tab.id, { nearby: id })
-  const open = (id: string) => { select(id); usePlayStore.getState().openNotes(tab.id, { kind: 'place', id }) }
+  const open = (id: string) => { select(id); usePlayStore.getState().openNotes(tab.id, { kind: 'place', id }, true) }
   const move = (id: string) => moveGroup(tab, id)
   const group = tab.pcs.map(id => pcs.find(p => p.id === id)?.name || '?').join(', ')
   const earlier = facts.history.slice(1)
@@ -650,7 +651,7 @@ export function NearbyPanel({ tab }: { tab: PlayTabRecord }) {
     return (
       <div key={r.id} role="listitem" data-row={r.id} className={`sb-list-row play-row play-nearby-row play-nearby-${r.kind}`} aria-selected={view.nearby === r.id}
         title={r.why.join(' · ')}
-        onClick={() => select(r.id)} onDoubleClick={() => open(r.id)}
+        onClick={() => open(r.id)}
         onContextMenu={e => { e.preventDefault(); rowMenu(r.id, e.clientX, e.clientY) }}
         onMouseEnter={e => { const rect = e.currentTarget.getBoundingClientRect(); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setHover({ id: r.id, rect }), 400) }}
         onMouseLeave={() => { window.clearTimeout(timer.current); setHover(null) }}>
@@ -676,7 +677,7 @@ export function NearbyPanel({ tab }: { tab: PlayTabRecord }) {
         onMouseDown={e => e.stopPropagation()}
         onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4, items: earlier.map(id => ({ label: label(id), icon: 'map-pin', title: 'Show it in Notes (the map pin there moves them)', onSelect: () => open(id) })) }) }}>
         <Icon name="rotate-ccw-clock" /></button>}
-      bodyRef={box} onKeyDown={listKeys(ids, view.nearby, select, open, move)}>
+      bodyRef={box} onKeyDown={listKeys(ids, view.nearby, open, open, move)}>
       {!rows.length && <div className="play-empty">Nowhere nearby</div>}
       <div className="play-rows" role="list">
         {rows.filter(r => r.kind === 'came-from').length > 0 && <div className="striped-rows">{rows.filter(r => r.kind === 'came-from').map(row)}</div>}
@@ -745,7 +746,7 @@ function castNpcItems(tab: PlayTabRecord, npc: Npc, pcName: (id: string) => stri
  * while on it, an NPC's state (`castNpcItems`), Remove from cast for an NPC added from the search (Del).
  */
 const castMenu = (tabId: string, who: string, side: StageSide | undefined, remove: (() => void) | undefined, npcItems: MenuItem[] = []): MenuItem[] => [
-  { label: 'Open', icon: 'file-text', hint: 'Enter', title: 'Show them in Notes', onSelect: () => openPerson(tabId, who) },
+  { label: 'Open', icon: 'file-text', hint: 'Enter', title: 'Show them in Notes', onSelect: () => openPerson(tabId, who, true) },
   ...stageSideItems(tabId, who, side).map((item, i) => i === 0 ? { ...item, separated: true } : item),
   ...(side ? [offStageItem(tabId, who)] : []),
   ...npcItems.map((item, i) => i === 0 ? { ...item, separated: true } : item),
@@ -787,7 +788,7 @@ function StageToken({ slot, children }: { slot: number; children: React.ReactNod
  * PCs, then their companions (a band of their own). Columns: token (with its stage slot as a badge while on stage), name (and the name players
  * know), and at the right, muted, why it is there ("Here", "In Cellar"; 2026-12-01: no attitude, the pane has it); no icons (the
  * reveal and speaking are the stage portraits', a right click there). Shift+click (or Shift+Enter) puts someone on the
- * tab's stage or takes them off. Double click (or Enter) opens them in Notes (an NPC's pane, a creature's stat block, a
+ * tab's stage or takes them off, as a double click does. A click (or Enter, j/k) shows them in Notes (an NPC's pane, a creature's stat block, a
  * PC's sheet; Esc there steps back), the list staying. A right click: Open, Stage left / right, Off stage, Remove from
  * cast (an NPC added from the search; Del with its row selected).
  */
@@ -809,11 +810,11 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
   const rows = facts.cast
   const ids = rows.map(castKey)
   const select = (key: string) => usePlayStore.getState().setView(tab.id, { cast: key })
-  const open = (key: string) => openPerson(tab.id, key)
+  const open = (key: string) => openPerson(tab.id, key, true)
   const remove = (id: string) => usePlayStore.getState().patchTab(tab.id, { cast: (tab.cast ?? []).filter(x => x !== id) })
   // An NPC added from the search can be removed (its row's menu, or Del).
   const removable = (key: string) => { const r = rows.find(x => castKey(x) === key); return r?.kind === 'npc' && r.added ? () => remove(r.id) : undefined }
-  const keys = listKeys(ids, view.cast, select, open, undefined, key => toggleStage(tab.id, key))
+  const keys = listKeys(ids, view.cast, open, open, undefined, key => toggleStage(tab.id, key))
   const band = (kind: CastRow['kind'], label: string, companions = false) => {
     const these = rows.filter(r => r.kind === kind && (r.kind !== 'npc' || !!r.companion === companions))
     if (!these.length) return null
@@ -824,10 +825,11 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
         const slot = stage.indexOf(key)
         const common = {
           role: 'listitem', 'data-row': key, 'data-slot': slot >= 0 ? slot + 1 : undefined, 'aria-selected': view.cast === key,
-          // Shift+click stages (no text selection); a plain click selects.
+          // Shift+click stages (no text selection), opening nothing; a plain click shows them in Notes.
           onMouseDown: (e: React.MouseEvent) => { if (e.shiftKey) e.preventDefault() },
-          onClick: (e: React.MouseEvent) => { select(key); if (e.shiftKey) toggleStage(tab.id, key) },
-          onDoubleClick: (e: React.MouseEvent) => { if (!e.shiftKey) open(key) },
+          onClick: (e: React.MouseEvent) => { if (e.shiftKey) { select(key); toggleStage(tab.id, key) } else open(key) },
+          // A double click stages (its first click has shown them in Notes); with Shift, its clicks did.
+          onDoubleClick: (e: React.MouseEvent) => { if (!e.shiftKey) toggleStage(tab.id, key) },
           onContextMenu: (e: React.MouseEvent) => {
             e.preventDefault(); select(key)
             const n = r.kind === 'npc' ? npcs.find(x => x.id === r.id) : undefined
@@ -862,7 +864,7 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
     </div>
   }
   return (
-    <Panel id="cast" right={<span title="j / k move, Enter opens; Shift+click or Shift+Enter puts someone on stage or takes them off">{rows.length}</span>} bodyRef={box}
+    <Panel id="cast" right={<span title="Click shows someone in Notes; j / k move; double click, Shift+click or Shift+Enter puts someone on stage or takes them off">{rows.length}</span>} bodyRef={box}
       onKeyDown={e => {
         const r = view.cast ? removable(view.cast) : undefined
         if (e.key === 'Delete' && r && e.target === e.currentTarget) { e.preventDefault(); r() }
@@ -909,14 +911,14 @@ function CreatureRow({ rowProps, encounter, index, count, slot, why }: { why: st
 
 /**
  * Opens someone in Cast (or on the stage) in the tab's Notes: an NPC's pane, a creature's stat block, a PC's sheet;
- * their Cast row selected.
+ * their Cast row selected. `preview`: from Cast's rows (a click, Enter, j/k), replacing a preview on top of Notes.
  */
-export function openPerson(tabId: string, who: string) {
+export function openPerson(tabId: string, who: string, preview = false) {
   const p = usePlayStore.getState()
   p.setView(tabId, { cast: who })
   const at = who.indexOf(':')
   const kind = who.slice(0, at), id = who.slice(at + 1)
-  if (kind === 'npc' || kind === 'pc' || kind === 'creature') p.openNotes(tabId, { kind, id })
+  if (kind === 'npc' || kind === 'pc' || kind === 'creature') p.openNotes(tabId, { kind, id }, preview)
 }
 
 /** A creature's or a PC's stage toggle in its title bar (an NPC's is its pane's monitor), for the tab (else none). */

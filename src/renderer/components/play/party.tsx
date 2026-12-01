@@ -3,8 +3,8 @@
 // tooltips) and each PC row shows them alone, in fixed columns: its token, its name (truncating first; its player,
 // level, race and class in the row's tooltip) with the level warning, the six numbers; under them, on every row (so
 // none jumps), its lasting conditions as chips with their + (state: play, allowed on Home), and in combat the
-// encounter's own conditions on it. Over them, where the party is and where the story is (PartyWhere). Click selects,
-// double click or Enter opens the PC's sheet in Notes, j/k move while it has focus; a chip or the + opens the PC's
+// encounter's own conditions on it. Over them, where the party is and where the story is (PartyWhere). A click (or
+// Enter, j/k moving while it has focus) selects a PC and shows its sheet in Notes; a chip or the + opens the PC's
 // conditions dialog.
 
 import { useRef, useState } from 'react'
@@ -54,9 +54,9 @@ export function PartyList({ tab }: { tab: PlayTabRecord }) {
   const conditionsPc = active.find(pc => pc.id === conditionsOf)
   const ids = active.map(pc => pc.id)
   const select = (id: string) => usePlayStore.getState().setView(tab.id, { party: id })
-  const open = (id: string) => { select(id); usePlayStore.getState().openNotes(tab.id, { kind: 'pc', id }) }
+  const open = (id: string) => { select(id); usePlayStore.getState().openNotes(tab.id, { kind: 'pc', id }, true) }
   return (
-    <Panel id="party" bodyRef={box} onKeyDown={listKeys(ids, view.party, select, open)}>
+    <Panel id="party" bodyRef={box} onKeyDown={listKeys(ids, view.party, open, open)}>
       <PartyWhere />
       {!active.length && <div className="play-empty" title="Add or import them on the PCs page">No active PCs</div>}
       {active.length > 0 && <div className="sb-columns play-party-columns">
@@ -72,7 +72,7 @@ export function PartyList({ tab }: { tab: PlayTabRecord }) {
         const name = pc.name || 'Unnamed Character'
         return (
           <div key={pc.id} role="listitem" data-row={pc.id} className="sb-list-row play-row play-party-row" aria-selected={view.party === pc.id}
-            title={`${name}${pc.playerName ? ` (${pc.playerName})` : ''}: ${about}`} onClick={() => select(pc.id)} onDoubleClick={() => open(pc.id)}>
+            title={`${name}${pc.playerName ? ` (${pc.playerName})` : ''}: ${about}`} onClick={() => open(pc.id)}>
             <span className="play-party-token">
               <CombatToken name={pc.name || '?'} imageId={pc.imageId} tokenImageId={pc.tokenImageId} hp={1} maxHp={1} size={28} hideHpRing={!!pc.color} solidRingColor={pc.color} />
             </span>
