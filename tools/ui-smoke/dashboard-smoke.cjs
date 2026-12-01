@@ -125,12 +125,12 @@ app.whenReady().then(async () => {
     // The place: its banner, its notes, its encounter's absence; the events here and inside it.
     if (!(await js(() => !!document.querySelector('.play-place .play-place-art') && document.querySelector('.play-place .play-place-notes').textContent.includes('warm common room')))) fail('The place panel lacks its banner or notes')
     const eventRows = () => js(() => [...document.querySelectorAll('.play-event')].map(r => r.querySelector('.play-event-name').textContent))
-    if ((await eventRows()).join('|') !== 'A stranger by the fire|Rats in the cellar · in Cellar (T1) · at night') fail('The events here: ' + (await eventRows()).join('|'))
+    if ((await eventRows()).join('|') !== 'A stranger by the fire|Rats in the cellar · Cellar (T1) · at night') fail('The events here: ' + (await eventRows()).join('|'))
     // Cast: NPCs (here, linked in the notes), then the PCs; why at the right, muted (its strongest reason only); the known-as
     // name after the real one.
     const castRows = () => js(() => [...document.querySelectorAll('.play-cast-row .play-cast-name')].map(n => n.textContent.trim()))
     if ((await castRows()).join('|') !== 'Maud Callow|Sefton Vane the hooded stranger|Brannoc (Brannoc\'s player)|Ilsa (Ilsa\'s player)|Vela (Vela\'s player)') fail('The cast: ' + (await castRows()).join('|'))
-    if (await js(() => document.querySelector('.play-cast-npc[data-row="npc:spy"] .play-cast-why').textContent) !== 'Mentioned' || await js(() => document.querySelector('.play-cast-npc[data-row="npc:host"] .play-cast-why').textContent) !== 'Here') fail('Why the stranger is in the cast: ' + await js(() => document.querySelector('.play-cast-npc[data-row="npc:spy"] .play-cast-why').textContent))
+    if (await js(() => document.querySelector('.play-cast-npc[data-row="npc:spy"] .play-cast-why').textContent) !== 'Mentioned' || await js(() => document.querySelector('.play-cast-npc[data-row="npc:host"] .play-cast-why').textContent) !== '') fail('Why the stranger is in the cast: ' + await js(() => document.querySelector('.play-cast-npc[data-row="npc:spy"] .play-cast-why').textContent))
     // Nearby: the connection, the place inside, the linked place, the neighbours.
     const nearby = () => js(() => [...document.querySelectorAll('.play-nearby-row')].map(r => r.dataset.row + ':' + [...r.classList].find(c => c.startsWith('play-nearby-') && c !== 'play-nearby-row')))
     if ((await nearby()).join() !== 'chapel:play-nearby-connection,cellar:play-nearby-inside,docks:play-nearby-map') fail('Nearby: ' + (await nearby()).join())

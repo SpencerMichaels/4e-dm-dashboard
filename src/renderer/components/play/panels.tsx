@@ -132,7 +132,7 @@ export function useTabFacts(tab: PlayTabRecord | undefined) {
       ...encounters.filter(e => e.eventId && pulled.includes(e.eventId)),
     ]
     const cast = tabCast({
-      placeId: tab.placeId, locations, npcs, placeNotes: place?.description ?? '', events: rows.map(r => r.event),
+      placeId: tab.placeId, locations, npcs, placeNotes: place?.description ?? '', events: rows.filter(r => !r.at).map(r => r.event),
       encounters: fights, pcs: tab.pcs, added: tab.cast,
     })
     const group = pcs.filter(p => tab.pcs.includes(p.id))
@@ -289,7 +289,7 @@ export function EventsPanel({ tab }: { tab: PlayTabRecord }) {
             <span className="play-event-name">
               {pulled && <span className="play-pulled" title="Pulled into this tab"><Icon name="arrow-down-to-line" label="Pulled in" /></span>}
               {e.name || 'Unnamed event'}
-              {at && <span className="play-muted"> · in {name(at)}</span>}
+              {at && <span className="play-muted"> · {name(at)}</span>}
               {e.when && <span className="play-muted play-when"> · {e.when}</span>}
             </span>
             <EventEncounter eventId={e.id} />

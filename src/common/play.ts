@@ -219,16 +219,17 @@ export type CastRow =
   | { kind: 'creature'; encounterId: string; index: number; count: number; why: string }
   | { kind: 'pc'; id: string; why: string }
 
-/** How strong a Cast reason is (lower: stronger): Here, In <place> (a place inside, by its name), Mentioned, Encounter, Added. */
-const WHY_RANK = (why: string) => why === 'Here' ? 0 : why.startsWith('In ') ? 1 : ['Mentioned', 'Encounter', 'Added'].indexOf(why) + 2
+/** How strong a Cast reason is (lower: stronger): usually here (no word: everyone in Cast is here), Mentioned, Encounter, Added. */
+const WHY_WORDS = ['Mentioned', 'Encounter', 'Added']
+const WHY_RANK = (why: string) => WHY_WORDS.includes(why) ? WHY_WORDS.indexOf(why) + 1 : 0
 
 type EncounterLike = { id: string; creatures: { npcId?: string; count: number }[] }
 
 /**
  * Who is in a tab's scene: the NPCs usually at its place (or a place inside it), those its notes and its events' notes
  * link, the NPCs and creatures of its encounters (the place's, and its pulled events'), the NPCs added to it; then
- * its PCs. Each once, with its strongest reason only (the DM: anything more was too much): "Here" (usually here), "In
- * Cellar" (usually in a place inside, by its name), "Mentioned" (linked in the place's or its events' notes),
+ * its PCs. Each once, with its strongest reason only (the DM: anything more was too much): none for those usually here
+ * (Cast is the people here: never those of places inside it, 2026-12-01), "Mentioned" (linked in the place's or its events' notes),
  * "Encounter", "Added" (from the search); a creature "Encounter", a PC "This group".
  */
 export function tabCast(input: {
@@ -237,14 +238,13 @@ export function tabCast(input: {
   npcs: readonly Pick<Npc, 'id' | 'name' | 'locationId'>[]
   /** The place's own notes (its description). */
   placeNotes: string
-  /** The tab's events (tabEvents). */
+  /** The events at the place itself and those pulled in (not those of places inside it). */
   events: readonly Pick<StoryEvent, 'id' | 'number' | 'name' | 'notes'>[]
   encounters: readonly EncounterLike[]
   pcs: readonly string[]
   added?: readonly string[]
 }): CastRow[] {
-  const { placeId, locations, npcs } = input
-  const name = (id: string) => locations.find(x => x.id === id)?.name || 'Unnamed'
+  const { placeId, npcs } = input
   const rows: CastRow[] = []
   const npcRow = (id: string, why: string, added = false) => {
     if (!npcs.some(n => n.id === id)) return
@@ -254,8 +254,7 @@ export function tabCast(input: {
   }
   for (const n of npcs) {
     if (!n.locationId) continue
-    if (n.locationId === placeId) npcRow(n.id, 'Here')
-    else if (isWithin(locations, n.locationId, placeId)) npcRow(n.id, `In ${name(n.locationId)}`)
+    if (n.locationId === placeId) npcRow(n.id, '')
   }
   for (const id of linkedIds(input.placeNotes, 'npc')) npcRow(id, 'Mentioned')
   for (const e of input.events) for (const id of linkedIds(e.notes, 'npc')) npcRow(id, 'Mentioned')

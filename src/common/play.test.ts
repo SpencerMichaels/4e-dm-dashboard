@@ -128,7 +128,7 @@ describe('tabCast', () => {
     { id: 'spy', name: 'Spy', locationId: 'docks' },
     { id: 'priest', name: 'Priest', locationId: 'chapel' },
   ]
-  it('lists the NPCs here, those linked and fighting, the added, then the creatures and PCs, each NPC once with every reason', () => {
+  it('lists the NPCs usually here (never those of places inside), those linked and fighting, the added, then the creatures and PCs, each NPC once', () => {
     const rows = tabCast({
       placeId: 'inn', locations, npcs,
       placeNotes: 'The [Host](npc:host) and [Spy](npc:spy) talk.',
@@ -136,10 +136,10 @@ describe('tabCast', () => {
       encounters: [{ id: 'e1', creatures: [{ npcId: 'spy', count: 1 }, { count: 3 }] }],
       pcs: ['a'], added: ['priest', 'nobody'],
     })
-    // Each with its strongest reason only: Here, In <place>, Mentioned, Encounter, Added.
+    // Each with its strongest reason only: none for those usually here, Mentioned, Encounter, Added; the cook (in the
+    // cellar, inside the inn) is not here.
     expect(rows).toEqual([
-      { kind: 'npc', id: 'host', why: 'Here', added: false },
-      { kind: 'npc', id: 'cook', why: 'In Cellar', added: false },
+      { kind: 'npc', id: 'host', why: '', added: false },
       { kind: 'npc', id: 'spy', why: 'Mentioned', added: false },
       { kind: 'npc', id: 'priest', why: 'Mentioned', added: true },
       { kind: 'creature', encounterId: 'e1', index: 1, count: 3, why: 'Encounter' },
