@@ -1,0 +1,265 @@
+// The play dashboard on Home (the "Play Dashboard and Theater Inserts" proposal, build step 4): location-first. A tab is
+// a group of active PCs at one place and shows where they are and what can happen there. Tabs are derived from where
+// the PCs are (`PlayerCharacter.locationId`), never from the story's frontier: any move anywhere reshapes them. What a
+// tab keeps beyond its PCs and place (events pulled in, NPCs added to its cast) is saved in adventure.json (`play`).
+// Pure, shared by main and the renderer; the renderer reads it through stores/play-store.ts.
+
+import type { Connection, Location, Npc, PlayerCharacter, StoryEvent } from './types'
+import { ancestorsOf, parentOf } from './location-tree'
+import { isWithin, pcPlace, placeLabel, placesIn } from './location-map'
+import { connectionsOf, liveConnections, otherEnd } from './location-connections'
+import { eventsWithin, eventLabel, linkedIds } from './story-events'
+
+/** A tab as saved: its group of PCs (party order), where they are, and what the DM added to it. */
+export interface PlayTabRecord {
+  id: string
+  /** Its PCs' ids, in party order (none only while there are no active PCs). */
+  pcs: string[]
+  /** Where they are: their place, or the adventure's top level for PCs with none. */
+  placeId: string
+  /** Story events pulled into this tab (the quick search), in the order they came. */
+  pulled?: string[]
+  /** NPCs added to its cast (the quick search). */
+  cast?: string[]
+}
+
+/** The dashboard's saved state (`Adventure.play`). */
+export interface PlayState { tabs: PlayTabRecord[] }
+
+/** A place a PC left, and when (`PlayerCharacter.placeHistory`, newest first; main records it on every move). */
+export interface PlaceVisit { locationId: string; left: string }
+
+/** How many places a PC's history keeps. */
+export const HISTORY_LENGTH = 20
+
+type Place = Pick<Location, 'id' | 'parentId' | 'name' | 'key' | 'mapPos'> & Partial<Pick<Location, 'keyPrefix'>>
+
+/**
+ * A PC's history after a move from `from` to `to` (newest first, each place once, at most HISTORY_LENGTH): `from` goes
+ * first. Unchanged when it doesn't move or came from nowhere.
+ */
+export function withVisit(history: readonly PlaceVisit[] | undefined, from: string | undefined, to: string | undefined, at: string): PlaceVisit[] | undefined {
+  if (!from || from === to) return history ? [...history] : undefined
+  return [{ locationId: from, left: at }, ...(history ?? []).filter(v => v.locationId !== from)].slice(0, HISTORY_LENGTH)
+}
+
+/**
+ * A group's location history, newest first: the places its PCs left (each once, the latest leaving first), without
+ * where they are now and without places that no longer exist. Its first is "Came from".
+ */
+export function groupHistory(pcs: readonly Pick<PlayerCharacter, 'placeHistory'>[], locations: readonly { id: string }[], current: string): string[] {
+  const visits = pcs.flatMap(pc => pc.placeHistory ?? []).sort((a, b) => b.left.localeCompare(a.left))
+  const out: string[] = []
+  for (const v of visits) if (v.locationId !== current && !out.includes(v.locationId) && locations.some(l => l.id === v.locationId)) out.push(v.locationId)
+  return out
+}
+
+/** The active PCs grouped by where they are (PCs with no place at `rootId`), in party order of their first PC. */
+export function groupsOf(pcs: readonly Pick<PlayerCharacter, 'id' | 'locationId'>[], locations: readonly Place[], rootId: string): { placeId: string; pcs: string[] }[] {
+  const groups: { placeId: string; pcs: string[] }[] = []
+  for (const pc of pcs) {
+    const at = pcPlace(locations, pc) ?? rootId
+    const g = groups.find(x => x.placeId === at)
+    if (g) g.pcs.push(pc.id)
+    else groups.push({ placeId: at, pcs: [pc.id] })
+  }
+  return groups
+}
+
+/**
+ * The tabs for these groups, given the tabs before (`previous`). A tab keeps its id (and what was added to it) while
+ * it keeps its PCs, by this rule: each previous tab goes to the group that stayed at its place and shares PCs with it,
+ * else to the group holding most of its PCs; a group claimed by two tabs goes to the one that stayed at its place,
+ * then to the one sharing more PCs with it, then to the earlier tab. So the PCs who stay keep the tab, a group moving
+ * together takes its tab along, and PCs who rejoin another group close their tab (it goes to its `heirs`: the tab now
+ * holding most of its PCs, for focus to follow). A group no tab claims opens a new tab (`opened`), after the others.
+ * With no active PCs, one tab with none, at the top level. `newId` names new tabs.
+ */
+export function deriveTabs(groups: readonly { placeId: string; pcs: string[] }[], previous: readonly PlayTabRecord[], rootId: string, newId: () => string):
+  { tabs: PlayTabRecord[]; opened: string[]; heirs: Record<string, string> } {
+  if (!groups.length) {
+    const keep = previous[0]
+    return { tabs: [{ ...(keep ?? {}), id: keep?.id ?? newId(), pcs: [], placeId: rootId }], opened: [], heirs: {} }
+  }
+  const pairs: { t: number; g: number; at: number; overlap: number }[] = []
+  previous.forEach((tab, t) => groups.forEach((group, g) => {
+    const overlap = group.pcs.filter(id => tab.pcs.includes(id)).length
+    const at = group.placeId === tab.placeId ? 1 : 0
+    // A tab without PCs (none were active) goes to a group at its place.
+    if (overlap > 0 || (!tab.pcs.length && at)) pairs.push({ t, g, at, overlap })
+  }))
+  pairs.sort((a, b) => b.at - a.at || b.overlap - a.overlap || a.t - b.t || a.g - b.g)
+  const tabOf = new Map<number, number>(), groupOf = new Map<number, number>()
+  for (const p of pairs) {
+    if (tabOf.has(p.g) || groupOf.has(p.t)) continue
+    tabOf.set(p.g, p.t); groupOf.set(p.t, p.g)
+  }
+  const kept: PlayTabRecord[] = []
+  previous.forEach((tab, t) => {
+    const g = groupOf.get(t)
+    if (g !== undefined) kept.push({ ...tab, pcs: [...groups[g].pcs], placeId: groups[g].placeId })
+  })
+  const opened: PlayTabRecord[] = []
+  groups.forEach((group, g) => { if (!tabOf.has(g)) opened.push({ id: newId(), pcs: [...group.pcs], placeId: group.placeId }) })
+  const tabs = [...kept, ...opened]
+  const heirs: Record<string, string> = {}
+  for (const tab of previous) {
+    if (tabs.some(t => t.id === tab.id)) continue
+    const best = [...tabs].sort((a, b) => b.pcs.filter(id => tab.pcs.includes(id)).length - a.pcs.filter(id => tab.pcs.includes(id)).length)[0]
+    if (best) heirs[tab.id] = best.id
+  }
+  // A tab without PCs (none were active) gives way silently: its group is not "opened" by a move.
+  const real = previous.some(t => t.pcs.length)
+  return { tabs, opened: real ? opened.map(t => t.id) : [], heirs }
+}
+
+/** Whether two saved tab lists say the same (ids, groups, places, additions). */
+export function sameTabs(a: readonly PlayTabRecord[] | undefined, b: readonly PlayTabRecord[] | undefined): boolean {
+  const norm = (ts: readonly PlayTabRecord[] | undefined) => JSON.stringify((ts ?? []).map(t => [t.id, t.pcs, t.placeId, t.pulled ?? [], t.cast ?? []]))
+  return norm(a) === norm(b)
+}
+
+/** A tab's name: its PCs, then its place as a reference ("Brannoc, Vela · Sitting Room (A8)"). */
+export function tabName(tab: Pick<PlayTabRecord, 'pcs' | 'placeId'>, pcs: readonly Pick<PlayerCharacter, 'id' | 'name'>[], locations: readonly Place[]): string {
+  const names = tab.pcs.map(id => pcs.find(p => p.id === id)?.name || '?')
+  const place = locations.find(l => l.id === tab.placeId)
+  const where = place ? placeLabel(place, locations) : 'Nowhere'
+  return names.length ? `${names.join(', ')} · ${where}` : where
+}
+
+type EventLike = Pick<StoryEvent, 'id' | 'where' | 'partId' | 'number' | 'name' | 'notes' | 'done'>
+type PartOrder = { id: string; order: number; arcId?: string }
+
+/** A row of a tab's Events: the event, the place inside the tab's where it happens (if not the place itself), pulled in or not. */
+export interface TabEvent<E> { event: E; at?: string; pulled: boolean }
+
+/**
+ * What can happen here: the events whose `where` holds the tab's place or a place inside it (story order, those at the
+ * place first, as "Events here" lists them), then the events pulled into the tab (those not already listed), in the
+ * order they came.
+ */
+export function tabEvents<E extends EventLike>(events: readonly E[], locations: readonly Place[], placeId: string, pulled: readonly string[] = [],
+  parts: readonly PartOrder[] = [], arcs: readonly { id: string; order: number }[] = []): TabEvent<E>[] {
+  const rows: TabEvent<E>[] = eventsWithin(events, locations, placeId, parts, arcs)
+    .flatMap(g => g.events.map(event => ({ event, ...(g.at !== placeId && { at: g.at }), pulled: false })))
+  for (const id of pulled) {
+    const event = events.find(e => e.id === id)
+    if (event && !rows.some(r => r.event.id === id)) rows.push({ event, pulled: true })
+  }
+  return rows
+}
+
+/** A row of a tab's Cast, with why it is there (its tooltip). */
+export type CastRow =
+  | { kind: 'npc'; id: string; why: string[]; added: boolean }
+  /** An encounter row that is not an NPC: `encounterId` and its index among the encounter's creatures. */
+  | { kind: 'creature'; encounterId: string; index: number; count: number; why: string[] }
+  | { kind: 'pc'; id: string; why: string[] }
+
+type EncounterLike = { id: string; creatures: { npcId?: string; count: number }[] }
+
+/**
+ * Who is in a tab's scene: the NPCs usually at its place (or a place inside it), those its notes and its events' notes
+ * link, the NPCs and creatures of its encounters (the place's, and its pulled events'), the NPCs added to it; then
+ * its PCs. Each once, with every reason it is there.
+ */
+export function tabCast(input: {
+  placeId: string
+  locations: readonly Place[]
+  npcs: readonly Pick<Npc, 'id' | 'name' | 'locationId'>[]
+  /** The place's own notes (its description). */
+  placeNotes: string
+  /** The tab's events (tabEvents). */
+  events: readonly Pick<StoryEvent, 'id' | 'number' | 'name' | 'notes'>[]
+  encounters: readonly EncounterLike[]
+  pcs: readonly string[]
+  added?: readonly string[]
+}): CastRow[] {
+  const { placeId, locations, npcs } = input
+  const name = (id: string) => { const l = locations.find(x => x.id === id); return l ? placeLabel(l, locations) : '?' }
+  const rows: CastRow[] = []
+  const npcRow = (id: string, why: string, added = false) => {
+    if (!npcs.some(n => n.id === id)) return
+    const row = rows.find((r): r is Extract<CastRow, { kind: 'npc' }> => r.kind === 'npc' && r.id === id)
+    if (row) { if (!row.why.includes(why)) row.why.push(why); row.added ||= added }
+    else rows.push({ kind: 'npc', id, why: [why], added })
+  }
+  for (const n of npcs) {
+    if (!n.locationId) continue
+    if (n.locationId === placeId) npcRow(n.id, 'Usually here')
+    else if (isWithin(locations, n.locationId, placeId)) npcRow(n.id, `Usually in ${name(n.locationId)}`)
+  }
+  for (const id of linkedIds(input.placeNotes, 'npc')) npcRow(id, `In ${name(placeId)}'s notes`)
+  for (const e of input.events) for (const id of linkedIds(e.notes, 'npc')) npcRow(id, `In ${eventLabel(e)}`)
+  for (const e of input.encounters) e.creatures.forEach((c, index) => {
+    if (c.npcId) npcRow(c.npcId, 'In the encounter')
+    else rows.push({ kind: 'creature', encounterId: e.id, index, count: c.count, why: ['In the encounter'] })
+  })
+  for (const id of input.added ?? []) npcRow(id, 'Added', true)
+  for (const id of input.pcs) rows.push({ kind: 'pc', id, why: ['In this group'] })
+  return rows
+}
+
+/** Why a place is in Nearby; the first a place has puts it in its group. */
+export type NearbyKind = 'came-from' | 'connection' | 'inside' | 'linked' | 'npc' | 'map'
+
+export interface NearbyRow { id: string; kind: NearbyKind; why: string[] }
+
+export const NEARBY_GROUPS: { kind: NearbyKind; label: string }[] = [
+  { kind: 'came-from', label: 'Came from' },
+  { kind: 'connection', label: 'Connected' },
+  { kind: 'inside', label: 'Inside' },
+  { kind: 'linked', label: 'In the notes' },
+  { kind: 'npc', label: 'Where the cast are' },
+  { kind: 'map', label: 'Same map' },
+]
+
+/**
+ * Where a tab's group can go next: first where it came from (its history's newest), then its place's connections, the
+ * places inside it, the places its notes and its events' notes link, where its cast's NPCs usually are, and its
+ * neighbours on the same map. Each place once (in the group of its first reason, with every reason), never the place
+ * itself.
+ */
+export function tabNearby(input: {
+  placeId: string
+  locations: readonly Place[]
+  connections: readonly Connection[]
+  /** The group's history, newest first (groupHistory). */
+  history: readonly string[]
+  /** The place's notes and its events' notes. */
+  notes: readonly string[]
+  /** The cast's NPCs (name and usual place). */
+  castNpcs: readonly Pick<Npc, 'name' | 'locationId'>[]
+}): NearbyRow[] {
+  const { placeId, locations } = input
+  const rows: NearbyRow[] = []
+  const add = (id: string | undefined, kind: NearbyKind, why: string) => {
+    if (!id || id === placeId || !locations.some(l => l.id === id)) return
+    const row = rows.find(r => r.id === id)
+    if (row) { if (!row.why.includes(why)) row.why.push(why) }
+    else rows.push({ id, kind, why: [why] })
+  }
+  add(input.history[0], 'came-from', 'Came from')
+  for (const c of connectionsOf(liveConnections(input.connections, locations), placeId)) {
+    add(otherEnd(c, placeId), 'connection', [c.secret ? 'Secret way' : 'Connected', c.label && `via ${c.label}`].filter(Boolean).join(' '))
+  }
+  for (const l of placesIn(locations, placeId)) add(l.id, 'inside', 'Inside')
+  for (const notes of input.notes) for (const id of linkedIds(notes, 'location')) add(id, 'linked', 'In the notes')
+  for (const n of input.castNpcs) add(n.locationId, 'npc', `${n.name || 'An NPC'} is usually there`)
+  const here = locations.find(l => l.id === placeId)
+  const parent = here ? parentOf(locations, here) : undefined
+  if (parent) for (const l of placesIn(locations, parent)) add(l.id, 'map', 'Same map')
+  return rows
+}
+
+/** The map that shows a tab's place: its own (when it has one), else the one holding it (the closest place up with a map). */
+export function mapHolder<L extends Place & Pick<Location, 'mapImageId' | 'mapSketch'>>(locations: readonly L[], placeId: string): { holderId: string; selectId?: string } | undefined {
+  const place = locations.find(l => l.id === placeId)
+  if (!place) return undefined
+  if (place.mapImageId || place.mapSketch) return { holderId: place.id }
+  const up = [...ancestorsOf(locations, placeId)].reverse().find(l => l.mapImageId || l.mapSketch)
+  const parentId = parentOf(locations, place)
+  // The place holding it shows it as a pin; a map further up shows the pin of the place holding it.
+  if (up) return { holderId: up.id, selectId: up.id === parentId ? place.id : ancestorsOf(locations, placeId).find(l => parentOf(locations, l) === up.id)?.id ?? place.id }
+  return parentId ? { holderId: parentId, selectId: place.id } : { holderId: place.id }
+}

@@ -233,8 +233,12 @@ export function fightBackground(
   events: readonly { id: string; bannerImageId?: string; where?: string[] }[],
   locations: readonly (Place & Pick<Location, 'sceneImageId'>)[],
   pcs: readonly PlayerCharacter[],
+  /** Where it is fought: a dashboard tab's place (@common/play), whose banner comes before the rest. */
+  at?: string,
 ): string | undefined {
   if (encounter?.backgroundImageId) return encounter.backgroundImageId
+  const atImage = at ? locations.find(l => l.id === at)?.sceneImageId : undefined
+  if (atImage) return atImage
   const event = encounter?.eventId ? events.find(e => e.id === encounter.eventId) : undefined
   if (event?.bannerImageId) return event.bannerImageId
   const where = event?.where?.length === 1 ? event.where[0] : undefined

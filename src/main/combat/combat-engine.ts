@@ -130,10 +130,11 @@ export function getCombatState(): CombatState | null {
 }
 
 /** A new combat, from an encounter or none. */
-export function initCombat(encounterId?: string): CombatState {
+export function initCombat(encounterId?: string, pcIds?: string[]): CombatState {
   combatState = {
     id: generateId(),
     encounterId,
+    ...(pcIds && { pcIds: [...pcIds] }),
     round: 0,
     phase: 'initiative-entry',
     turnIndex: 0,

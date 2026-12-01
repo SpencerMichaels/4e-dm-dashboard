@@ -65,17 +65,19 @@ function withBroadcast<Args extends any[], R>(
 export function registerCombatHandlers(): void {
   // --- Special handlers (custom logic beyond call-broadcast-return) ---
 
-  ipcMain.handle(CMD.COMBAT_INIT, async (_e, encounterId?: string) => {
+  // From a dashboard tab (@common/play, `from`): only its group's PCs join, and the fight is at its place.
+  ipcMain.handle(CMD.COMBAT_INIT, async (_e, encounterId?: string, from?: { pcIds: string[]; placeId: string }) => {
     const encounter = encounterId ? await getEntity<Encounter>('encounter', encounterId) : null
-    const state = engine.initCombat(encounterId)
+    const state = engine.initCombat(encounterId, from?.pcIds)
 
     // The encounter's creatures join as kit monsters with the encounter's adjustments applied (and its place's or
     // event's traps, hidden).
     if (encounter) for (const c of encounterCombatants(encounter, await adventureSources(encounter))) engine.addCombatant(c)
-    // Background image: the encounter's own, else its event's banner, else its place's (or its event's one Where place),
-    // else the banner of where the party is (fightBackground: links in notes never decide where a fight is).
+    // Background image: the encounter's own; from a tab, its place's banner; else its event's banner, else its place's (or
+    // its event's one Where place), else the banner of where the party is (fightBackground: links in notes never decide
+    // where a fight is).
     const [events, locations, pcs] = await Promise.all([listEntities<StoryEvent>('event'), listEntities<Location>('location'), listEntities<PlayerCharacter>('player-character')])
-    const backgroundImageId = fightBackground(encounter, events, locations, pcs)
+    const backgroundImageId = fightBackground(encounter, events, locations, pcs, from?.placeId)
 
     // Set scene to combat mode with background
     const scene = { mode: 'combat' as const, backgroundImageId }

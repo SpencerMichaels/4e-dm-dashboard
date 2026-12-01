@@ -125,10 +125,7 @@ export function PcChips({ pcs, draggable }: { pcs: PinPc[]; draggable?: boolean 
   ))}</>
 }
 
-/** Moves PCs to a place. */
+/** Moves PCs to a place, together (one broadcast: the dashboard's tabs reshape once); main keeps where each came from. */
 export async function movePcs(pcIds: string[], locationId: string) {
-  const all = useAdventureStore.getState().playerCharacters
-  for (const pc of all.filter(p => pcIds.includes(p.id) && p.locationId !== locationId)) {
-    await window.api.entity.save('player-character', { ...pc, locationId, updatedAt: new Date().toISOString() })
-  }
+  await window.api.pc.move(pcIds, locationId)
 }

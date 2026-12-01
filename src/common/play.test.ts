@@ -1,0 +1,178 @@
+import { describe, expect, it } from 'vitest'
+import { deriveTabs, groupHistory, groupsOf, mapHolder, sameTabs, tabCast, tabEvents, tabName, tabNearby, withVisit, HISTORY_LENGTH, type PlayTabRecord } from './play'
+
+const at = '2026-11-30T00:00:00.000Z'
+const loc = (id: string, parentId?: string, extra: Record<string, unknown> = {}) => ({ id, name: id[0].toUpperCase() + id.slice(1), parentId, description: '', tags: [], createdAt: at, updatedAt: at, ...extra })
+// The town (root, with a map, letter T) holds the inn (T1, with its own map, letter I) and the docks (T2); the inn holds the hall (I1) and the cellar (I2).
+const locations = [
+  loc('town', undefined, { mapImageId: 'town.png', keyPrefix: 'T' }),
+  loc('inn', 'town', { key: '1', mapImageId: 'inn.png', keyPrefix: 'I' }),
+  loc('docks', 'town', { key: '2' }),
+  loc('hall', 'inn', { key: '1' }),
+  loc('cellar', 'inn', { key: '2' }),
+  loc('chapel', 'town', { key: '3' }),
+]
+const pc = (id: string, locationId?: string) => ({ id, name: id[0].toUpperCase() + id.slice(1), locationId })
+let n = 0
+const newId = () => `new${++n}`
+
+describe('groupsOf', () => {
+  it('groups the PCs by place, in party order, PCs with none at the top level', () => {
+    expect(groupsOf([pc('a', 'inn'), pc('b', 'docks'), pc('c', 'inn'), pc('d'), pc('e', 'gone')], locations, 'town')).toEqual([
+      { placeId: 'inn', pcs: ['a', 'c'] }, { placeId: 'docks', pcs: ['b'] }, { placeId: 'town', pcs: ['d', 'e'] },
+    ])
+  })
+})
+
+describe('deriveTabs', () => {
+  const together: PlayTabRecord = { id: 't1', pcs: ['a', 'b', 'c'], placeId: 'inn', pulled: ['ev'], cast: ['npc'] }
+
+  it('one tab while the party is together; a first load opens nothing', () => {
+    const r = deriveTabs([{ placeId: 'inn', pcs: ['a', 'b'] }], [], 'town', () => 'first')
+    expect(r.tabs).toEqual([{ id: 'first', pcs: ['a', 'b'], placeId: 'inn' }])
+    expect(r.opened).toEqual([])
+  })
+
+  it('moving some PCs opens a tab for them; the PCs who stay keep the tab and what it holds', () => {
+    const r = deriveTabs([{ placeId: 'inn', pcs: ['b', 'c'] }, { placeId: 'docks', pcs: ['a'] }], [together], 'town', () => 'split')
+    expect(r.tabs).toEqual([{ ...together, pcs: ['b', 'c'] }, { id: 'split', pcs: ['a'], placeId: 'docks' }])
+    expect(r.opened).toEqual(['split'])
+  })
+
+  it('moving most of the group still leaves the tab with those who stay', () => {
+    const r = deriveTabs([{ placeId: 'inn', pcs: ['c'] }, { placeId: 'docks', pcs: ['a', 'b'] }], [together], 'town', () => 'moved')
+    expect(r.tabs.map(t => [t.id, t.pcs])).toEqual([['t1', ['c']], ['moved', ['a', 'b']]])
+  })
+
+  it('a group moving together takes its tab along', () => {
+    const r = deriveTabs([{ placeId: 'docks', pcs: ['a', 'b', 'c'] }], [together], 'town', newId)
+    expect(r.tabs).toEqual([{ ...together, placeId: 'docks' }])
+    expect(r.opened).toEqual([])
+  })
+
+  it('PCs rejoining another group close their tab, which leaves focus to the tab holding them', () => {
+    const before: PlayTabRecord[] = [{ id: 't1', pcs: ['b', 'c'], placeId: 'inn' }, { id: 't2', pcs: ['a'], placeId: 'docks', pulled: ['x'] }]
+    const r = deriveTabs([{ placeId: 'inn', pcs: ['a', 'b', 'c'] }], before, 'town', newId)
+    expect(r.tabs.map(t => t.id)).toEqual(['t1'])
+    expect(r.heirs).toEqual({ t2: 't1' })
+    // The same, the other way round: the inn's group joins the docks.
+    const r2 = deriveTabs([{ placeId: 'docks', pcs: ['a', 'b', 'c'] }], before, 'town', newId)
+    expect(r2.tabs.map(t => [t.id, t.pulled])).toEqual([['t2', ['x']]])
+    expect(r2.heirs).toEqual({ t1: 't2' })
+  })
+
+  it('keeps ids across a reshuffle: each tab to the group that stayed at its place', () => {
+    const before: PlayTabRecord[] = [{ id: 't1', pcs: ['a', 'b'], placeId: 'inn' }, { id: 't2', pcs: ['c', 'd'], placeId: 'docks' }]
+    // b goes to the docks, d to the inn.
+    const r = deriveTabs([{ placeId: 'inn', pcs: ['a', 'd'] }, { placeId: 'docks', pcs: ['b', 'c'] }], before, 'town', newId)
+    expect(r.tabs.map(t => [t.id, t.placeId, t.pcs])).toEqual([['t1', 'inn', ['a', 'd']], ['t2', 'docks', ['b', 'c']]])
+  })
+
+  it('a tab with no PCs (none active) gives way to the first group, opening nothing', () => {
+    const none = deriveTabs([], [], 'town', () => 'empty')
+    expect(none.tabs).toEqual([{ id: 'empty', pcs: [], placeId: 'town' }])
+    const r = deriveTabs([{ placeId: 'inn', pcs: ['a'] }], none.tabs, 'town', () => 'g')
+    expect(r.opened).toEqual([])
+    expect(r.tabs.map(t => t.pcs)).toEqual([['a']])
+  })
+
+  it('compares saved tabs by what they say', () => {
+    expect(sameTabs([together], [{ ...together }])).toBe(true)
+    expect(sameTabs([together], [{ ...together, cast: [] }])).toBe(false)
+    expect(sameTabs([{ id: 'x', pcs: [], placeId: 'p' }], [{ id: 'x', pcs: [], placeId: 'p', pulled: [] }])).toBe(true)
+  })
+})
+
+describe('tabName', () => {
+  it('names the group and its place as a reference', () => {
+    expect(tabName({ pcs: ['a', 'b'], placeId: 'hall' }, [pc('a'), pc('b')], locations)).toBe('A, B · Hall (I1)')
+    expect(tabName({ pcs: [], placeId: 'town' }, [], locations)).toBe('Town')
+  })
+})
+
+describe('location history', () => {
+  it('a move puts the place left first, each place once, kept short', () => {
+    let h = withVisit(undefined, 'inn', 'docks', '1')
+    h = withVisit(h, 'docks', 'chapel', '2')
+    h = withVisit(h, 'chapel', 'inn', '3')
+    h = withVisit(h, 'inn', 'docks', '4')
+    expect(h?.map(v => v.locationId)).toEqual(['inn', 'chapel', 'docks'])
+    expect(withVisit(h, 'docks', 'docks', '5')).toEqual(h)
+    expect(withVisit(undefined, undefined, 'inn', '5')).toBeUndefined()
+    let long = undefined as ReturnType<typeof withVisit>
+    for (let i = 0; i < 30; i++) long = withVisit(long, `p${i}`, `p${i + 1}`, String(i).padStart(2, '0'))
+    expect(long).toHaveLength(HISTORY_LENGTH)
+  })
+
+  it("a group's history merges its PCs', newest first, without where it is and places gone", () => {
+    const a = { placeHistory: [{ locationId: 'docks', left: '3' }, { locationId: 'chapel', left: '1' }] }
+    const b = { placeHistory: [{ locationId: 'gone', left: '4' }, { locationId: 'inn', left: '2' }, { locationId: 'docks', left: '0' }] }
+    expect(groupHistory([a, b], locations, 'inn')).toEqual(['docks', 'chapel'])
+    expect(groupHistory([a, b], locations, 'hall')).toEqual(['docks', 'inn', 'chapel'])
+  })
+})
+
+describe('tabEvents', () => {
+  const ev = (id: string, where: string[] | undefined, number: string, extra: Record<string, unknown> = {}) => ({ id, where, number, name: id, notes: '', partId: 'p1', ...extra })
+  const events = [ev('meet', ['inn'], '2'), ev('fight', ['cellar'], '1'), ev('far', ['docks'], '3'), ev('free', undefined, '4')]
+  it("lists what happens at the place, then inside it, then what was pulled in", () => {
+    const rows = tabEvents(events, locations, 'inn', ['free', 'meet', 'gone'], [{ id: 'p1', order: 0 }])
+    expect(rows.map(r => [r.event.id, r.at, r.pulled])).toEqual([['meet', undefined, false], ['fight', 'cellar', false], ['free', undefined, true]])
+  })
+})
+
+describe('tabCast', () => {
+  const npcs = [
+    { id: 'host', name: 'Host', locationId: 'inn' },
+    { id: 'cook', name: 'Cook', locationId: 'cellar' },
+    { id: 'spy', name: 'Spy', locationId: 'docks' },
+    { id: 'priest', name: 'Priest', locationId: 'chapel' },
+  ]
+  it('lists the NPCs here, those linked and fighting, the added, then the creatures and PCs, each NPC once with every reason', () => {
+    const rows = tabCast({
+      placeId: 'inn', locations, npcs,
+      placeNotes: 'The [Host](npc:host) and [Spy](npc:spy) talk.',
+      events: [{ id: 'meet', number: '2', name: 'Meeting', notes: 'With [Priest](npc:priest).' }],
+      encounters: [{ id: 'e1', creatures: [{ npcId: 'spy', count: 1 }, { count: 3 }] }],
+      pcs: ['a'], added: ['priest', 'nobody'],
+    })
+    expect(rows).toEqual([
+      { kind: 'npc', id: 'host', why: ['Usually here', "In Inn (T1)'s notes"], added: false },
+      { kind: 'npc', id: 'cook', why: ['Usually in Cellar (I2)'], added: false },
+      { kind: 'npc', id: 'spy', why: ["In Inn (T1)'s notes", 'In the encounter'], added: false },
+      { kind: 'npc', id: 'priest', why: ['In 2 · Meeting', 'Added'], added: true },
+      { kind: 'creature', encounterId: 'e1', index: 1, count: 3, why: ['In the encounter'] },
+      { kind: 'pc', id: 'a', why: ['In this group'] },
+    ])
+  })
+})
+
+describe('tabNearby', () => {
+  const connections = [{ id: 'c1', a: 'inn', b: 'chapel', label: 'the lane', createdAt: at, updatedAt: at }, { id: 'c2', a: 'docks', b: 'inn', secret: true, createdAt: at, updatedAt: at }]
+  it('came from first, then connections, inside, linked, the cast\'s places and the same map, each place once', () => {
+    const rows = tabNearby({
+      placeId: 'inn', locations, connections, history: ['docks', 'chapel'],
+      notes: ['Go to the [Hall](location:hall) or [Chapel](location:chapel).'],
+      castNpcs: [{ name: 'Priest', locationId: 'chapel' }],
+    })
+    expect(rows.map(r => [r.id, r.kind, r.why])).toEqual([
+      ['docks', 'came-from', ['Came from', 'Secret way', 'Same map']],
+      ['chapel', 'connection', ['Connected via the lane', 'In the notes', 'Priest is usually there', 'Same map']],
+      ['hall', 'inside', ['Inside', 'In the notes']],
+      ['cellar', 'inside', ['Inside']],
+    ])
+  })
+  it('never lists the place itself, and the top level has no neighbours', () => {
+    expect(tabNearby({ placeId: 'town', locations, connections: [], history: ['town'], notes: [], castNpcs: [] }).map(r => r.id)).toEqual(['inn', 'docks', 'chapel'])
+  })
+})
+
+describe('mapHolder', () => {
+  it('its own map, else the map holding it with it (or the place holding it) selected', () => {
+    expect(mapHolder(locations, 'inn')).toEqual({ holderId: 'inn' })
+    expect(mapHolder(locations, 'hall')).toEqual({ holderId: 'inn', selectId: 'hall' })
+    expect(mapHolder(locations, 'docks')).toEqual({ holderId: 'town', selectId: 'docks' })
+    const deep = [...locations, loc('barrel', 'cellar')]
+    expect(mapHolder(deep, 'barrel')).toEqual({ holderId: 'inn', selectId: 'cellar' })
+  })
+})

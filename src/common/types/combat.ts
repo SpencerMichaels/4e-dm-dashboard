@@ -145,6 +145,8 @@ export interface CombatState {
   /** This combat's own id, new on every COMBAT_INIT: the DM window's pinned cards belong to it (stores/combat-store.ts). */
   id: string
   encounterId?: string
+  /** The PCs who join (a dashboard tab's group, @common/play); none: every active PC. */
+  pcIds?: string[]
   round: number
   phase: CombatPhase
   turnIndex: number

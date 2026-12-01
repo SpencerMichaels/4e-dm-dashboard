@@ -189,7 +189,7 @@ export function InitiativeEntry({ combat }: Props) {
     await window.api.combat.start()
   }, [sortedIds, combat.combatants, groupInitiative, monsterGroups, monsterIds, pcIds, surpriseEnabled, surpriseActorIds])
 
-  // Auto-add all active PCs that aren't already in combat
+  // Auto-add the active PCs that aren't already in combat: from a dashboard tab, its group's alone (`pcIds`).
   const addedPcIdsRef = useRef<Set<string>>(new Set())
   useEffect(() => {
     const presentEntityIds = new Set(
@@ -200,6 +200,7 @@ export function InitiativeEntry({ combat }: Props) {
     }
     const missing = playerCharacters.filter(
       (pc) => pc.active !== false
+        && (!combat.pcIds || combat.pcIds.includes(pc.id))
         && !presentEntityIds.has(pc.id)
         && !addedPcIdsRef.current.has(pc.id)
     )

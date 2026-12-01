@@ -24,6 +24,8 @@ export interface Adventure {
   partySize?: number
   /** The story's data version: 2 since Parts carry no level (legacy-story-v2.ts converts older adventures). */
   storyVersion?: number
+  /** The play dashboard's tabs (Home, @common/play): each group of PCs, where they are, and what the DM added to it. */
+  play?: import('../play').PlayState
 }
 
 /** A book or module-sized folder of Parts: a name, notes, and optionally the level-up that ends it. One file each in `arcs/`. */

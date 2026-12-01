@@ -10,6 +10,8 @@ export interface PlayerCharacter {
   level?: number                  // The PC's level when no sheet is imported (a sheet's level wins; see pcLevel in src/common/rules/party.ts)
   /** Where the PC is (a location); none: nowhere in particular. */
   locationId?: string
+  /** The places it left, newest first (main records each move, @common/play `withVisit`): the dashboard's "Came from". */
+  placeHistory?: import('../play').PlaceVisit[]
   markType?: string               // Class mark id (e.g. 'hunter-quarry') — see src/common/rules/class-marks.ts
   /** What lasts between encounters: diseases, standard conditions, and the DM's named effects (src/common/rules/pc-conditions.ts). */
   conditions?: PcCondition[]

@@ -67,11 +67,14 @@ const api = {
     /** Imports .dnd4e / .4ecb files: new PCs, or updates (`targetId`: that PC). */
     import: (files: { name: string; text: string }[], targetId?: string): Promise<{ created: string[]; updated: string[]; errors: string[] }> =>
       ipcRenderer.invoke(CMD.PC_IMPORT, files, targetId),
+    /** Moves PCs to a place together (one broadcast); each keeps the place it left in its history. */
+    move: (pcIds: string[], locationId: string) => ipcRenderer.invoke(CMD.PC_MOVE, pcIds, locationId) as Promise<void>,
   },
 
   // Combat commands
   combat: {
-    init: (encounterId?: string) => ipcRenderer.invoke(CMD.COMBAT_INIT, encounterId),
+    /** `from`: a dashboard tab, whose group alone joins and whose place's banner is the fight's background. */
+    init: (encounterId?: string, from?: { pcIds: string[]; placeId: string }) => ipcRenderer.invoke(CMD.COMBAT_INIT, encounterId, from),
     start: () => ipcRenderer.invoke(CMD.COMBAT_START),
     setInitiative: (combatantId: string, initiative: number) =>
       ipcRenderer.invoke(CMD.COMBAT_SET_INITIATIVE, combatantId, initiative),
@@ -179,6 +182,8 @@ const api = {
   // Player window
   playerWindow: {
     show: () => ipcRenderer.invoke(CMD.PLAYER_WINDOW_SHOW),
+    /** What it shows now, small (a PNG data URL), or null when it is closed. */
+    thumbnail: () => ipcRenderer.invoke(CMD.PLAYER_WINDOW_THUMBNAIL) as Promise<string | null>,
   },
 
   // The DM window (a link in a popped-out pane opens its page there)

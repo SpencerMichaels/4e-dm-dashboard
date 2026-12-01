@@ -7,6 +7,7 @@ import { parentOf, reparentOnDelete } from '@common/location-tree'
 import { connectionsOf } from '@common/location-connections'
 import { applySnapshots, type ImportedFile, type ImportResult } from '@common/character/character-import'
 import { generateId } from '@common/utils/id'
+import { withVisit } from '@common/play'
 import { dirname } from 'path'
 import { isLibrary, isRecordType, LIBRARY, RECORD_STORAGE, RECORD_TYPES, type Home, type RecordType } from '@common/adventure-records'
 import { authoringAdventureDeleted, authoringAdventureOpened, authoringEntryChanged, authoringEntryDeleted, authoringEntryMoved } from './authoring-handlers'
@@ -17,6 +18,15 @@ import { broadcastToDm } from '../windows'
 import { refreshSceneMap } from './system-handlers'
 import { npcChanged } from './combat-handlers'
 import { invalidateCreatureIndex } from './compendium-handlers'
+
+/** A PC about to be saved, with its stored history, and the place it left when it moved (@common/play `withVisit`). */
+async function withHistory(pc: PlayerCharacter): Promise<PlayerCharacter> {
+  const stored = await store.getEntity<PlayerCharacter>('player-character', pc.id)
+  const history = withVisit(stored?.placeHistory, stored?.locationId, pc.locationId, new Date().toISOString())
+  const next = { ...pc }
+  if (history?.length) next.placeHistory = history; else delete next.placeHistory
+  return next
+}
 
 export function registerAdventureHandlers(): void {
   ipcMain.handle(CMD.ADVENTURE_CREATE, async (_e, name: string) => {
@@ -60,6 +70,8 @@ export function registerAdventureHandlers(): void {
       return entity
     }
     if (entityType === 'location') entity = await store.placeInTree(entity as Location)
+    // A PC's history is main's: the stored one, with the place it left on a move.
+    if (entityType === 'player-character') entity = await withHistory(entity as PlayerCharacter)
     await store.saveEntity(entityType, entity)
     const adventureId = store.getActiveAdventureId()
     if (adventureId && isRecordType(entityType)) authoringEntryChanged(adventureId, entity.id)
@@ -154,6 +166,16 @@ export function registerAdventureHandlers(): void {
     for (const pc of save) await store.saveEntity('player-character', pc)
     if (save.length) broadcastEntityUpdate('player-character')
     return result
+  })
+
+  // PCs moved together (a group on the dashboard, Move PCs): saved, then broadcast once, so the tabs derived from where
+  // they are (@common/play) never see half of them moved.
+  ipcMain.handle(CMD.PC_MOVE, async (_e, pcIds: string[], locationId: string) => {
+    const pcs = await store.listEntities('player-character') as PlayerCharacter[]
+    const at = new Date().toISOString()
+    const moved = pcs.filter(pc => pcIds.includes(pc.id) && pc.locationId !== locationId)
+    for (const pc of moved) await store.saveEntity('player-character', { ...pc, locationId, placeHistory: withVisit(pc.placeHistory, pc.locationId, locationId, at), updatedAt: at })
+    if (moved.length) { broadcastEntityUpdate('player-character'); void refreshSceneMap() }
   })
 
   ipcMain.handle(CMD.ENTITY_GET, async (_e, entityType: EntityType, entityId: string) => {

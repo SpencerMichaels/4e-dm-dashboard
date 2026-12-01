@@ -31,6 +31,8 @@ export const CMD = {
 
   // Player characters: import .dnd4e / .4ecb sheets
   PC_IMPORT: 'pc:import',
+  /** Moves PCs to a place together (one broadcast), each leaving its place in its history (@common/play). */
+  PC_MOVE: 'pc:move',
 
   // Combat
   COMBAT_INIT: 'combat:init',
@@ -109,6 +111,8 @@ export const CMD = {
   // Scene
   SCENE_SET: 'scene:set',
   PLAYER_WINDOW_SHOW: 'player-window:show',
+  /** A small image of what the Player window shows now (the dashboard's Player window panel), or null when it is closed. */
+  PLAYER_WINDOW_THUMBNAIL: 'player-window:thumbnail',
   /** Raises the DM window (a link in a popped-out pane opens its page there). */
   DM_WINDOW_FOCUS: 'dm-window:focus',
 } as const
