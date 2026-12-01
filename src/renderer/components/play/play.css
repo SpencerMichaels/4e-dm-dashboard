@@ -28,7 +28,10 @@
 /* A panel: a stat block panel whose body scrolls. */
 .play-panel { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--surface); border: 1px solid var(--sb-separator); font-size: 12px; line-height: 1.45; }
 .play-panel > .sb-header { align-items: center; gap: 6px; min-height: 26px; box-sizing: border-box; flex-shrink: 0; }
-.play-panel > .sb-header > .play-panel-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A fixed panel title: as wide as its words (the stat block name's 6ch minimum is for names edited in place). */
+.stat-block-4e.play-panel > .sb-header:has(> .sb-header-actions) > .sb-name.play-panel-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Its icons 8px after the title, as on every stat block title bar (the header's 6px gap plus 2px). */
+.stat-block-4e.play-panel > .sb-header > .sb-header-actions { margin-left: 2px; }
 .play-panel-right { margin-left: auto; font-weight: normal; font-size: var(--font-size-xs); white-space: nowrap; }
 .play-panel-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; outline: none; }
 .play-panel-body:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }

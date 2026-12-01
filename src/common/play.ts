@@ -238,7 +238,7 @@ export function tabCast(input: {
   npcs: readonly Pick<Npc, 'id' | 'name' | 'locationId'>[]
   /** The place's own notes (its description). */
   placeNotes: string
-  /** The events at the place itself and those pulled in (not those of places inside it). */
+  /** The events whose named NPCs are in the scene: the one open in Notes and those pulled in. */
   events: readonly Pick<StoryEvent, 'id' | 'number' | 'name' | 'notes'>[]
   encounters: readonly EncounterLike[]
   pcs: readonly string[]

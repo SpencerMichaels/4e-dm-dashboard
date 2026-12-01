@@ -119,6 +119,8 @@ export function useTabFacts(tab: PlayTabRecord | undefined) {
   const npcs = useAdventureStore(s => s.npcs)
   const pcs = useAdventureStore(s => s.playerCharacters)
   const connections = useAdventureStore(s => s.connections)
+  // The event open in Notes: its people are in the scene (2026-12-01: not everyone every listed event names).
+  const openEvent = usePlayStore(s => { const v = tab ? s.views[tab.id] : undefined; const top = v?.notes[v.notes.length - 1]; return top?.kind === 'event' ? top.id : undefined })
   const parts = useAdventureStore(s => s.parts)
   const arcs = useAdventureStore(s => s.arcs)
   return useMemo(() => {
@@ -132,7 +134,7 @@ export function useTabFacts(tab: PlayTabRecord | undefined) {
       ...encounters.filter(e => e.eventId && pulled.includes(e.eventId)),
     ]
     const cast = tabCast({
-      placeId: tab.placeId, locations, npcs, placeNotes: place?.description ?? '', events: rows.filter(r => !r.at).map(r => r.event),
+      placeId: tab.placeId, locations, npcs, placeNotes: '', events: events.filter(e => e.id === openEvent || pulled.includes(e.id)),
       encounters: fights, pcs: tab.pcs, added: tab.cast,
     })
     const group = pcs.filter(p => tab.pcs.includes(p.id))
@@ -143,7 +145,7 @@ export function useTabFacts(tab: PlayTabRecord | undefined) {
       notes: [place?.description ?? '', ...rows.map(r => r.event.notes)], castNpcs,
     })
     return { place, events: rows, fights, cast, history, nearby, name: tabName(tab, pcs, locations) }
-  }, [tab, locations, events, encounters, npcs, pcs, connections, parts, arcs])
+  }, [tab, locations, events, encounters, npcs, pcs, connections, parts, arcs, openEvent])
 }
 
 

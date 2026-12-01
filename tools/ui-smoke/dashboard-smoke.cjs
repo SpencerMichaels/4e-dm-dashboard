@@ -102,7 +102,7 @@ app.whenReady().then(async () => {
     await js(es => Promise.all(es.map(e => window.api.entity.save('event', e))), [
       event('meet', '1', 'A stranger by the fire', { partId, where: ['inn'], notes: 'The [Hooded Stranger](npc:spy) asks about the bell.' }),
       event('rats', '2', 'Rats in the cellar', { partId, where: ['cellar'], when: 'at night' }),
-      event('ambush', '3', 'Bandit ambush', { partId, bannerImageId: ambushArt, notes: 'Knifers jump the party wherever it is.' }),
+      event('ambush', '3', 'Bandit ambush', { partId, bannerImageId: ambushArt, notes: 'Knifers jump the party wherever it is, paid by the [Hooded Stranger](npc:spy).' }),
       event('bell', '4', 'The bell tolls', { partId, where: ['chapel'] }),
     ])
     await js(es => Promise.all(es.map(e => window.api.entity.save('encounter', e))), [
@@ -120,17 +120,26 @@ app.whenReady().then(async () => {
     if (await js(() => !!document.querySelector('.play-tabs'))) fail('A tab bar with the party together')
     if (!(await js(() => document.querySelector('.play-solo .play-tab-name').textContent)).startsWith('Brannoc, Ilsa, Vela')) fail('The one tab does not name the group: ' + await js(() => document.querySelector('.play-solo').textContent))
     if (await js(() => ['place', 'notes', 'events', 'nearby', 'cast', 'player'].map(p => document.querySelector(`.play-${p} .sb-name`)?.textContent).join()) !== 'Tidewatch Inn (H1),Notes,Events,Nearby,Cast,Player window') fail('The panels\' titles: ' + await js(() => [...document.querySelectorAll('.play-panel > .sb-header > .sb-name')].map(n => n.textContent).join()))
+    // A short title's pop-out icon sits right after it (no 6ch minimum width on fixed titles).
+    const castGap = await js(() => { const h = document.querySelector('.play-cast > .sb-header'); return Math.round(h.querySelector('.pane-popout').getBoundingClientRect().left - h.querySelector('.play-panel-title').getBoundingClientRect().right) })
+    if (castGap > 12 || castGap < 0) fail('The pop-out icon is not right after "Cast": ' + castGap + 'px apart')
     // Home lost Recently changed, the banner and the description (now on the Story page).
     if (await js(() => !!document.querySelector('.home-recent, .home-banner, .home-description'))) fail('Home still has Recently changed, the banner or the description')
     // The place: its banner, its notes, its encounter's absence; the events here and inside it.
     if (!(await js(() => !!document.querySelector('.play-place .play-place-art') && document.querySelector('.play-place .play-place-notes').textContent.includes('warm common room')))) fail('The place panel lacks its banner or notes')
     const eventRows = () => js(() => [...document.querySelectorAll('.play-event')].map(r => r.querySelector('.play-event-name').textContent))
     if ((await eventRows()).join('|') !== 'A stranger by the fire|Rats in the cellar · Cellar (T1) · at night') fail('The events here: ' + (await eventRows()).join('|'))
-    // Cast: NPCs (here, linked in the notes), then the PCs; why at the right, muted (its strongest reason only); the known-as
-    // name after the real one.
+    // Cast: the NPCs usually here, then the PCs; those the event open in Notes names join it (not every listed event's, nor
+    // the place's notes'); why at the right, muted (its strongest reason only); the known-as name after the real one.
     const castRows = () => js(() => [...document.querySelectorAll('.play-cast-row .play-cast-name')].map(n => n.textContent.trim()))
+    if ((await castRows()).join('|') !== 'Maud Callow|Brannoc (Brannoc\'s player)|Ilsa (Ilsa\'s player)|Vela (Vela\'s player)') fail('The cast before an event is open: ' + (await castRows()).join('|'))
+    await mouse('.play-event[data-row="' + await js(() => document.querySelector('.play-event').dataset.row) + '"]', 'dblclick')
+    await until(() => !!document.querySelector('.play-cast-npc[data-row="npc:spy"]'), 'the open event\'s stranger in the cast')
     if ((await castRows()).join('|') !== 'Maud Callow|Sefton Vane the hooded stranger|Brannoc (Brannoc\'s player)|Ilsa (Ilsa\'s player)|Vela (Vela\'s player)') fail('The cast: ' + (await castRows()).join('|'))
     if (await js(() => document.querySelector('.play-cast-npc[data-row="npc:spy"] .play-cast-why').textContent) !== 'Mentioned' || await js(() => document.querySelector('.play-cast-npc[data-row="npc:host"] .play-cast-why').textContent) !== '') fail('Why the stranger is in the cast: ' + await js(() => document.querySelector('.play-cast-npc[data-row="npc:spy"] .play-cast-why').textContent))
+    // Closing the event: the stranger leaves the cast (opened again below).
+    await keyOn('.play-notes .play-panel-body', 'Escape')
+    await until(() => !document.querySelector('.play-cast-npc[data-row="npc:spy"]'), 'the stranger gone with the event closed')
     // Nearby: the connection, the place inside, the linked place, the neighbours.
     const nearby = () => js(() => [...document.querySelectorAll('.play-nearby-row')].map(r => r.dataset.row + ':' + [...r.classList].find(c => c.startsWith('play-nearby-') && c !== 'play-nearby-row')))
     if ((await nearby()).join() !== 'chapel:play-nearby-connection,cellar:play-nearby-inside,docks:play-nearby-map') fail('Nearby: ' + (await nearby()).join())
@@ -364,6 +373,12 @@ app.whenReady().then(async () => {
     await until(() => !!document.querySelector('.play-event[data-row="ambush"] .play-pulled') && document.querySelector('.play-notes-body .story-event-name')?.textContent === 'Bandit ambush', 'the pulled event, open in Notes')
     // Its encounter's creatures join the cast.
     await until(() => [...document.querySelectorAll('.play-cast-creature')].some(r => r.textContent.includes('Gutter Knifer')), 'the ambush\'s creatures in the cast')
+    // The NPCs its notes name join it too, as Mentioned, and stay while Notes shows something else (it is pulled in).
+    await mouse('.play-cast-npc[data-row="npc:host"]', 'dblclick')
+    await until(() => document.querySelector('.play-notes-body .npc-pane-name')?.textContent === 'Maud Callow', 'Maud in Notes over the pulled event')
+    if (await js(() => document.querySelector('.play-cast-npc[data-row="npc:spy"] .play-cast-why')?.textContent) !== 'Mentioned') fail('The pulled event\'s stranger is not in the cast as Mentioned: ' + await js(() => document.querySelector('.play-cast').innerText))
+    await keyOn('.play-notes .play-panel-body', 'Escape')
+    await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'Bandit ambush', 'Esc back to the pulled event')
 
     // ── Theater inserts: the stage of the focused tab, from Cast (Shift+click, Shift+Enter), its keys, the Player window ──
     // Full-body art: a figure facing right (its nose on the right), each in its own colour; Vela's drawn facing left.
@@ -584,6 +599,8 @@ app.whenReady().then(async () => {
     // × lets the pulled event go.
     await js(() => document.querySelector('.play-event[data-row="ambush"] .play-let-go').click())
     await until(() => !document.querySelector('.play-event[data-row="ambush"]'), 'the pulled event let go')
+    // Let go, with Notes on the docks: the stranger it named leaves the cast.
+    await until(() => !document.querySelector('.play-cast-npc[data-row="npc:spy"]'), 'the stranger gone with the pulled event')
     await screenshot('out/dashboard-notes-place.png')
     // An NPC added from the search: in the cast, its long name whole at 1366×768; its row's menu removes it, as Del does.
     const addClerk = async () => {
@@ -683,7 +700,7 @@ app.whenReady().then(async () => {
 
     const confirms = await js(() => window.__confirms)
     if (confirms.length) fail('Unexpected confirms: ' + confirms.join(' | '))
-    console.log('DASHBOARD_SMOKE_OK: pinned notes shared by the tabs (the pin, the Pinned menu with recently viewed, Delete unpinning, Alt+1-9), two notes popped out into windows staying on them while Notes shows a third, surviving another page (out/dashboard-pins.png, out/dashboard-note-window.png), the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, two sides facing each other, Stage left / right, a drag across the middle, six fanning out, entering already facing their way, turning to leave, a hidden name plate then revealed, a drag reordering, clicks on its portraits (speak, Shift+click off, double click opening in Notes, a drag never a click), combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc; each note shown as Notes itself, one title bar with the Notes icons first: out/dashboard-notes-event.png, out/dashboard-notes-pc.png, out/dashboard-notes-creature.png), Done and reveal undone by Ctrl+Z, Cast rows opening in Notes (no icons on them, why at the right, a long name whole; an added NPC removed by its menu and by Del; the reveal from a stage portrait\'s menu: out/dashboard-portrait-menu.png, out/dashboard-cast-long-name.png), a pulled event from the quick search, a place opened for reference, no scrolling at 1366×768 and 1920×1080, a panel popped out, the Party and Map windows; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
+    console.log('DASHBOARD_SMOKE_OK: pinned notes shared by the tabs (the pin, the Pinned menu with recently viewed, Delete unpinning, Alt+1-9), two notes popped out into windows staying on them while Notes shows a third, surviving another page (out/dashboard-pins.png, out/dashboard-note-window.png), the Player window following the group (The party is here, Nearby pins; banner and map; out/dashboard-follow-map.png), the stage (Shift+click, Shift+Enter, 1-9, Shift+1, x, Clear stage, two sides facing each other, Stage left / right, a drag across the middle, six fanning out, entering already facing their way, turning to leave, a hidden name plate then revealed, a drag reordering, clicks on its portraits (speak, Shift+click off, double click opening in Notes, a drag never a click), combat hiding it, Ctrl+Z; out/dashboard-stage.png, out/dashboard-stage-player-4.png, out/dashboard-stage-player-6.png, out/dashboard-stage-player-speaking.png), the Player window per tab, one tab together, moving some PCs opening a focused tab, Ctrl+Tab and Ctrl+N, combat from a tab (its group only, its place\'s banner), tabs unchanged after combat, Came from merging the tabs, events listed and opened in Notes (j/k, Enter, Esc; each note shown as Notes itself, one title bar with the Notes icons first: out/dashboard-notes-event.png, out/dashboard-notes-pc.png, out/dashboard-notes-creature.png), Done and reveal undone by Ctrl+Z, Cast rows opening in Notes (no icons on them, why at the right, Mentioned only from the event open in Notes or a pulled event, a long name whole; an added NPC removed by its menu and by Del; the reveal from a stage portrait\'s menu: out/dashboard-portrait-menu.png, out/dashboard-cast-long-name.png), a pulled event from the quick search, a place opened for reference, no scrolling at 1366×768 and 1920×1080, a panel popped out, the Party and Map windows; screenshots out/dashboard-1366.png, out/dashboard-1366-dark.png, out/dashboard-split.png, out/dashboard-notes-place.png, out/dashboard-1920.png, out/dashboard-1920-dark.png, out/dashboard-cast-window.png, out/dashboard-party.png, out/dashboard-map.png')
     clearTimeout(timeout)
     finish(0)
   } catch (e) {
