@@ -1,17 +1,19 @@
-import { useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { PlayerMap as PlayerMapState, PlayerPin } from '@common/types'
-import { fitView, imageMatrix, rotatedSize, toScreen, type MapView, type Size } from '@common/location-map'
+import { imageMatrix, rotatedSize, toScreen, type MapView, type Size } from '@common/location-map'
+import { playerFocus, playerMapView } from '@common/location-areas'
 import { cellBox, type MapGrid } from '@common/map-grid'
 import { useImage } from '@renderer/hooks/use-image'
 import { MapImage, NpcChip, PcChip, SKETCH_SIZE, useBoxSize, useImageSize } from '@renderer/components/adventure/location-pin'
 
 /**
- * A map shown to players (the location page's Show map): the whole image fitted to the window, turned as the DM reads
- * it.
+ * A map shown to players (the location page's Show map), turned as the DM reads it, on black (the image's edges never
+ * show where the map ends, 2026-12-01): a masked map fitted to what players have discovered (`playerMapView`: the
+ * revealed squares, else the PCs' markers; easing to each new fit), any other the whole image fitted to the window.
  * Plain markers (main sends only those where active PCs are, and on a sketch the revealed places'), each with the PCs
  * on it and the NPCs players see with them (rounded squares after the PCs' chips; dead ones greyed). No place's name,
  * key or other text, anywhere: labels are the DM's alone (2026-12-01).
- * A map whose places have areas (rooms found on a battle map) is dark but for the revealed areas.
+ * A map whose places have areas (rooms found on a battle map) is black but for the revealed areas.
  */
 export function PlayerMap({ map }: { map: PlayerMapState }) {
   const url = useImage(map.imageId)
@@ -20,10 +22,13 @@ export function PlayerMap({ map }: { map: PlayerMapState }) {
   const rotation = map.rotation ?? 0
   const box = useRef<HTMLDivElement>(null)
   const boxSize = useBoxSize(box)
-  const view = size && boxSize && boxSize.w > 0 && boxSize.h > 0 ? fitView(boxSize, size, rotation) : null
+  const target = size && boxSize && boxSize.w > 0 && boxSize.h > 0 ? playerMapView(map, size, boxSize) : null
+  // A new fit (more revealed, the map turned or changed) eases there; a resized window jumps.
+  const focus = size ? JSON.stringify([map.imageId, rotation, playerFocus(map, size)]) : ''
+  const view = useEasedView(target, focus)
   const pins = view && size ? map.pins.map(p => ({ pin: p, at: toScreen(p, size, rotation, view) })) : []
   return (
-    <div style={{ height: '100cqh', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: 24, boxSizing: 'border-box', background: 'var(--background)', color: 'var(--text)' }}>
+    <div style={{ height: '100cqh', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: 24, boxSizing: 'border-box', background: '#000', color: 'var(--text)' }}>
       <div ref={box} className="player-map" data-rotation={rotation} style={{ flex: 1, minHeight: 0, width: '100%', position: 'relative', overflow: 'hidden' }}>
         {view && size && <MapImage url={map.imageId ? url : null} size={size} rotation={rotation} view={view} />}
         {view && size && map.masked && map.grid && <AreaMask areas={map.areas ?? []} grid={map.grid} size={size} rotation={rotation} view={view} />}
@@ -31,6 +36,36 @@ export function PlayerMap({ map }: { map: PlayerMapState }) {
       </div>
     </div>
   )
+}
+
+/** How long a new fit takes to ease in (none with reduced motion). */
+const FIT_MS = 700
+
+/** `target`, easing to it over FIT_MS when `key` changes (not on the first view, a resize or with reduced motion). */
+function useEasedView(target: MapView | null, key: string): MapView | null {
+  const [view, setView] = useState<MapView | null>(target)
+  const shown = useRef<MapView | null>(target)
+  const lastKey = useRef(key)
+  const want = target && JSON.stringify(target)
+  useEffect(() => {
+    const from = shown.current
+    const ease = !!from && !!target && key !== lastKey.current && !matchMedia('(prefers-reduced-motion: reduce)').matches
+    lastKey.current = key
+    if (!ease || !from || !target) { shown.current = target; setView(target); return }
+    const start = performance.now()
+    let frame = 0
+    const step = (now: number) => {
+      const t = Math.min(1, (now - start) / FIT_MS), k = t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2
+      const v = { scale: from.scale + (target.scale - from.scale) * k, x: from.x + (target.x - from.x) * k, y: from.y + (target.y - from.y) * k }
+      shown.current = v
+      setView(v)
+      if (t < 1) frame = requestAnimationFrame(step)
+    }
+    frame = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(frame)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [want, key])
+  return view
 }
 
 /**

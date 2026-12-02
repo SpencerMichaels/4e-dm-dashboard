@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cellAt, cellBox, cellKey, cellsAlong, decodeSquares, encodeSquares, latticeLoops, nudgeGrid, paintSquares, scaleGrid, squaresOutline, type Cell, type MapGrid } from './map-grid'
-import { withPlayerAreas } from './location-areas'
-import { playerPlaceKey } from './location-map'
+import { PLAYER_MIN_SQUARES, playerFocus, playerMapView, withPlayerAreas } from './location-areas'
+import { fitView, playerPlaceKey, toScreen, type ImageRect } from './location-map'
 
 const grid: MapGrid = { size: 10, x: 2, y: 3, regions: [{ box: [100, 0, 200, 100], size: 12, x: 105, y: 1 }] }
 const sq = (c: number, r: number, k = 0): Cell => [c, r, k]
@@ -94,5 +94,48 @@ describe('withPlayerAreas', () => {
   it('leaves a map without areas, or without a grid, as it was', () => {
     expect(withPlayerAreas(map, [{ id: 'a', revealed: true }, { id: 'c', area: { squares: [], manual: true } }], g)).toBe(map)
     expect(withPlayerAreas(map, [{ id: 'a', revealed: true, area: { squares: ['0: 0'] } }], undefined)).toBe(map)
+  })
+})
+
+describe('the Player window\'s fit', () => {
+  const g: MapGrid = { size: 10, x: 0, y: 0 }
+  const img = { w: 200, h: 100 }
+  const masked = (cells: Cell[][], pins: { x: number; y: number }[] = []) =>
+    ({ masked: true, grid: g, areas: cells.map((c, i) => ({ id: String(i), cells: c })), pins: pins.map((p, i) => ({ id: 'p' + i, ...p, pcs: [] })) })
+  const centreOf = (r: ImageRect) => ({ x: (r.x0 + r.x1) / 2 / img.w, y: (r.y0 + r.y1) / 2 / img.h })
+
+  it('fits the whole image when the map is not masked, or nothing is revealed or shown', () => {
+    expect(playerFocus({ pins: [] }, img)).toBeNull()
+    expect(playerFocus(masked([]), img)).toBeNull()
+    expect(playerMapView({ pins: [] }, img, { w: 400, h: 400 })).toEqual(fitView({ w: 400, h: 400 }, img, undefined))
+  })
+
+  it('fits the revealed squares\' bounds with a square\'s margin, re-fitting as more are revealed', () => {
+    expect(playerFocus(masked([[[0, 0, 0], [1, 0, 0]]]), img)).toEqual({ x0: -10, y0: -10, x1: 30, y1: 20 })
+    expect(playerFocus(masked([[[0, 0, 0], [1, 0, 0]], [[5, 3, 0]]]), img)).toEqual({ x0: -10, y0: -10, x1: 70, y1: 50 })
+    // Markers count only while nothing is revealed.
+    expect(playerFocus(masked([[[5, 3, 0]]], [{ x: 0.9, y: 0.9 }]), img)).toEqual({ x0: 40, y0: 20, x1: 70, y1: 50 })
+  })
+
+  it('with nothing revealed, fits the markers shown with three squares\' margin', () => {
+    expect(playerFocus(masked([], [{ x: 0.5, y: 0.5 }, { x: 0.6, y: 0.4 }]), img)).toEqual({ x0: 70, y0: 10, x1: 150, y1: 80 })
+  })
+
+  it('centres the focus, turned with the map, and caps the zoom at a square an eighth of the shorter side', () => {
+    const map = masked([[[2, 2, 0], [3, 2, 0]], [[8, 6, 0]]])
+    const room = masked([[[8, 6, 0]]])
+    const box = { w: 300, h: 200 }
+    for (const rotation of [0, 90, 180, 270]) {
+      for (const m of [map, room]) {
+        const view = playerMapView({ ...m, rotation }, img, box)
+        const at = toScreen(centreOf(playerFocus(m, img)!), img, rotation, view)
+        expect(at.x).toBeCloseTo(box.w / 2)
+        expect(at.y).toBeCloseTo(box.h / 2)
+      }
+      // The focus is 90 by 70 pixels (70 by 90 turned a quarter): the turned bounds fit, under the cap (2.5) or at it.
+      expect(playerMapView({ ...map, rotation }, img, box).scale).toBeCloseTo(rotation % 180 ? 200 / 90 : 2.5)
+      // One room (30 by 30 pixels) would fit at 200 / 30: capped at a square an eighth of the box's height.
+      expect(playerMapView({ ...room, rotation }, img, box).scale).toBeCloseTo(box.h / (PLAYER_MIN_SQUARES * g.size))
+    }
   })
 })

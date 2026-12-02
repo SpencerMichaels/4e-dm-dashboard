@@ -215,6 +215,26 @@ app.whenReady().then(async () => {
         return 0.114 * bmp[i] + 0.587 * bmp[i + 1] + 0.299 * bmp[i + 2] // BGRA
       })
     }
+    // The view fits what players have discovered: the guard room with a square's margin (its zoom capped at a square an
+    // eighth of the window's shorter side), its centre at the window's; it eases to a new fit as more is revealed.
+    const playerFits = async (squares, what) => {
+      const g = (await get('crypt')).mapGrid
+      const cells = squares.map(k => k.split(/[:,]/).map(Number))
+      const x0 = Math.min(...cells.map(c => c[1])) * g.size + g.x - g.size, x1 = (Math.max(...cells.map(c => c[1])) + 1) * g.size + g.x + g.size
+      const y0 = Math.min(...cells.map(c => c[2])) * g.size + g.y - g.size, y1 = (Math.max(...cells.map(c => c[2])) + 1) * g.size + g.y + g.size
+      let got
+      for (let i = 0; i < 60; i++) {
+        got = await pjs(() => { const b = document.querySelector('.player-map').getBoundingClientRect(), l = document.querySelector('.player-map .location-map-layer').getBoundingClientRect(); return { b: { left: b.left, top: b.top, width: b.width, height: b.height }, l: { left: l.left, top: l.top, width: l.width } } })
+        const k = got.l.width / W, want = Math.min(got.b.width / (x1 - x0), got.b.height / (y1 - y0), Math.min(got.b.width, got.b.height) / (8 * g.size))
+        const cx = got.l.left + (x0 + x1) / 2 * k, cy = got.l.top + (y0 + y1) / 2 * k
+        if (Math.abs(k - want) / want < 0.02 && Math.abs(cx - (got.b.left + got.b.width / 2)) < 4 && Math.abs(cy - (got.b.top + got.b.height / 2)) < 4) return
+        await sleep(100)
+      }
+      fail('The Player window\'s view does not fit ' + what + ': ' + JSON.stringify({ got, want: { x0, y0, x1, y1 } }))
+    }
+    await playerFits(decode((await get('r1')).area.squares), 'the guard room')
+    // Black around the map, so its edges never show: the window's margin, past the image, is black.
+    if (await pjs(() => getComputedStyle(document.querySelector('.player-map').parentElement).backgroundColor) !== 'rgb(0, 0, 0)') fail('The Player window\'s map is not on black')
     const lit = [corner('r1'), { x: (1 + 5.4) * SQUARE / W, y: (1 + 4.4) * SQUARE / H }, { x: (1 + 1.5) * SQUARE / W, y: (1 + 3.5) * SQUARE / H }]
     const darkPts = [corner('r2'), centre('r2'), corner('r3'), centre('hall'), square(8, 3), square(13, 9), square(4, 7), { x: 0.02, y: 0.98 }, { x: 0.5, y: 0.5 }]
     const [litLum, darkLum] = [await sample(lit), await sample(darkPts)]
@@ -233,6 +253,12 @@ app.whenReady().then(async () => {
     await waitFor(async () => (await pjs(() => [...document.querySelectorAll('.player-map-mask .player-map-area')].map(g => g.dataset.id).sort().join())) === ['block:' + corridors[1].id, playerPlaceKey('r1')].sort().join(), 'the block on the Player window')
     if (await pjs(() => document.querySelectorAll('.player-map .map-pin').length) !== 0) fail('A revealed block got a marker on the Player window')
     await sleep(500)
+    // The view eases out to fit both.
+    await playerFits([...decode((await get('r1')).area.squares), ...decode(blockAt(square(13, 9), await blocksNow()).squares)], 'the guard room and the corridor block')
+    // The window's corner (its margin) is black, as is every pixel past the image.
+    const [cornerLum] = await (async () => { const f = await frame(player); const bmp = f.toBitmap(); return [0.114 * bmp[0] + 0.587 * bmp[1] + 0.299 * bmp[2]] })()
+    if (cornerLum > 3) fail('The Player window\'s margin is not black: ' + cornerLum)
+    await shot(player, 'out/rooms-player-fit-two.png')
     const corridorLit = await sample([square(13, 8), square(13, 9), square(13, 10)])
     if (corridorLit.some(l => l == null || l < 120)) fail('The revealed block is not shown: ' + corridorLit.map(Math.round).join())
     const stillDark = await sample([corner('r2'), corner('r3'), centre('hall'), square(8, 3), square(4, 7), { x: 0.02, y: 0.98 }])

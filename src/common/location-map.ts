@@ -273,6 +273,25 @@ export function fitView(box: Size, img: Size, rotation: number | undefined): Map
   return { scale, x: (box.w - s.w * scale) / 2, y: (box.h - s.h * scale) / 2 }
 }
 
+/** A box of the image, in its pixels (unrotated). */
+export interface ImageRect { x0: number; y0: number; x1: number; y1: number }
+
+/**
+ * `rect` of the image (in its pixels, unrotated) fitted to the box and centred, the map turned by `rotation`; the
+ * scale at most `maxScale` (a small rect isn't blown up). The rest of the image may fall outside the box.
+ */
+export function fitRect(box: Size, img: Size, rotation: number | undefined, rect: ImageRect, maxScale = Infinity): MapView {
+  const s = rotatedSize(img, rotation)
+  // The rect's corners in the turned image's pixels: its bounds there.
+  const corners = [[rect.x0, rect.y0], [rect.x1, rect.y0], [rect.x0, rect.y1], [rect.x1, rect.y1]]
+    .map(([x, y]) => rotatePoint({ x: x / img.w, y: y / img.h }, rotation)).map(p => ({ x: p.x * s.w, y: p.y * s.h }))
+  const xs = corners.map(p => p.x), ys = corners.map(p => p.y)
+  const r = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) }
+  const w = Math.max(r.x1 - r.x0, 1e-6), h = Math.max(r.y1 - r.y0, 1e-6)
+  const scale = Math.min(box.w / w, box.h / h, maxScale)
+  return { scale, x: box.w / 2 - ((r.x0 + r.x1) / 2) * scale, y: box.h / 2 - ((r.y0 + r.y1) / 2) * scale }
+}
+
 /** Zoomed by `factor` around a point of the box, which stays over the same image point; the scale kept within `min`-`max`. */
 export function zoomAt(view: MapView, factor: number, at: Point, min: number, max: number): MapView {
   const scale = Math.max(min, Math.min(max, view.scale * factor))

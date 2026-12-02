@@ -831,6 +831,9 @@ app.whenReady().then(async () => {
     // No place text on the players' map (labels are the DM's alone): no label, key, face text or tooltip, nor a name anywhere.
     const placeText = await pjs(() => { const m = document.querySelector('.player-map'); return [...m.querySelectorAll('.map-pin-label, .map-pin-key, .map-pin-name')].length + '|' + [...m.querySelectorAll('.map-pin-marker')].map(e => e.textContent).join('') + '|' + [...m.querySelectorAll('.map-pin, .map-pin-marker')].map(e => e.title).join('') })
     if (placeText !== '0||') fail('The Player window\'s map shows place text: ' + placeText)
+    // On black, so the image's edges never show where the map ends; an unmasked map (no rooms) fits the whole image.
+    if (await pjs(() => getComputedStyle(document.querySelector('.player-map').parentElement).backgroundColor) !== 'rgb(0, 0, 0)') fail('The Player window\'s map is not on black')
+    if (await pjs(() => { const b = document.querySelector('.player-map').getBoundingClientRect(), l = document.querySelector('.player-map .location-map-layer').getBoundingClientRect(); return l.left >= b.left - 1 && l.top >= b.top - 1 && l.right <= b.right + 1 && l.bottom <= b.bottom + 1 && (Math.abs(l.width - b.width) < 2 || Math.abs(l.height - b.height) < 2) }) !== true) fail('The Player window does not fit the whole unmasked map')
     if (await pjs(() => /Harrowmere|Market Square|Tidewatch|Old Chapel|Nave|"market"|"inn"|"chapel"/.test(document.querySelector('.player-viewport, body').outerHTML))) fail('The Player window\'s map has a place\'s name or id')
     // Connections are the DM's alone.
     if (await pjs(() => !!document.querySelector('.location-connections, .map-connection, .map-connection-label'))) fail('The Player window shows connections')
