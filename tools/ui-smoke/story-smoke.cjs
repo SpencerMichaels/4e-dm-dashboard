@@ -649,7 +649,7 @@ app.whenReady().then(async () => {
     // Done: the row's checkbox.
     await js(id => document.querySelector(`.story-event-row[data-id="${id}"] .story-row-done`).click(), stair.id)
     await until(id => window.api.entity.get('event', id).then(e => e.done === true), 'the event done', stair.id)
-    await until(() => document.querySelector('.story-event-pane .story-event-done')?.getAttribute('aria-pressed') === 'true', 'Done in the pane')
+    await until(() => document.querySelector('.story-event-pane .story-event-done')?.getAttribute('aria-checked') === 'true' && document.querySelector('.story-event-pane .story-event-done').title === 'Done', 'Done in the pane')
     // Connect to…: the picker in the pane; the nave leads to the stair; Leads to and Comes after.
     await rightClick('.story-event-row[data-id="nave"]')
     await until(() => !!document.querySelector('.location-menu'), "the nave's menu")
@@ -1086,7 +1086,7 @@ app.whenReady().then(async () => {
     // opening Locations in the main window); its own menu; closing it, or Bring it back, putting the pane back ──
     const { popped, pjs, puntil, pshot } = popoutHelpers(BrowserWindow, sleep)
     await until(() => document.querySelector('.story-event-pane .story-event-name')?.textContent === 'The ossuary' && !!document.querySelector('.story-event-pane .pane-popout'), "the ossuary's pane with its pop-out icon")
-    if (await js(() => document.querySelector('.story-event-pane .pane-popout').title) !== 'Open in its own window') fail('The pop-out icon\'s tooltip is wrong')
+    if (await js(() => document.querySelector('.story-event-pane .pane-popout').title) !== 'Pop out') fail('The pop-out icon\'s tooltip is wrong')
     const popWin = await popped(() => js(() => document.querySelector('.story-event-pane .pane-popout').click()))
     await puntil(popWin, () => document.querySelector('.story-event-pane .story-event-name')?.textContent === 'The ossuary' && !document.querySelector('.pane-popout'), 'the ossuary in its own window')
     await until(() => !!document.querySelector('.story-side .popped-placeholder .popped-back') && !document.querySelector('.story-side .story-event-pane'), 'the placeholder in the page')

@@ -20,7 +20,7 @@ import { KnownAsName, RevealButton } from '../shared/known-as'
 import { hiddenAs } from '@common/known-as'
 import { Icon } from '../shared/Icon'
 import { PopoutButton } from '../shared/popped-pane'
-import { NoRecordHeader, useRecordHeader } from '../shared/record-header'
+import { NoRecordHeader, useRecordHeader, useRecordHeaderSlots } from '../shared/record-header'
 import { Menu } from '../adventure/location-menus'
 import { Description } from '../adventure/location-pane'
 import { PlacePicker } from '../adventure/place-picker'
@@ -60,6 +60,7 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
   const [npc, save] = useLiveRecord(stored, 'npc')
   // A host showing it as itself (the dashboard's Notes): its controls first among the title bar's icons.
   const host = useRecordHeader()
+  const slots = useRecordHeaderSlots()
   // On Play (shared/view-only.tsx): the stage and the reveal (play), no editing controls; its page by the arrow.
   const viewOnly = useViewOnly()
   const place = useAdventureStore(s => npc.locationId ? s.locations.find(l => l.id === npc.locationId) : undefined)
@@ -76,25 +77,28 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
   const onStage = useStage(focused?.id).stage.includes(`npc:${npc.id}`)
   // One picker at a time: the creature's closes the place's.
   useEffect(() => { if (creature.picking) setPicking(false) }, [creature.picking])
-  const deadTitle = npc.dead ? 'Dead (click: alive)' : 'Alive (click: dead)'
+  const deadTitle = npc.dead ? 'Dead (click: alive)' : 'Mark dead'
   return <NoRecordHeader>
     <div className={`stat-block-4e npc-pane${npc.dead ? ' dead' : ''}`} data-id={npc.id}>
       <div className="sb-header" style={{ gap: 6 }}>
+        {slots.lead}
         <InPlaceText className="sb-name npc-pane-name" value={npc.name} label="Name" title={viewOnly ? `${npc.name || 'Unnamed'} (double click to rename)` : 'Double click to rename'} placeholder="Unnamed" style={{ flex: '0 1 auto', minWidth: 0 }}
           autoEdit={autoRename} onEditEnd={onRenameEnd} onCommit={name => { if (name) save({ name }) }} />
         <span className="sb-header-actions" style={{ marginLeft: 2, marginRight: hiddenAs(npc) ? 0 : undefined }}>
           {host}
           {onPopout && <PopoutButton onClick={onPopout} />}
-          {viewOnly && <OpenPageButton view={{ type: 'npcs', id: npc.id }} title="Open it on the NPCs page" className="npc-pane-page" />}
+          {viewOnly && <OpenPageButton view={{ type: 'npcs', id: npc.id }} title="NPCs page" className="npc-pane-page" />}
+          {slots.after}
           {/* On the focused dashboard tab's stage (theater inserts, @common/play-player), named as players know it; again takes it off. */}
-          <button className="sb-icon-btn npc-pane-show" aria-pressed={onStage} aria-label={onStage ? 'Take off stage' : 'Put on stage'} title={onStage ? 'On stage (click: take off)' : 'Put on stage'}
+          <button className="sb-icon-btn npc-pane-show" aria-pressed={onStage} aria-label={onStage ? 'Take off stage' : 'Put on stage'} title={onStage ? 'On stage (click: off)' : 'Put on stage'}
             onClick={() => void window.api.play.player({ kind: 'stage', who: `npc:${npc.id}` }, focused?.id)}><Icon name="monitor" /></button>
+          {/* A fixed slot (2026-12-01: one order in every pane), kept unseen without a known-as name, so no other icon
+              moves. Revealed everywhere at once (every combat too: main follows the record). */}
+          <RevealButton of={npc} reserve className="sb-icon-btn npc-pane-reveal" onToggle={revealed => save({ nameRevealed: revealed || undefined })} />
           {/* Dead is state, not detail: a toggle on Play too (shared/view-only.tsx). */}
           <button className="sb-icon-btn npc-pane-dead" aria-pressed={!!npc.dead} aria-label="Dead" title={deadTitle}
             onClick={() => save({ dead: npc.dead ? undefined : true })}><Icon name="skull" /></button>
           {onDelete && <button className="sb-icon-btn npc-pane-delete" aria-label="Delete NPC" title="Delete NPC (Del)" onClick={onDelete}><Icon name="trash" /></button>}
-          {/* Last, so having a known-as name moves no other icon. Revealed everywhere at once (every combat too: main follows the record). */}
-          <RevealButton of={npc} className="sb-icon-btn npc-pane-reveal" onToggle={revealed => save({ nameRevealed: revealed || undefined })} />
         </span>
         {/* After the icons, so revealing (it goes) moves no button. */}
         <KnownAsName of={npc} className="npc-pane-known-as" style={{ flex: '0 1 auto', marginRight: 'auto' }} />

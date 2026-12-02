@@ -21,7 +21,7 @@ import { useAdventureStore } from '../../stores/adventure-store'
 import { togglePinned, unpinNote, usePins, usePlayStore, useStage, useTabPlayer, useTabView, type NotesEntry, type PanelId } from '../../stores/play-store'
 import { Icon } from '../shared/Icon'
 import { PopoutButton } from '../shared/popped-pane'
-import { RecordHeaderContext, useRecordHeader } from '../shared/record-header'
+import { RecordHeaderContext, RecordHeaderSlotsContext, useRecordHeader, useRecordHeaderSlots } from '../shared/record-header'
 import { ListTabsContext } from './list-tabs'
 import { KnownAsName } from '../shared/known-as'
 import { OpenPageButton } from '../shared/view-only'
@@ -29,7 +29,7 @@ import { EntityOpenContext } from '../entities/entity-open'
 import { entityKind } from '../entities/entity-kinds'
 import { HoverCard } from '../entities/EntityLink'
 import { RefName } from '../entities/place-ref'
-import { Description, PlaceReference } from '../adventure/location-pane'
+import { Description, PlaceReference, placeRevealTitle } from '../adventure/location-pane'
 import { EncounterSection, StartCombatContext, useRowPreviews } from '../adventure/location-encounters'
 import { LocationTraps, SectionHeader } from '../adventure/location-rows'
 import { TreasureList, usePlaceTreasure } from '../adventure/LocationTreasure'
@@ -61,16 +61,18 @@ export const InWindowContext = createContext(false)
 export const PANEL_TITLES: Record<PanelId, string> = { place: 'Place', events: 'Events', notes: 'Notes', nearby: 'Nearby', cast: 'Cast', party: 'Party', player: 'Player window', lists: 'Lists' }
 
 /**
- * A panel: its title bar (the title, the pop-out icon and `actions` after it, `right` at the right) and its body, which
- * scrolls. `popout` replaces what its pop-out icon does (Notes: the note shown, in a window of its own). `hosted`: the
- * body is one pane shown as itself (no pane in pane): the pane's own title bar is the panel's, its icons (the pop-out
- * icon and `actions`) going first among the pane's (shared/record-header.tsx), and the panel draws no title bar.
- * Inside the lists panel (lists.tsx) its tab bar is the title (ListTabsContext), `right` is left out (each tab has its
- * count) and the pop-out icon pops out the whole lists panel.
+ * A panel: its title bar (`lead` at its left edge, the title, the pop-out icon and `actions` after it, `right` at the
+ * right) and its body, which scrolls. `popout` replaces what its pop-out icon does (Notes: the note shown, in a window of
+ * its own). `hosted`: the body is one pane shown as itself (no pane in pane): the pane's own title bar is the panel's,
+ * in one fixed order (2026-12-01): `lead` before its name (Notes' Back), the pop-out icon first among its icons, then
+ * the pane's "Open its page" arrow, then `actions` (Notes' pin and Pinned), then the pane's own (shared/record-header.tsx),
+ * and the panel draws no title bar. Inside the lists panel (lists.tsx) its tab bar is the title (ListTabsContext),
+ * `right` is left out (each tab has its count) and the pop-out icon pops out the whole lists panel.
  */
-export function Panel({ id, title, actions, right, children, onKeyDown, bodyRef, popout, hosted, fold }: {
+export function Panel({ id, title, lead, actions, right, children, onKeyDown, bodyRef, popout, hosted, fold }: {
   id: PanelId
   title?: React.ReactNode
+  lead?: React.ReactNode
   actions?: React.ReactNode
   right?: React.ReactNode
   children: React.ReactNode
@@ -85,6 +87,7 @@ export function Panel({ id, title, actions, right, children, onKeyDown, bodyRef,
   const listTabs = useContext(ListTabsContext)
   const popId: PanelId = listTabs ? 'lists' : id
   const popped = usePlayStore(s => !!s.popped[popId])
+  const slots = { lead, after: actions }
   if (popped && !inWindow) return (
     <section className={`stat-block-4e play-panel play-${id} play-placeholder`} data-panel={id}>
       <div className="sb-header"><span className="sb-name">{PANEL_TITLES[popId]}</span></div>
@@ -94,25 +97,25 @@ export function Panel({ id, title, actions, right, children, onKeyDown, bodyRef,
       </div>
     </section>
   )
-  const icons = <>
-    {!inWindow && (popout
-      ? <PopoutButton onClick={popout.onClick} disabled={popout.disabled} title={popout.title} />
-      : <PopoutButton onClick={() => usePlayStore.getState().pop(popId)} />)}
-    {actions}
-  </>
+  const popoutIcon = !inWindow && (popout
+    ? <PopoutButton onClick={popout.onClick} disabled={popout.disabled} title={popout.title} />
+    : <PopoutButton onClick={() => usePlayStore.getState().pop(popId)} />)
   return (
     <section className={`stat-block-4e play-panel play-${id}${hosted ? ' play-hosted' : ''}${fold?.folded ? ' folded' : ''}`} data-panel={id}
       aria-expanded={fold ? !fold.folded : undefined}>
       {!hosted && <div className={`sb-header${fold ? ' play-foldable' : ''}`}
-        title={fold ? `${fold.folded ? 'Unfold' : 'Fold'} (click the title bar${fold.key ? ` or ${fold.key}` : ''})` : undefined}
+        title={fold ? `${fold.folded ? 'Unfold' : 'Fold'}${fold.key ? ` (${fold.key})` : ''}` : undefined}
         onClick={fold ? e => { if (!(e.target as HTMLElement).closest('button, a, input, [role="menu"]')) fold.onToggle() } : undefined}>
+        {lead}
         {fold && <Icon name={fold.folded ? 'chevron-right' : 'chevron-down'} className="play-fold-mark" />}
         {listTabs ?? <span className="sb-name play-panel-title">{title ?? PANEL_TITLES[id]}</span>}
-        <span className="sb-header-actions">{icons}</span>
+        <span className="sb-header-actions">{popoutIcon}{actions}</span>
         {!listTabs && right !== undefined && <span className="play-panel-right">{right}</span>}
       </div>}
       <div ref={bodyRef} className="play-panel-body" tabIndex={onKeyDown ? 0 : undefined} onKeyDown={onKeyDown}>
-        {hosted ? <RecordHeaderContext.Provider value={icons}>{children}</RecordHeaderContext.Provider> : children}
+        {hosted
+          ? <RecordHeaderContext.Provider value={popoutIcon || null}><RecordHeaderSlotsContext.Provider value={slots}>{children}</RecordHeaderSlotsContext.Provider></RecordHeaderContext.Provider>
+          : children}
       </div>
     </section>
   )
@@ -234,18 +237,20 @@ function PlaceBody({ stored, tab, fold }: { stored: Location; tab: PlayTabRecord
   const showsMap = !!holder && shows.map === holder.holderId
   // Shown to players or hidden (moving active PCs here reveals it, main's `revealedByMove`): state, so Play may change it. Not the top level, which has no pin.
   const isRoot = useAdventureStore(s => s.adventure?.rootLocationId) === place.id || !place.parentId
-  const hiddenTitle = place.revealed ? 'Shown to players' : 'Hidden from players'
+  const hiddenTitle = placeRevealTitle(place.revealed, tab.pcs.length > 0)
+  // One fixed order (2026-12-01): pop-out, its page, the Map window, the map on the Player window, the reveal (none at the top level: last, so it leaves no gap).
   return (
     <Panel id="place" fold={fold} right={<PlaceSteps tab={tab} />}
       title={<RefName name={place.name || 'Unnamed location'} refKey={placeKey(place, locations) || undefined} />}
       actions={<>
-        {!isRoot && <button className="sb-icon-btn play-place-hidden" aria-pressed={!place.revealed} aria-label={hiddenTitle} title={hiddenTitle}
-          onClick={() => save({ revealed: place.revealed ? undefined : true })}><Icon name={place.revealed ? 'eye' : 'eye-off'} /></button>}
-        <button className="sb-icon-btn play-place-show-map" aria-label="Show map on Player window" aria-pressed={showsMap} disabled={!holder}
-          title={!holder ? 'No map shows this place' : showsMap ? 'Its map is on the Player window, following the group as it moves (click: its art again)' : 'Show map on Player window instead of its art (for this tab; it follows the group as it moves)'}
+        <button className="sb-icon-btn play-place-page" aria-label="Open its page" title="Locations page" onClick={() => openPlace(place.id)}><Icon name="arrow-right" /></button>
+        <button className="sb-icon-btn play-map-open" aria-label="Map window" title="Map window (m)" onClick={() => usePlayStore.getState().pop('map')}><Icon name="map" /></button>
+        <button className="sb-icon-btn play-place-show-map" aria-label="Map on Player window" aria-pressed={showsMap} disabled={!holder}
+          title={!holder ? 'No map' : showsMap ? 'Map on Player window (click: art)' : 'Map on Player window'}
           onClick={() => { if (holder) void window.api.play.player({ kind: 'view', view: showsMap ? 'banner' : 'map' }, tab.id) }}><Icon name="monitor-play" /></button>
-        <button className="sb-icon-btn play-map-open" aria-label="Map" title="Its map, in its own window (m)" onClick={() => usePlayStore.getState().pop('map')}><Icon name="map" /></button>
-        <button className="sb-icon-btn play-place-page" aria-label="Open its page" title="Open it on the Locations page" onClick={() => openPlace(place.id)}><Icon name="arrow-right" /></button>
+        {/* Its icon the state (eye: shown, eye-off: hidden), no pressed tint: one reveal pattern. */}
+        {!isRoot && <button className="sb-icon-btn play-place-hidden" aria-label={hiddenTitle} title={hiddenTitle}
+          onClick={() => save({ revealed: place.revealed ? undefined : true })}><Icon name={place.revealed ? 'eye' : 'eye-off'} /></button>}
       </>}>
       <EntityOpenContext.Provider value={open}>
         <TabCombat tab={tab}>
@@ -274,24 +279,27 @@ function PlaceBody({ stored, tab, fold }: { stored: Location; tab: PlayTabRecord
 
 /**
  * The previous / next place by key on the map holding the tab's place (`keyNeighbours`: its keyed siblings in key order,
- * a best guess at where the group goes next), at the right end of Place's title bar, fixed slots: a click (`,` / `.`)
- * moves the group there (a tab with no PCs goes there itself, play-actions `stepPlace`). Disabled without a key or at an end.
+ * a best guess at where the group goes next), at the right end of Place's title bar: a click (`,` / `.`) moves the group
+ * there (a tab with no PCs goes there itself, play-actions `stepPlace`). Fixed slots (2026-12-01): two columns of one
+ * width, so at an end (or without a key) the missing one's slot stays, unseen, and the other doesn't shift.
  */
 function PlaceSteps({ tab }: { tab: PlayTabRecord }) {
   const locations = useAdventureStore(s => s.locations)
   const { prev, next } = keyNeighbours(locations, tab.placeId)
-  // Each names where it goes ("Old Chapel (H3)"): the DM clicks it knowing where (2026-12-01); none at an end or without a key.
+  // Each names where it goes ("Old Chapel (H3)"): the DM clicks it knowing where (2026-12-01).
   const step = (dir: -1 | 1, to: Location | undefined) => {
-    if (!to) return null
+    const side = dir < 0 ? 'prev' : 'next'
+    if (!to) return <span className={`play-place-step-slot play-place-${side}-slot`} aria-hidden="true" />
     const label = placeLabel(to, locations)
     return (
-      <button className={`play-place-step play-place-${dir < 0 ? 'prev' : 'next'}`} aria-label={label} title={`${label} (${dir < 0 ? ',' : '.'})`}
+      <button className={`play-place-step play-place-${side}`} aria-label={label} title={`${label} (${dir < 0 ? ',' : '.'})`}
         onClick={() => stepPlace(tab, to.id)}>
         {dir < 0 && <Icon name="chevron-left" />}<span className="play-place-step-name">{label}</span>{dir > 0 && <Icon name="chevron-right" />}
       </button>
     )
   }
-  return <span className="play-place-steps">{step(-1, prev)}{step(1, next)}</span>
+  if (!prev && !next) return null
+  return <span className="play-place-steps play-place-slots">{step(-1, prev)}{step(1, next)}</span>
 }
 
 /** The focused tab's previous (-1) or next (1) place by key (`,` and `.` on Play): as the Place panel's chevrons. */
@@ -506,7 +514,7 @@ function useNoteView(tab: PlayTabRecord | undefined, entry: NotesEntry | undefin
   // Creatures and PCs always draw a title bar (a missing one says so under it).
   const hosted = !!entry && exists && (entry.kind !== 'event' || !!event)
   const moveHere = tab && entry?.kind === 'place' && entry.id !== tab.placeId && tab.pcs.length > 0 && (
-    <button className="sb-icon-btn play-move-here" aria-label="Move here" title="Move this group here (Ctrl+Enter)" onClick={() => moveGroup(tab, entry.id)}><Icon name="map-pin" /></button>
+    <button className="sb-icon-btn play-move-here" aria-label="Move here" title="Move here (Ctrl+Enter)" onClick={() => moveGroup(tab, entry.id)}><Icon name="map-pin" /></button>
   )
   const note = !entry ? <div className="play-empty" title="Click an event, a place in Nearby, someone in Cast or a PC in Party; links in it show here">Nothing open</div>
     : entry.kind === 'npc' ? <NpcPane key={entry.id} id={entry.id} onGone={onBack} />
@@ -523,10 +531,11 @@ function useNoteView(tab: PlayTabRecord | undefined, entry: NotesEntry | undefin
  * The event opened (its pane, as the Story page's: Done, its menu, Where, Leads to…), an NPC's pane, a place opened
  * for reference (its summary, with the map pin that moves the group there), or someone opened from Cast or the stage
  * (an NPC's pane, a creature's stat block, a PC's sheet; a creature or PC with its stage toggle). Links in it only
- * show things here; Esc (or the back arrow) steps back. Its title bar: the pop-out icon (this note in a window of its
- * own, which stays on it), the pin (pinned notes are every tab's), Pinned (a menu of the pinned notes, then this tab's
- * recently viewed: Alt+1-9 shows the nth pinned), then back. Showing a note, it shows it as itself: the note's title
- * bar is the panel's, with these icons first among its own (no pane in pane); with nothing open, "Notes".
+ * show things here; Esc (or the back arrow) steps back. Its title bar, one fixed order in every note (2026-12-01): Back
+ * at its left edge, before the note's name; then the pop-out icon (this note in a window of its own, which stays on it),
+ * the note's "Open its page" arrow, the pin (pinned notes are every tab's) and right after it Pinned (▾: a menu of the
+ * pinned notes, then this tab's recently viewed: Alt+1-9 shows the nth pinned), then the note's own icons. Showing a
+ * note, it shows it as itself: the note's title bar is the panel's (no pane in pane); with nothing open, "Notes".
  */
 export function NotesPanel({ tab }: { tab: PlayTabRecord }) {
   const view = useTabView(tab.id)
@@ -536,14 +545,15 @@ export function NotesPanel({ tab }: { tab: PlayTabRecord }) {
   const note = useNoteView(tab, top, () => usePlayStore.getState().backNotes(tab.id), notesOpener(tab.id))
   const pinned = !!top && pins.some(p => sameNote(p, top))
   return (
-    <Panel id="notes" hosted={note.hosted} popout={{ onClick: () => top && usePlayStore.getState().popNote(top), disabled: !top, title: 'This note in its own window (it stays on it)' }} actions={<>
+    <Panel id="notes" hosted={note.hosted} popout={{ onClick: () => top && usePlayStore.getState().popNote(top), disabled: !top, title: 'Pop out' }}
+      lead={view.notes.length > 0 && <span className="sb-header-actions play-notes-lead"><button className="sb-icon-btn play-notes-back" aria-label="Back" title="Back (Esc)" onClick={note.back}><Icon name="arrow-left" /></button></span>}
+      actions={<span className="play-pin-split">
       <button className="sb-icon-btn play-notes-pin" aria-pressed={pinned} aria-label={pinned ? 'Unpin' : 'Pin'} disabled={!top}
-        title={pinned ? 'Pinned for every tab (click: unpin)' : 'Pin: quick access from every tab (Pinned, Alt+1-9)'} onClick={() => top && void togglePinned(top)}><Icon name="pin" /></button>
+        title={pinned ? 'Pinned (click: unpin)' : 'Pin'} onClick={() => top && void togglePinned(top)}><Icon name="pin" /></button>
       <button className="sb-icon-btn play-notes-pinned" aria-label="Pinned" aria-haspopup="menu" aria-expanded={!!pinMenu}
-        title="Pinned notes, then recently viewed (Alt+1-9: the nth pinned)"
-        onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setPinMenu(m => m ? null : { x: r.left, y: r.bottom + 4 }) }}><Icon name="list" /></button>
-      {view.notes.length > 0 && <button className="sb-icon-btn play-notes-back" aria-label="Back" title="Back (Esc)" onClick={note.back}><Icon name="arrow-left" /></button>}
-    </>}
+        title="Pinned and recent (Alt+1-9)"
+        onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setPinMenu(m => m ? null : { x: r.left, y: r.bottom + 4 }) }}><Icon name="chevron-down" /></button>
+    </span>}
       onKeyDown={e => {
         if (e.defaultPrevented) return
         if (e.key === 'Escape') { handle(e); note.back() }
@@ -929,23 +939,30 @@ function StageToggle({ tabId, who }: { tabId?: string; who: string }) {
   const onStage = useStage(tabId).stage.includes(who)
   if (!tabId) return null
   return <button className="sb-icon-btn play-notes-stage" aria-pressed={onStage} aria-label={onStage ? 'Take off stage' : 'Put on stage'}
-    title={onStage ? 'On stage (click: take off)' : 'Put on stage (the Player window, for this tab)'} onClick={() => toggleStage(tabId, who)}><Icon name="monitor" /></button>
+    title={onStage ? 'On stage (click: off)' : 'Put on stage'} onClick={() => toggleStage(tabId, who)}><Icon name="monitor" /></button>
+}
+
+/** Notes' Back, before a note's name (its host's lead slot), for a note drawing its own title bar. */
+function NoteLead() {
+  const { lead } = useRecordHeaderSlots()
+  return lead ? <>{lead}</> : null
 }
 
 /** A note's title bar with nothing more to show (a creature still loading or gone): its host's icons all the same. */
 function BareNote({ cls, name, children }: { cls: string; name: string; children: React.ReactNode }) {
   const host = useRecordHeader()
+  const { after } = useRecordHeaderSlots()
   return (
     <div className={`stat-block-4e ${cls}`}>
-      <div className="sb-header"><span className="sb-name">{name}</span>{host && <span className="sb-header-actions">{host}</span>}</div>
+      <div className="sb-header"><NoteLead /><span className="sb-name">{name}</span>{(host || after) && <span className="sb-header-actions">{host}{after}</span>}</div>
       <div className="play-empty">{children}</div>
     </div>
   )
 }
 
 /**
- * An encounter creature's stat block (`id`: "<encounterId>:<row index>"), as the builder resolves its row; its stage
- * toggle after its host's icons in its title bar.
+ * An encounter creature's stat block (`id`: "<encounterId>:<row index>"), as the builder resolves its row; in its title
+ * bar, in the notes' one order: its host's pop-out, its encounter in the builder, its host's pin and Pinned, its stage toggle.
  */
 function CreatureBlock({ id, tabId }: { id: string; tabId?: string }) {
   const at = id.lastIndexOf(':')
@@ -954,15 +971,19 @@ function CreatureBlock({ id, tabId }: { id: string; tabId?: string }) {
   const previews = useRowPreviews(encounter?.creatures ?? [])
   const { tooltip } = useGlossary()
   const host = useRecordHeader()
+  const slots = useRecordHeaderSlots()
   const p = previews?.[index]
   const ec = encounter?.creatures[index]
   if (!p || !ec) return <BareNote cls="play-creature" name="Creature">{previews || !encounter ? 'Missing creature' : 'Loading…'}</BareNote>
   return (
     <div className="play-creature">
-      <RecordHeaderContext.Provider value={<>{host}<StageToggle tabId={tabId} who={`creature:${id}`} />
-        <OpenPageButton view={{ type: 'encounter', encounterId: id.slice(0, at) }} title="Open its encounter in the encounter builder" className="play-creature-page" /></>}>
-        <Dnd4eCreatureViewer creature={kitViewCreature(p.monster, p.attribution, { id: 'selected', name: encounterRowName(ec, p) })}
-          tooltip={tooltip} compendiumId={ec.compendiumId} />
+      <RecordHeaderContext.Provider value={<>{host}
+        <OpenPageButton view={{ type: 'encounter', encounterId: id.slice(0, at) }} title="Encounter builder" className="play-creature-page" />
+        {slots.after}<StageToggle tabId={tabId} who={`creature:${id}`} /></>}>
+        <RecordHeaderSlotsContext.Provider value={{ lead: slots.lead }}>
+          <Dnd4eCreatureViewer creature={kitViewCreature(p.monster, p.attribution, { id: 'selected', name: encounterRowName(ec, p) })}
+            tooltip={tooltip} compendiumId={ec.compendiumId} />
+        </RecordHeaderSlotsContext.Provider>
       </RecordHeaderContext.Provider>
     </div>
   )
@@ -972,16 +993,19 @@ function CreatureBlock({ id, tabId }: { id: string; tabId?: string }) {
 function PcBlock({ id, tabId }: { id: string; tabId?: string }) {
   const pc = useAdventureStore(s => s.playerCharacters.find(p => p.id === id))
   const host = useRecordHeader()
+  const { after } = useRecordHeaderSlots()
   if (!pc) return <BareNote cls="play-pc" name="PC">This PC no longer exists</BareNote>
   const sheet = pc.sheet
   return (
     <div className="stat-block-4e play-pc">
       <div className="sb-header">
+        <NoteLead />
         <span className="sb-name" title={pc.name || 'Unnamed'}>{pc.name || 'Unnamed'}</span>
         <span className="sb-header-actions">
           {host}
+          <OpenPageButton view={{ type: 'entity-list', entityType: 'player-character', id }} title="PCs page" className="play-pc-page" />
+          {after}
           <StageToggle tabId={tabId} who={`pc:${id}`} />
-          <OpenPageButton view={{ type: 'entity-list', entityType: 'player-character', id }} title="Open it on the PCs page" className="play-pc-page" />
         </span>
       </div>
       <div className="sb-row"><span>{[sheet ? sheetSubtitle(sheet) : pc.level != null ? `Level ${pc.level}` : '', pc.playerName && `played by ${pc.playerName}`].filter(Boolean).join(', ') || 'No sheet'}</span></div>

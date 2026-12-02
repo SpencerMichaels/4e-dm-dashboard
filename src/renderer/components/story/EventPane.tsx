@@ -17,7 +17,7 @@ import { useStory } from '../../hooks/use-story'
 import { Icon } from '../shared/Icon'
 import { InPlaceText } from '../shared/InPlaceText'
 import { PopoutButton } from '../shared/popped-pane'
-import { NoRecordHeader, useRecordHeader } from '../shared/record-header'
+import { NoRecordHeader, useRecordHeader, useRecordHeaderSlots } from '../shared/record-header'
 import { EntityChip } from '../entities/EntityLink'
 import { entityKind } from '../entities/entity-kinds'
 import { useTraps } from '../trap/trap-refs'
@@ -71,6 +71,7 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
   const [ev, save] = useLiveRecord(stored, 'event')
   // A host showing it as itself (the dashboard's Notes): its controls first among the title bar's icons.
   const host = useRecordHeader()
+  const slots = useRecordHeaderSlots()
   // On Play (shared/view-only.tsx): no editing controls, its page by the arrow; its Part in the tooltips.
   const viewOnly = useViewOnly()
   const story = useStory()
@@ -113,6 +114,7 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
   return <NoRecordHeader>
     <div className="stat-block-4e location-summary story-event-pane" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
       <div className="sb-header" style={{ gap: 6 }} onContextMenu={contextMenu}>
+        {slots.lead}
         <InPlaceText className="sb-name story-event-number" value={ev.number} shown={ev.number || '·'} ghost="·" label="Number" title="Double click to change its number"
           style={{ flex: 'none', minWidth: 0 }} onCommit={number => save({ number })} />
         {!viewOnly && <LevelMark on="event" id={ev.id} mark={ev.levelMark} inEffect={story.levels.levelOf('event', ev.id).level} where="pane" className="story-event-mark" />}
@@ -122,15 +124,19 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
         <span className="sb-header-actions" style={{ marginLeft: 2 }}>
           {host}
           {onPopout && <PopoutButton onClick={onPopout} />}
-          {viewOnly && <OpenPageButton view={{ type: 'story', eventId: ev.id }} title="Open it on the Story page" className="story-event-page" />}
-          {ev.bannerImageId && <button className="sb-icon-btn story-event-show" aria-label="Show on Player window" aria-pressed={shown}
-            title={shown ? 'Its banner is on the Player window, until the group moves (then its new place\'s art)' : 'Show its banner on the Player window instead of the place\'s art (for this tab, until the group moves)'}
-            onClick={() => void window.api.play.player({ kind: 'event', eventId: ev.id }, tab?.id)}><Icon name="monitor" /></button>}
+          {viewOnly && <OpenPageButton view={{ type: 'story', eventId: ev.id }} title="Story page" className="story-event-page" />}
+          {slots.after}
+          {/* A toggle in a fixed slot: its banner on the focused tab's Player window (until the group moves), again the
+              place's art; disabled without a banner. */}
+          <button className="sb-icon-btn story-event-show" aria-label="Banner on Player window" aria-pressed={shown} disabled={!ev.bannerImageId}
+            title={!ev.bannerImageId ? 'No banner' : shown ? 'Banner on Player window (click: place art)' : 'Banner on Player window'}
+            onClick={() => void window.api.play.player(shown ? { kind: 'view', view: 'banner' } : { kind: 'event', eventId: ev.id }, tab?.id)}><Icon name="monitor" /></button>
           {!viewOnly && <button className="sb-icon-btn story-event-more" aria-label="More" aria-haspopup="menu" title="Connect, When, level mark, banner, move, delete"
             onMouseDown={e => e.stopPropagation()} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.left, r.bottom + 4) }}><Icon name="ellipsis" /></button>}
-          <button className="sb-icon-btn story-event-done" aria-pressed={!!ev.done} aria-label={ev.done ? 'Done' : 'Not done'}
-            title={ev.done ? 'Done (click to undo)' : 'Not done yet (click when it has happened)'} onClick={() => save({ done: ev.done ? undefined : true })}>
-            <Icon name={ev.done ? 'circle-check' : 'circle'} /></button>
+          {/* A checkbox, as the Events list's: its icon the state, no pressed tint. */}
+          <button className="sb-icon-btn story-event-done" role="checkbox" aria-checked={!!ev.done} aria-label={ev.done ? 'Done' : 'Not done'}
+            title={ev.done ? 'Done' : 'Not done'} onClick={() => save({ done: ev.done ? undefined : true })}>
+            <Icon name={ev.done ? 'square-check' : 'square'} /></button>
         </span>
         <span className="story-event-part" style={{ marginLeft: 'auto', whiteSpace: 'nowrap', ...(places ? { flex: 'none' } : {}), fontWeight: 'normal', fontSize: 'var(--font-size-xs)', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
           {!viewOnly && part && !isOneShot(story) && <span title={partTitle(part)}>{partLabel(part)} · </span>}

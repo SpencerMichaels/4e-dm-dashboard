@@ -1079,14 +1079,14 @@ app.whenReady().then(async () => {
     const untilPlayer = async (fn, what) => { for (let i = 0; i < 60; i++) { if (await pjs(fn)) return; await sleep(100) } throw new Error('The Player window never showed ' + what + ': ' + (await pjs(() => document.body.innerText)).slice(0, 500)) }
     await untilPlayer(() => document.body.innerText.includes('a shadowy figure'), 'the known-as name in its initiative')
     if (await pjs(() => document.documentElement.outerHTML.includes('Moss Troll'))) throw new Error('The real name reached the Player window before the reveal')
-    if (await js(() => document.querySelector('.combat-reveal-name').getAttribute('aria-pressed')) !== 'true') throw new Error('The reveal is not pressed while the name is hidden')
+    if (await js(() => document.querySelector('.combat-reveal-name').getAttribute('aria-label')) !== 'Name hidden (known as a shadowy figure)') throw new Error('The reveal does not say the name is hidden')
     await sleep(300)
     await screenshot('out/combat-known-as.png')
     const playerShot = async path => { let f = null; const on = (_e, _d, image) => { f = image }; playerWin.webContents.on('paint', on); playerWin.webContents.invalidate(); for (let i = 0; i < 50 && !f; i++) await sleep(100); playerWin.webContents.off('paint', on); if (f && !f.isEmpty()) writeFileSync(join(process.cwd(), path), f.toPNG()) }
     await playerShot('out/combat-known-as-player.png')
     await js(() => document.querySelector('.combat-reveal-name').click())
     await untilPlayer(() => document.body.innerText.includes('Moss Troll') && !document.body.innerText.includes('a shadowy figure'), 'the real name once revealed')
-    await until(() => document.querySelector('.combat-reveal-name')?.getAttribute('aria-pressed') === 'false' && !document.querySelector('[data-flip-key] .known-as'), 'only the real name on the DM side once revealed')
+    await until(() => document.querySelector('.combat-reveal-name')?.getAttribute('aria-label') === 'Name shown' && !document.querySelector('[data-flip-key] .known-as'), 'only the real name on the DM side once revealed')
     await js(() => document.querySelector('.combat-reveal-name').click())
     await untilPlayer(() => document.body.innerText.includes('a shadowy figure') && !document.body.innerText.includes('Moss Troll'), 'the known-as name again')
     // Per combat: the encounter's row is not revealed.

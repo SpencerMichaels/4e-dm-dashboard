@@ -66,6 +66,23 @@ app.whenReady().then(async () => {
     const keyOn = async (sel, ...a) => { await ensure(sel); return keyOn0(sel, ...a) }
     const mouse = async (sel, ...a) => { await ensure(sel); return mouse0(sel, ...a) }
     const click = async sel => { await ensure(sel); return js(s => document.querySelector(s).click(), sel) }
+    // A title bar's order (2026-12-01: one fixed order in every pane), left to right: each icon button or fixed slot by
+    // its own class, "name" for the name (a number and a name are one), "level" for a level chip; joined by commas.
+    const titleOrder = sel => js(s => {
+      const h = document.querySelector(s)
+      if (!h) return null
+      const skip = new Set(['sb-icon-btn', 'open-page', 'reveal-name', 'play-place-step', 'play-place-step-slot'])
+      // By where each is drawn (a stat block's name may hold Back before its text).
+      const items = [...h.querySelectorAll('button, .sb-name, .reveal-name-slot, .play-place-step-slot, .level-chip')].flatMap(el => {
+        if (el.tagName === 'BUTTON' && el.closest('.sb-name') && !el.closest('.sb-header-actions')) return []
+        const t = el.classList.contains('sb-name') ? 'name' : el.classList.contains('level-chip') ? 'level' : [...el.classList].find(c => !skip.has(c))
+        const lead = el.classList.contains('sb-name') && el.querySelector('.play-notes-lead')
+        return t ? [{ t, x: lead ? lead.getBoundingClientRect().right + 0.5 : el.getBoundingClientRect().left }] : []
+      }).sort((a, b) => a.x - b.x)
+      const out = []
+      for (const { t } of items) if (out[out.length - 1] !== t) out.push(t)
+      return out.join()
+    }, sel)
     // The lists panel (Cast, Party, Events, Nearby as its tabs): shows one, by a click on its tab.
     const shownList = () => js(() => document.querySelector('.play-lists-box')?.dataset.list)
     const list = async l => {
@@ -224,17 +241,20 @@ app.whenReady().then(async () => {
     await list('events')
     await mouse('.play-event[data-row="meet"]', 'click')
     await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'A stranger by the fire', 'a click on an Events row showing it in Notes')
-    // No pane in pane: the event shows as Notes itself, one title bar holding its name and Notes' icons (pop-out, pin,
-    // Pinned, back) first among the event's own (⋯, Done).
+    // No pane in pane: the event shows as Notes itself, one title bar, in the one order every note has (2026-12-01): Back
+    // at its left edge, the name, pop-out, its page, pin and Pinned (▾), then the event's own (its monitor, Done), its
+    // level chip at the right (then its Where places, if any).
     const bars = await js(() => {
       const notes = document.querySelector('.play-notes')
       const headers = [...notes.querySelectorAll('.sb-header')].filter(h => !h.closest('.location-section-header') && !h.classList.contains('location-section-header'))
       const top = headers[0]
-      const icons = top ? [...top.querySelectorAll('.sb-header-actions > button')].map(b => b.className.split(' ').find(c => c !== 'sb-icon-btn')) : []
-      return { titleBars: headers.length, name: top?.querySelector('.story-event-name')?.textContent, icons, top: top ? Math.round(top.getBoundingClientRect().top - notes.getBoundingClientRect().top) : -1 }
+      const back = top?.querySelector('.play-notes-back')
+      return { titleBars: headers.length, name: top?.querySelector('.story-event-name')?.textContent, top: top ? Math.round(top.getBoundingClientRect().top - notes.getBoundingClientRect().top) : -1,
+        backAtLeft: !!back && back.getBoundingClientRect().left - top.getBoundingClientRect().left < 12 }
     })
-    if (bars.titleBars !== 1 || bars.name !== 'A stranger by the fire' || bars.icons.join() !== 'pane-popout,play-notes-pin,play-notes-pinned,play-notes-back,story-event-page,story-event-done' || bars.top > 2)
-      fail('Notes showing an event is not one title bar with its name and the Notes icons first: ' + JSON.stringify(bars))
+    const eventOrder = await titleOrder('.play-notes .sb-header')
+    if (bars.titleBars !== 1 || bars.name !== 'A stranger by the fire' || !/^play-notes-back,name,pane-popout,story-event-page,play-notes-pin,play-notes-pinned,story-event-show,story-event-done,level(,play-event-place)*$/.test(eventOrder) || bars.top > 2 || !bars.backAtLeft)
+      fail('Notes showing an event is not one title bar in the notes\' order, Back at its left edge: ' + JSON.stringify(bars) + ' ' + eventOrder)
     await screenshot('out/dashboard-notes-event.png')
     // The Done checkbox is the row's own: it opens nothing.
     await click('.play-event[data-row="rats"] .play-done')
@@ -698,6 +718,8 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.play-notes-body')?.dataset.notes === 'creature:ambush-fight:0' && document.querySelector('.play-notes-body .play-creature')?.textContent.includes('Gutter Knifer'), "the knifer's stat block in Notes")
     if (await js(() => document.querySelector('.play-notes .play-notes-stage')?.getAttribute('aria-pressed')) !== 'true') fail('The creature in Notes has no pressed stage toggle')
     if (await js(() => [...document.querySelectorAll('.play-notes .sb-header')].length !== 1 || !document.querySelector('.play-notes .sb-header .play-notes-pin'))) fail('Notes showing a creature is not one title bar with the Notes icons')
+    { const order = await titleOrder('.play-notes .sb-header'); if (order !== 'play-notes-back,name,pane-popout,play-creature-page,play-notes-pin,play-notes-pinned,play-notes-stage') fail('The creature note\'s title bar is not in the notes\' order: ' + order) }
+    if (await js(() => document.querySelector('.play-notes .play-notes-stage').title) !== 'On stage (click: off)') fail('The creature\'s stage toggle tooltip is wrong')
     await screenshot('out/dashboard-notes-creature.png')
     await sleep(500)
     if ((await onStage()).some(x => x[3])) fail('A double click made someone speak: ' + JSON.stringify(await onStage()))
@@ -1091,11 +1113,18 @@ app.whenReady().then(async () => {
     const shownScene = await js(() => window.api.playerWindow.view().then(v => JSON.stringify(v.scene)))
     if (/ambush|Bandit|Knifers/.test(shownScene)) fail('The Player window\'s scene gives the event away: ' + shownScene)
     await screenshot('out/dashboard-event-banner.png')
-    // An event without a banner has no monitor.
+    // The monitor is a toggle (2026-12-01): pressed, a click puts the place's art back; again shows the banner.
+    if (await js(() => document.querySelector('.play-notes .story-event-show').title) !== 'Banner on Player window (click: place art)') fail('The pressed event monitor\'s tooltip is wrong: ' + await js(() => document.querySelector('.play-notes .story-event-show').title))
+    await js(() => document.querySelector('.play-notes .story-event-show').click())
+    await until(() => document.querySelector('.play-notes .story-event-show')?.getAttribute('aria-pressed') === 'false' && document.querySelector('.play-notes .story-event-show').title === 'Banner on Player window'
+      && !document.querySelector('.play-player .play-player-what')?.textContent.startsWith('Event:'), 'the event\'s monitor toggled back to the place\'s art')
+    await js(() => document.querySelector('.play-notes .story-event-show').click())
+    await until(() => document.querySelector('.play-notes .story-event-show')?.getAttribute('aria-pressed') === 'true' && document.querySelector('.play-player .play-player-what')?.textContent === 'Event: Bandit ambush', 'the event\'s banner shown again')
+    // An event without a banner keeps its monitor's slot, disabled.
     await list('events')
     await mouse('.play-event[data-row="meet"]', 'click')
     await until(() => document.querySelector('.play-notes-body .story-event-name')?.textContent === 'A stranger by the fire', 'the meeting in Notes')
-    if (await js(() => !!document.querySelector('.play-notes .story-event-show'))) fail('An event without a banner offers Show on Player window')
+    if (await js(() => { const b = document.querySelector('.play-notes .story-event-show'); return !b || !b.disabled || b.title !== 'No banner' })) fail('An event without a banner does not show its monitor disabled, "No banner"')
     // The group moves: the tab follows it again.
     await list('nearby')
     await click('.play-nearby-row[data-row="chapel"] .play-move')
@@ -1124,12 +1153,25 @@ app.whenReady().then(async () => {
       await sleep(300)
     }
     const backHome = async () => { await nav('Play'); await until(() => !!document.querySelector('.play-dashboard .play-notes'), 'Play again') }
+    const NOTE_HEAD = 'play-notes-back,name,pane-popout,'
+    const NOTE_ORDERS = {
+      event: new RegExp(`^${NOTE_HEAD}story-event-page,play-notes-pin,play-notes-pinned,story-event-show,story-event-done,level(,play-event-place)*(,play-event-places-more)?$`),
+      npc: new RegExp(`^${NOTE_HEAD}npc-pane-page,play-notes-pin,play-notes-pinned,npc-pane-show,(npc-pane-reveal|reveal-name-slot),npc-pane-dead$`),
+      place: new RegExp(`^${NOTE_HEAD}location-summary-open,play-notes-pin,play-notes-pinned,location-summary-hidden(,play-move-here)?$`),
+      creature: new RegExp(`^${NOTE_HEAD}play-creature-page,play-notes-pin,play-notes-pinned,play-notes-stage$`),
+      pc: new RegExp(`^${NOTE_HEAD}play-pc-page,play-notes-pin,play-notes-pinned,play-notes-stage$`),
+    }
     for (const [i, note] of homePins.entries()) {
       await showPin(i + 1, note)
       const found = await js(sels => sels.filter(s => document.querySelector('.play-notes ' + s)), EDITING)
       if (found.length) fail(note + ' in Notes shows editing controls: ' + found.join(', '))
       const arrows = await js(() => document.querySelectorAll('.play-notes .open-page').length)
       if (arrows !== 1) fail(note + ' in Notes has ' + arrows + ' "Open its page" arrows, not one')
+      // One fixed order in every note (2026-12-01): Back at the title bar's left edge, the name, pop-out, its page, pin
+      // and Pinned (▾), then the kind's own; fixed slots (an NPC without a known-as name keeps its reveal's, unseen).
+      const order = await titleOrder('.play-notes .sb-header')
+      if (!NOTE_ORDERS[note.split(':')[0]].test(order)) fail(note + '\'s title bar in Notes is not in the notes\' order: ' + order)
+      if (!(await js(() => { const h = document.querySelector('.play-notes .sb-header'), b = h.querySelector('.play-notes-back'); return !!b && b.getBoundingClientRect().left - h.getBoundingClientRect().left < 12 }))) fail(note + ': Back is not at the title bar\'s left edge')
       // Seen whole, not clipped by its title bar.
       if (!(await js(() => { const b = document.querySelector('.play-notes .open-page'), r = b.getBoundingClientRect(); return [[r.left + 2, r.top + r.height / 2], [r.right - 2, r.top + r.height / 2]].every(([x, y]) => b.contains(document.elementFromPoint(x, y))) }))) fail(note + '\'s arrow is clipped in its title bar')
       if (await js(() => Math.round(document.querySelector('.play-notes .sb-header').getBoundingClientRect().height)) > 30) fail(note + '\'s title bar in Notes is more than one line high')
@@ -1142,9 +1184,10 @@ app.whenReady().then(async () => {
     // Dead is state, not detail: Maud's pane in Notes toggles it (and back).
     await showPin(2, 'npc:host')
     if (!(await js(() => !!document.querySelector('.play-notes .npc-pane-dead')))) fail('No Dead toggle on an NPC in Notes')
+    if (await js(() => document.querySelector('.play-notes .npc-pane-dead').title) !== 'Mark dead') fail('The Dead toggle\'s tooltip is not "Mark dead"')
     await js(() => document.querySelector('.play-notes .npc-pane-dead').click())
     await until(async () => (await window.api.entity.get('npc', 'host')).dead === true, 'Maud dead from Play')
-    await until(() => document.querySelector('.play-notes .npc-pane-dead')?.getAttribute('aria-pressed') === 'true', 'the Dead toggle pressed')
+    await until(() => document.querySelector('.play-notes .npc-pane-dead')?.getAttribute('aria-pressed') === 'true' && document.querySelector('.play-notes .npc-pane-dead').title === 'Dead (click: alive)', 'the Dead toggle pressed')
     await js(() => document.querySelector('.play-notes .npc-pane-dead').click())
     await until(async () => !(await window.api.entity.get('npc', 'host')).dead, 'Maud alive again')
     // The rats' encounter: Start combat (play), no builder pencil; the place panel has none either.
@@ -1220,6 +1263,7 @@ app.whenReady().then(async () => {
     {
       const btns = await js(() => [...document.querySelectorAll('.play-notes .story-event-pane .sb-header .play-event-place')].map(b => b.textContent + '|' + b.title))
       if (btns.join(',') !== 'The Old Mill (H4)|The Old Mill (H4)') fail('The event\'s title bar place buttons: ' + btns.join(','))
+      if (!(await js(() => [...document.querySelectorAll('.play-notes .story-event-pane .sb-header .play-event-place')].every(b => b.firstElementChild?.tagName.toLowerCase() === 'svg' && b.firstElementChild.nextElementSibling?.classList.contains('play-place-step-name'))))) fail('The event\'s place buttons do not carry the map pin before the place')
       // At the right end of its title bar, after its level chip, the title bar one line.
       const geo = await js(() => { const h = document.querySelector('.play-notes .story-event-pane .sb-header'), b = h.querySelector('.play-event-places'), c = h.querySelector('.story-event-part'); return { end: h.getBoundingClientRect().right - b.getBoundingClientRect().right, after: b.getBoundingClientRect().left >= c.getBoundingClientRect().right - 1, h: h.getBoundingClientRect().height } })
       if (geo.end > 16 || !geo.after || geo.h > 40) fail('The place buttons are not at the right end of the event\'s one-line title bar: ' + JSON.stringify(geo))
@@ -1445,6 +1489,15 @@ app.whenReady().then(async () => {
     const placeName = () => js(() => document.querySelector('.play-place .sb-name')?.textContent)
     const stepBtn = d => js(d => { const b = document.querySelector(`.play-place .play-place-${d}`); return b ? { disabled: false, title: b.title, text: b.textContent } : { disabled: true, title: '', text: '' } }, d)
     await until(() => !document.querySelector('.play-place .play-place-next'), 'no next at the mill (H4), the last key')
+    // Place's one order (2026-12-01): name, pop-out, its page, the Map window, the map on the Player window, the eye, then
+    // the steps in fixed slots: at the last key the next one's slot stays (unseen), so the previous keeps the left half.
+    { const order = await titleOrder('.play-place .sb-header'); if (order !== 'name,pane-popout,play-place-page,play-map-open,play-place-show-map,play-place-hidden,play-place-prev,play-place-next-slot') fail('Place\'s title bar is not in its order: ' + order) }
+    const halves = () => js(() => { const s = document.querySelector('.play-place .play-place-steps').getBoundingClientRect(), p = document.querySelector('.play-place .play-place-prev')?.getBoundingClientRect(), n = document.querySelector('.play-place .play-place-next')?.getBoundingClientRect(), mid = s.left + s.width / 2
+      return { prevLeftHalf: !p || p.right <= mid + 1, nextRightHalf: !n || n.left >= mid - 1, slot: !!document.querySelector(p ? '.play-place .play-place-next-slot' : '.play-place .play-place-prev-slot') || (!!p && !!n) } })
+    { const h = await halves(); if (!h.prevLeftHalf || !h.slot) fail('At the last key the previous place moved into the next one\'s slot: ' + JSON.stringify(h)) }
+    for (const [t, want] of [['.play-place .play-place-page', 'Locations page'], ['.play-place .play-map-open', 'Map window (m)'], ['.play-place .pane-popout', 'Pop out']])
+      if (await js(s => document.querySelector(s)?.title, t) !== want) fail(`${t}'s tooltip is not "${want}": ` + await js(s => document.querySelector(s)?.title, t))
+    if (!['Fold (z)', 'Unfold (z)'].includes(await js(() => document.querySelector('.play-place > .sb-header').title))) fail('Place\'s fold tooltip is wrong: ' + await js(() => document.querySelector('.play-place > .sb-header').title))
     if ((await stepBtn('prev')).text !== 'Old Chapel (H3)') fail('The previous place button names its place: ' + (await stepBtn('prev')).text)
     if (!(await js(() => { const h = document.querySelector('.play-place .sb-header'), s = document.querySelector('.play-place .play-place-steps'); return h.getBoundingClientRect().right - s.getBoundingClientRect().right < 12 }))) fail('The previous / next places are not at the right end of Place\'s title bar')
     await click('.play-place .play-place-prev')
@@ -1466,6 +1519,7 @@ app.whenReady().then(async () => {
     const innTab = await focusedTabId()
     if ((await stepBtn('next')).text !== 'The Docks (H2)') fail('A tab with no PCs\' next place button: ' + (await stepBtn('next')).text)
     if (!(await stepBtn('prev')).disabled) fail('A previous place shows at the first key (H1)')
+    { const h = await halves(); if (!h.nextRightHalf || !h.slot) fail('At the first key the next place moved into the previous one\'s slot: ' + JSON.stringify(h)) }
     await press('.')
     await until(() => document.querySelector('.play-tab[aria-selected="true"] .play-tab-name')?.textContent === 'The Docks (H2)', 'the tab with no PCs gone to the docks')
     if (await focusedTabId() !== innTab) fail('The tab with no PCs changed its id')
@@ -1537,10 +1591,15 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.play-place .sb-name')?.textContent.startsWith('Net Shed'), 'the group in the shed')
     await until(async () => (await window.api.entity.get('location', 'shed')).revealed === true && (await window.api.entity.get('location', 'yard')).revealed === true, 'the shed and the yard holding it revealed by the move')
     if (await js(id => window.api.entity.get('location', id).then(l => !!l.revealed), rootId)) fail('A move revealed the top level')
-    const placeEye = () => js(() => { const b = document.querySelector('.play-place .play-place-hidden'); return b && b.getAttribute('aria-pressed') + '|' + b.title + '|' + !!b.querySelector('svg') })
-    if (await placeEye() !== 'false|Shown to players|true') fail('The Place panel\'s eye for the revealed shed: ' + await placeEye())
+    // One reveal pattern (2026-12-01): the icon is the state (eye shown, eye-off hidden), no pressed tint, the state in its label.
+    const placeEye = () => js(() => { const b = document.querySelector('.play-place .play-place-hidden'); return b && [b.getAttribute('aria-pressed'), b.getAttribute('aria-label'), b.title].join('|') })
+    const placeEyeIcon = () => js(() => document.querySelector('.play-place .play-place-hidden svg')?.innerHTML)
+    if (await placeEye() !== '|Shown to players|Shown to players') fail('The Place panel\'s eye for the revealed shed: ' + await placeEye())
+    const shownIcon = await placeEyeIcon()
     await click('.play-place .play-place-hidden')
-    await until(async () => !(await window.api.entity.get('location', 'shed')).revealed && document.querySelector('.play-place .play-place-hidden')?.getAttribute('aria-pressed') === 'true' && document.querySelector('.play-place .play-place-hidden').title === 'Hidden from players', 'the shed hidden by the Place panel\'s eye')
+    await until(async () => !(await window.api.entity.get('location', 'shed')).revealed && document.querySelector('.play-place .play-place-hidden')?.title.startsWith('Hidden from players'), 'the shed hidden by the eye')
+    if (await placeEye() !== '|Hidden from players (shown while PCs are there)|Hidden from players (shown while PCs are there)') fail('The Place panel\'s eye for the hidden shed: ' + await placeEye())
+    if (await placeEyeIcon() === shownIcon) fail('The Place panel\'s eye did not change its icon when hidden')
     await click('.play-place .play-place-hidden')
     await until(async () => (await window.api.entity.get('location', 'shed')).revealed === true, 'the shed shown again by the eye')
     // On the hidden Player window (the top level's sketch, the map holding the shed): the yard's marker with the group,

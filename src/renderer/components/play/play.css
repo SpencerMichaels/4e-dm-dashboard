@@ -62,6 +62,10 @@
 /* Place's previous / next place by key, at the right end of its title bar, each naming where it goes (2026-12-01): header-coloured
    text with a chevron, bordered faintly so it reads as a button, truncating before the place's own name does. */
 .play-place-steps { display: inline-flex; gap: 4px; min-width: 0; max-width: 100%; }
+/* Place's previous / next: two columns of one width (fixed slots), the missing one's kept unseen; each step at the slots' middle. */
+.play-place-slots { display: inline-grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.play-place-slots .play-place-prev { justify-self: end; }
+.play-place-slots .play-place-next { justify-self: start; }
 .play-place-step { display: inline-flex; align-items: center; gap: 2px; min-width: 0; max-width: 100%; padding: 0 6px; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: var(--radius); background: transparent; color: inherit; font: inherit; font-size: var(--font-size-xs); font-weight: normal; cursor: pointer; line-height: 18px; }
 .play-place-step:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
 .play-place-step-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -216,3 +220,10 @@
 .play-party-number { text-align: right; font-variant-numeric: tabular-nums; }
 .stat-block-4e .play-party-row > .play-party-conditions { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px; white-space: normal; overflow: visible; padding-top: 2px; }
 .play-party-conditions .btn-sm { min-height: 0; line-height: 1.2; }
+
+/* Notes' title bar, one order in every note (2026-12-01): Back at its left edge, before the note's name (its own
+   actions span, so it is drawn as the title bar's icons), and the pin with Pinned (▾) right after it as one split control. */
+.stat-block-4e .sb-header-actions.play-notes-lead { margin: 0; flex: none; }
+.play-pin-split { display: inline-flex; align-items: center; gap: 0; }
+.stat-block-4e .sb-header-actions .play-pin-split .sb-icon-btn.play-notes-pinned { width: 14px; }
+.stat-block-4e .sb-header-actions .play-pin-split .sb-icon-btn.play-notes-pinned svg { width: 12px; height: 12px; }

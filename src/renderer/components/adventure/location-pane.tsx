@@ -49,7 +49,7 @@ import { NpcPane } from '../npc/NpcPane'
 import { NpcsHere } from '../npc/npc-host'
 import { EventsHere, useEventsHere } from '../story/events-here'
 import { windowOf } from '../shared/host-window'
-import { NoRecordHeader, useRecordHeader } from '../shared/record-header'
+import { NoRecordHeader, useRecordHeader, useRecordHeaderSlots } from '../shared/record-header'
 import { usePopoutStore } from '../../stores/popout-store'
 import { useViewOnly } from '../shared/view-only'
 import '../creature/statblock.css'
@@ -345,6 +345,13 @@ function PanePicker({ location, what, onClose, onSaveHere }: { location: Locatio
 }
 
 /**
+ * A place's reveal, as its eye toggle says it (the place summary's and the dashboard's Place panel's, 2026-12-01: one
+ * reveal pattern, its icon the state): shown or hidden from players, and that a hidden one shows while PCs are there.
+ */
+export const placeRevealTitle = (revealed: boolean | undefined, pcsThere: boolean) =>
+  revealed ? 'Shown to players' : `Hidden from players${pcsThere ? ' (shown while PCs are there)' : ''}`
+
+/**
  * A place shown for reference away from its page (the dashboard's Notes): its summary, as a place selected on its
  * page shows it, with `actions` after its icons. `onOpen` opens its page.
  */
@@ -403,6 +410,7 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd, ac
   const [place, save] = useLiveRecord(stored, 'location')
   // A host showing it as itself (the dashboard's Notes): its controls first among the title bar's icons.
   const host = useRecordHeader()
+  const slots = useRecordHeaderSlots()
   // On Play: no editing controls; its page (or the one holding it) by the arrow.
   const viewOnly = useViewOnly()
   const locations = useAdventureStore(s => s.locations)
@@ -423,11 +431,12 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd, ac
   const hasNpcs = useAdventureStore(s => s.npcs.some(n => n.locationId === place.id))
   const eventsHere = useEventsHere(place.id)
   const name = (id: string) => { const l = locations.find(x => x.id === id); return l ? placeLabel(l, locations) : '?' }
-  const hiddenTitle = place.revealed ? 'Shown to players' : `Hidden from players${there.length ? ' (shown while PCs are there)' : ''}`
+  const hiddenTitle = placeRevealTitle(place.revealed, there.length > 0)
   return (
     <NoRecordHeader>
     <div className="stat-block-4e location-summary" style={{ flexShrink: 0, fontSize: 12, lineHeight: 1.5 }}>
       <div className="sb-header" style={{ gap: 6 }}>
+        {slots.lead}
         <InPlaceText className="sb-name location-summary-key" value={place.key ?? ''} shown={place.key || '·'} ghost="·" prefix={place.key ? here.keyPrefix : undefined} label="Key" title="Double click to change the key" style={{ flex: 'none', minWidth: 0 }}
           onCommit={text => save({ key: parseKey(text, here.keyPrefix) })} />
         <InPlaceText className="sb-name location-summary-name" value={place.name} label="Name" title={viewOnly ? `${place.name || 'Unnamed'} (double click to rename)` : 'Double click to rename'} placeholder="Unnamed" style={{ flex: '0 1 auto', minWidth: 0 }}
@@ -437,9 +446,11 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd, ac
         <span className="sb-header-actions" style={{ marginLeft: 2 }}>
           {host}
           {(container || viewOnly) && <button className={`sb-icon-btn location-summary-open${viewOnly ? ' open-page' : ''}`} onClick={() => onOpen(place.id)} aria-label="Open its page"
-            title={viewOnly ? (container ? 'Open it on the Locations page' : 'Open it on the Locations page, selected on the map holding it') : 'Open its page (Enter, or double click)'}>
+            title={viewOnly ? 'Locations page' : 'Open its page (Enter, or double click)'}>
             <Icon name="arrow-right" /></button>}
-          <button className="sb-icon-btn location-summary-hidden" aria-pressed={!place.revealed} aria-label={hiddenTitle} title={hiddenTitle}
+          {slots.after}
+          {/* Its icon the state (eye: shown, eye-off: hidden), no pressed tint: one reveal pattern. */}
+          <button className="sb-icon-btn location-summary-hidden" aria-label={hiddenTitle} title={hiddenTitle}
             onClick={() => save({ revealed: place.revealed ? undefined : true })}><Icon name={place.revealed ? 'eye' : 'eye-off'} /></button>
           {actions}
         </span>

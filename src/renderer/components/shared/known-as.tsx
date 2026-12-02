@@ -1,6 +1,6 @@
 // Alternate names on the DM side (@common/known-as): the real name first, then what players call them, muted and
-// italic, while it is hidden from them; and the reveal, one eye-off toggle drawn the same everywhere (pressed while the
-// name is hidden from players: click reveals, click again hides).
+// italic, while it is hidden from them; and the reveal, one eye / eye-off toggle drawn the same everywhere (its icon the state:
+// eye-off while the name is hidden from players: click reveals, click again hides).
 
 import { hiddenAs, knownAsTitle, type KnownAs } from '@common/known-as'
 import { Icon } from './Icon'
@@ -16,14 +16,19 @@ export function KnownAsName({ of: x, className, style, reserve }: { of: KnownAs;
   return <span className={cls} title={knownAsTitle(k)} style={style}>{k}</span>
 }
 
-/** The reveal toggle: only for something with a known-as name. `className`: its neighbours' icon button class. */
-export function RevealButton({ of: x, onToggle, className, style }: { of: KnownAs; onToggle: (revealed: boolean) => void; className?: string; style?: React.CSSProperties }) {
+/**
+ * The reveal toggle: only for something with a known-as name. Drawn as every reveal is (places too, 2026-12-01): the
+ * icon shows the state (`eye` shown, `eye-off` hidden), no pressed tint, the state in its label and tooltip.
+ * `className`: its neighbours' icon button class. `reserve`: without a known-as name its slot stays, unseen (a title bar
+ * of `.sb-icon-btn`s, whose icons keep their places).
+ */
+export function RevealButton({ of: x, onToggle, className, style, reserve }: { of: KnownAs; onToggle: (revealed: boolean) => void; className?: string; style?: React.CSSProperties; reserve?: boolean }) {
   const k = x.knownAs?.trim()
-  if (!k) return null
+  if (!k) return reserve ? <span className="sb-icon-btn reveal-name-slot" aria-hidden="true" style={{ ...style, visibility: 'hidden' }}><Icon name="eye" /></span> : null
   const hidden = !x.nameRevealed
+  const label = hidden ? `Name hidden (known as ${k})` : 'Name shown'
   return (
-    <button className={`reveal-name${className ? ' ' + className : ''}`} aria-pressed={hidden} aria-label="Name hidden from players" style={style}
-      title={hidden ? `Players know them as ${k} (click: reveal the name)` : `Name revealed to players (click: hide it, as ${k})`}
-      onClick={e => { e.stopPropagation(); onToggle(hidden) }}><Icon name="eye-off" /></button>
+    <button className={`reveal-name${className ? ' ' + className : ''}`} aria-label={label} style={style} title={label}
+      onClick={e => { e.stopPropagation(); onToggle(hidden) }}><Icon name={hidden ? 'eye-off' : 'eye'} /></button>
   )
 }

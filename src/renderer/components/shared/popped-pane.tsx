@@ -12,7 +12,7 @@ import { Icon } from './Icon'
 export const typingIn = (t: HTMLElement) => t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable
 
 /** The pop-out icon of a pane's header (the app's pop-out icon, as on compendium entries and floating panels). */
-export function PopoutButton({ onClick, disabled, title = 'Open in its own window' }: { onClick: () => void; disabled?: boolean; title?: string }) {
+export function PopoutButton({ onClick, disabled, title = 'Pop out' }: { onClick: () => void; disabled?: boolean; title?: string }) {
   return <button className="sb-icon-btn pane-popout" aria-label="Pop out" title={title} disabled={disabled} onClick={onClick}>
     <Icon name="square-arrow-up-right-exit" />
   </button>
