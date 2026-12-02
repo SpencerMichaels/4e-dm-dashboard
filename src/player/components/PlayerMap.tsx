@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PlayerMap as PlayerMapState, PlayerPin } from '@common/types'
 import { imageMatrix, rotatedSize, toScreen, type MapView, type Size } from '@common/location-map'
-import { playerFocus, playerMapView } from '@common/location-areas'
+import { playerChips, playerFocus, playerMapView } from '@common/location-areas'
 import { cellBox, type MapGrid } from '@common/map-grid'
 import { useImage } from '@renderer/hooks/use-image'
 import { MapImage, PcChip, SKETCH_SIZE, useBoxSize, useImageSize } from '@renderer/components/adventure/location-pin'
@@ -32,7 +32,7 @@ export function PlayerMap({ map }: { map: PlayerMapState }) {
       <div ref={box} className="player-map" data-rotation={rotation} style={{ flex: 1, minHeight: 0, width: '100%', position: 'relative', overflow: 'hidden' }}>
         {view && size && <MapImage url={map.imageId ? url : null} size={size} rotation={rotation} view={view} />}
         {view && size && map.masked && map.grid && <AreaMask areas={map.areas ?? []} grid={map.grid} size={size} rotation={rotation} view={view} />}
-        {pins.map(({ pin: p, at }) => <PlayerMarker key={p.id} pin={p} x={at.x} y={at.y} />)}
+        {view && size && pins.map(({ pin: p, at }) => <PlayerMarker key={p.id} pin={p} x={at.x} y={at.y} chips={playerChips(map, size, view.scale, p)} />)}
       </div>
     </div>
   )
@@ -69,13 +69,18 @@ function useEasedView(target: MapView | null, key: string): MapView | null {
 }
 
 /**
- * A place's point as players see it: the chips of the PCs there, a small cluster centred on it (screen-sized, so
- * readable at any zoom), no marker under them; a revealed place on a sketch with no PCs, a plain dot. Nothing else.
+ * A place's point as players see it: the chips of the PCs there, a compact cluster of squares centred on it, each
+ * chip a grid square across (scaled with the map like the image, upright on a turned map: `playerChips`), no marker
+ * under them; a revealed place on a sketch with no PCs, a plain dot. Nothing else.
  */
-function PlayerMarker({ pin, x, y }: { pin: PlayerPin; x: number; y: number }) {
+function PlayerMarker({ pin, x, y, chips }: { pin: PlayerPin; x: number; y: number; chips: ReturnType<typeof playerChips> }) {
+  const { size } = chips
   return (
     <div className={`player-marker${pin.pcs.length ? '' : ' empty'}`} data-id={pin.id} style={{ left: x, top: y }}>
-      {pin.pcs.map(pc => <PcChip key={pc.id} pc={pc} title={pc.name} />)}
+      {pin.pcs.map((pc, i) => <PcChip key={pc.id} pc={pc} title={pc.name} style={{
+        position: 'absolute', left: chips.at[i].x - size / 2, top: chips.at[i].y - size / 2, width: size, height: size, margin: 0,
+        fontSize: size * 0.45, borderWidth: Math.max(1.5, size * 0.06),
+      }} />)}
     </div>
   )
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cellAt, cellBox, cellKey, cellsAlong, decodeSquares, encodeSquares, latticeLoops, nudgeGrid, paintSquares, scaleGrid, squaresOutline, type Cell, type MapGrid } from './map-grid'
-import { PLAYER_MIN_SQUARES, playerFocus, playerMapView, withPlayerAreas } from './location-areas'
+import { PLAYER_CHIP_MIN_PX, PLAYER_MIN_SQUARES, chipCluster, playerChipSquare, playerChips, playerFocus, playerMapView, withPlayerAreas } from './location-areas'
 import { fitView, playerPlaceKey, toScreen, type ImageRect } from './location-map'
 
 const grid: MapGrid = { size: 10, x: 2, y: 3, regions: [{ box: [100, 0, 200, 100], size: 12, x: 105, y: 1 }] }
@@ -91,9 +91,44 @@ describe('withPlayerAreas', () => {
     expect(out.masked).toBe(true)
     expect(out.areas).toEqual([])
   })
-  it('leaves a map without areas, or without a grid, as it was', () => {
-    expect(withPlayerAreas(map, [{ id: 'a', revealed: true }, { id: 'c', area: { squares: [], manual: true } }], g)).toBe(map)
+  it('sends a map without areas its grid alone, unmasked; without a grid, leaves it as it was', () => {
+    expect(withPlayerAreas(map, [{ id: 'a', revealed: true }, { id: 'c', area: { squares: [], manual: true } }], g)).toEqual({ ...map, grid: g })
     expect(withPlayerAreas(map, [{ id: 'a', revealed: true, area: { squares: ['0: 0'] } }], undefined)).toBe(map)
+  })
+})
+
+describe('the Player window\'s PC chips', () => {
+  const img = { w: 400, h: 200 }
+  const grid: MapGrid = { size: 20, x: 0, y: 0, regions: [{ box: [300, 0, 400, 100], size: 12, x: 300, y: 0 }] }
+  const pcs = (n: number) => Array.from({ length: n }, (_, i) => ({ id: 'pc' + i, name: 'P' + i, inside: false }))
+
+  it('is a square of the grid where the place is: the region\'s own lattice inside a region', () => {
+    expect(playerChipSquare({ grid }, img, { x: 0.25, y: 0.5 })).toBe(20)
+    expect(playerChipSquare({ grid }, img, { x: 0.9, y: 0.2 })).toBe(12)
+  })
+
+  it('without a grid, a 24th of the image\'s shorter side', () => {
+    expect(playerChipSquare({}, img, { x: 0.5, y: 0.5 })).toBeCloseTo(200 / 24)
+    expect(playerChipSquare({}, { w: 1200, h: 900 }, { x: 0.5, y: 0.5 })).toBeCloseTo(37.5)
+  })
+
+  it('scales with the view, never under the minimum on screen', () => {
+    const pin = { x: 0.25, y: 0.5, pcs: pcs(1) }
+    expect(playerChips({ grid }, img, 2, pin).size).toBe(40)
+    expect(playerChips({ grid }, img, 0.5, pin).size).toBe(PLAYER_CHIP_MIN_PX)
+    expect(playerChips({ grid }, img, 1, pin).at).toEqual([{ x: 0, y: 0 }])
+  })
+
+  it('clusters several in adjacent squares centred on the point', () => {
+    expect(chipCluster(1)).toEqual([{ x: 0, y: 0 }])
+    expect(chipCluster(2)).toEqual([{ x: -0.5, y: 0 }, { x: 0.5, y: 0 }])
+    expect(chipCluster(3)).toEqual([{ x: -0.5, y: -0.5 }, { x: 0.5, y: -0.5 }, { x: 0, y: 0.5 }])
+    expect(chipCluster(4)).toEqual([{ x: -0.5, y: -0.5 }, { x: 0.5, y: -0.5 }, { x: -0.5, y: 0.5 }, { x: 0.5, y: 0.5 }])
+    const five = chipCluster(5)
+    expect(five.map(p => p.y)).toEqual([-0.5, -0.5, -0.5, 0.5, 0.5])
+    expect(five.map(p => p.x)).toEqual([-1, 0, 1, -0.5, 0.5])
+    // In screen pixels: a square apart.
+    expect(playerChips({ grid }, img, 2, { x: 0.25, y: 0.5, pcs: pcs(2) }).at).toEqual([{ x: -20, y: 0 }, { x: 20, y: 0 }])
   })
 })
 

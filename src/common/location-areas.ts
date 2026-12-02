@@ -3,20 +3,22 @@
 // blocks (@common/map-blocks: floor no place has) are areas too, of no place. Revealed areas and blocks are what the
 // Player window shows of a map that has any (the rest dark); a place without one shows only its marker where PCs are.
 
-import type { Location, MapBlock, PlayerMap } from './types'
-import { areaCells, cellBox, hasSquares, type MapGrid } from './map-grid'
+import type { Location, MapBlock, PlayerMap, PlayerPin } from './types'
+import { areaCells, cellBox, hasSquares, latticeOf, regionAt, type MapGrid } from './map-grid'
 import { blockCells, blockKey } from './map-blocks'
 import { fitRect, fitView, playerPlaceKey, type ImageRect, type MapView } from './location-map'
 
 /**
  * What the Player window adds to a map's view for its areas: `masked` when any place or block on it has squares (then
  * only the revealed areas show the image, the rest dark), the grid, and the revealed places' and blocks' squares (never
- * a hidden one's; keyed opaquely: a place's by `playerPlaceKey`, a block's by `blockKey`). Without a grid, nothing.
+ * a hidden one's; keyed opaquely: a place's by `playerPlaceKey`, a block's by `blockKey`). A grid with no areas is
+ * sent alone, unmasked (the PCs' chips are a square of it across: `playerChips`). Without a grid, nothing.
  */
 export function withPlayerAreas(map: PlayerMap, places: readonly Pick<Location, 'id' | 'area' | 'revealed'>[], grid: MapGrid | undefined, blocks: readonly MapBlock[] = []): PlayerMap {
   const withArea = places.filter(hasSquares)
   const shownBlocks = blocks.filter(b => blockCells(b).length)
-  if ((!withArea.length && !shownBlocks.length) || !grid) return map
+  if (!grid) return map
+  if (!withArea.length && !shownBlocks.length) return { ...map, grid }
   return {
     ...map,
     masked: true,
@@ -65,4 +67,41 @@ export function playerMapView(map: Pick<PlayerMap, 'masked' | 'grid' | 'areas' |
   const focus = playerFocus(map, img)
   if (!focus || !map.grid) return fitView(box, img, map.rotation)
   return fitRect(box, img, map.rotation, focus, Math.min(box.w, box.h) / (PLAYER_MIN_SQUARES * map.grid.size))
+}
+
+/** A PC chip's size on a map without a grid (an unmasked image, a sketch): this share of the image's shorter side. */
+export const PLAYER_CHIP_SHARE = 1 / 24
+/** The least a PC chip shows across on screen, in pixels, however far the map is zoomed out. */
+export const PLAYER_CHIP_MIN_PX = 16
+
+/**
+ * How big a PC chip is on the players' map, in the image's pixels (`at` 0-1 of the image): a square of the grid there
+ * (the lattice of the region holding the point, `regionAt`), else PLAYER_CHIP_SHARE of the image's shorter side.
+ */
+export function playerChipSquare(map: Pick<PlayerMap, 'grid'>, img: { w: number; h: number }, at: { x: number; y: number }): number {
+  if (map.grid) return latticeOf(map.grid, regionAt(map.grid, { x: at.x * img.w, y: at.y * img.h })).size
+  return Math.min(img.w, img.h) * PLAYER_CHIP_SHARE
+}
+
+/**
+ * Where each of `n` chips sits, in squares from the cluster's centre (screen axes, so upright on a turned map): two
+ * side by side, a 2x2 for three or four, then rows of ceil(sqrt(n)); a short last row centred under the others.
+ */
+export function chipCluster(n: number): { x: number; y: number }[] {
+  const cols = n <= 2 ? n : n <= 4 ? 2 : Math.ceil(Math.sqrt(n))
+  const rows = Math.ceil(n / cols)
+  return Array.from({ length: n }, (_, i) => {
+    const row = Math.floor(i / cols), inRow = row === rows - 1 ? n - row * cols : cols
+    return { x: (i % cols) - (inRow - 1) / 2, y: row - (rows - 1) / 2 }
+  })
+}
+
+/**
+ * A place's PC chips on the players' map at `scale` (screen pixels per image pixel): each chip's width on screen (a
+ * square at that scale, scaling with the map, never under PLAYER_CHIP_MIN_PX) and each chip's centre from the place's
+ * point, in screen pixels.
+ */
+export function playerChips(map: Pick<PlayerMap, 'grid'>, img: { w: number; h: number }, scale: number, pin: Pick<PlayerPin, 'x' | 'y' | 'pcs'>): { size: number; at: { x: number; y: number }[] } {
+  const size = Math.max(PLAYER_CHIP_MIN_PX, playerChipSquare(map, img, pin) * scale)
+  return { size, at: chipCluster(pin.pcs.length).map(o => ({ x: o.x * size, y: o.y * size })) }
 }

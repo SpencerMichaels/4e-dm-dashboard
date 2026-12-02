@@ -241,6 +241,21 @@ app.whenReady().then(async () => {
     if (litLum.some(l => l == null || l < 120)) fail('The revealed room is not shown: ' + litLum.map(Math.round).join())
     if (darkLum.some(l => l != null && l > 12)) fail('Something hidden shows on the Player window: ' + darkLum.map(Math.round).join())
     await shot(player, 'out/rooms-player-one-room.png')
+    // ── A PC in the guard room: its chip on the Player window is one grid square across at the view's scale (the
+    // fit is the revealed squares', so the PC moves nothing) ──
+    const vela = await js(() => window.api.entity.get('player-character', 'vela'))
+    await js(p => window.api.entity.save('player-character', p), { ...vela, locationId: 'r1' })
+    const chipIsSquare = async what => {
+      const g = (await get('crypt')).mapGrid
+      let got
+      for (let i = 0; i < 60; i++) {
+        got = await pjs(() => { const c = document.querySelector('.player-map .player-marker .party-chip[data-pc="vela"]'), l = document.querySelector('.player-map .location-map-layer'); return c && l ? { chip: c.getBoundingClientRect().width, layer: l.getBoundingClientRect().width } : null })
+        if (got && Math.abs(got.chip - g.size * got.layer / W) <= 1.5) { console.log(`Vela's chip on the Player window: ${got.chip.toFixed(1)}px, a ${g.size.toFixed(1)}px square at ${(got.layer / W).toFixed(3)} (${what})`); return }
+        await sleep(100)
+      }
+      fail(`The Player window's PC chip is not a grid square across (${what}): ${JSON.stringify({ got, square: g.size, W })}`)
+    }
+    await chipIsSquare('the guard room fitted')
 
     // ── Reveal a block (Hidden in its menu): players see its squares too, no pin, no name ──
     await mouseAt(square(13, 9), 'contextmenu')
@@ -264,6 +279,10 @@ app.whenReady().then(async () => {
     const stillDark = await sample([corner('r2'), corner('r3'), centre('hall'), square(8, 3), square(4, 7), { x: 0.02, y: 0.98 }])
     if (stillDark.some(l => l > 12)) fail('Revealing a block showed something else: ' + stillDark.map(Math.round).join())
     await shot(player, 'out/rooms-player-block.png')
+    // Re-fitted (zoomed out to both): the chip scaled with the map; then Vela back where she was.
+    await chipIsSquare('re-fitted to the guard room and the corridor block')
+    await js(p => window.api.entity.save('player-character', p), vela)
+    await waitFor(async () => (await pjs(() => document.querySelectorAll('.player-map .player-marker').length)) === 0, 'Vela back in the crypt, no marker')
 
     // ── Paint squares (the brush): every room and block filled in a colour, touching ones never alike ──
     await js(() => document.querySelector('.location-paint').click())

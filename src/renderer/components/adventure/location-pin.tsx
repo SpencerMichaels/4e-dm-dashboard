@@ -14,11 +14,11 @@ import './location-map.css'
 export interface PinPc { id: string; name: string; color?: string; imageId?: string; inside: boolean; /** Where it is, by name (DM only). */ at?: string }
 
 /** A PC's chip: its token, else its initial on its color. Draggable onto a pin (`onDragStart`). */
-export function PcChip({ pc, title, onDragStart }: { pc: PinPc; title?: string; onDragStart?: (e: React.DragEvent) => void }) {
+export function PcChip({ pc, title, onDragStart, style }: { pc: PinPc; title?: string; onDragStart?: (e: React.DragEvent) => void; style?: React.CSSProperties }) {
   const url = useImage(pc.imageId)
   return (
     <span className={`party-chip${pc.inside ? ' inside' : ''}`} draggable={!!onDragStart} onDragStart={onDragStart} data-pc={pc.id}
-      title={title ?? pc.name} style={{ backgroundColor: pc.color ?? 'var(--muted)', ...(url && { backgroundImage: `url("${url}")` }) }}>
+      title={title ?? pc.name} style={{ backgroundColor: pc.color ?? 'var(--muted)', ...(url && { backgroundImage: `url("${url}")` }), ...style }}>
       {url ? '' : (pc.name.trim()[0] ?? '?').toUpperCase()}
     </span>
   )

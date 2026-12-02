@@ -143,10 +143,10 @@
 /* The Player window's map: the image fitted to the window, plain markers on it (no labels: the DM's alone). */
 .player-map { position: relative; margin: 0 auto; }
 /* A place's point there: its PCs' chips, a cluster centred on it (no marker under them); on a sketch with none, a dot. */
-.player-marker { position: absolute; transform: translate(-50%, -50%); display: flex; pointer-events: none; z-index: 1; }
-/* Players read them across the table: larger chips, overlapping a little, the first not offset (the cluster centred). */
-.player-marker .party-chip { width: 30px; height: 30px; font-size: 13px; margin-left: -6px; }
-.player-marker .party-chip:first-child { margin-left: 0; }
+/* The point itself has no size; each chip is placed round it, a grid square across (PlayerMap.tsx, `playerChips`). */
+.player-marker { position: absolute; transform: translate(-50%, -50%); pointer-events: none; z-index: 1; }
+.player-marker:not(.empty) { width: 0; height: 0; }
+.player-marker .party-chip { box-sizing: border-box; }
 .player-marker.empty { width: 10px; height: 10px; border-radius: 50%; background: #2a2216; box-shadow: 0 0 0 2px #f3ead6; }
 
 /* Connections on a map (location-connections.tsx): a line between two markers, rim to rim, in their paper and
