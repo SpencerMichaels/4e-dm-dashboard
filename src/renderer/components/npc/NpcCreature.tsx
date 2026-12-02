@@ -90,7 +90,7 @@ const typingIn = (t: HTMLElement | null) => !!t && (['INPUT', 'TEXTAREA', 'SELEC
 export function useCreatureControls(npc: Npc, save: Save) {
   const info = useNpcCreature(npc)
   const win = useHostWindow()
-  // On Home: its stat block to read, shown or hidden; no editing (e) or changing it.
+  // On Play: its stat block to read, shown or hidden; no editing (e) or changing it.
   const viewOnly = useViewOnly()
   const adventureId = useAdventureStore(s => s.adventureId)
   const [open, setOpenState] = useState(readOpen)

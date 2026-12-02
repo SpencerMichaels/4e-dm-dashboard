@@ -1,7 +1,7 @@
 // Rooms on a battle map, end to end, on an invented dungeon (fixtures/dungeon-map.cjs): the rooms view (the brush,
 // shown on a map image without a grid; Find rooms and Grid… only there, not in the ⋯); Find rooms finds the map's
 // grid and gives each pinned room the squares of its floor, and makes a hidden block on the map (no place) for the
-// hall and each corridor, shown neither in the Locations table nor on Home; clicking an area selects its place, and a
+// hall and each corridor, shown neither in the Locations table nor on Play; clicking an area selects its place, and a
 // block the block (the pane stays the location's; its size in its tooltip); revealing a room shows exactly its squares
 // on the Player window (its pixels light, the rest of the map dark), and revealing a block its squares; painting
 // (every area filled in a colour, touching ones never alike; the hint naming the square's owner, or Empty, else what
@@ -156,15 +156,15 @@ app.whenReady().then(async () => {
     if (await js(() => !!document.querySelector('.location-map .location-grid'))) fail('The grid shows while not painting')
     await shot(win, 'out/rooms-found.png')
 
-    // ── Blocks are nowhere but on the map: not in the Locations table, nor on Home's dashboard ──
+    // ── Blocks are nowhere but on the map: not in the Locations table, nor on Play's dashboard ──
     await js(() => document.querySelector('.location-view-toggle').click())
     await until(() => document.querySelectorAll('.location-table .location-row').length === 3, 'the table of the three rooms')
     if (await js(() => /Passage|Block/.test(document.querySelector('.location-table').textContent))) fail('A block shows in the Locations table')
     await js(() => document.querySelector('.location-view-toggle').click())
     await until(() => !!document.querySelector('.location-map .location-map-image'), 'the map again')
-    await nav('Home')
-    await until(() => { document.querySelector('.play-dashboard .play-list-tab[data-list="nearby"]')?.click(); return !!document.querySelector('.play-dashboard .play-nearby-row') }, 'Home\'s dashboard, its Nearby listing the places')
-    if (await js(() => /Passage|Block/.test(document.querySelector('.play-dashboard').textContent))) fail('A block shows on Home\'s dashboard: ' + await js(() => document.querySelector('.play-nearby').textContent))
+    await nav('Play')
+    await until(() => { document.querySelector('.play-dashboard .play-list-tab[data-list="nearby"]')?.click(); return !!document.querySelector('.play-dashboard .play-nearby-row') }, 'Play\'s dashboard, its Nearby listing the places')
+    if (await js(() => /Passage|Block/.test(document.querySelector('.play-dashboard').textContent))) fail('A block shows on Play\'s dashboard: ' + await js(() => document.querySelector('.play-nearby').textContent))
     await nav('Locations')
     await until(() => document.querySelectorAll('.location-map .map-area').length >= 7, 'the crypt\'s map again')
 

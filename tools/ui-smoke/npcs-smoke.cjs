@@ -82,7 +82,7 @@ app.whenReady().then(async () => {
 
     // ── The NPCs page: after Locations and Story in the sidebar; + NPC makes one and types its name in place ──
     const items = await js(() => [...document.querySelectorAll('nav[aria-label="Adventure"] button')].map(b => [...b.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim()).join())
-    if (!items.startsWith('Home,Locations,Story,NPCs,Rewards,PCs')) fail('NPCs is not after Locations and Story in the sidebar: ' + items)
+    if (!items.startsWith('Play,Locations,Story,NPCs,Rewards,PCs')) fail('NPCs is not after Locations and Story in the sidebar: ' + items)
     await nav('NPCs')
     await until(() => !!document.querySelector('.npc-library .npc-row[data-id="ansel"]'), 'the NPCs page')
     if (!(await js(() => document.querySelector('.npc-row[data-id="ansel"]').classList.contains('dead') && Number(getComputedStyle(document.querySelector('.npc-row[data-id="ansel"]')).opacity) < 1))) fail('A dead NPC is not greyed')
@@ -233,7 +233,7 @@ app.whenReady().then(async () => {
     await key('Escape')
     await until(() => !!document.querySelector('.location-here') && !document.querySelector('.npc-pane'), 'Esc back to the location')
 
-    // ── The adventure's description (on the Story page since Home became the play dashboard; a one-shot's in its Part's
+    // ── The adventure's description (on the Story page since Play became the play dashboard; a one-shot's in its Part's
     // pane): a link in it shows the NPC's pane in its place ──
     await js(md => window.api.adventure.update({ description: md }), `The reeve, [Maud Callow](npc:${maud.id}), runs the town.`)
     await nav('Story')

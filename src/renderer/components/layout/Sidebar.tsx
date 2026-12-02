@@ -39,7 +39,7 @@ const navSections: { title: string; adventure?: true; items: NavItem[] }[] = [
     title: 'Adventure',
     adventure: true,
     items: [
-      { icon: '🏠', label: 'Home', view: { type: 'home' } },
+      { icon: '🎲', label: 'Play', view: { type: 'play' } },
       // Where the party is, else where the story is, else the adventure's root (entryView).
       { icon: '📍', label: 'Locations', view: { type: 'location' } },
       // The Part where the story is, else the Parts table (entryView).
@@ -63,7 +63,7 @@ const navSections: { title: string; adventure?: true; items: NavItem[] }[] = [
   },
 ]
 
-const browseItem: NavItem = { icon: '📂', label: 'Browse...', view: { type: 'home' } }
+const browseItem: NavItem = { icon: '📂', label: 'Browse...', view: { type: 'play' } }
 
 // Smallest header font, as a fraction of its CSS size, before a long name is ellipsized.
 const MIN_HEADER_SCALE = 0.7
@@ -122,7 +122,7 @@ export function Sidebar({ onShowHotkeys, onShowSettings }: SidebarProps) {
   const closeAdventure = () => {
     resetAdventure()
     setSkipAutoOpen(true)
-    setView({ type: 'home' })
+    setView({ type: 'play' })
   }
 
   // First in the icon row, in the same place expanded and as the rail's foot (AppShell keeps the row's left edge).

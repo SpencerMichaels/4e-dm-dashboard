@@ -1059,10 +1059,10 @@ app.whenReady().then(async () => {
     await until(() => window.api.entity.list('connection').then(cs => cs.length === 0), 'the abbey\'s connection deleted with it')
     await until(() => !document.querySelector('.map-connection-stub'), 'the stub gone')
 
-    // ── The Party window (Home's dashboard: Party, or p) shows where the party is, the path of places a link each; split,
+    // ── The Party window (Play's dashboard: Party, or p) shows where the party is, the path of places a link each; split,
     // each PC's place ──
     const party = popoutHelpers(BrowserWindow, sleep)
-    await nav('Home')
+    await nav('Play')
     await until(() => !!document.querySelector('.play-dashboard .play-list-tab[data-list="party"]'), 'the dashboard'); await js(() => document.querySelector('.play-list-tab[data-list="party"]').click()); await until(() => !!document.querySelector('.play-dashboard .play-party'), 'the Party list')
     const partyWin = await party.popped(() => js(() => document.querySelector('.play-dashboard .play-party .pane-popout').click()))
     await party.puntil(partyWin, () => document.querySelector('.home-party-where .home-party-places')?.textContent === 'Drowned Bell › Harrowmere', 'where the party is (the path from the root)')

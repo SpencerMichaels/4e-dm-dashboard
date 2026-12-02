@@ -22,12 +22,12 @@ interface Command {
   label: string
   hint?: string
   action: () => void
-  /** A second action (Ctrl+Enter, or its icon button in the row): on Home, moving the group to a place. */
+  /** A second action (Ctrl+Enter, or its icon button in the row): on Play, moving the group to a place. */
   alt?: { icon: string; title: string; action: () => void }
 }
 
 /**
- * The command palette, and on Home the dashboard's quick search (the same box, / or Ctrl+P): its play results first,
+ * The command palette, and on Play the dashboard's quick search (the same box, / or Ctrl+P): its play results first,
  * for the focused tab (components/play/): places (Enter shows this tab's place or one inside it in Notes for
  * reference, opens any other on its tab, the one there or a new one with no PCs; the map pin, or Ctrl+Enter,
  * moves the group there), events (Enter pulls one into the tab and opens it in its Notes; one already there just
@@ -41,12 +41,12 @@ export function CommandPalette() {
   const inputRef = useRef<HTMLInputElement>(null)
   const { setView, setCommandPaletteOpen, toggleTheme, setThemePreference, toggleSidebar } = useUiStore()
   const { adventureId, creatures, encounters, locations, items, playerCharacters, npcs, events } = useAdventureStore()
-  const onHome = useUiStore(s => s.view.type === 'home')
+  const onPlay = useUiStore(s => s.view.type === 'play')
   const tab = usePlayStore(s => s.tabs.find(t => t.id === s.focused) ?? s.tabs[0])
   const tabs = usePlayStore(s => s.tabs)
   const adventure = useAdventureStore(s => s.adventure)
   // The events its Events panel lists: Open; any other: Pull in.
-  const listed = useTabFacts(onHome ? tab : undefined)
+  const listed = useTabFacts(onPlay ? tab : undefined)
   const library = useLibraryStore()
   const { createCreature, createEncounter, createLocation, createItem } = useAdventureActions()
 
@@ -55,7 +55,7 @@ export function CommandPalette() {
   }, [])
 
   const play = useMemo<Command[]>(() => {
-    if (!onHome || !adventureId || !tab) return []
+    if (!onPlay || !adventureId || !tab) return []
     const store = usePlayStore.getState
     const here = new Set(listed?.events.map(r => r.event.id))
     const group = tab.pcs.map(id => playerCharacters.find(p => p.id === id)?.name || '?').join(', ')
@@ -86,12 +86,12 @@ export function CommandPalette() {
         },
       })),
     ]
-  }, [onHome, adventureId, adventure, tab, tabs, locations, events, npcs, playerCharacters, listed])
+  }, [onPlay, adventureId, adventure, tab, tabs, locations, events, npcs, playerCharacters, listed])
 
   const commands = useMemo<Command[]>(() => {
     const cmds: Command[] = [
       // Navigation
-      { id: 'home', icon: '🏠', label: adventureId ? 'Go to Home' : 'Browse Adventures', action: () => nav({ type: 'home' }) },
+      { id: 'play', icon: '🎲', label: adventureId ? 'Go to Play' : 'Browse Adventures', action: () => nav({ type: 'play' }) },
       { id: 'combat', icon: '⚔️', label: 'Go to Combat', action: () => nav({ type: 'combat' }) },
       { id: 'story', icon: '📜', label: 'Go to Story', action: () => nav({ type: 'story' }) },
       { id: 'npcs', icon: '👤', label: 'Go to NPCs', action: () => nav({ type: 'npcs' }) },

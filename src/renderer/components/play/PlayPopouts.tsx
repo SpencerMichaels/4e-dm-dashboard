@@ -1,4 +1,4 @@
-// The dashboard's windows of their own, mounted by AppShell so they outlive Home (as the Story and NPC panes' do) and
+// The dashboard's windows of their own, mounted by AppShell so they outlive Play (as the Story and NPC panes' do) and
 // close with the adventure: any panel popped out (its pop-out icon: Place, the Player window, or the lists panel whole)
 // and the map (Map, or m). Each follows the focused tab. Closing a panel's window brings it back into the dashboard. A
 // note popped out (the Notes panel's pop-out icon) has a window of its own that stays on it, any number of them,
@@ -32,7 +32,7 @@ export function PlayPopouts() {
   const popped = usePlayStore(s => s.popped)
   const notes = usePlayStore(s => s.noteWindows)
   const close = (id: PopoutId) => usePlayStore.getState().unpop(id)
-  // Home's windows are for viewing too (shared/view-only.tsx).
+  // Play's windows are for viewing too (shared/view-only.tsx).
   return <ViewOnlyContext.Provider value>
     {PANELS.filter(id => popped[id]).map(id => <PanelWindow key={id} id={id} onClosed={() => close(id)} />)}
     {popped.map && <MapWindow onClosed={() => close('map')} />}
@@ -66,7 +66,7 @@ const saveLocation = (l: Location, patch: Partial<Location>) => window.api.entit
 
 /**
  * The map showing the focused tab's place, as the Location page draws it (pins, connections, rooms): its own map when it
- * has one, else the one holding it, with it selected. For viewing (Home): zoom, fit and pan (a middle drag or Ctrl+drag),
+ * has one, else the one holding it, with it selected. For viewing (Play): zoom, fit and pan (a middle drag or Ctrl+drag),
  * no Rotate, pin moves or other edits (its detail is the Location page's). Click selects, double click opens a place in
  * the tab's Notes for reference, a right click moves PCs there; PC chips drag onto pins (where PCs are is play).
  */

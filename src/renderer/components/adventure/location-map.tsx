@@ -125,7 +125,7 @@ export interface PlacesProps {
   onNewAt: (pos: Pos) => void
   onNewPlace: () => void
   onSetMap: (patch: MapPatch) => void
-  /** Turn the map a quarter turn clockwise (none on Home: a map's rotation is detail, for the Location page). */
+  /** Turn the map a quarter turn clockwise (none on Play: a map's rotation is detail, for the Location page). */
   onRotate?: () => void
   shift: boolean
   onBack?: () => void
@@ -214,7 +214,7 @@ const trayDrag: { id: string | null } = { id: null }
 function PlaceMap(props: PlacesProps) {
   const { here, places, selectedId, onSelect, onOpen, onMenu, onMapMenu, placing, seeding, onMoved, onNewAt, onSave, shift, painting } = props
   const grid = here.mapGrid
-  // On Home (the Map window) the map is for viewing: no pin moved, dropped from the tray or linked (shared/view-only.tsx).
+  // On Play (the Map window) the map is for viewing: no pin moved, dropped from the tray or linked (shared/view-only.tsx).
   const viewOnly = useViewOnly()
   const url = useImage(here.mapImageId)
   const loaded = useImageSize(url)

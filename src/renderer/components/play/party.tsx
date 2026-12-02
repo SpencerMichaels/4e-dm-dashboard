@@ -1,8 +1,8 @@
-// The active party, a list of the dashboard's lists panel (Cast, Party, Events, Nearby; lists.tsx), as Home's Party
+// The active party, a list of the dashboard's lists panel (Cast, Party, Events, Nearby; lists.tsx), as Play's Party
 // panel was. The right column is narrow, so the numbers have a heading row (AC, F, R, W, Perc, Ins; full names in their
 // tooltips) and each PC row shows them alone, in fixed columns: its token, its name (truncating first; its player,
 // level, race and class in the row's tooltip) with the level warning, the six numbers; under them, on every row (so
-// none jumps), its lasting conditions as chips with their + (state: play, allowed on Home), and in combat the
+// none jumps), its lasting conditions as chips with their + (state: play, allowed on Play), and in combat the
 // encounter's own conditions on it. Over them, where the party is and where the story is (PartyWhere). A click (or
 // Enter, j/k moving while it has focus) selects a PC and shows its sheet in Notes; a chip or the + opens the PC's
 // conditions dialog.

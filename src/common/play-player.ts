@@ -110,7 +110,7 @@ export type PlayerAction =
   | { kind: 'clear-stage' }
   /** Moves an insert to index `to` (in the stage without it), onto `side` when given. */
   | { kind: 'move-insert'; who: StageWho; to: number; side?: StageSide }
-  /** The stage as it was (Ctrl+Z on Home). */
+  /** The stage as it was (Ctrl+Z on Play). */
   | { kind: 'set-stage'; stage: StageWho[]; speaking?: StageWho; sides?: Record<StageWho, StageSide> }
 
 /** The side someone on stage stands on (older files: the right). */

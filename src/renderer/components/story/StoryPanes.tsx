@@ -1,5 +1,5 @@
 // The Story page's panes besides an event's (EventPane.tsx): the adventure's (nothing selected in the Parts table: its
-// name, banner and description (moved from Home when it became the play dashboard, 2026-11-30), its levels, the party
+// name, banner and description (moved from Play when it became the play dashboard, 2026-11-30), its levels, the party
 // size it's designed for and its first level, each changed by double click, and where the story is; a one-shot, which
 // has no adventure pane, shows the description in its Part's pane)
 // and a Part's (a Part selected in the Parts table, or a Part's storyline with no event selected: its name and notes

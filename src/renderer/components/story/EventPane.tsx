@@ -1,6 +1,6 @@
 // A story event's pane (the Story page's right pane with an event selected). Its header: number and name (edited in
 // place by double click), ⋯ (its menu: story-menus.tsx; a right click on the header too), Done, its Part at the right
-// (on Home, then the host's `places`: a button per Where place, moving the group there).
+// (on Play, then the host's `places`: a button per Where place, moving the group there).
 // Then its banner; its When line (edited in place; When… in its menu adds it); its notes (edited in place); one icon-led
 // line per fact it has (Where it happens: its places, set by the DM with a place picker in the pane, never inferred
 // from its notes; the NPCs its notes link; the events it comes after and leads to with their labels; its traps); its level mark beside its number (level-mark.tsx); its encounter as the Location page shows a place's (edit in the builder, Start combat); its quests (story awards, with + in their header);
@@ -55,7 +55,7 @@ export function Chips({ kind: k, ids, name }: { kind: string; ids: string[]; nam
 
 export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, onPopout, places }: {
   event: StoryEvent
-  /** At the right end of its title bar, after its level (Home: a button per Where place, moving the group there). */
+  /** At the right end of its title bar, after its level (Play: a button per Where place, moving the group there). */
   places?: React.ReactNode
   /** Opens it in its own window (not in that window). */
   onPopout?: () => void
@@ -71,7 +71,7 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
   const [ev, save] = useLiveRecord(stored, 'event')
   // A host showing it as itself (the dashboard's Notes): its controls first among the title bar's icons.
   const host = useRecordHeader()
-  // On Home (shared/view-only.tsx): no editing controls, its page by the arrow; its Part in the tooltips.
+  // On Play (shared/view-only.tsx): no editing controls, its page by the arrow; its Part in the tooltips.
   const viewOnly = useViewOnly()
   const story = useStory()
   const locations = useAdventureStore(s => s.locations)
@@ -79,7 +79,7 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
   const events = useAdventureStore(s => s.events)
   const links = useAdventureStore(s => s.eventLinks)
   const art = useImage(ev.bannerImageId)
-  // Showing it to players is play, not editing (Home too): the focused dashboard tab's Player window shows its banner.
+  // Showing it to players is play, not editing (Play too): the focused dashboard tab's Player window shows its banner.
   const tab = useFocusedTab()
   const shown = playerShows(useTabPlayer(tab?.id), tab?.placeId, locations, events).event === ev.id
   const traps = useTraps(ev.traps ?? [])
@@ -107,7 +107,7 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
   const after = links.filter(l => l.b === ev.id && live(l, l.a))
   const leads = links.filter(l => l.a === ev.id && live(l, l.b))
   const showWhen = !!ev.when?.trim() || !!editWhen
-  // Its Part, said in the tooltips on Home (the title bar keeps one line there).
+  // Its Part, said in the tooltips on Play (the title bar keeps one line there).
   const partText = part && !isOneShot(story) ? partTitle(part) : !part ? 'In no Part' : undefined
   const contextMenu = (e: React.MouseEvent) => { if (viewOnly) return; if ((e.target as HTMLElement).closest('a, button, [contenteditable]')) return; e.preventDefault(); onMenu(e.clientX, e.clientY) }
   return <NoRecordHeader>
@@ -139,7 +139,7 @@ export function EventPane({ event: stored, onMenu, editWhen, onWhenEnd, onGo, on
         </span>
         {places}
       </div>
-      {/* No banner on Home: the Player window preview shows the art, and space is for the notes (2026-12-01). */}
+      {/* No banner on Play: the Player window preview shows the art, and space is for the notes (2026-12-01). */}
       {art && !viewOnly && <div className="location-summary-art" style={{ backgroundImage: `url("${art}")` }} title="Its banner: the Player window's background in its fight" />}
       {showWhen && (
         <div className="story-when">

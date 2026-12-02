@@ -37,7 +37,7 @@ export function TreasureList({ place, selectedId, onSelect, empty = 'Add items f
 }) {
   const here = usePlaceTreasure(place)
   const facts = useItemFacts()
-  // On Home: whether each was found (play); no gp input or remove.
+  // On Play: whether each was found (play); no gp input or remove.
   const viewOnly = useViewOnly()
   const xs = { fontSize: 'var(--font-size-xs)' }
   return <>

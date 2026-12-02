@@ -1,6 +1,6 @@
 // Showing an NPC in place: a click on an NPC's link inside a pane shows the NPC's pane where that pane was, and Esc (or
 // a click elsewhere on the page) goes back. The Location page does this through its pane's modes (location-pane.tsx);
-// `NpcPaneHost` does it for any other pane (the Home board's description). Also "NPCs here", a place's NPCs as links.
+// `NpcPaneHost` does it for any other pane (Play's description). Also "NPCs here", a place's NPCs as links.
 
 import { useEffect, useRef, useState } from 'react'
 import { npcsAt } from '@common/npcs'

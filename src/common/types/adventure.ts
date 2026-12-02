@@ -6,9 +6,9 @@ export interface Adventure {
   systemId: string
   createdAt: string       // ISO 8601
   lastOpenedAt: string
-  /** A thematic image for the Home board's banner, decoration only (never shown to players). */
+  /** A thematic image for Play's banner, decoration only (never shown to players). */
   bannerImageId?: string
-  /** The adventure's description on the Home board: a note (Markdown, with entity links), like a location's. */
+  /** The adventure's description on Play: a note (Markdown, with entity links), like a location's. */
   description?: string
   /**
    * Its top level: a place in its own right (the setting: a world, a region, a town), the one place with no parent;
@@ -24,7 +24,7 @@ export interface Adventure {
   partySize?: number
   /** The story's data version: 2 since Parts carry no level (legacy-story-v2.ts converts older adventures). */
   storyVersion?: number
-  /** The play dashboard's tabs (Home, @common/play): each group of PCs, where they are, and what the DM added to it. */
+  /** The play dashboard's tabs (Play, @common/play): each group of PCs, where they are, and what the DM added to it. */
   play?: import('../play').PlayState
 }
 

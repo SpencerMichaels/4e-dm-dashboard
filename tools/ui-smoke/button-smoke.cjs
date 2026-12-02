@@ -80,7 +80,7 @@ app.whenReady().then(async () => {
     await js((e, h, l) => Promise.all([window.api.entity.save('encounter', e), window.api.entity.save('player-character', h), window.api.entity.save('location', l)]), encounter, hero, vault)
     await sleep(300)
 
-    await clickButton('Home')
+    await clickButton('Play')
     await until(() => !!document.querySelector('.play-dashboard .play-place'), 'home')
     await audit('home')
     // Settings, then again with the agent connection on (it shows Copy connection path).
@@ -255,7 +255,7 @@ app.whenReady().then(async () => {
       }
       await js(() => window.api.settings.setTheme('system'))
     }
-    await clickButton('Home')
+    await clickButton('Play')
     await sleep(300)
     const open = await toggleAt()
     if (open.label !== 'Collapse sidebar') throw new Error('No collapse button first in the sidebar footer: ' + JSON.stringify(open))
@@ -268,7 +268,7 @@ app.whenReady().then(async () => {
     if (rail.x !== open.x || rail.y !== open.y || rail.w !== open.w || rail.h !== open.h) throw new Error(`The expand button is not where the collapse button was: ${JSON.stringify({ open, rail })}`)
     if (await js(() => localStorage.getItem('sidebar-collapsed')) !== '1') throw new Error('The collapsed sidebar was not remembered')
     const railPages = await js(() => [...document.querySelectorAll('[data-sidebar-scroll] nav button')].map(b => b.getAttribute('aria-label') + '|' + b.title + '|' + b.textContent.trim()))
-    for (const page of ['Home', 'Locations', 'Story', 'NPCs', 'Rewards', 'PCs', 'Creatures', 'Themes', 'Active combat']) {
+    for (const page of ['Play', 'Locations', 'Story', 'NPCs', 'Rewards', 'PCs', 'Creatures', 'Themes', 'Active combat']) {
       if (!railPages.some(p => p.startsWith(page + '|'))) throw new Error(`The rail has no ${page}: ${railPages.join(', ')}`)
     }
     if (railPages.some(p => /[A-Za-z]/.test(p.split('|')[2]))) throw new Error('The rail shows labels: ' + railPages.join(', '))
@@ -277,8 +277,8 @@ app.whenReady().then(async () => {
     await js(() => document.querySelector('[data-sidebar-scroll] button[aria-label="Locations"]').click())
     await until(() => !!document.querySelector('.location-page'), 'Locations from the rail')
     await audit('sidebar rail (locations)')
-    await js(() => document.querySelector('[data-sidebar-scroll] button[aria-label="Home"]').click())
-    await until(() => !!document.querySelector('[data-sidebar-scroll] button[aria-label="Home"][class*="active"]'), 'Home from the rail')
+    await js(() => document.querySelector('[data-sidebar-scroll] button[aria-label="Play"]').click())
+    await until(() => !!document.querySelector('[data-sidebar-scroll] button[aria-label="Play"][class*="active"]'), 'Play from the rail')
     await audit('sidebar rail (home)')
     await sidebarShots('rail')
     // The rail at 150% in 1366x768: its icons scroll, the expand button stays in the window.

@@ -289,7 +289,7 @@ function PlaceSteps({ tab }: { tab: PlayTabRecord }) {
   return <span className="play-place-steps">{step(-1, prev)}{step(1, next)}</span>
 }
 
-/** The focused tab's previous (-1) or next (1) place by key (`,` and `.` on Home): as the Place panel's chevrons. */
+/** The focused tab's previous (-1) or next (1) place by key (`,` and `.` on Play): as the Place panel's chevrons. */
 export function stepFocusedPlace(dir: -1 | 1) {
   const p = usePlayStore.getState()
   const tab = p.tabs.find(t => t.id === p.focused) ?? p.tabs[0]
@@ -311,7 +311,7 @@ export function notesOpener(tabId: string) {
 
 // ── Events ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Done, or not: saved at once (Ctrl+Z on Home puts it back). */
+/** Done, or not: saved at once (Ctrl+Z on Play puts it back). */
 export const setDone = (ev: StoryEvent, done: boolean) => {
   const now = useAdventureStore.getState().events.find(e => e.id === ev.id) ?? ev
   return window.api.entity.save('event', { ...now, done: done || undefined, updatedAt: new Date().toISOString() })
@@ -405,7 +405,7 @@ function EventEncounter({ eventId }: { eventId: string }) {
 const EVENT_PLACE_MIN = 64
 
 /**
- * At the right end of an event's title bar on Home: a button per place its Where names other than the tab's place,
+ * At the right end of an event's title bar on Play: a button per place its Where names other than the tab's place,
  * styled as Place's previous / next place ("Mill (H4)", faintly bordered, truncating): a click moves the tab's group
  * there as those do (play-actions `stepPlace`: history, the Player window, the arrival rule; a tab with no PCs goes
  * there itself). The DM moves the group; opening an event never does (2026-12-01). The event's name truncates first,
@@ -489,7 +489,7 @@ const NoteName = ({ entry }: { entry: NotesEntry }) => <>{useNoteName(entry)}</>
 
 /**
  * What a note shows, for a tab (its links, Start combat and the map pin act for it): the event in its pane, an NPC's
- * pane, a place opened for reference, a creature's stat block, a PC's sheet; each for viewing (Home is: no editing
+ * pane, a place opened for reference, a creature's stat block, a PC's sheet; each for viewing (Play is: no editing
  * controls, its page by its arrow, shared/view-only.tsx). `body` is the note; `back` calls `onBack`.
  * `hosted`: it shows as a pane of its own (one with a title bar), which the panel shows as itself; else a message.
  */
@@ -719,14 +719,14 @@ const revealNpc = (id: string, revealed: boolean) => {
   if (n) void window.api.entity.save('npc', { ...n, nameRevealed: revealed || undefined, updatedAt: new Date().toISOString() })
 }
 
-/** Saves an NPC's state from Home (where it is going, hidden from players): play, not detail. */
+/** Saves an NPC's state from Play (where it is going, hidden from players): play, not detail. */
 const saveNpcState = (id: string, patch: Partial<Npc>) => {
   const n = useAdventureStore.getState().npcs.find(x => x.id === id)
   if (n) void window.api.entity.save('npc', { ...n, ...patch, updatedAt: new Date().toISOString() })
 }
 
 /**
- * An NPC's state in Cast's menu (play, so on Home): Move to… (a place picker), With the party (going with the tab's
+ * An NPC's state in Cast's menu (play, so on Play): Move to… (a place picker), With the party (going with the tab's
  * first PC: it follows that PC from now on) or Leave the party.
  */
 function castNpcItems(tab: PlayTabRecord, npc: Npc, pcName: (id: string) => string, onMoveTo: () => void): MenuItem[] {

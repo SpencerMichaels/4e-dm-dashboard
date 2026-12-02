@@ -1,6 +1,6 @@
 // Blocks on a battle map: floor no place has (a corridor, a hall no key names), kept on the place holding the map
 // (`Location.mapBlocks`) as squares of its grid. A block is not a place: no
-// name, no notes, no pin; it shows on its map alone (never in lists, pickers, links or the Home board). Find rooms
+// name, no notes, no pin; it shows on its map alone (never in lists, pickers, links or Play). Find rooms
 // makes one for each stretch of floor no pin reached, from scratch every time: it replaces every area and block on the
 // map, painted ones too, a block found again (by overlap) keeping its Hidden. The DM paints, reveals, deletes, or
 // makes one a place (the deliberate step when a hallway becomes interesting). A square is one room's or one block's

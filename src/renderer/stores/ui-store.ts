@@ -5,7 +5,8 @@ import type { RecordType } from '@common/adventure-records'
 import { DEFAULT_THEME_PREFERENCE, nextThemePreference, type ResolvedTheme, type ThemePreference } from '@kit/theme'
 
 export type ViewMode =
-  | { type: 'home' }
+  /** Play: the play dashboard (with no adventure open, the adventure browser). Was 'home' before 2026-12-01 (`playView`). */
+  | { type: 'play' }
   | { type: 'encounter'; encounterId?: string }
   /**
    * A location's page (a container: open-place.ts), or the adventure's root without `locationId`; `selectId` selects a
@@ -22,6 +23,12 @@ export type ViewMode =
   | { type: 'entity-list'; entityType: EntityType; id?: string }
   /** A kind's compendium page: published and adventure entries, and Workshop drafts. `id` selects an adventure entry, `draftId` a draft. */
   | { type: 'compendium'; kind: RecordType; id?: string; draftId?: string }
+
+/**
+ * A view as it is now: Home was renamed Play (2026-12-01), so a view from before it (`{ type: 'home' }`, as a pop-out
+ * or a link may still hand one over) reads as Play.
+ */
+export const playView = (view: ViewMode | { type: 'home' }): ViewMode => view.type === 'home' ? { type: 'play' } : view
 
 export interface UiState {
   view: ViewMode
@@ -58,7 +65,7 @@ const storedSidebar = (): boolean => { try { return localStorage.getItem(SIDEBAR
 const storeSidebar = (collapsed: boolean) => { try { localStorage.setItem(SIDEBAR_KEY, collapsed ? '1' : '0') } catch { /* a convenience */ } }
 
 export const useUiStore = create<UiState>()((set, get) => ({
-  view: { type: 'home' },
+  view: { type: 'play' },
   agentConnection: false,
   setAgentConnection: (on) => { void window.api.settings.setAgentConnection(on) },
   themePreference: DEFAULT_THEME_PREFERENCE,
@@ -67,7 +74,8 @@ export const useUiStore = create<UiState>()((set, get) => ({
   commandPaletteOpen: false,
   systemPlugin: null,
   skipAutoOpen: false,
-  setView: (view, options) => {
+  setView: (next, options) => {
+    const view = playView(next)
     if (!options?.keepEdits && JSON.stringify(view) !== JSON.stringify(get().view) && useAuthoringStore.getState().pendingFields.length && !window.confirm('Discard unapplied edits and leave this view?')) return
     set({ view })
   },

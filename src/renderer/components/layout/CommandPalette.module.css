@@ -76,7 +76,7 @@
   font-size: var(--font-size-sm);
 }
 
-/* A result's second action (on Home, the map pin moving the group to a place; Ctrl+Enter). */
+/* A result's second action (on Play, the map pin moving the group to a place; Ctrl+Enter). */
 .resultAlt {
   display: inline-flex;
   align-items: center;

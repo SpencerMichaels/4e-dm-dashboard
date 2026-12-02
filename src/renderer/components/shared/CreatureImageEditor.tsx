@@ -22,7 +22,7 @@ export function CreatureImageEditor({ imageId, tokenImageId, tokenCrop, onImageC
   const tokenUrl = useImage(tokenImageId)
   const [cropping, setCropping] = useState(false)
   const home = useRecordHome()
-  // On Home (view-only.tsx): the portrait and its token as they are, nothing to click.
+  // On Play (view-only.tsx): the portrait and its token as they are, nothing to click.
   const viewOnly = useViewOnly()
 
   const handleUpload = useCallback(async () => {

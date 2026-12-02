@@ -121,14 +121,14 @@ app.whenReady().then(async () => {
     // A second PC without a sheet, two levels below the hero: the party level stays the hero's (the higher on a tie) and both pages flag it.
     await js(p => window.api.entity.save('player-character', p), { id: 'squire', name: 'Squire', playerName: 'Guest', level: 2, createdAt: now, updatedAt: now })
     await sleep(300)
-    // Home is the play dashboard; its Party panel is a window of its own (Party, or p).
-    await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim().endsWith('Home')).click())
+    // Play is the play dashboard; its Party panel is a window of its own (Party, or p).
+    await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Play')).click())
     await until(() => !!document.querySelector('.play-dashboard .play-list-tab[data-list="party"]'), 'the dashboard'); await js(() => document.querySelector('.play-list-tab[data-list="party"]').click()); await until(() => !!document.querySelector('.play-dashboard .play-party'), 'the Party list')
     if (await js(() => { const main = document.querySelector('.play-dashboard').parentElement; return main.scrollHeight > main.clientHeight })) throw new Error('The dashboard scrolls')
     await screenshot('out/home.png')
     const partyHelpers = popoutHelpers(BrowserWindow, sleep)
     const partyWindow = async () => {
-      await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim().endsWith('Home')).click())
+      await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Play')).click())
       await until(() => !!document.querySelector('.play-dashboard .play-list-tab[data-list="party"]'), 'the dashboard'); await js(() => document.querySelector('.play-list-tab[data-list="party"]').click()); await until(() => !!document.querySelector('.play-dashboard .play-party'), 'the Party list')
       const w = await partyHelpers.popped(() => js(() => document.querySelector('.play-dashboard .play-party .pane-popout').click()))
       await partyHelpers.puntil(w, () => !!document.querySelector('.play-party'), 'the Party window')
@@ -146,7 +146,7 @@ app.whenReady().then(async () => {
       await sleep(400)
     }
     await js(() => [...document.querySelectorAll('nav button')].find(b => /(^|[^A-Za-z])PCs$/.test(b.textContent.trim())).click())
-    // The PCs page is the character library: no party level or level warnings (those are the Home board's).
+    // The PCs page is the character library: no party level or level warnings (those are Play's).
     await until(() => document.querySelectorAll('.pc-library .pc-row').length === 2, 'the PCs page rows')
     if (await js(() => !!document.querySelector('.pc-library .level-warning'))) throw new Error('The PCs page shows level warnings')
     // Search matches character and player names; Level sorts.
@@ -166,7 +166,7 @@ app.whenReady().then(async () => {
     await until(() => document.querySelectorAll('.pc-library .pc-row').length === 3, 'the new PC')
     await sleep(300)
     { const pcs = await js(() => window.api.entity.list('player-character')); if (pcs.length !== 3) throw new Error('n made ' + (pcs.length - 2) + ' PCs') }
-    // Behind a dialog the global keys do nothing: g (Home) with the delete confirm open stays here.
+    // Behind a dialog the global keys do nothing: g (Play) with the delete confirm open stays here.
     await js(() => document.querySelector('.pc-detail button[aria-label="Delete character"]').click())
     await until(() => !!document.querySelector('[role="dialog"]'), 'the delete confirm')
     await press('g')
@@ -722,9 +722,9 @@ app.whenReady().then(async () => {
     // Its frame sets its budget: designed for six PCs, the target is six times one PC's, and today's party shows beside it.
     const targetOne = await targetOf()
     const fight = await js(() => window.api.entity.get('encounter', 'smoke-fight'))
-    // The builder reads the encounter when it opens: reopen it (from Home, then the command palette) after each change.
+    // The builder reads the encounter when it opens: reopen it (from Play, then the command palette) after each change.
     const reopenFight = async () => {
-      await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Home')).click())
+      await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Play')).click())
       await until(() => !document.querySelector('.encounter-frame'), 'the builder closed')
       await openEncounter('Smoke Vault')
     }
@@ -964,7 +964,7 @@ app.whenReady().then(async () => {
     await until(() => document.body.innerText.includes('Leg Breaker Trap is disabled (Dungeoneering DC 17)') && document.body.innerText.includes('Dungeoneering DC 17 succeeded (3/3)'), 'the countermeasure in the combat log')
     await js(() => document.querySelector('button[aria-label="Combat log"]').click())
 
-    // ── Home board: the hero's lasting conditions, with this encounter's on top; the disease opens the conditions dialog,
+    // ── Play board: the hero's lasting conditions, with this encounter's on top; the disease opens the conditions dialog,
     // the hero contracts it, then a failed Endurance check worsens it ──
     await js(id => window.api.combat.addCondition(id, { conditionId: 'dazed', duration: { type: 'save-ends' } }), heroC.id)
     const partyWin = await partyWindow()
@@ -1014,11 +1014,11 @@ app.whenReady().then(async () => {
     const loot = { id: 'smoke-loot', createdAt: now, updatedAt: now, money: { text: 'a pouch of smoky quartz', gp: 120 }, locationId: 'vault' }
     const idol = { id: 'smoke-idol', createdAt: now, updatedAt: now, money: { text: 'a soot idol', gp: 40 }, locationId: 'vault' }
     for (const t of [loot, idol]) await js(r => window.api.entity.save('treasure', r), t)
-    await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Home')).click())
+    await js(() => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith('Play')).click())
     await until(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Resume combat'), 'the Resume combat button')
     await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Resume combat').click())
     await until(() => [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'End Combat'), 'the combat view')
-    if (!(await js(() => document.querySelector('.pinned-cards')?.innerText.includes('Sweeping Cut')))) throw new Error('The pinned card was lost on the way to Home and back')
+    if (!(await js(() => document.querySelector('.pinned-cards')?.innerText.includes('Sweeping Cut')))) throw new Error('The pinned card was lost on the way to Play and back')
     // Popped out again: ending the combat closes its window.
     const beforeEnd = new Set(BrowserWindow.getAllWindows())
     await js(() => document.querySelector('.pinned-cards').closest('[style*="position: fixed"]').querySelector('button[aria-label="Open in its own window"]').click())

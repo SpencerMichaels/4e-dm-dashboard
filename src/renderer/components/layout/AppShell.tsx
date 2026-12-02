@@ -66,7 +66,7 @@ export function AppShell() {
     { key: '/', handler: () => setCommandPaletteOpen(true) },
 
     // Navigation
-    { key: 'g', handler: () => setView({ type: 'home' }) },             // go home
+    { key: 'g', handler: () => setView({ type: 'play' }) },             // go to Play
     { key: 'c', handler: () => { if (combat) setView({ type: 'combat' }) } },
 
     // Help: toggles; over a dialog only to close itself.

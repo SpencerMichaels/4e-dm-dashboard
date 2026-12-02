@@ -1,4 +1,4 @@
-// The Rewards page: an overview of experience and treasure by level, like the Home board a view of records kept
+// The Rewards page: an overview of experience and treasure by level, like Play a view of records kept
 // elsewhere. Levels are derived (@common/story-levels), so the table has a row per level from the lowest to the highest
 // anything derives, its content bucketed by derived level (`rewardsByLevel`): the Parts touching it (links to their
 // storylines, where they are built), XP per PC earned and planned (every encounter at that level, an event's, a

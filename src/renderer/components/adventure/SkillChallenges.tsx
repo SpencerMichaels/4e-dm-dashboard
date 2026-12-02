@@ -116,7 +116,7 @@ export function StandaloneChallenge({ encounter }: { encounter: Encounter }) {
   const c = useChallenge(row)
   const record = useAdventureStore(s => row.challengeId ? s.challenges.find(r => r.id === row.challengeId) : undefined)
   const [editing, setEditing] = useState(false)
-  // On Home: the counter and Done (play), no Edit.
+  // On Play: the counter and Done (play), no Edit.
   const viewOnly = useViewOnly()
   const frames = useFrames()
   const level = challengeLevel(row, c, frames.runLevel(e))

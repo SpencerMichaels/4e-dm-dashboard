@@ -21,7 +21,7 @@ const dc = (v: number | { text: string }) => typeof v === 'number' ? `DC ${v}` :
 const now = () => new Date().toISOString()
 const rowStyle = { border: '1px solid var(--border)', borderRadius: 'var(--radius-sm)', padding: 'var(--space-2)', marginBottom: 'var(--space-2)', maxWidth: 720 }
 
-/** One PC's lasting conditions, opened from the Home board's Party panel: each with its controls, and adding one. */
+/** One PC's lasting conditions, opened from Play's Party panel: each with its controls, and adding one. */
 export function PcConditionsDialog({ pc, onClose }: { pc: PlayerCharacter; onClose: () => void }) {
   const conditions = pc.conditions ?? []
   const save = (next: PcCondition[]) => window.api.entity.save('player-character', { ...pc, conditions: next, updatedAt: now() })

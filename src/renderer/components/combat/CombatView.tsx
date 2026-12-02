@@ -299,7 +299,7 @@ export function CombatView() {
     }
     await markDead(deadNpcIds(fates))
     await window.api.combat.end()
-    setView({ type: 'home' })
+    setView({ type: 'play' })
   }, [setView, combat?.encounterId, combat?.combatants])
 
   const handleDamage = useCallback(async (combatantId: string, amount: number, wasHit: boolean = true) => {

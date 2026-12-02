@@ -1,4 +1,4 @@
-// Home, once an adventure is open: the play dashboard (the "Play Dashboard and Theater Inserts" proposal, steps 4-6).
+// Play, once an adventure is open: the play dashboard (the "Play Dashboard and Theater Inserts" proposal, steps 4-6).
 // Location-first: a tab per group of active PCs at one place (@common/play, derived from where they are: any move
 // anywhere reshapes them), with the party together one tab and no tab bar. A tab shows its place (Place) and what the
 // DM opened (Notes) in one reading column, Place on top sized to its content (z or a click on its title bar folds
@@ -43,7 +43,7 @@ export function Dashboard() {
   const setView = useUiStore(s => s.setView)
   const combatTitle = useCombatTitle(combat)
   const view = useTabView(tab?.id)
-  useHomeUndo()
+  usePlayUndo()
 
   const play = usePlayStore.getState
   useHotkeys([
@@ -124,7 +124,7 @@ export function Dashboard() {
           <button className="btn btn-sm play-map" title="The map, in its own window (m)" onClick={() => play().pop('map')}><Icon name="map" /> Map</button>
         </span>
       </div>
-      {/* Home is for viewing: its panes show no editing controls, each its page by one arrow (shared/view-only.tsx). */}
+      {/* Play is for viewing: its panes show no editing controls, each its page by one arrow (shared/view-only.tsx). */}
       <ViewOnlyContext.Provider value>
       <div className="play-grid">
         {/* One reading column (play.css): Place on top sized to its content (at most 40%), Notes filling the rest; with
@@ -150,7 +150,7 @@ function toggleFold() {
   if (tab) p.setView(tab.id, { placeFolded: !p.views[tab.id]?.placeFolded })
 }
 
-/** Puts back the last Done, reveal or stage change made on Home (Ctrl+Z). */
+/** Puts back the last Done, reveal or stage change made on Play (Ctrl+Z). */
 async function undoLast() {
   const entry = usePlayStore.getState().popUndo()
   if (!entry) return
@@ -177,10 +177,10 @@ type Seen = { id: string | null; done: Map<string, boolean>; revealed: Map<strin
 const stageText = (x: StageNow | undefined) => JSON.stringify([x?.stage ?? [], x?.speaking ?? null, (x?.stage ?? []).map(w => sideOf(x, w))])
 
 /**
- * Records, while Home shows, each event's Done toggled, each NPC's name revealed or hidden (in a row, a pane in Notes or
+ * Records, while Play shows, each event's Done toggled, each NPC's name revealed or hidden (in a row, a pane in Notes or
  * Cast, anywhere on the dashboard) and each tab's stage changed, for Ctrl+Z.
  */
-function useHomeUndo() {
+function usePlayUndo() {
   const adventureId = useAdventureStore(s => s.adventureId)
   const seen = useRef<Seen | null>(null)
   useEffect(() => {

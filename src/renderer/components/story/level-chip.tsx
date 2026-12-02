@@ -48,7 +48,7 @@ export function levelChipText(d: DerivedLevel, names: SourceNames, today: number
  * "L2 · from Plague House basement". `max`: the highest level a Part spans ("L2-3 · from …"); `inPart`: the Part shown
  * beside it (its own mark then reads "Part mark").
  */
-/** `short`: the level alone ("L2"), its source in the tooltip only, after `about` (Home's event title bar: one line). */
+/** `short`: the level alone ("L2"), its source in the tooltip only, after `about` (Play's event title bar: one line). */
 export function LevelChip({ level: d, max, inPart, className, style, short, about }: { level: DerivedLevel; max?: number; inPart?: string; className?: string; style?: React.CSSProperties; short?: boolean; about?: string }) {
   const names = useLevelNames()
   const today = partyLevel(useAdventureStore(s => s.playerCharacters))

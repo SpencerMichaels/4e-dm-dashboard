@@ -1,12 +1,14 @@
 import { useState, useEffect } from 'react'
+// Play: the play dashboard once an adventure is open (renamed from Home, 2026-12-01); with none, the adventure browser.
+
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { ConfirmDialog } from '../shared/ConfirmDialog'
 import { Icon } from '../shared/Icon'
-import { Dashboard } from '../play/Dashboard'
+import { Dashboard } from './Dashboard'
 import type { Adventure } from '@common/types'
 
-export function HomeView() {
+export function PlayView() {
   const adventureId = useAdventureStore((s) => s.adventureId)
   const [adventures, setAdventures] = useState<Adventure[]>([])
   const [creating, setCreating] = useState(false)

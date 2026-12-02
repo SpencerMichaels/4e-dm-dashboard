@@ -14,7 +14,7 @@ import '../creature/statblock.css'
 
 // The PCs page is the adventure's character library, laid out like a compendium page: a searchable,
 // sortable list beside the selected character's pane. The active party (its level, diseases, the
-// numbers asked at the table) is the Home board's.
+// numbers asked at the table) is Play's.
 
 // Columns: active, portrait, character, player, race, class, level.
 // Names and players are capped (longer ones end in an ellipsis, with the full text in the tooltip); the rest fit their text.
@@ -43,7 +43,7 @@ export function PCListView({ initialId }: { initialId?: string } = {}) {
   const [search, setSearch] = useState('')
   const [sort, setSort] = useState<{ key: SortKey; asc: boolean }>({ key: 'name', asc: true })
   const [selectedId, setSelectedId] = useState<string | null>(initialId ?? null)
-  // Opened on a PC (Home's arrow): select it.
+  // Opened on a PC (Play's arrow): select it.
   useEffect(() => { if (initialId) setSelectedId(initialId) }, [initialId])
   const [deleting, setDeleting] = useState<PlayerCharacter | null>(null)
 

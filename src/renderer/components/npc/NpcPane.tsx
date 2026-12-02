@@ -1,7 +1,7 @@
 // An NPC's pane, wherever it shows: the NPCs page beside its list, and in place of another pane when a link to it is
 // clicked there (npc-host.tsx; Esc goes back). No edit mode: the name and the two notes are edited in place by double
 // click; the portrait and token through the PC's image editor; the attitude from a small menu; where they are now from a
-// picker in the pane (state: on Home too; main keeps the history), Hidden from players (an ambush) beside it, and With
+// picker in the pane (state: on Play too; main keeps the history), Hidden from players (an ambush) beside it, and With
 // (a companion going with a PC) from a menu; its creature as a line among the facts, its stat block under them (NpcCreature.tsx). The monitor in its
 // header shows its portrait and name on the Player window (nothing else). Dead is the skull in its
 // header (a toggle), Delete the trash (only on the NPCs page). Known as (@common/known-as) is a line among the facts,
@@ -60,7 +60,7 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
   const [npc, save] = useLiveRecord(stored, 'npc')
   // A host showing it as itself (the dashboard's Notes): its controls first among the title bar's icons.
   const host = useRecordHeader()
-  // On Home (shared/view-only.tsx): the stage and the reveal (play), no editing controls; its page by the arrow.
+  // On Play (shared/view-only.tsx): the stage and the reveal (play), no editing controls; its page by the arrow.
   const viewOnly = useViewOnly()
   const place = useAdventureStore(s => npc.locationId ? s.locations.find(l => l.id === npc.locationId) : undefined)
   const locations = useAdventureStore(s => s.locations)
@@ -89,7 +89,7 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
           {/* On the focused dashboard tab's stage (theater inserts, @common/play-player), named as players know it; again takes it off. */}
           <button className="sb-icon-btn npc-pane-show" aria-pressed={onStage} aria-label={onStage ? 'Take off stage' : 'Put on stage'} title={onStage ? 'On stage (click: take off)' : 'Put on stage'}
             onClick={() => void window.api.play.player({ kind: 'stage', who: `npc:${npc.id}` }, focused?.id)}><Icon name="monitor" /></button>
-          {/* Dead is state, not detail: a toggle on Home too (shared/view-only.tsx). */}
+          {/* Dead is state, not detail: a toggle on Play too (shared/view-only.tsx). */}
           <button className="sb-icon-btn npc-pane-dead" aria-pressed={!!npc.dead} aria-label="Dead" title={deadTitle}
             onClick={() => save({ dead: npc.dead ? undefined : true })}><Icon name="skull" /></button>
           {onDelete && <button className="sb-icon-btn npc-pane-delete" aria-label="Delete NPC" title="Delete NPC (Del)" onClick={onDelete}><Icon name="trash" /></button>}
@@ -127,13 +127,13 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
             {place
               ? <a href="#" className="npc-pane-place" title={`Open ${placeLabel(place, locations)}`} onClick={e => { e.preventDefault(); open('location', place.id) }}><PlaceName place={place} /></a>
               : <span className="npc-pane-place none">No place</span>}
-            {/* Where they are is state (play moves them): on Home too. */}
+            {/* Where they are is state (play moves them): on Play too. */}
             <button className="npc-icon-btn npc-pane-place-pick" aria-pressed={picking} aria-label="Move to…" title="Move to…"
               onClick={() => { creature.setPicking(false); setPicking(p => !p) }}><Icon name="move" /></button>
           </div>
           <div className="npc-pane-fact">
             <span className="npc-pane-fact-icon" title={WITH_TITLE}><Icon name="users" label="With" /></span>
-            {/* A companion (state: on Home too): it goes where its PC goes. */}
+            {/* A companion (state: on Play too): it goes where its PC goes. */}
             <button className={`ghost npc-with-btn${withPc ? '' : ' unset'}`} aria-haspopup="menu" title={WITH_TITLE}
               onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setWithMenu({ x: r.left, y: r.bottom + 4 }) }}>
               {withPc ? `With ${withPc.name || 'a PC'}` : 'Not with the party'}

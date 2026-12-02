@@ -126,7 +126,7 @@ export function EncounterSection({ location, event, editing, collapsed, onToggle
   const frames = useFrames()
   const setView = useUiStore(s => s.setView)
   const startHere = useContext(StartCombatContext)
-  // On Home: Start combat (play), no builder pencil (the pane's page is one arrow away).
+  // On Play: Start combat (play), no builder pencil (the pane's page is one arrow away).
   const viewOnly = useViewOnly()
   const xp = useEncounterXp()
   const holders = useEncounterHolders()

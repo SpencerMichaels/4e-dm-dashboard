@@ -42,7 +42,7 @@ export const GLOBAL_HOTKEYS: HotkeySection[] = [
   {
     title: 'Global',
     keys: [
-      { key: 'G', desc: 'Go home' },
+      { key: 'G', desc: 'Go to Play' },
       { key: 'C', desc: 'Go to combat' },
       { key: '/', desc: 'Command palette' },
       { key: 'Ctrl+P', desc: 'Command palette (toggle)' },
@@ -62,9 +62,9 @@ const VIEW_KEYS = [
   { key: 'Ctrl+drag', desc: 'Pan' },
 ]
 
-export const HOME_HOTKEYS: HotkeySection[] = [
+export const PLAY_HOTKEYS: HotkeySection[] = [
   {
-    title: 'Home',
+    title: 'Play',
     keys: [
       { key: '/ or Ctrl+P', desc: 'Quick search: places, events, NPCs first' },
       { key: 'Ctrl+Enter', desc: 'In the search: move this group to the place' },
@@ -252,7 +252,7 @@ export const COMBAT_HOTKEYS: HotkeySection[] = [
 /** The page's sections for the view shown. */
 export function pageHotkeys(view: { type: string; entityType?: string }): HotkeySection[] {
   switch (view.type) {
-    case 'home': return HOME_HOTKEYS
+    case 'play': return PLAY_HOTKEYS
     case 'location': return LOCATION_HOTKEYS
     case 'story': return STORY_HOTKEYS
     case 'npcs': return NPC_HOTKEYS

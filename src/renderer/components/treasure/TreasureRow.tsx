@@ -31,7 +31,7 @@ const columnsOf = ({ slot, place, remove }: TreasureColumns) =>
   ['16px', 'minmax(5em, 1fr)', '24px', '64px', '72px', slot && 'minmax(0, 0.5fr)', place && 'minmax(0, 0.7fr)', remove && '16px'].filter(Boolean).join(' ')
 const gridOf = (c: TreasureColumns) => ({ display: 'grid', gridTemplateColumns: columnsOf(c), columnGap: 'var(--space-2)', alignItems: 'center' })
 
-/** The columns a row (and its list's header) has, from the row's props: a slot picker, a place picker, remove (none on Home). */
+/** The columns a row (and its list's header) has, from the row's props: a slot picker, a place picker, remove (none on Play). */
 export const treasureColumns = ({ slots, showPlace = true, viewOnly }: { slots?: unknown; showPlace?: boolean; viewOnly: boolean }): TreasureColumns =>
   ({ slot: !viewOnly && !!slots, place: !viewOnly && showPlace, remove: !viewOnly })
 
@@ -62,7 +62,7 @@ export function TreasureRow({ treasure, facts, showPlace = true, slots, level }:
   level?: number
 }) {
   const [t, update] = useLiveTreasure(treasure)
-  // On Home: whether it was found (play) and what it is; no inputs, pickers or remove.
+  // On Play: whether it was found (play) and what it is; no inputs, pickers or remove.
   const viewOnly = useViewOnly()
   // A quest's reward is granted when it's done (grant.tsx), so it shows only whether it was; the Part pane's list
   // (where places show) keeps the checkbox, to correct a grant.

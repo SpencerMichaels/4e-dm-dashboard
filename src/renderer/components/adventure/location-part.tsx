@@ -54,7 +54,7 @@ export function PartLine({ location, onSave }: { location: Location; onSave: (pa
   const p = effectivePart(locations, location)
   const info = p && story.byId(p.partId)
   const markEditing = useMarkEditing('place', location.id, 'pane')
-  // On Home: its Part and level, no Part picker or level mark.
+  // On Play: its Part and level, no Part picker or level mark.
   const viewOnly = useViewOnly()
   if (!info && !hasEncounter && location.levelMark == null && !markEditing) return null
   const level = story.levels.levelOf('place', location.id)

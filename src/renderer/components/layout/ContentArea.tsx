@@ -1,6 +1,6 @@
 import { useUiStore } from '../../stores/ui-store'
 import { useAdventureStore } from '../../stores/adventure-store'
-import { HomeView } from '../adventure/HomeView'
+import { PlayView } from '../play/PlayView'
 import { EncounterEditor } from '../adventure/EncounterEditor'
 import { LocationEditor } from '../adventure/LocationEditor'
 import { EntityList } from '../adventure/EntityList'
@@ -20,12 +20,12 @@ export function ContentArea() {
     return <RecordCompendium kind={RECORD_KINDS[view.kind]} initialId={view.id} draftId={view.draftId} key={view.kind} />
   }
   if (!adventureId) {
-    return <HomeView />
+    return <PlayView />
   }
 
   switch (view.type) {
-    case 'home':
-      return <HomeView />
+    case 'play':
+      return <PlayView />
     case 'encounter':
       return <EncounterEditor encounterId={view.encounterId} key={view.encounterId} />
     case 'location':
@@ -41,6 +41,6 @@ export function ContentArea() {
     case 'entity-list':
       return <EntityList entityType={view.entityType} id={view.id} key={view.entityType} />
     default:
-      return <HomeView />
+      return <PlayView />
   }
 }

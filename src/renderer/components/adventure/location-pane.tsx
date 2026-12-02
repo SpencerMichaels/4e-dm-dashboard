@@ -403,7 +403,7 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd, ac
   const [place, save] = useLiveRecord(stored, 'location')
   // A host showing it as itself (the dashboard's Notes): its controls first among the title bar's icons.
   const host = useRecordHeader()
-  // On Home: no editing controls; its page (or the one holding it) by the arrow.
+  // On Play: no editing controls; its page (or the one holding it) by the arrow.
   const viewOnly = useViewOnly()
   const locations = useAdventureStore(s => s.locations)
   const connections = useConnections()
@@ -444,7 +444,7 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd, ac
           {actions}
         </span>
         {/* Its encounter's level and difficulty, as its section's header shows them. */}
-        {/* On Home its level goes in the tooltip, so the name has room (its title bar keeps one line there). */}
+        {/* On Play its level goes in the tooltip, so the name has room (its title bar keeps one line there). */}
         {enc?.level != null && <span className="location-encounter-level" style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6, flexShrink: viewOnly ? 0 : undefined }}
           title={viewOnly ? `Encounter level ${enc.level}${enc.difficulty ? `, ${enc.difficulty.label}` : ''}` : undefined}>
           {(!viewOnly || !enc.difficulty) && <>Level {enc.level}</>}{enc.difficulty && <DifficultyPill difficulty={enc.difficulty} />}

@@ -36,7 +36,7 @@ export interface TabView {
   preview?: boolean
 }
 
-/** What Ctrl+Z on Home puts back: a Done toggle, a reveal or a stage change made there. */
+/** What Ctrl+Z on Play puts back: a Done toggle, a reveal or a stage change made there. */
 export type UndoEntry = { kind: 'done'; eventId: string; was: boolean } | { kind: 'reveal'; npcId: string; was: boolean }
   /** A tab's stage as it was (who, in order, their sides, and who was speaking). */
   | { kind: 'stage'; tabId: string; stage: StageWho[]; speaking?: StageWho; sides?: Record<StageWho, StageSide> }
@@ -44,7 +44,7 @@ export type UndoEntry = { kind: 'done'; eventId: string; was: boolean } | { kind
 /**
  * The play dashboard's state in the DM window (components/play/): the tabs derived from where the PCs are
  * (@common/play `deriveTabs`, kept by play-sync.ts and saved in adventure.json), which one has focus (session state:
- * the DM's, never saved), each tab's view, the panels popped out, and Home's undo. Pop-outs follow the focused tab.
+ * the DM's, never saved), each tab's view, the panels popped out, and Play's undo. Pop-outs follow the focused tab.
  */
 export interface PlayStoreState {
   adventureId: string | null

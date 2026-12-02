@@ -1,4 +1,4 @@
-// Home is for viewing (the DM, 2026-12-01): on the play dashboard, its panels, Notes and their windows, the app's panes
+// Play is for viewing (the DM, 2026-12-01): on the play dashboard, its panels, Notes and their windows, the app's panes
 // (an event's, an NPC's, a place's summary, a creature's stat block, a PC's sheet) show no editing controls: no ⋯ menus
 // of editing actions, image editors, pickers or add buttons. Each instead has one `arrow-right` icon, "Open its page",
 // opening the full reference page for it in the main window, where it is edited. State vs detail (the DM, 2026-12-01):
@@ -14,11 +14,11 @@ import { useHostWindow } from './host-window'
 
 export const ViewOnlyContext = createContext(false)
 
-/** Whether the pane shows here for viewing (Home): no editing controls, one "Open its page" icon. */
+/** Whether the pane shows here for viewing (Play): no editing controls, one "Open its page" icon. */
 export const useViewOnly = () => useContext(ViewOnlyContext)
 
 /**
- * "Open its page": the same-size icon a pane shows on Home, opening `view` in the main window (and raising it from a
+ * "Open its page": the same-size icon a pane shows on Play, opening `view` in the main window (and raising it from a
  * window of its own).
  */
 export function OpenPageButton({ view, open, title, className }: { view?: ViewMode; open?: () => void; title: string; className?: string }) {

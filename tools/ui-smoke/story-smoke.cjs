@@ -5,7 +5,7 @@
 // pane on the Story page, the first level and designed party size changed in place; the encounter builder's frame from its Part ("Part 2 · L4 · Part mark · for 4 PCs") with today's PCs beside it; (R4) a Part's plans per level ("shared with Part 2"), a slot of another
 // level's plan flagged in the plan and on Rewards, planned XP per level, and a When event's fight following the party (its chip, rated at the party's level);
 // (R5) level marks set from a menu, edited by double click and removed on a Part, an event and a place, a conflicting
-// mark's warning, no ≈XP marks, two Parts under way pinned and named on Home, and one Arc's Parts table without headers;
+// mark's warning, no ≈XP marks, two Parts under way pinned and named on Play, and one Arc's Parts table without headers;
 // (R6) a quest on an event (+ Quest in its pane, at the event's level on Rewards, Done granting its reward)
 // the main commands that change Parts, never refusing (insert anywhere, move, delete leaving the content in
 // no Part, the last Part and Arc too); an adventure from before Parts migrated when it opens (through the first Story
@@ -16,8 +16,8 @@
 // Shift+drag into another Arc, the delete confirm, + Arc; a Part's storyline with + Event, renames in place, When, Done, the XP
 // dividers, Connect to… with Leads to and Comes after, Move to Part, an NPC's link in place with Esc back; the NPCs page
 // grouped by Part; the button audit on it; a one-shot (one Part: the Story page is its Part, named by the adventure, no
-// way up, ⋯ editing the first level and size and adding a Part; Home naming no Part); and (step 7) where the story is (Locations falling back to a frontier
-// event's place, Home's Part, Story opening on it) and the storyline graph (the toggle, cards, labelled links, the
+// way up, ⋯ editing the first level and size and adding a Part; Play naming no Part); and (step 7) where the story is (Locations falling back to a frontier
+// event's place, Play's Part, Story opening on it) and the storyline graph (the toggle, cards, labelled links, the
 // XP pills, Shift+drag and Ctrl+Z, a new event by double click, Shift+right drag connecting, a stub to
 // another Part), and (step 9) the event pane popped out into its own window (the placeholder, the window following
 // the selection, an NPC in place there with Esc back, its menu, an event link selecting on the page, a place link
@@ -67,10 +67,10 @@ app.whenReady().then(async () => {
     const until = async (fn, what, ...args) => { for (let i = 0; i < 80; i++) { if (await js(fn, ...args)) return; await sleep(100) } await screenshot('out/story-smoke-failure.png'); throw new Error('Timed out waiting for ' + what + '\n' + (await js(() => document.body.innerText)).slice(0, 1500)) }
     const fail = message => { throw new Error(message) }
     const nav = label => js(l => [...document.querySelectorAll('nav button')].find(b => b.textContent.trim().endsWith(l)).click(), label)
-    // Home's Party panel (with where the party and the story are) is a window of its own on the dashboard (Party, or p).
+    // Play's Party panel (with where the party and the story are) is a window of its own on the dashboard (Party, or p).
     const partyHelpers = popoutHelpers(BrowserWindow, sleep)
     const partyWindow = async () => {
-      await nav('Home')
+      await nav('Play')
       await until(() => !!document.querySelector('.play-dashboard .play-list-tab[data-list="party"]'), 'the dashboard'); await js(() => document.querySelector('.play-list-tab[data-list="party"]').click()); await until(() => !!document.querySelector('.play-dashboard .play-party'), 'the Party list')
       const w = await partyHelpers.popped(() => js(() => document.querySelector('.play-dashboard .play-party .pane-popout').click()))
       await partyHelpers.puntil(w, () => !!document.querySelector('.play-party'), 'the Party window')
@@ -164,7 +164,7 @@ app.whenReady().then(async () => {
     await until(() => [...document.querySelectorAll('.level-encounter-row')].some(r => r.textContent.includes('Old Chapel') && r.querySelector('.level-encounter-place')?.textContent === 'Old Chapel (1)'), "Part 1's encounter")
     if (await js(() => [...document.querySelectorAll('.rewards-page button')].some(b => b.textContent.trim().startsWith('+')))) fail('The Rewards page still builds')
     // ── A one-shot (one Part): the Story page is its Part, named by the adventure, with no way up; ⋯ edits the first
-    // level and size and adds a Part, which makes it an ordinary adventure. Home's Party line names no Part. ──
+    // level and size and adds a Part, which makes it an ordinary adventure. Play's Party line names no Part. ──
     await js((p, n) => window.api.entity.save('event', { id: 'toll', partId: p, number: '1', name: 'The bell tolls', notes: '', createdAt: n, updatedAt: n }), first.id, now)
     await js(p => window.api.entity.save('player-character', p), { id: 'oona', name: 'Oona', playerName: '', level: 1, active: true, locationId: 'chapel', createdAt: now, updatedAt: now })
     { const w = await partyWindow()
@@ -825,14 +825,14 @@ app.whenReady().then(async () => {
     await screenshot('out/story-npcs-by-part.png')
 
     // ── The storyline graph (step 7) and where the story is: the sidebar's Locations falls back to the place a frontier
-    // event links; Home names the current Part; Story opens on it; the graph's cards, a labelled link, the
+    // event links; Play names the current Part; Story opens on it; the graph's cards, a labelled link, the
     // ≈ XP pill, Shift+drag moving a card (Ctrl+Z puts it back), a new
     // event by double click, Shift+right drag connecting two cards, a stub to another Part going there ──
     // No PC has a place: Locations opens at the Old Chapel, where the nave (on the frontier) happens: a room, so on the
     // abbey's page with it selected.
     await nav('Locations')
     await until(() => document.querySelector('.location-banner .location-name')?.textContent === 'Saltmarsh Abbey' && document.querySelector('.location-summary .location-summary-name')?.textContent === 'Old Chapel', 'Locations at the frontier event\'s place')
-    // The Party window (Home's dashboard): the current Part in its "where" line, a link to it.
+    // The Party window (Play's dashboard): the current Part in its "where" line, a link to it.
     // Two Parts are under way (the nave in Part 1, the ossuary, with nothing before it, in Part 2): it names both, each a link.
     { const w = await partyWindow()
       await partyHelpers.puntil(w, () => [...document.querySelectorAll('.home-party-where .home-story-part')].map(a => a.textContent).join() === 'Part 1,Part 2', "the Party's two current Parts")

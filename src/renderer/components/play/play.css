@@ -1,4 +1,4 @@
-/* The play dashboard on Home (Dashboard.tsx, panels.tsx): one screen that never scrolls, its panels scrolling inside. */
+/* The play dashboard on Play (Dashboard.tsx, panels.tsx): one screen that never scrolls, its panels scrolling inside. */
 .play-dashboard { height: 100%; box-sizing: border-box; padding: var(--space-3) var(--space-4) var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); overflow: hidden; }
 
 /* The tabs (one per group of PCs), or the one group's name, and the tools at the right. */
@@ -65,7 +65,7 @@
 .play-place-step { display: inline-flex; align-items: center; gap: 2px; min-width: 0; max-width: 100%; padding: 0 6px; border: 1px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: var(--radius); background: transparent; color: inherit; font: inherit; font-size: var(--font-size-xs); font-weight: normal; cursor: pointer; line-height: 18px; }
 .play-place-step:hover { background: color-mix(in srgb, currentColor 18%, transparent); }
 .play-place-step-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-/* An event's Where places at the right end of its title bar on Home, styled as those: after its level chip; its name truncates first, then they. */
+/* An event's Where places at the right end of its title bar on Play, styled as those: after its level chip; its name truncates first, then they. */
 .play-event-places { flex: 0 1 auto; margin-left: 4px; }
 .play-event-places-more { flex: none; }
 .play-place .play-panel-right { flex-shrink: 1; min-width: 0; max-width: 55%; display: inline-flex; justify-content: flex-end; }
@@ -179,7 +179,7 @@
 .play-insert.speaking .play-slot-no { outline: 2px solid #fff; }
 .play-stage-drop { position: absolute; top: 15%; bottom: 0; width: 3px; margin-left: -1.5px; background: var(--accent); pointer-events: none; z-index: 50; }
 
-/* Title bars stay one line on Home (2026-12-01): a long name truncates with an ellipsis (the whole of it in its
+/* Title bars stay one line on Play (2026-12-01): a long name truncates with an ellipsis (the whole of it in its
    tooltip), the icons keep their places, and what is at the right gives way. */
 .play-panel .sb-header, .play-note-window .sb-header { flex-wrap: nowrap; }
 .play-panel .sb-header > .sb-name, .play-note-window .sb-header > .sb-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }

@@ -83,7 +83,7 @@ function QuestRow({ quest, level, partySize, showEvent, naming }: { quest: Quest
   useEffect(() => { if (naming) { name.current?.focus(); name.current?.select() } }, [naming])
   const rewards = treasures.filter(t => t.questId === q.id).length
   const xp = questXp(q.kind, level, partySize)
-  // On Home: Done (play) and what it is; no inputs or remove.
+  // On Play: Done (play) and what it is; no inputs or remove.
   const viewOnly = useViewOnly()
   const kindTitle: Record<QuestKind, string> = {
     minor: 'One monster of its level, shared by the party (DMG p. 122, RC p. 294)',

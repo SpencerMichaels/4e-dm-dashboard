@@ -102,7 +102,7 @@ export function ConnectedTo({ id, terse, none = null }: { id: string; terse?: bo
   const connections = useConnections()
   const locations = useAdventureStore(s => s.locations)
   const actions = useContext(ConnectionActionsContext)
-  // On Home: links only, no connection menu.
+  // On Play: links only, no connection menu.
   const viewOnly = useViewOnly()
   const mine = useMemo(() => {
     const name = (x: string) => locations.find(l => l.id === x)?.name || 'Unnamed location'
@@ -264,7 +264,7 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, sele
   onFollow: (id: string) => void
 }) {
   const { lines, stubs } = useMapConnections(parentId)
-  // On Home (the Map window) lines are for viewing: no arc bent (shared/view-only.tsx).
+  // On Play (the Map window) lines are for viewing: no arc bent (shared/view-only.tsx).
   const viewOnly = useViewOnly()
   const locations = useAdventureStore(s => s.locations)
   // The connection whose new label is being typed (double click on a line without one).

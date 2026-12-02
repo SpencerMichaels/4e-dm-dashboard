@@ -28,7 +28,7 @@ export function TreasureSection({ place, label, encounterStyle, level: frame, se
     .filter(t => 'locationId' in place ? t.locationId === place.locationId : 'eventId' in place ? t.eventId === place.eventId : t.questId === place.questId)
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   const level = frame ?? frames.treasureFrame(place) ?? 1
-  // On Home: its rows alone (whether each was found), no adds.
+  // On Play: its rows alone (whether each was found), no adds.
   const viewOnly = useViewOnly()
   const add = (patch: Partial<Treasure>) => void createTreasure({ ...patch, ...place })
   const toPage = () => setView({ type: 'rewards', level: (here[0] && frameOf(here[0])) ?? level })

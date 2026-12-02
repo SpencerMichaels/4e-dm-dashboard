@@ -1,4 +1,4 @@
-// The play dashboard on Home (the "Play Dashboard and Theater Inserts" proposal, build step 4): location-first. A tab is
+// The play dashboard on Play (the "Play Dashboard and Theater Inserts" proposal, build step 4): location-first. A tab is
 // a group of active PCs at one place and shows where they are and what can happen there. Tabs are derived from where
 // the PCs are (`PlayerCharacter.locationId`), never from the story's frontier: any move anywhere reshapes them. What a
 // tab keeps beyond its PCs and place (events pulled in, NPCs added to its cast) is saved in adventure.json (`play`).
