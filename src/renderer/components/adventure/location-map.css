@@ -140,7 +140,7 @@
 /* A submenu is as wide as its longest item (names with where they are: Move PCs, Move NPCs), never wrapped. */
 .location-menu-sub > .record-menu button { white-space: nowrap; }
 
-/* The Player window's map: the image fitted to the window, the pins on it. */
+/* The Player window's map: the image fitted to the window, plain markers on it (no labels: the DM's alone). */
 .player-map { position: relative; margin: 0 auto; }
 .player-map .map-pin { cursor: default; }
 

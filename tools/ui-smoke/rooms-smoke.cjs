@@ -19,6 +19,7 @@ const { mkdtempSync, mkdirSync, writeFileSync } = require('fs')
 const { tmpdir } = require('os')
 const { join, resolve } = require('path')
 const dungeon = require('./fixtures/dungeon-map.cjs')
+const { playerPlaceKey } = require('./player-keys.cjs')
 const root = mkdtempSync(join(tmpdir(), '4e-rooms-ui-'))
 app.setPath('appData', root)
 mkdirSync(join(root, 'user'))
@@ -193,9 +194,11 @@ app.whenReady().then(async () => {
     const pjs = (fn, ...args) => player.webContents.executeJavaScript(`(${fn})(...${JSON.stringify(args)})`)
     for (let i = 0; i < 60 && !(await pjs(() => !!document.querySelector('.player-map-mask .player-map-area') && !!document.querySelector('.player-map img')?.complete)); i++) await sleep(100)
     const shownAreas = await pjs(() => [...document.querySelectorAll('.player-map-mask .player-map-area')].map(g => `${g.dataset.id}:${g.querySelectorAll('rect').length}`).join())
-    if (shownAreas !== `r1:${ROOMS.r1.rect[2] * ROOMS.r1.rect[3]}`) fail('The Player window\'s mask is not the guard room\'s squares: ' + shownAreas)
-    // The guard room's pin shows (revealed); blocks have none.
-    if (await pjs(() => [...document.querySelectorAll('.player-map .map-pin')].map(p => p.dataset.id).join()) !== 'r1') fail('The Player window\'s pins are wrong')
+    // Keyed opaquely: no place id reaches players.
+    if (shownAreas !== `${playerPlaceKey('r1')}:${ROOMS.r1.rect[2] * ROOMS.r1.rect[3]}`) fail('The Player window\'s mask is not the guard room\'s squares: ' + shownAreas)
+    // No markers: no PC is in a room on it (the revealed rooms show themselves; no place text ever), and blocks have none.
+    if (await pjs(() => document.querySelectorAll('.player-map .map-pin').length) !== 0) fail('The Player window\'s map has markers with no PCs there')
+    if (await pjs(() => /Guard Room|Ossuary|Shrine|Ash Crypt|"r1"/.test(document.body.outerHTML))) fail('The Player window\'s map has a place\'s name or id')
     await sleep(500)
     // Its pixels: inside the guard room light (the map's floor), on its walls (the squares drawn a little larger) not
     // black; the other rooms, the blocks and the rock a square away dark.
@@ -206,6 +209,8 @@ app.whenReady().then(async () => {
       const layer = await pjs(() => { const r = document.querySelector('.player-map .location-map-layer').getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height } })
       return points.map(p => {
         const x = Math.round((layer.left + p.x * layer.width) * scale), y = Math.round((layer.top + p.y * layer.height) * scale)
+        // Off the window (the view fits what is revealed, so the rest of the image may lie past its edges): nothing.
+        if (x < 0 || y < 0 || x >= size.width || y >= size.height) return null
         const i = 4 * (y * size.width + x)
         return 0.114 * bmp[i] + 0.587 * bmp[i + 1] + 0.299 * bmp[i + 2] // BGRA
       })
@@ -213,8 +218,8 @@ app.whenReady().then(async () => {
     const lit = [corner('r1'), { x: (1 + 5.4) * SQUARE / W, y: (1 + 4.4) * SQUARE / H }, { x: (1 + 1.5) * SQUARE / W, y: (1 + 3.5) * SQUARE / H }]
     const darkPts = [corner('r2'), centre('r2'), corner('r3'), centre('hall'), square(8, 3), square(13, 9), square(4, 7), { x: 0.02, y: 0.98 }, { x: 0.5, y: 0.5 }]
     const [litLum, darkLum] = [await sample(lit), await sample(darkPts)]
-    if (litLum.some(l => l < 120)) fail('The revealed room is not shown: ' + litLum.map(Math.round).join())
-    if (darkLum.some(l => l > 12)) fail('Something hidden shows on the Player window: ' + darkLum.map(Math.round).join())
+    if (litLum.some(l => l == null || l < 120)) fail('The revealed room is not shown: ' + litLum.map(Math.round).join())
+    if (darkLum.some(l => l != null && l > 12)) fail('Something hidden shows on the Player window: ' + darkLum.map(Math.round).join())
     await shot(player, 'out/rooms-player-one-room.png')
 
     // ── Reveal a block (Hidden in its menu): players see its squares too, no pin, no name ──
@@ -225,11 +230,11 @@ app.whenReady().then(async () => {
     await menuItem('Hidden')
     await waitFor(async () => blockAt(square(13, 9), await blocksNow())?.revealed === true, 'the corridor block revealed')
     await until(id => !document.querySelector(`.location-map .map-area[data-block="${id}"]`).classList.contains('hidden-area'), 'the block drawn as revealed', corridors[1].id)
-    await waitFor(async () => (await pjs(() => [...document.querySelectorAll('.player-map-mask .player-map-area')].map(g => g.dataset.id).sort().join())) === ['block:' + corridors[1].id, 'r1'].sort().join(), 'the block on the Player window')
-    if (await pjs(() => [...document.querySelectorAll('.player-map .map-pin')].map(p => p.dataset.id).join()) !== 'r1') fail('A revealed block got a pin on the Player window')
+    await waitFor(async () => (await pjs(() => [...document.querySelectorAll('.player-map-mask .player-map-area')].map(g => g.dataset.id).sort().join())) === ['block:' + corridors[1].id, playerPlaceKey('r1')].sort().join(), 'the block on the Player window')
+    if (await pjs(() => document.querySelectorAll('.player-map .map-pin').length) !== 0) fail('A revealed block got a marker on the Player window')
     await sleep(500)
     const corridorLit = await sample([square(13, 8), square(13, 9), square(13, 10)])
-    if (corridorLit.some(l => l < 120)) fail('The revealed block is not shown: ' + corridorLit.map(Math.round).join())
+    if (corridorLit.some(l => l == null || l < 120)) fail('The revealed block is not shown: ' + corridorLit.map(Math.round).join())
     const stillDark = await sample([corner('r2'), corner('r3'), centre('hall'), square(8, 3), square(4, 7), { x: 0.02, y: 0.98 }])
     if (stillDark.some(l => l > 12)) fail('Revealing a block showed something else: ' + stillDark.map(Math.round).join())
     await shot(player, 'out/rooms-player-block.png')
@@ -333,7 +338,7 @@ app.whenReady().then(async () => {
     // Esc leaves the view: no colours, no grid; the Player window still shows the guard room and the corridor block alone.
     await js(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
     await until(() => !document.querySelector('.location-map').classList.contains('painting') && !document.querySelector('.location-map .location-grid') && !document.querySelector('.location-map .map-area[data-color]'), 'painting ended')
-    if (await pjs(() => [...document.querySelectorAll('.player-map-mask .player-map-area')].map(g => g.dataset.id).sort().join()) !== ['block:' + corridors[1].id, 'r1'].sort().join()) fail('Painting a hidden room showed it to players')
+    if (await pjs(() => [...document.querySelectorAll('.player-map-mask .player-map-area')].map(g => g.dataset.id).sort().join()) !== ['block:' + corridors[1].id, playerPlaceKey('r1')].sort().join()) fail('Painting a hidden room showed it to players')
     painted = (await blocksNow()).find(b => b.id === painted.id)
 
     // ── Find rooms again, from scratch: with the ossuary and a block painted, it asks first; Cancel changes nothing;

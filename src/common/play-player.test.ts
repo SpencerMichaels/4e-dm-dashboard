@@ -5,6 +5,7 @@ import {
   PLATE_BORDER, PLATE_EM, STAGE_MARGIN, STAGE_MIDDLE, STAGE_OVERLAP, TURN_MARGIN, type StageSide, type StageSpot, type TabPlayer,
 } from './play-player'
 import type { PlayTabRecord } from './play'
+import { playerPlaceKey } from './location-map'
 
 const at = '2026-11-30T00:00:00.000Z'
 const loc = (id: string, parentId?: string, extra: Partial<Location> = {}): Location =>
@@ -299,16 +300,17 @@ describe('per-tab scenes', () => {
     expect(sceneOfTab(undefined, world)).toEqual({ mode: 'story' })
     expect(sceneOfTab({ show: 'inn' }, world, 'gone')).toEqual({ mode: 'story' })
   })
-  it('a map shows only what players may see, shared by every tab (pins are the places\' own)', () => {
+  it('a map shows only what players may see, shared by every tab (markers are the places\' own)', () => {
     const scene = sceneOfTab({ view: 'map' }, world, 'inn')
     expect(scene.mapOf).toEqual({ locationId: 'town' })
-    // The map's place is never named to players (it may give away what is there, or be the DM's alone); its pins are.
+    // No place is named to players (labels are the DM's alone): the map's place, nor any on it.
     expect(scene).not.toHaveProperty('title')
     expect(scene.map).not.toHaveProperty('title')
     expect(JSON.stringify(scene)).not.toContain('Town')
-    // The inn is revealed; the hidden chapel shows because Vela is there.
-    expect(scene.map?.pins.map(p => p.id)).toEqual(['inn', 'chapel'])
-    expect(sceneOfTab({ map: 'town' }, { ...world, pcs: [] }, 'chapel').map?.pins.map(p => p.id)).toEqual(['inn'])
+    // The hidden chapel has a marker because Vela is there; the revealed inn, with no PCs, none (an image says the rest).
+    expect(JSON.stringify(scene.map)).not.toMatch(/Inn|Chapel|"inn"|"chapel"/)
+    expect(scene.map?.pins.map(p => p.id)).toEqual([playerPlaceKey('chapel')])
+    expect(sceneOfTab({ map: 'town' }, { ...world, pcs: [] }, 'chapel').map?.pins).toEqual([])
   })
 })
 

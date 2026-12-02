@@ -1,14 +1,16 @@
 import { useRef } from 'react'
-import type { PlayerMap as PlayerMapState } from '@common/types'
+import type { PlayerMap as PlayerMapState, PlayerPin } from '@common/types'
 import { fitView, imageMatrix, rotatedSize, toScreen, type MapView, type Size } from '@common/location-map'
 import { cellBox, type MapGrid } from '@common/map-grid'
 import { useImage } from '@renderer/hooks/use-image'
-import { MapImage, MapPin, NpcChip, PcChip, SKETCH_SIZE, useBoxSize, useImageSize, usePinLabels } from '@renderer/components/adventure/location-pin'
+import { MapImage, NpcChip, PcChip, SKETCH_SIZE, useBoxSize, useImageSize } from '@renderer/components/adventure/location-pin'
 
 /**
  * A map shown to players (the location page's Show map): the whole image fitted to the window, turned as the DM reads
- * it, never titled with its place's name, with its pins (only the revealed ones and those with PCs there, main decides), each with its name and the PCs on it,
- * and the NPCs players see with them (rounded squares after the PCs' chips; dead ones greyed).
+ * it.
+ * Plain markers (main sends only those where active PCs are, and on a sketch the revealed places'), each with the PCs
+ * on it and the NPCs players see with them (rounded squares after the PCs' chips; dead ones greyed). No place's name,
+ * key or other text, anywhere: labels are the DM's alone (2026-12-01).
  * A map whose places have areas (rooms found on a battle map) is dark but for the revealed areas.
  */
 export function PlayerMap({ map }: { map: PlayerMapState }) {
@@ -19,23 +21,31 @@ export function PlayerMap({ map }: { map: PlayerMapState }) {
   const box = useRef<HTMLDivElement>(null)
   const boxSize = useBoxSize(box)
   const view = size && boxSize && boxSize.w > 0 && boxSize.h > 0 ? fitView(boxSize, size, rotation) : null
-  // Names placed clear of each other and of every marker (usePinLabels); with no room, left out.
   const pins = view && size ? map.pins.map(p => ({ pin: p, at: toScreen(p, size, rotation, view) })) : []
-  const labels = usePinLabels(() => box.current, pins.map(({ pin: p, at }) => ({ id: p.id, at, name: p.name, chips: p.pcs.length + (p.npcs?.length ?? 0) })))
   return (
     <div style={{ height: '100cqh', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: 24, boxSizing: 'border-box', background: 'var(--background)', color: 'var(--text)' }}>
       <div ref={box} className="player-map" data-rotation={rotation} style={{ flex: 1, minHeight: 0, width: '100%', position: 'relative', overflow: 'hidden' }}>
         {view && size && <MapImage url={map.imageId ? url : null} size={size} rotation={rotation} view={view} />}
         {view && size && map.masked && map.grid && <AreaMask areas={map.areas ?? []} grid={map.grid} size={size} rotation={rotation} view={view} />}
-        {pins.map(({ pin: p, at }) => {
-          return <MapPin key={p.id} id={p.id} name={p.name} x={at.x} y={at.y} labelAt={labels.placed.get(p.id)} faceImageId={p.faceImageId} faceText={(p.name.trim()[0] ?? '?').toUpperCase()}
-            pcs={p.pcs.length || p.npcs?.length ? <>
-              {p.pcs.map(pc => <PcChip key={pc.id} pc={pc} title={pc.name} />)}
-              {/* The NPCs players see there (main sends only those: at the PCs' place, never a hidden one), named as they know them. */}
-              {p.npcs?.map(n => <NpcChip key={n.key} npc={{ id: n.key, name: n.name, imageId: n.imageId, inside: n.inside, dead: n.dead }} title={n.name} />)}
-            </> : null} />
-        })}
+        {pins.map(({ pin: p, at }) => <PlayerMarker key={p.id} pin={p} x={at.x} y={at.y} />)}
       </div>
+    </div>
+  )
+}
+
+/**
+ * A place's marker as players see it: the DM's pin marker (location-pin.tsx's paper and ink ring) left blank, with the
+ * chips of the PCs there and the NPCs players see with them; no face, label or tooltip of its own.
+ */
+function PlayerMarker({ pin, x, y }: { pin: PlayerPin; x: number; y: number }) {
+  return (
+    <div className="map-pin player-marker" data-id={pin.id} style={{ left: x, top: y }}>
+      <span className="map-pin-marker"><span className="map-pin-face" /></span>
+      {(pin.pcs.length > 0 || !!pin.npcs?.length) && <span className="map-pin-chips">
+        {pin.pcs.map(pc => <PcChip key={pc.id} pc={pc} title={pc.name} />)}
+        {/* The NPCs players see there (main sends only those: at the PCs' place, never a hidden one), named as they know them. */}
+        {pin.npcs?.map(n => <NpcChip key={n.key} npc={{ id: n.key, name: n.name, imageId: n.imageId, inside: n.inside, dead: n.dead }} title={n.name} />)}
+      </span>}
     </div>
   )
 }

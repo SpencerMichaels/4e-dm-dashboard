@@ -17,6 +17,7 @@ const { mkdtempSync, mkdirSync, writeFileSync } = require('fs')
 const { tmpdir } = require('os')
 const { join, resolve } = require('path')
 const { popoutHelpers } = require('./popout-helpers.cjs')
+const { placeIdsOf } = require('./player-keys.cjs')
 const root = mkdtempSync(join(tmpdir(), '4e-dashboard-ui-'))
 app.setPath('appData', root)
 mkdirSync(join(root, 'user'))
@@ -1008,7 +1009,7 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.play-place .sb-name')?.textContent.startsWith('Cellar'), 'the cellar on the dashboard')
     if (await js(() => document.querySelector('.play-player .play-player-what')?.textContent) !== 'Cellar (T1)') fail('The Player window panel: ' + await js(() => document.querySelector('.play-player .play-player-what')?.textContent))
     // Its map shown; then a Nearby pin (Came from: the inn) moves the group, and the map holding the inn shows.
-    // The map of that place, untitled: no place's name but its revealed pins'.
+    // The map of that place, untitled: no place's name anywhere (its markers carry no text).
     const playerMapOf = async (id, name, what) => {
       for (let i = 0; i < 60; i++) { if (await pw.webContents.executeJavaScript(`!!document.querySelector('.player-map') && document.querySelector('.player-map-scene')?.dataset.map === ${JSON.stringify(id)} && !document.querySelector('h1') && !document.documentElement.outerHTML.includes(${JSON.stringify(name)})`).catch(() => false)) { await miniMatchesHere(what); return }; await sleep(100) }
       fail('The Player window does not show ' + what + ': ' + (await pw.webContents.executeJavaScript('document.body.innerText')).slice(0, 200))
@@ -1339,7 +1340,9 @@ app.whenReady().then(async () => {
     await screenshot('out/dashboard-companion.png')
     // The Player window's map: at the docks, Orryn (by the name players know) and never the hidden Corvin.
     const pw2 = await playerWindow()
-    const playerNpcs = () => pw2.webContents.executeJavaScript(`[...document.querySelectorAll('.player-map .map-pin')].map(p => p.dataset.id + ':' + [...p.querySelectorAll('.npc-chip')].map(c => c.title).sort().join('+')).filter(s => !s.endsWith(':')).join(', ')`)
+    // Its markers are keyed opaquely (no place id reaches players): mapped back to the fixture's ids here.
+    const placeOf = placeIdsOf(['docks', 'chapel', 'inn', 'cellar', 'market'])
+    const playerNpcs = async () => (await pw2.webContents.executeJavaScript(`[...document.querySelectorAll('.player-map .map-pin')].map(p => [p.dataset.id, [...p.querySelectorAll('.npc-chip')].map(c => c.title).sort().join('+')])`)).filter(([, n]) => n).map(([id, n]) => placeOf(id) + ':' + n).join(', ')
     const untilPlayerNpcs = async (want, what) => { for (let i = 0; i < 60; i++) { if (await playerNpcs().catch(() => '') === want) return; await sleep(100) } fail(`The Player window's NPCs: ${await playerNpcs()}, not ${want} (${what})`) }
     await js(() => document.querySelector('.play-place .play-place-show-map').click())
     // (Brother Ansel is at the chapel with Vela.)

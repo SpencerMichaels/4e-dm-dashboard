@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Location, Npc, PlayerCharacter } from './types'
 import {
-  duplicateKeys, fightBackground, keyNeighbours, placeKey, placeLabel, fitView, keyLabel, keysAfterDrop, nextKey, nextKeyPrefix, nextRotation, parseKey, partyLocation, partyPlaces, npcsOnPin, npcsWithin, pcsWithin, placesIn, playerMap, playerNpcKey, readingOrder,
+  duplicateKeys, fightBackground, keyNeighbours, placeKey, placeLabel, fitView, keyLabel, keysAfterDrop, nextKey, nextKeyPrefix, nextRotation, parseKey, partyLocation, partyPlaces, npcsOnPin, npcsWithin, pcsWithin, placesIn, playerMap, playerNpcKey, playerPlaceKey, readingOrder,
   renumberChanges, rotatePoint, rotatedSize, toImage, toScreen, unrotatePoint, zoomAt,
 } from './location-map'
 
@@ -115,22 +115,26 @@ describe('where the party is', () => {
 })
 
 describe('the players\' map', () => {
-  it('shows revealed pins and pins with PCs there, with names and PCs only', () => {
+  it('shows a plain marker only where active PCs are, with no place text or ids', () => {
     const map = playerMap(town, [pc('a', 'nave', { color: 'red' }), pc('b', 'chapel'), pc('z', 'inn', { active: false })], town[1])
     expect(map).not.toHaveProperty('title')
     expect(map.imageId).toBe('town.png')
-    expect(map.pins.map(p => p.id)).toEqual(['market', 'chapel'])
-    expect(map.pins[1]).toEqual({ id: 'chapel', name: 'Chapel', x: 0.7, y: 0.3, faceImageId: undefined, pcs: [
+    // The revealed market has no PCs: on an image, no marker there (the image says the rest).
+    expect(map.pins).toEqual([{ id: playerPlaceKey('chapel'), x: 0.7, y: 0.3, pcs: [
       { id: 'a', name: 'a', color: 'red', imageId: undefined, inside: true }, { id: 'b', name: 'b', color: undefined, imageId: undefined, inside: false },
-    ] })
-    expect(JSON.stringify(map)).not.toMatch(/"key"|encounter/)
+    ] }])
+    // Labels are the DM's alone: no place's name, key, face or id reaches players.
+    expect(JSON.stringify(map)).not.toMatch(/Chapel|Market|Inn|Harrowmere|"chapel"|"market"|"name":"[A-Z]|"key"|face|encounter/)
   })
 
-  it('leaves out places not on the map', () => {
+  it('on a sketch, also the revealed places\' markers; leaves out places not on the map', () => {
     const all = [...town, loc('cellar', 'Cellar', { parentId: 'town', revealed: true })]
-    const map = playerMap(all, [pc('a', 'gone')], { ...town[1], mapImageId: undefined, mapSketch: true })
-    expect(map.pins.map(p => p.id)).toEqual(['market'])
+    const sketch = { ...town[1], mapImageId: undefined, mapSketch: true }
+    const map = playerMap(all, [pc('a', 'gone')], sketch)
+    expect(map.pins).toEqual([{ id: playerPlaceKey('market'), x: 0.5, y: 0.5, pcs: [] }])
     expect(map.sketch).toBe(true)
+    expect(playerMap(all, [pc('a', 'inn')], sketch).pins.map(p => p.id)).toEqual([playerPlaceKey('market'), playerPlaceKey('inn')])
+    expect(JSON.stringify(map)).not.toMatch(/Market|"market"/)
   })
 })
 
@@ -240,7 +244,8 @@ describe('keys after a row is dragged in the table', () => {
 describe('NPCs on the players\' map', () => {
   const npc = (id: string, locationId: string, more: Partial<Npc> = {}): Npc => ({ id, name: `Real ${id}`, locationId, createdAt: '', updatedAt: '', ...more })
   const pcs = [pc('a', 'inn'), pc('b', 'nave')]
-  const npcsOn = (npcs: Npc[]) => Object.fromEntries(playerMap(town, pcs, town[1], npcs).pins.map(p => [p.id, p.npcs ?? []]))
+  const placeOf = (key: string): string => town.find(l => playerPlaceKey(l.id) === key)?.id ?? key
+  const npcsOn = (npcs: Npc[]) => Object.fromEntries(playerMap(town, pcs, town[1], npcs).pins.map(p => [placeOf(p.id), p.npcs ?? []]))
 
   it('shows an NPC at a place where active PCs are (dashed when that place is inside the pin)', () => {
     const on = npcsOn([npc('m', 'inn'), npc('v', 'nave')])

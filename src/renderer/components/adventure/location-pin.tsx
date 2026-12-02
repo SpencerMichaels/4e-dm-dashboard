@@ -1,6 +1,6 @@
-// A place's pin on a map (location-map.tsx): a round marker centred on the place's point, its face filling it, its key
-// and name under it, the PCs' chips beside it. Also drawn by the Player window, which leaves out what players don't see
-// (keys, encounter badges, hidden marks).
+// A place's pin on a map (location-map.tsx): a round marker centred on the place's point, its face filling it, its key and
+// name under it, the PCs' chips beside it. The Player window draws only its blank marker and chips (PlayerMap.tsx:
+// no label, face, key, badge or hidden mark: place text is the DM's alone).
 
 import { forwardRef, useEffect, useLayoutEffect, useState } from 'react'
 import { rotatedSize, type MapView } from '@common/location-map'

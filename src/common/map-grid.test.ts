@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { cellAt, cellBox, cellKey, cellsAlong, decodeSquares, encodeSquares, latticeLoops, nudgeGrid, paintSquares, scaleGrid, squaresOutline, type Cell, type MapGrid } from './map-grid'
 import { withPlayerAreas } from './location-areas'
+import { playerPlaceKey } from './location-map'
 
 const grid: MapGrid = { size: 10, x: 2, y: 3, regions: [{ box: [100, 0, 200, 100], size: 12, x: 105, y: 1 }] }
 const sq = (c: number, r: number, k = 0): Cell => [c, r, k]
@@ -69,8 +70,8 @@ describe('squares on a grid', () => {
 
 describe('withPlayerAreas', () => {
   const map = { title: 'Crypt', imageId: 'crypt.png', pins: [
-    { id: 'a', name: 'A', x: 0.05, y: 0.05, pcs: [] },
-    { id: 'p', name: 'Hall', x: 0.35, y: 0.05, pcs: [] },
+    { id: 'pa', x: 0.05, y: 0.05, pcs: [] },
+    { id: 'pp', x: 0.35, y: 0.05, pcs: [] },
   ] }
   const g: MapGrid = { size: 10, x: 0, y: 0 }
   it('sends the grid and only the revealed areas\' and blocks\' squares, and masks the map', () => {
@@ -81,9 +82,9 @@ describe('withPlayerAreas', () => {
     ], g, [{ id: 'x1', squares: ['1: 0..1'], revealed: true }, { id: 'x2', squares: ['2: 0'] }])
     expect(out.masked).toBe(true)
     expect(out.grid).toEqual(g)
-    expect(out.areas).toEqual([{ id: 'a', cells: [[0, 0, 0], [1, 0, 0]] }, { id: 'p', cells: [[5, 0, 0]] }, { id: 'block:x1', cells: [[0, 1, 0], [1, 1, 0]] }])
-    // Every place keeps its pin (a block has none).
-    expect(out.pins.map(p => p.id)).toEqual(['a', 'p'])
+    expect(out.areas).toEqual([{ id: playerPlaceKey('a'), cells: [[0, 0, 0], [1, 0, 0]] }, { id: playerPlaceKey('p'), cells: [[5, 0, 0]] }, { id: 'block:x1', cells: [[0, 1, 0], [1, 1, 0]] }])
+    // The markers stay as they were (a block has none).
+    expect(out.pins.map(p => p.id)).toEqual(['pa', 'pp'])
   })
   it('masks a map whose only areas are blocks', () => {
     const out = withPlayerAreas(map, [{ id: 'a', revealed: true }], g, [{ id: 'x2', squares: ['2: 0'] }])
