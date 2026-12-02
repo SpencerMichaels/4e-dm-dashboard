@@ -1025,6 +1025,41 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.play-player .play-player-what')?.textContent === 'Map: Harrowmere', 'the panel saying the map holding the inn')
     await playerShot('out/dashboard-follow-map.png')
     await screenshot('out/dashboard-miniature-map.png')
+    // Over a map the stage keeps the middle clear (2026-12-01, the DM: the first insert stood over the PCs): inserts
+    // stand only in the outer bands (a single one at its side, never in the centre), and the map fits its focus (here
+    // the PCs' chips) into what they leave clear, above the plates. The miniature shows the same.
+    {
+      const tabId = await js(() => document.querySelector('.play-tab[aria-selected="true"]')?.dataset.tab)
+      const prior = JSON.parse(await js(async id => JSON.stringify((await window.api.adventure.list())[0].play.tabs.find(t => t.id === id)?.player ?? {}), tabId))
+      const setStage = (stage, sides) => js(a => window.api.play.player({ kind: 'set-stage', stage: a[1], sides: a[2] }, a[0]), [tabId, stage, sides])
+      const geometry = () => pw.webContents.executeJavaScript(`JSON.stringify({ w: innerWidth,
+        inserts: [...document.querySelectorAll('.stage-insert:not(.leaving)')].map(i => { const r = i.getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom, i.dataset.side] }),
+        chips: [...document.querySelectorAll('.player-map .party-chip')].map(c => { const r = c.getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom] }),
+        plateTop: Math.min(...[...document.querySelectorAll('.stage-nameplate:not(.leaving)')].map(p => p.getBoundingClientRect().top)) })`).then(JSON.parse)
+      const cases = [
+        [['npc:host'], { 'npc:host': 'right' }],
+        [['npc:host', 'npc:spy'], { 'npc:host': 'left', 'npc:spy': 'right' }],
+        [['npc:host', 'pc:vela', 'npc:spy', 'pc:brannoc'], { 'npc:host': 'left', 'pc:vela': 'left', 'npc:spy': 'right', 'pc:brannoc': 'right' }],
+      ]
+      for (const [stage, sides] of cases) {
+        await setStage(stage, sides)
+        await waitNode(async () => (await onStage()).length === stage.length, stage.length + ' on stage over the map')
+        await sleep(1300) // the entrances (0.45 s) and the map's re-fit (0.7 s)
+        const g = await geometry()
+        if (!g.chips.length) fail('No PC chips on the Player window\'s map')
+        const lefts = Object.values(sides).includes('left'), rights = Object.values(sides).includes('right')
+        const clear = [lefts ? 0.3 * g.w : 0, rights ? 0.7 * g.w : g.w]
+        const off = g.inserts.filter(([l, r, , , side]) => side === 'left' ? r > 0.3 * g.w + 1 : l < 0.7 * g.w - 1)
+        if (off.length) fail(`Over a map, an insert stands in the middle (${stage.length} on stage): ` + JSON.stringify(g))
+        const covered = g.chips.filter(c => g.inserts.some(i => c[0] < i[1] && c[1] > i[0] && c[2] < i[3] && c[3] > i[2]))
+        if (covered.length) fail(`The stage covers the PCs' chips on the map (${stage.length} on stage): ` + JSON.stringify(g))
+        if (g.chips.some(c => c[0] < clear[0] - 1 || c[1] > clear[1] + 1 || c[3] > g.plateTop + 1)) fail(`The map's focus is not in the clear middle (${stage.length} on stage): ` + JSON.stringify(g))
+        await miniMatchesHere(stage.length + ' on stage over the map')
+        await playerShot(`out/dashboard-map-stage-${stage.length}.png`)
+      }
+      await screenshot('out/dashboard-miniature-map-stage.png')
+      await js(a => window.api.play.player({ kind: 'set-stage', stage: a[1].stage ?? [], sides: a[1].sides, speaking: a[1].speaking }, a[0]), [tabId, prior])
+    }
     // The Nearby pin to the chapel: the same map holds it.
     await click('.play-nearby-row[data-row="chapel"] .play-move')
     await until(async () => (await window.api.entity.get('player-character', 'vela')).locationId === 'chapel', 'the party at the chapel')

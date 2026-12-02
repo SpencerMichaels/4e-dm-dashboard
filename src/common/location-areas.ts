@@ -6,7 +6,7 @@
 import type { Location, MapBlock, PlayerMap, PlayerPin } from './types'
 import { areaCells, cellBox, hasSquares, latticeOf, regionAt, type MapGrid } from './map-grid'
 import { blockCells, blockKey } from './map-blocks'
-import { fitRect, fitView, playerPlaceKey, type ImageRect, type MapView } from './location-map'
+import { fitRect, fitView, playerPlaceKey, toScreen, type ImageRect, type MapView } from './location-map'
 
 /**
  * What the Player window adds to a map's view for its areas: `masked` when any place or block on it has squares (then
@@ -61,12 +61,32 @@ export function playerFocus(map: Pick<PlayerMap, 'masked' | 'grid' | 'areas' | '
 
 /**
  * The Player window's view of a map in a box: `playerFocus` fitted and centred, turned by the map's rotation, a square
- * never more than 1/PLAYER_MIN_SQUARES of the box's shorter side; else the whole image fitted.
+ * never more than 1/PLAYER_MIN_SQUARES of the box's shorter side; else the whole image fitted. With people on stage,
+ * `clear` is the part of the box they leave clear (in its pixels, `stageClear`): the focus is fitted and centred there
+ * instead, so the stage never covers it; a map fitted whole keeps its fit, shifted just enough to bring the PCs' markers
+ * inside it.
  */
-export function playerMapView(map: Pick<PlayerMap, 'masked' | 'grid' | 'areas' | 'pins' | 'rotation'>, img: { w: number; h: number }, box: { w: number; h: number }): MapView {
+export function playerMapView(map: Pick<PlayerMap, 'masked' | 'grid' | 'areas' | 'pins' | 'rotation'>, img: { w: number; h: number }, box: { w: number; h: number }, clear?: ImageRect | null): MapView {
   const focus = playerFocus(map, img)
-  if (!focus || !map.grid) return fitView(box, img, map.rotation)
-  return fitRect(box, img, map.rotation, focus, Math.min(box.w, box.h) / (PLAYER_MIN_SQUARES * map.grid.size))
+  if (!focus || !map.grid) {
+    const whole = fitView(box, img, map.rotation)
+    return clear && map.pins.length ? markersInside(map, img, whole, clear) : whole
+  }
+  const maxScale = Math.min(box.w, box.h) / (PLAYER_MIN_SQUARES * map.grid.size)
+  if (!clear) return fitRect(box, img, map.rotation, focus, maxScale)
+  const v = fitRect({ w: Math.max(1, clear.x1 - clear.x0), h: Math.max(1, clear.y1 - clear.y0) }, img, map.rotation, focus, maxScale)
+  return { scale: v.scale, x: v.x + clear.x0, y: v.y + clear.y0 }
+}
+
+/**
+ * The whole image's view shifted (no zoom) only as far as brings the PCs' markers, with a chip's margin, inside `clear`
+ * (in the box's pixels); centred there when they don't fit. A map fitted whole keeps its size while people are on stage.
+ */
+function markersInside(map: Pick<PlayerMap, 'grid' | 'pins' | 'rotation'>, img: { w: number; h: number }, view: MapView, clear: ImageRect): MapView {
+  const at = map.pins.map(p => ({ p: toScreen(p, img, map.rotation, view), m: playerChips(map, img, view.scale, p).size * 1.5 }))
+  const lo = (k: 'x' | 'y') => Math.min(...at.map(a => a.p[k] - a.m)), hi = (k: 'x' | 'y') => Math.max(...at.map(a => a.p[k] + a.m))
+  const shift = (a: number, b: number, c0: number, c1: number) => b - a > c1 - c0 ? (c0 + c1) / 2 - (a + b) / 2 : a < c0 ? c0 - a : b > c1 ? c1 - b : 0
+  return { scale: view.scale, x: view.x + shift(lo('x'), hi('x'), clear.x0, clear.x1), y: view.y + shift(lo('y'), hi('y'), clear.y0, clear.y1) }
 }
 
 /** A PC chip's size on a map without a grid (an unmasked image, a sketch): this share of the image's shorter side. */

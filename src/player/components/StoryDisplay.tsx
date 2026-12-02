@@ -1,14 +1,15 @@
 import type { SceneState } from '@common/types'
 import { useImage } from '@renderer/hooks/use-image'
 import { PlayerMap } from './PlayerMap'
-import { Stage } from './Stage'
+import { Stage, StageOverMap } from './Stage'
 
 interface Props {
   scene: SceneState
 }
 
 /**
- * What players see outside combat (the focused dashboard tab's): a place's banner or a map, and the stage over either.
+ * What players see outside combat (the focused dashboard tab's): a place's banner or a map, and the stage over either
+ * (over a map, its middle clear for what the map shows: `StageOverMap`).
  * Never a place's name: it may give away what is there ("Hydra's Lair"), or be the DM's alone.
  */
 export function StoryDisplay({ scene }: Props) {
@@ -16,8 +17,10 @@ export function StoryDisplay({ scene }: Props) {
   const stage = scene.stage ?? []
   if (scene.map) return (
     <div className="player-map-scene" data-map={scene.mapOf?.locationId} style={{ position: 'relative', height: '100cqh', overflow: 'hidden' }}>
-      <PlayerMap map={scene.map} />
-      <Stage inserts={stage} />
+      <StageOverMap.Provider value>
+        <PlayerMap map={scene.map} stage={stage} />
+        <Stage inserts={stage} />
+      </StageOverMap.Provider>
     </div>
   )
 

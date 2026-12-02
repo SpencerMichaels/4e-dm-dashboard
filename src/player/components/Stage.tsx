@@ -10,7 +10,7 @@
 // crowded stage they alternate between two rows, each as wide as its row leaves room for. The layout knows each art's
 // aspect (learned as it loads, kept per image) and the window's size, and follows both.
 
-import { useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import type { Facing, PlayerInsert } from '@common/types'
 import { entryEdge, exitEdge, insertFacing, stageLayout, type StageSpot } from '@common/play-player'
 import { useImage } from '@renderer/hooks/use-image'
@@ -46,6 +46,12 @@ const learn = (imageId: string, aspect: number) => {
 const subscribeAspects = (f: () => void) => { aspectListeners.add(f); return () => { aspectListeners.delete(f) } }
 
 /**
+ * The stage stands over a map (the Player window shows one, not a banner): its middle stays clear for the map's focus
+ * (`StageFrame.map`). Provided by the Player window's map scene and, over the dashboard's miniature, by PlayerMiniature.
+ */
+export const StageOverMap = createContext(false)
+
+/**
  * Where each insert stands at rest (`stageLayout` at the viewport's size, with the arts' aspects learned so far),
  * followed as either changes: the stage's, and the dashboard's slots over its miniature (play/panels.tsx), which line
  * up with it so.
@@ -53,8 +59,9 @@ const subscribeAspects = (f: () => void) => { aspectListeners.add(f); return () 
 export function useStageLayout(inserts: readonly Pick<PlayerInsert, 'imageId' | 'side' | 'speaking'>[], size: PlayerViewport): StageSpot[] {
   useSyncExternalStore(subscribeAspects, () => aspectsVersion)
   const speaking = inserts.findIndex(i => i.speaking)
+  const map = useContext(StageOverMap)
   return stageLayout(inserts.map(i => i.side ?? 'right'), speaking >= 0 ? speaking : undefined,
-    { width: size.width, height: size.height, arts: inserts.map(i => i.imageId ? aspects.get(i.imageId) : undefined) })
+    { width: size.width, height: size.height, arts: inserts.map(i => i.imageId ? aspects.get(i.imageId) : undefined), map })
 }
 
 export function Stage({ inserts }: { inserts: PlayerInsert[] }) {

@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import type { PlayerCombatState, SceneState } from '@common/types'
 import { PlayerView, showsCombat } from '@player/components/PlayerView'
 import { PlayerViewportContext, type PlayerViewport } from '@player/components/viewport'
+import { StageOverMap } from '@player/components/Stage'
 import { windowOf } from '../shared/host-window'
 import './player-miniature.css'
 
@@ -39,7 +40,8 @@ export function usePlayerView(): PlayerViewState | null {
 
 /**
  * The miniature: the Player window's view at its size, scaled to fit the box it is in (letterboxed on black), with
- * `overlay` over it in the same frame (fractions of the frame are fractions of the Player window). Inert: the overlay
+ * `overlay` over it in the same frame (fractions of the frame are fractions of the Player window; over a map, the
+ * stage's layout keeps the middle clear there too, `StageOverMap`). Inert: the overlay
  * takes the pointer.
  */
 export function PlayerMiniature({ view, overlay }: { view: PlayerViewState | null; overlay?: (size: PlayerViewport) => ReactNode }) {
@@ -66,7 +68,7 @@ export function PlayerMiniature({ view, overlay }: { view: PlayerViewState | nul
           {view && <PlayerView combat={view.combat} scene={view.scene} />}
         </PlayerViewportContext.Provider>
       </div>
-      {view && !showsCombat(view.combat) && overlay?.(size)}
+      {view && !showsCombat(view.combat) && <StageOverMap.Provider value={!!view.scene.map}>{overlay?.(size)}</StageOverMap.Provider>}
     </div>
   )
 }

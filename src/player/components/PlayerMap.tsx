@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import type { PlayerMap as PlayerMapState, PlayerPin } from '@common/types'
+import type { PlayerInsert, PlayerMap as PlayerMapState, PlayerPin } from '@common/types'
 import { imageMatrix, rotatedSize, toScreen, type MapView, type Size } from '@common/location-map'
 import { playerChips, playerFocus, playerMapView } from '@common/location-areas'
 import { cellBox, type MapGrid } from '@common/map-grid'
 import { useImage } from '@renderer/hooks/use-image'
 import { MapImage, PcChip, SKETCH_SIZE, useBoxSize, useImageSize } from '@renderer/components/adventure/location-pin'
+import { stageClear } from '@common/play-player'
+import { useStageLayout } from './Stage'
+import { usePlayerViewport } from './viewport'
 
 /**
  * A map shown to players (the location page's Show map), turned as the DM reads it, on black (the image's edges never
@@ -14,21 +17,30 @@ import { MapImage, PcChip, SKETCH_SIZE, useBoxSize, useImageSize } from '@render
  * only those). No place's name, key or other text, anywhere: labels are the DM's alone; and no NPCs: the map shows
  * which room the PCs are in, NPCs come in on the stage (2026-12-01).
  * A map whose places have areas (rooms found on a battle map) is black but for the revealed areas.
+ * With people on stage (`stage`, laid out over a map: the sides in their outer bands), the focus fits in the part of the
+ * window they leave clear (`stageClear`, `playerMapView`), easing there as the stage changes.
  */
-export function PlayerMap({ map }: { map: PlayerMapState }) {
+export function PlayerMap({ map, stage = [] }: { map: PlayerMapState; stage?: readonly PlayerInsert[] }) {
   const url = useImage(map.imageId)
   const loaded = useImageSize(url)
   const size = map.imageId ? loaded : SKETCH_SIZE
   const rotation = map.rotation ?? 0
   const box = useRef<HTMLDivElement>(null)
   const boxSize = useBoxSize(box)
-  const target = size && boxSize && boxSize.w > 0 && boxSize.h > 0 ? playerMapView(map, size, boxSize) : null
-  // A new fit (more revealed, the map turned or changed) eases there; a resized window jumps.
-  const focus = size ? JSON.stringify([map.imageId, rotation, playerFocus(map, size)]) : ''
+  // With people on stage, the part of the window they leave clear (`stageClear`), in the box's pixels: the focus fits there.
+  const viewport = usePlayerViewport()
+  const clearShare = stageClear(useStageLayout(stage, viewport))
+  const clear = clearShare && boxSize ? {
+    x0: Math.max(0, clearShare.x0 * viewport.width - PAD), x1: Math.min(boxSize.w, clearShare.x1 * viewport.width - PAD),
+    y0: Math.max(0, clearShare.y0 * viewport.height - PAD), y1: Math.min(boxSize.h, clearShare.y1 * viewport.height - PAD),
+  } : null
+  const target = size && boxSize && boxSize.w > 0 && boxSize.h > 0 ? playerMapView(map, size, boxSize, clear) : null
+  // A new fit (more revealed, the map turned or changed, the stage taking or leaving room) eases there; a resized window jumps.
+  const focus = size ? JSON.stringify([map.imageId, rotation, playerFocus(map, size), clearShare]) : ''
   const view = useEasedView(target, focus)
   const pins = view && size ? map.pins.map(p => ({ pin: p, at: toScreen(p, size, rotation, view) })) : []
   return (
-    <div style={{ height: '100cqh', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: 24, boxSizing: 'border-box', background: '#000', color: 'var(--text)' }}>
+    <div style={{ height: '100cqh', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: PAD, boxSizing: 'border-box', background: '#000', color: 'var(--text)' }}>
       <div ref={box} className="player-map" data-rotation={rotation} style={{ flex: 1, minHeight: 0, width: '100%', position: 'relative', overflow: 'hidden' }}>
         {view && size && <MapImage url={map.imageId ? url : null} size={size} rotation={rotation} view={view} />}
         {view && size && map.masked && map.grid && <AreaMask areas={map.areas ?? []} grid={map.grid} size={size} rotation={rotation} view={view} />}
@@ -37,6 +49,9 @@ export function PlayerMap({ map }: { map: PlayerMapState }) {
     </div>
   )
 }
+
+/** The padding round the map's box, px. */
+const PAD = 24
 
 /** How long a new fit takes to ease in (none with reduced motion). */
 const FIT_MS = 700

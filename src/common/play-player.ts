@@ -231,7 +231,16 @@ export function mergePlayer(into: TabPlayer | undefined, other: TabPlayer | unde
  * The window the stage is laid out for, in pixels, and each insert's art aspect (width over height, in stage order;
  * missing: a full-body figure's, `ART_ASPECT`). Without one, a 1600 by 900 window (the DM's preview).
  */
-export interface StageFrame { width: number; height: number; arts?: readonly (number | undefined)[] }
+export interface StageFrame {
+  width: number
+  height: number
+  arts?: readonly (number | undefined)[]
+  /**
+   * The stage stands over a map (not a banner): the middle stays clear for what the map shows (the PCs, the rooms
+   * revealed), each side standing in its outer band (`STAGE_BAND`), even one person alone.
+   */
+  map?: boolean
+}
 export const DEFAULT_FRAME: StageFrame = { width: 1600, height: 900 }
 /** A full-body figure's aspect, until its art has loaded. */
 export const ART_ASPECT = 0.5
@@ -251,6 +260,11 @@ export const STAGE_GAP = 0.06
 export const STAGE_MARGIN = 0.02
 /** With both sides, the open middle between them, a share of the width. */
 export const STAGE_MIDDLE = 0.1
+/**
+ * Over a map, each side's band, a share of the width from its edge (the margin included): inserts stand only there, so
+ * the middle (1 - 2 * STAGE_BAND, 0.4 of the width) stays clear for the map's focus (`stageClear`).
+ */
+export const STAGE_BAND = 0.3
 /** With one side alone, someone facing away from the middle turns only once this far past it. */
 export const TURN_MARGIN = 0.1
 
@@ -336,7 +350,8 @@ const need = (widths: number[]) => widths.reduce((s, w, i) => s + w - (i ? STAGE
  * each facing the middle (the one in the middle, its side's way). Everyone stands at full size, side by side with clear
  * space between them, while they fit (overlapping by up to `STAGE_OVERLAP`); when they no longer do, everyone zooms out
  * together (`stageScale`), and when even that leaves too little room they fan out over it, overlapping more. Art wider
- * than its whole room alone (a dragon on a narrow window) makes everyone smaller, so it fits.
+ * than its whole room alone (a dragon on a narrow window) makes everyone smaller, so it fits. Over a map (`frame.map`)
+ * the middle stays clear: each side stands in its outer band (`STAGE_BAND`), one person alone too, facing the middle.
  */
 export function stageLayout(sides: readonly StageSide[], speaking?: number, frame: StageFrame = DEFAULT_FRAME): StageSpot[] {
   const n = sides.length
@@ -347,7 +362,11 @@ export function stageLayout(sides: readonly StageSide[], speaking?: number, fram
   const height1 = INSERT_HEIGHT * (1 - stripPx(frame, font1, 1) / frame.height)
   const full = sides.map((_, i) => height1 * (frame.arts?.[i] ?? ART_ASPECT) / ratio)
   // Each group: its members (indices) and its room.
-  const groups: { ids: number[]; a: number; b: number }[] = twoSided
+  // Over a map, each side in its outer band, however many stand there (one alone too), the middle clear.
+  const on = (side: StageSide) => [...Array(n).keys()].filter(i => sides[i] === side)
+  const groups: { ids: number[]; a: number; b: number }[] = frame.map
+    ? [{ ids: on('left'), a: STAGE_MARGIN, b: STAGE_BAND }, { ids: on('right'), a: 1 - STAGE_BAND, b: 1 - STAGE_MARGIN }].filter(g => g.ids.length)
+    : twoSided
     ? [{ ids: [...Array(lefts).keys()], a: STAGE_MARGIN, b: 0.5 - STAGE_MIDDLE / 2 }, { ids: [...Array(n - lefts).keys()].map(i => i + lefts), a: 0.5 + STAGE_MIDDLE / 2, b: 1 - STAGE_MARGIN }]
     : [{ ids: [...Array(n).keys()], a: STAGE_MARGIN, b: 1 - STAGE_MARGIN }]
   const overflow = Math.max(0, ...groups.map(g => need(g.ids.map(i => full[i])) / (g.b - g.a)))
@@ -369,14 +388,34 @@ export function stageLayout(sides: readonly StageSide[], speaking?: number, fram
   return sides.map((side, i) => {
     const j = side === 'left' ? i : n - 1 - i
     const plateRow = crowded ? sorted.indexOf(xs[i]) % 2 : 0
-    const facing: Facing = twoSided ? sideFacing(side) : i === middle ? sideFacing(side) : i < middle ? 'right' : 'left'
+    // In bands (both sides, or over a map): each faces its side's way, the inner ones over the outer ones.
+    const banded = twoSided || !!frame.map
+    const facing: Facing = banded ? sideFacing(side) : i === middle ? sideFacing(side) : i < middle ? 'right' : 'left'
     return {
-      x: xs[i], z: i === speaking ? n + 1 : twoSided ? j + 1 : i + 1, side, facing, twoSided, scale,
+      x: xs[i], z: i === speaking ? n + 1 : banded ? j + 1 : i + 1, side, facing, twoSided, scale,
       width: full[i] * scale, height: height1 * scale, strip,
       plateRow, plateY: (bottom + plateRow * (plateH + PLATE_ROW_GAP * font) + plateH / 2) / frame.height,
       ...(Number.isFinite(room) ? { plateRoom: room } : {}), plateFont: font,
     }
   })
+}
+
+/** A box of the window, its edges shares of the width (x) and of the height (y, down from the top). */
+export interface StageRect { x0: number; y0: number; x1: number; y1: number }
+
+/**
+ * Over a map, the part of the window the stage leaves clear, where the map fits its focus (`playerMapView`): above the
+ * plate strip, between the bands people stand in (`STAGE_BAND`), out to the window's edge on a side nobody stands on.
+ * None while nobody is on stage.
+ */
+export function stageClear(spots: readonly Pick<StageSpot, 'side' | 'strip'>[]): StageRect | null {
+  if (!spots.length) return null
+  return {
+    x0: spots.some(s => s.side === 'left') ? STAGE_BAND : 0,
+    x1: spots.some(s => s.side === 'right') ? 1 - STAGE_BAND : 1,
+    y0: 0,
+    y1: 1 - Math.max(...spots.map(s => s.strip)),
+  }
 }
 
 /** The edge an insert enters by: behind it, so it walks the way it faces. */

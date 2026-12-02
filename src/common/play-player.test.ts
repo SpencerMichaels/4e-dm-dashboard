@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Location, Npc, PlayerCharacter } from './types'
 import {
   applyPlayerAction, autoSide, entryEdge, STAGE_MIN_SCALE, stageScale, exitEdge, focusedTab, insertFacing, insertKey, INSERT_HEIGHT, keepPlayerStates, mergePlayer, moved, npcArt, playerInserts, playerShows, sceneOfTab, stageLayout,
-  PLATE_BORDER, PLATE_EM, STAGE_MARGIN, STAGE_MIDDLE, STAGE_OVERLAP, TURN_MARGIN, type StageSide, type StageSpot, type TabPlayer,
+  PLATE_BORDER, PLATE_EM, STAGE_BAND, STAGE_MARGIN, STAGE_MIDDLE, stageClear, STAGE_OVERLAP, TURN_MARGIN, type StageSide, type StageSpot, type TabPlayer,
 } from './play-player'
 import type { PlayTabRecord } from './play'
 import { playerPlaceKey } from './location-map'
@@ -417,5 +417,51 @@ describe('the Player window follows its group', () => {
     expect(next[0].player).toEqual({ view: 'map' })
     expect(next[1].player).toEqual({ view: 'map' })
     expect(playerShows(next[1].player, 'cellar', places).map).toBe('cellar')
+  })
+})
+
+describe('the stage over a map', () => {
+  const arts = Array(10).fill(300 / 640)
+  const frames = [['16:9', { width: 1600, height: 900, arts, map: true }], ['4:3', { width: 1200, height: 900, arts, map: true }]] as const
+  const within = (p: StageSpot) => p.side === 'left'
+    ? [STAGE_MARGIN, STAGE_BAND] : [1 - STAGE_BAND, 1 - STAGE_MARGIN]
+  const layouts = (n: number): [string, StageSide[]][] => [
+    ['all left', Array<StageSide>(n).fill('left')],
+    ['all right', Array<StageSide>(n).fill('right')],
+    ['split', [...Array<StageSide>(Math.floor(n / 2)).fill('left'), ...Array<StageSide>(n - Math.floor(n / 2)).fill('right')]],
+  ]
+  for (const [name, frame] of frames) {
+    for (const n of [1, 2, 4, 6]) {
+      for (const [how, sides] of layouts(n)) {
+        it(`${n} (${how}), ${name}: everyone within their side's outer band, facing the middle, the middle clear`, () => {
+          const lay = stageLayout(sides, undefined, frame)
+          lay.forEach((p, i) => {
+            expect(p.side).toBe(sides[i])
+            const [a, b] = within(p)
+            expect(p.x - p.width / 2).toBeGreaterThanOrEqual(a - 1e-9)
+            expect(p.x + p.width / 2).toBeLessThanOrEqual(b + 1e-9)
+            expect(p.facing).toBe(p.side === 'left' ? 'right' : 'left')
+            expect(p.height + p.strip).toBeLessThanOrEqual(1)
+          })
+          expect(new Set(lay.map(p => p.scale)).size).toBe(1)
+          const clear = stageClear(lay)!
+          expect(clear.x0).toBe(sides.includes('left') ? STAGE_BAND : 0)
+          expect(clear.x1).toBe(sides.includes('right') ? 1 - STAGE_BAND : 1)
+          expect(clear.y1).toBeCloseTo(1 - lay[0].strip)
+          lay.forEach(p => expect(p.x + p.width / 2 <= clear.x0 + 1e-9 || p.x - p.width / 2 >= clear.x1 - 1e-9).toBe(true))
+        })
+      }
+    }
+  }
+  it('a single insert stands at its own side, never in the centre, full size', () => {
+    for (const side of ['left', 'right'] as const) {
+      const [p] = stageLayout([side], undefined, frames[0][1])
+      expect(p.x).toBeCloseTo(side === 'left' ? (STAGE_MARGIN + STAGE_BAND) / 2 : 1 - (STAGE_MARGIN + STAGE_BAND) / 2)
+      expect(p.scale).toBe(1)
+    }
+  })
+  it('a banner lays out as before, and nobody on stage leaves everything clear', () => {
+    expect(stageLayout(['right'], undefined, { width: 1600, height: 900, arts })[0].x).toBeCloseTo(0.5)
+    expect(stageClear([])).toBeNull()
   })
 })

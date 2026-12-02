@@ -173,4 +173,35 @@ describe('the Player window\'s fit', () => {
       expect(playerMapView({ ...room, rotation }, img, box).scale).toBeCloseTo(box.h / (PLAYER_MIN_SQUARES * g.size))
     }
   })
+
+  it('with people on stage, fits the focus inside the part of the box they leave clear', () => {
+    const box = { w: 1600, h: 900 }
+    const inside = (r: { x: number; y: number }, c: ImageRect) => {
+      expect(r.x).toBeGreaterThanOrEqual(c.x0 - 1e-6); expect(r.x).toBeLessThanOrEqual(c.x1 + 1e-6)
+      expect(r.y).toBeGreaterThanOrEqual(c.y0 - 1e-6); expect(r.y).toBeLessThanOrEqual(c.y1 + 1e-6)
+    }
+    // The middle 40% above a strip; and the right 70% (one person at the left).
+    const clears: ImageRect[] = [{ x0: 480, x1: 1120, y0: 0, y1: 820 }, { x0: 480, x1: 1600, y0: 0, y1: 820 }]
+    const big = masked([[[0, 0, 0], [19, 9, 0]]]), room = masked([[[15, 2, 0], [16, 2, 0]]]), pcs = masked([], [{ x: 0.9, y: 0.2 }])
+    for (const rotation of [0, 90]) {
+      for (const clear of clears) {
+        for (const m of [big, room, pcs]) {
+          const view = playerMapView({ ...m, rotation }, img, box, clear)
+          const f = playerFocus(m, img)!
+          for (const [x, y] of [[f.x0, f.y0], [f.x1, f.y1], [f.x0, f.y1], [f.x1, f.y0]]) inside(toScreen({ x: x / img.w, y: y / img.h }, img, rotation, view), clear)
+          // Centred there.
+          const c = toScreen(centreOf(f), img, rotation, view)
+          expect(c.x).toBeCloseTo((clear.x0 + clear.x1) / 2)
+          expect(c.y).toBeCloseTo((clear.y0 + clear.y1) / 2)
+        }
+      }
+    }
+    // An unmasked map keeps its whole fit, shifted only as far as brings the PCs' markers into the clear part.
+    const plain = { grid: g, pins: [{ id: 'p', x: 0.95, y: 0.5, pcs: [{ id: 'a', name: 'A', color: '#f00', inside: false }] }] }
+    const whole = fitView(box, img, undefined)
+    const shifted = playerMapView(plain, img, box, clears[0])
+    expect(shifted.scale).toBeCloseTo(whole.scale)
+    inside(toScreen(plain.pins[0], img, undefined, shifted), clears[0])
+    expect(playerMapView({ ...plain, pins: [{ ...plain.pins[0], x: 0.5 }] }, img, box, clears[0])).toEqual(whole)
+  })
 })
