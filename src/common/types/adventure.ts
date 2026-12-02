@@ -251,8 +251,6 @@ export interface Npc {
    * PC, with history), is in that PC's tab's Cast, and joins combat from there on the party's side (DMG2 p. 33).
    */
   with?: string
-  /** Present but unnoticed (an ambush): never on the Player window's map, even where the PCs are. */
-  hidden?: boolean
   attitude?: NpcAttitude
   /** Its stat block: linked or its own (docs/story-and-npcs-plan.md, step 3). */
   creature?: NpcCreature

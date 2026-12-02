@@ -130,10 +130,6 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
             {/* Where they are is state (play moves them): on Home too. */}
             <button className="npc-icon-btn npc-pane-place-pick" aria-pressed={picking} aria-label="Move to…" title="Move to…"
               onClick={() => { creature.setPicking(false); setPicking(p => !p) }}><Icon name="move" /></button>
-            {/* Present but unnoticed (an ambush): kept off the Player window's map even where the PCs are. */}
-            <button className="npc-icon-btn npc-pane-hidden" aria-pressed={!!npc.hidden} aria-label="Hidden from players"
-              title={npc.hidden ? 'Hidden from players: not on the Player window\'s map, even where the PCs are (click: show)' : 'Seen by players where the PCs are (click: hide, an ambush)'}
-              onClick={() => save({ hidden: npc.hidden ? undefined : true })}><Icon name={npc.hidden ? 'eye-off' : 'eye'} /></button>
           </div>
           <div className="npc-pane-fact">
             <span className="npc-pane-fact-icon" title={WITH_TITLE}><Icon name="users" label="With" /></span>

@@ -142,7 +142,12 @@
 
 /* The Player window's map: the image fitted to the window, plain markers on it (no labels: the DM's alone). */
 .player-map { position: relative; margin: 0 auto; }
-.player-map .map-pin { cursor: default; }
+/* A place's point there: its PCs' chips, a cluster centred on it (no marker under them); on a sketch with none, a dot. */
+.player-marker { position: absolute; transform: translate(-50%, -50%); display: flex; pointer-events: none; z-index: 1; }
+/* Players read them across the table: larger chips, overlapping a little, the first not offset (the cluster centred). */
+.player-marker .party-chip { width: 30px; height: 30px; font-size: 13px; margin-left: -6px; }
+.player-marker .party-chip:first-child { margin-left: 0; }
+.player-marker.empty { width: 10px; height: 10px; border-radius: 50%; background: #2a2216; box-shadow: 0 0 0 2px #f3ead6; }
 
 /* Connections on a map (location-connections.tsx): a line between two markers, rim to rim, in their paper and
    ink (a paper casing under an ink line, dashed when secret, an arrowhead mid-way when one-way); a stub toward a place
@@ -244,12 +249,10 @@
 .record-menu.location-menu .location-menu-row > .location-menu-remove { flex: 0 0 auto; width: auto; padding: 0 6px; color: var(--muted); }
 .record-menu.location-menu .location-menu-row > .location-menu-remove:hover { color: var(--text); }
 
-/* NPC chips, after the PC chips on a pin (and in rows): a rounded square, so they never read as PCs. Dashed when the
-   NPC is in a place inside the pin, greyed when dead, faded with an eye-off mark when hidden from players. */
-.party-chip.npc-chip { border-radius: 5px; background-color: var(--sb-header-bg); color: var(--sb-header-text); }
-.party-chip.npc-chip[draggable="true"]::after { border-radius: 5px; }
+/* NPC chips, after the PC chips on a pin (and in rows): round tokens like the PCs' (2026-12-01, the DM), told apart
+   quietly: a thin neutral ring (a PC's is its broad light one round its colour) and a small gap after the PCs. Dashed
+   when the NPC is in a place inside the pin, greyed when dead. */
+.party-chip.npc-chip { border: 1px solid var(--muted); background-color: var(--sb-header-bg); color: var(--sb-header-text); }
+.party-chip.npc-chip.inside { border-style: dashed; }
 .party-chip.npc-chip.dead { filter: grayscale(1); opacity: 0.6; }
-.party-chip.npc-chip.hidden { opacity: 0.55; border-style: dashed; filter: grayscale(0.6); }
-.party-chip.npc-chip .npc-chip-hidden { position: absolute; right: -6px; bottom: -6px; display: grid; place-items: center; width: 12px; height: 12px; font-size: 9px;
-  border-radius: 50%; background: var(--surface); color: var(--text); border: 1px solid var(--border); }
-.party-chip:not(.npc-chip) + .party-chip.npc-chip { margin-left: 1px; }
+.party-chip:not(.npc-chip) + .party-chip.npc-chip { margin-left: 2px; }

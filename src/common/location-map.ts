@@ -6,7 +6,6 @@
 // Player window's map) and the renderer (the location page).
 
 import type { Location, Npc, PlayerCharacter, PlayerMap } from './types'
-import { playerName } from './known-as'
 import { ancestorsOf, byName, childrenOf, parentOf } from './location-tree'
 import { isActivePc } from './rules/party'
 
@@ -146,15 +145,12 @@ export function npcsOnPin<N extends Pick<Npc, 'locationId'>>(locations: readonly
   })
 }
 
-/** An opaque, stable key for a record on the Player window (FNV-1a of its id): no id, name or key in it. */
+/** An opaque, stable key for a record on the Player window (FNV-1a of its id): no id, name or key in it (tools/ui-smoke/player-keys.cjs mirrors it). */
 function opaqueKey(prefix: string, id: string): string {
   let h = 0x811c9dc5
   for (let i = 0; i < id.length; i++) h = Math.imul(h ^ id.charCodeAt(i), 0x01000193)
   return prefix + (h >>> 0).toString(36)
 }
-
-/** An NPC's key on the Player window: opaque (no id), stable. */
-export const playerNpcKey = (id: string): string => opaqueKey('n', id)
 
 /** A place's key on the Player window (its marker, its revealed area): opaque (no id), stable. */
 export const playerPlaceKey = (id: string): string => opaqueKey('p', id)
@@ -178,30 +174,22 @@ export function partyLocation(locations: readonly Place[], pcs: readonly PlayerC
 }
 
 /**
- * What the Player window shows of `place`'s map: its image (or a blank sketch) and plain markers, never a place's name,
- * key or other text (labels are the DM's alone, 2026-12-01). On an image, a marker only where active PCs are (in the
- * place or a place inside it: a hidden place too), the anchor of their chips; the image and its revealed rooms say the
- * rest. On a blank sketch, which has nothing else to read, each revealed place's marker as well. A marker is keyed
- * opaquely (`playerPlaceKey`) with its point and the PCs there; no face, key, encounter or treasure. NPCs show only
- * where active PCs are, at that very place (not in a place inside it), never a hidden one (an ambush), dead ones
- * greyed, each named as players know them (the known-as name until the reveal) with its token.
+ * What the Player window shows of `place`'s map: its image (or a blank sketch) and the active PCs, never a place's name,
+ * key or other text (labels are the DM's alone, 2026-12-01) and never an NPC (2026-12-01, the DM: the map is an
+ * overview of which room the PCs are in, not a VTT; NPCs are introduced on the stage). On an image, a point only where
+ * active PCs are (in the place or a place inside it: a hidden place too), drawn as their chips; the image and its
+ * revealed rooms say the rest. On a blank sketch, which has nothing else to read, each revealed place's point as well,
+ * a plain dot. Each is keyed opaquely (`playerPlaceKey`) with its point and the PCs there; nothing else of the place.
  */
-export function playerMap(locations: readonly Location[], pcs: readonly PlayerCharacter[], place: Location, npcs: readonly Npc[] = []): PlayerMap {
+export function playerMap(locations: readonly Location[], pcs: readonly PlayerCharacter[], place: Location): PlayerMap {
   const active = pcs.filter(isActivePc)
-  const pcPlaces = new Set(active.map(pc => pcPlace(locations, pc)).filter((id): id is string => !!id))
-  const seen = npcs.filter(n => !n.hidden && !!n.locationId && pcPlaces.has(n.locationId))
   const sketch = !place.mapImageId && !!place.mapSketch
   const pins = placesIn(locations, place.id).flatMap(l => {
     const here = pcsWithin(locations, active, l.id)
     if (!l.mapPos || (!here.length && !(sketch && l.revealed))) return []
-    const npcHere = npcsWithin(locations, seen, l.id)
     return [{
       id: playerPlaceKey(l.id), x: l.mapPos.x, y: l.mapPos.y,
       pcs: here.map(pc => ({ id: pc.id, name: pc.name, color: pc.color, imageId: pc.tokenImageId, inside: pcPlace(locations, pc) !== l.id })),
-      ...(npcHere.length > 0 && { npcs: npcHere.map(n => ({
-        key: playerNpcKey(n.id), name: playerName(n) || '?', inside: n.locationId !== l.id,
-        ...(n.tokenImageId ? { imageId: n.tokenImageId } : {}), ...(n.dead ? { dead: true } : {}),
-      })) }),
     }]
   })
   return { imageId: place.mapImageId, sketch, ...(place.mapRotation && { rotation: place.mapRotation }), pins }

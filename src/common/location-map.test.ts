@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Location, Npc, PlayerCharacter } from './types'
 import {
-  duplicateKeys, fightBackground, keyNeighbours, placeKey, placeLabel, fitView, keyLabel, keysAfterDrop, nextKey, nextKeyPrefix, nextRotation, parseKey, partyLocation, partyPlaces, npcsOnPin, npcsWithin, pcsWithin, placesIn, playerMap, playerNpcKey, playerPlaceKey, readingOrder,
+  duplicateKeys, fightBackground, keyNeighbours, placeKey, placeLabel, fitView, keyLabel, keysAfterDrop, nextKey, nextKeyPrefix, nextRotation, parseKey, partyLocation, partyPlaces, npcsOnPin, npcsWithin, pcsWithin, placesIn, playerMap, playerPlaceKey, readingOrder,
   renumberChanges, rotatePoint, rotatedSize, toImage, toScreen, unrotatePoint, zoomAt,
 } from './location-map'
 
@@ -241,35 +241,13 @@ describe('keys after a row is dragged in the table', () => {
   })
 })
 
-describe('NPCs on the players\' map', () => {
+describe('NPCs and the players\' map', () => {
   const npc = (id: string, locationId: string, more: Partial<Npc> = {}): Npc => ({ id, name: `Real ${id}`, locationId, createdAt: '', updatedAt: '', ...more })
-  const pcs = [pc('a', 'inn'), pc('b', 'nave')]
-  const placeOf = (key: string): string => town.find(l => playerPlaceKey(l.id) === key)?.id ?? key
-  const npcsOn = (npcs: Npc[]) => Object.fromEntries(playerMap(town, pcs, town[1], npcs).pins.map(p => [placeOf(p.id), p.npcs ?? []]))
 
-  it('shows an NPC at a place where active PCs are (dashed when that place is inside the pin)', () => {
-    const on = npcsOn([npc('m', 'inn'), npc('v', 'nave')])
-    expect(on.inn).toEqual([{ key: playerNpcKey('m'), name: 'Real m', inside: false }])
-    expect(on.chapel).toEqual([{ key: playerNpcKey('v'), name: 'Real v', inside: true }])
-  })
-
-  it('never an NPC in a place inside the PCs\' place, nor where no active PC is', () => {
-    // The PCs are in the Chapel itself; the NPC is in the Vestry, inside it.
-    const map = playerMap(town, [pc('a', 'chapel'), pc('z', 'market', { active: false })], town[1], [npc('v', 'vestry'), npc('k', 'market')])
-    expect(map.pins.flatMap(p => p.npcs ?? [])).toEqual([])
-  })
-
-  it('never a hidden one (an ambush), and a dead one greyed, not hidden', () => {
-    const on = npcsOn([npc('h', 'inn', { hidden: true }), npc('d', 'inn', { dead: true })])
-    expect(on.inn).toEqual([{ key: playerNpcKey('d'), name: 'Real d', inside: false, dead: true }])
-  })
-
-  it('names them as players know them, keyed without their ids, with their tokens', () => {
-    const on = npcsOn([npc('s', 'inn', { name: 'Seraphine', knownAs: 'the hooded stranger', tokenImageId: 'tok.png' }), npc('r', 'inn', { name: 'Ansel', knownAs: 'the clerk', nameRevealed: true })])
-    expect(on.inn.map(n => n.name)).toEqual(['the hooded stranger', 'Ansel'])
-    expect(on.inn[0].imageId).toBe('tok.png')
-    const text = JSON.stringify(playerMap(town, pcs, town[1], [npc('s', 'inn', { name: 'Seraphine', knownAs: 'the hooded stranger' })]))
-    expect(text).not.toMatch(/Seraphine|"s"/)
+  it('never sends an NPC, even where the PCs are (they come in on the stage)', () => {
+    const map = playerMap(town, [pc('a', 'inn'), pc('b', 'nave')], town[1])
+    expect(map.pins.map(p => Object.keys(p).sort().join())).toEqual(['id,pcs,x,y', 'id,pcs,x,y'])
+    expect(JSON.stringify(map)).not.toMatch(/npc|Real/i)
   })
 
   it('finds the NPCs in a place or inside it (DM side)', () => {

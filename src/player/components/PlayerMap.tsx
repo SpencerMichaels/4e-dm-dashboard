@@ -4,15 +4,15 @@ import { imageMatrix, rotatedSize, toScreen, type MapView, type Size } from '@co
 import { playerFocus, playerMapView } from '@common/location-areas'
 import { cellBox, type MapGrid } from '@common/map-grid'
 import { useImage } from '@renderer/hooks/use-image'
-import { MapImage, NpcChip, PcChip, SKETCH_SIZE, useBoxSize, useImageSize } from '@renderer/components/adventure/location-pin'
+import { MapImage, PcChip, SKETCH_SIZE, useBoxSize, useImageSize } from '@renderer/components/adventure/location-pin'
 
 /**
  * A map shown to players (the location page's Show map), turned as the DM reads it, on black (the image's edges never
  * show where the map ends, 2026-12-01): a masked map fitted to what players have discovered (`playerMapView`: the
  * revealed squares, else the PCs' markers; easing to each new fit), any other the whole image fitted to the window.
- * Plain markers (main sends only those where active PCs are, and on a sketch the revealed places'), each with the PCs
- * on it and the NPCs players see with them (rounded squares after the PCs' chips; dead ones greyed). No place's name,
- * key or other text, anywhere: labels are the DM's alone (2026-12-01).
+ * The active PCs' chips centred on their places' points (on a sketch, a dot for each revealed place too; main sends
+ * only those). No place's name, key or other text, anywhere: labels are the DM's alone; and no NPCs: the map shows
+ * which room the PCs are in, NPCs come in on the stage (2026-12-01).
  * A map whose places have areas (rooms found on a battle map) is black but for the revealed areas.
  */
 export function PlayerMap({ map }: { map: PlayerMapState }) {
@@ -69,18 +69,13 @@ function useEasedView(target: MapView | null, key: string): MapView | null {
 }
 
 /**
- * A place's marker as players see it: the DM's pin marker (location-pin.tsx's paper and ink ring) left blank, with the
- * chips of the PCs there and the NPCs players see with them; no face, label or tooltip of its own.
+ * A place's point as players see it: the chips of the PCs there, a small cluster centred on it (screen-sized, so
+ * readable at any zoom), no marker under them; a revealed place on a sketch with no PCs, a plain dot. Nothing else.
  */
 function PlayerMarker({ pin, x, y }: { pin: PlayerPin; x: number; y: number }) {
   return (
-    <div className="map-pin player-marker" data-id={pin.id} style={{ left: x, top: y }}>
-      <span className="map-pin-marker"><span className="map-pin-face" /></span>
-      {(pin.pcs.length > 0 || !!pin.npcs?.length) && <span className="map-pin-chips">
-        {pin.pcs.map(pc => <PcChip key={pc.id} pc={pc} title={pc.name} />)}
-        {/* The NPCs players see there (main sends only those: at the PCs' place, never a hidden one), named as they know them. */}
-        {pin.npcs?.map(n => <NpcChip key={n.key} npc={{ id: n.key, name: n.name, imageId: n.imageId, inside: n.inside, dead: n.dead }} title={n.name} />)}
-      </span>}
+    <div className={`player-marker${pin.pcs.length ? '' : ' empty'}`} data-id={pin.id} style={{ left: x, top: y }}>
+      {pin.pcs.map(pc => <PcChip key={pc.id} pc={pc} title={pc.name} />)}
     </div>
   )
 }

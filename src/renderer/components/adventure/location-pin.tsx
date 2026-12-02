@@ -24,23 +24,19 @@ export function PcChip({ pc, title, onDragStart }: { pc: PinPc; title?: string; 
   )
 }
 
-/**
- * Whose NPC chips a pin shows: an NPC there now, or (`inside`) in a place inside it. `hidden`: unnoticed by players (an
- * ambush, DM side only); `dead`: greyed.
- */
-export interface PinNpc { id: string; name: string; imageId?: string; inside: boolean; dead?: boolean; hidden?: boolean; /** Where it is, by name (DM only). */ at?: string }
+/** Whose NPC chips a pin shows (DM side: never on the Player window): an NPC there now, or (`inside`) in a place inside it; `dead`: greyed. */
+export interface PinNpc { id: string; name: string; imageId?: string; inside: boolean; dead?: boolean; /** Where it is, by name (DM only). */ at?: string }
 
 /**
- * An NPC's chip: a rounded square (a PC's is round), its token, else its initial; after the PC chips. Dashed when in a
- * place inside the pin, greyed when dead, faded with an eye-off mark when hidden from players. Draggable onto a pin.
+ * An NPC's chip: a round token like a PC's with a thin neutral ring, its token, else its initial; after the PC chips. Dashed when in a
+ * place inside the pin, greyed when dead. Draggable onto a pin.
  */
 export function NpcChip({ npc, title, onDragStart }: { npc: PinNpc; title?: string; onDragStart?: (e: React.DragEvent) => void }) {
   const url = useImage(npc.imageId)
   return (
-    <span className={`party-chip npc-chip${npc.inside ? ' inside' : ''}${npc.dead ? ' dead' : ''}${npc.hidden ? ' hidden' : ''}`} draggable={!!onDragStart} onDragStart={onDragStart}
+    <span className={`party-chip npc-chip${npc.inside ? ' inside' : ''}${npc.dead ? ' dead' : ''}`} draggable={!!onDragStart} onDragStart={onDragStart}
       data-npc={npc.id} title={title ?? npc.name} style={url ? { backgroundImage: `url("${url}")` } : undefined}>
       {url ? '' : (npc.name.trim()[0] ?? '?').toUpperCase()}
-      {npc.hidden && <span className="npc-chip-hidden"><Icon name="eye-off" /></span>}
     </span>
   )
 }

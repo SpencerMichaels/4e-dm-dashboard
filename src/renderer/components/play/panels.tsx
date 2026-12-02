@@ -727,7 +727,7 @@ const saveNpcState = (id: string, patch: Partial<Npc>) => {
 
 /**
  * An NPC's state in Cast's menu (play, so on Home): Move to… (a place picker), With the party (going with the tab's
- * first PC: it follows that PC from now on) or Leave the party, Hidden from players (an ambush).
+ * first PC: it follows that PC from now on) or Leave the party.
  */
 function castNpcItems(tab: PlayTabRecord, npc: Npc, pcName: (id: string) => string, onMoveTo: () => void): MenuItem[] {
   const lead = tab.pcs[0]
@@ -736,8 +736,6 @@ function castNpcItems(tab: PlayTabRecord, npc: Npc, pcName: (id: string) => stri
     ...(npc.with
       ? [{ label: 'Leave the party', icon: 'user-minus', title: `No longer going with ${pcName(npc.with)}`, onSelect: () => saveNpcState(npc.id, { with: undefined }) }]
       : lead ? [{ label: 'With the party', icon: 'users', title: `A companion: goes where ${pcName(lead)} goes, and fights on the party's side`, onSelect: () => saveNpcState(npc.id, { with: lead }) }] : []),
-    { label: 'Hidden', icon: 'eye-off', checked: !!npc.hidden, title: npc.hidden ? 'Hidden from players: not on the Player window\'s map (click: show)' : 'Hide from players: not on the Player window\'s map, even here (an ambush)',
-      onSelect: () => saveNpcState(npc.id, { hidden: npc.hidden ? undefined : true }) },
   ]
 }
 

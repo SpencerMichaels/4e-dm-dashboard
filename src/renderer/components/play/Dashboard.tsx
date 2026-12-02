@@ -90,7 +90,7 @@ export function Dashboard() {
     return pc ? <PcChip key={id} pc={{ id, name: pc.name || '?', color: pc.color, imageId: pc.tokenImageId, inside: false }} /> : null
   })}
     {/* Their companions after them (`Npc.with`). */}
-    {companionsOf(npcs, ids).map(n => <NpcChip key={n.id} npc={{ id: n.id, name: n.name || '?', imageId: n.tokenImageId, inside: false, hidden: n.hidden }}
+    {companionsOf(npcs, ids).map(n => <NpcChip key={n.id} npc={{ id: n.id, name: n.name || '?', imageId: n.tokenImageId, inside: false }}
       title={`${n.name || 'Unnamed'} (companion, with ${pcs.find(p => p.id === n.with)?.name || 'a PC'})`} />)}
   </span>
   return (

@@ -39,8 +39,9 @@ export interface PlayerInsert {
 }
 
 /**
- * A map as players see it (location-map.ts `playerMap`): its image (or sketch), its revealed rooms, and plain markers
- * where active PCs are (on a sketch, the revealed places' too); never a place's name, key or other text.
+ * A map as players see it (location-map.ts `playerMap`): its image (or sketch), its revealed rooms, and the active PCs'
+ * chips where they are (on a sketch, a dot for each revealed place too); never a place's name, key or other text, nor
+ * an NPC.
  */
 export interface PlayerMap {
   imageId?: string
@@ -57,16 +58,11 @@ export interface PlayerMap {
   areas?: { id: string; cells: Cell[] }[]
 }
 
-/** A place's marker on the players' map: no name, key, face or record id (`id` is opaque: `playerPlaceKey`). */
+/** A place's point on the players' map: no name, key, face or record id (`id` is opaque: `playerPlaceKey`). */
 export interface PlayerPin {
   id: string
   x: number
   y: number
   /** The PCs there (`inside`: in a place inside it). */
   pcs: { id: string; name: string; color?: string; imageId?: string; inside: boolean }[]
-  /**
-   * The NPCs players see there: only at a place where active PCs are (`inside`: that place is inside the pin), never a
-   * hidden one; named as players know them (the known-as name until the reveal), keyed opaquely (no NPC id).
-   */
-  npcs?: { key: string; name: string; imageId?: string; inside: boolean; dead?: boolean }[]
 }

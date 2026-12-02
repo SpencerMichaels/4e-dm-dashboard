@@ -132,11 +132,11 @@ export function PcChips({ pcs, draggable }: { pcs: PinPc[]; draggable?: boolean 
 
 /**
  * The NPCs in a place and in the places directly inside it (dashed), as a pin's chips and the table's Who show them
- * (DM side: every one, hidden and dead too), by name; nothing deeper (`npcsOnPin`).
+ * (DM side: every one, dead ones too), by name; nothing deeper (`npcsOnPin`).
  */
 export function pinNpcs(locations: readonly Location[], npcs: readonly Npc[], id: string): PinNpc[] {
   return npcsOnPin(locations, npcs, id).sort((a, b) => byName(a.npc, b.npc)).map(({ npc: n, inside }) => ({
-    id: n.id, name: n.name || '?', imageId: n.tokenImageId, inside, dead: n.dead, hidden: n.hidden,
+    id: n.id, name: n.name || '?', imageId: n.tokenImageId, inside, dead: n.dead,
     at: locations.find(l => l.id === n.locationId)?.name,
   }))
 }
@@ -145,7 +145,7 @@ export function pinNpcs(locations: readonly Location[], npcs: readonly Npc[], id
 export const draggedNpc: { id: string | null } = { id: null }
 
 /** A chip's tooltip: its name, where it is when that's a place inside the pin, and its state. */
-const npcChipTitle = (n: PinNpc) => [n.inside ? `${n.name} in ${n.at}` : n.name, n.dead && 'dead', n.hidden && 'hidden from players'].filter(Boolean).join(', ')
+const npcChipTitle = (n: PinNpc) => [n.inside ? `${n.name} in ${n.at}` : n.name, n.dead && 'dead'].filter(Boolean).join(', ')
 
 /** NPC chips (after the PC chips); draggable onto a pin or a row (`draggable`). */
 export function NpcChips({ npcs, draggable }: { npcs: PinNpc[]; draggable?: boolean }) {
