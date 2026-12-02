@@ -138,6 +138,28 @@ export function withVisit(history: readonly PlaceVisit[] | undefined, from: stri
 }
 
 /**
+ * The places to reveal when PCs move (main, on every PC move): each active PC that moved to a place reveals it and every
+ * place holding it, up to but not the adventure's root, so the way to them shows on each map. Only places, never a map's
+ * blocks; never hides anything. Those already revealed are left out, so a second move changes nothing. Inactive PCs
+ * reveal nothing (nor do NPCs, whose moves never come here).
+ */
+export function revealedByMove<L extends Pick<Location, 'id' | 'name' | 'parentId' | 'revealed'>>(
+  locations: readonly L[], moved: readonly Pick<PlayerCharacter, 'active' | 'locationId'>[], rootId: string | undefined,
+): L[] {
+  const out = new Map<string, L>()
+  for (const pc of moved) {
+    if (pc.active === false || !pc.locationId) continue
+    if (!locations.some(l => l.id === pc.locationId)) continue
+    const here = locations.find(l => l.id === pc.locationId)!
+    for (const l of [...ancestorsOf(locations, here.id), here]) {
+      if (l.id === rootId || !parentOf(locations, l) || l.revealed) continue
+      out.set(l.id, { ...l, revealed: true })
+    }
+  }
+  return [...out.values()]
+}
+
+/**
  * A group's location history, newest first: the places its PCs left (each once, the latest leaving first), without
  * where they are now and without places that no longer exist. Its first is "Came from".
  */

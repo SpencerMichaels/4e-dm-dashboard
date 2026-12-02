@@ -813,7 +813,7 @@ app.whenReady().then(async () => {
     // The party is in the Nave: the map holding it is the chapel's.
     // The chapel's map is a sketch: the revealed Nave's marker (the party there) and no other (the vestry is hidden).
     await untilPlayer('nave:BI', 'the chapel\'s map, holding the party\'s place')
-    // ── Right click a pin: Move PCs ▸ one PC; the hidden inn then shows to players while Brannoc is there ──
+    // ── Right click a pin: Move PCs ▸ one PC; moving there reveals the hidden inn (and the inn shows to players with Brannoc there) ──
     await mouse(pin('inn'), 'contextmenu')
     await until(() => !!document.querySelector('.location-menu'), 'the pin\'s menu')
     const items = await js(() => [...document.querySelectorAll('.location-menu > button, .location-menu > .location-menu-sub > button')].map(b => b.textContent).join('|'))
@@ -827,7 +827,7 @@ app.whenReady().then(async () => {
     await js(() => [...document.querySelectorAll('.location-menu-sub .record-menu button')].find(b => b.textContent.startsWith('Brannoc')).click())
     await until(() => window.api.entity.get('player-character', 'brannoc').then(p => p.locationId === 'inn'), 'Brannoc moved to the inn')
     // Brannoc's tab (focused, opened by the move) shows the map holding the inn: the town's, an image. Markers only where
-    // PCs are: the chapel (Ilsa inside it) and the hidden inn while Brannoc is there; the revealed market, empty, has none.
+    // PCs are: the chapel (Ilsa inside it) and the inn while Brannoc is there; the revealed market, empty, has none.
     await untilPlayer('chapel:I, inn:B', 'the hidden inn shown with a PC there')
     // No place text on the players' map (labels are the DM's alone): no label, key, face text or tooltip, nor a name anywhere.
     const placeText = await pjs(() => { const m = document.querySelector('.player-map'); return [...m.querySelectorAll('.map-pin, .map-pin-marker, .map-pin-label, .map-pin-key, .map-pin-name')].length + '|' + [...m.querySelectorAll('.player-marker')].map(e => e.title).join('') })
@@ -843,32 +843,37 @@ app.whenReady().then(async () => {
     if (await player.webContents.executeJavaScript(`(${turned})(${JSON.stringify(playerPlaceKey('chapel'))}, ${JSON.stringify(playerPlaceKey('inn'))})`) !== true) fail("The Player window's map is not turned as the DM's")
     if (await pjs(() => !!document.querySelector('.player-map .map-pin-key, .player-map .map-pin-badge, .player-map .map-pin-hidden'))) fail('The Player window shows keys, badges or hidden marks')
     if (await js(() => document.querySelector('.location-party-mark')?.textContent) !== 'Party split: Tidewatch Inn, Nave') fail('The banner does not say the party is split: ' + await js(() => document.querySelector('.location-party-mark')?.textContent))
-    if (await js(s => document.querySelector(s).classList.contains('hidden-pin'), pin('inn')) !== true) fail('The hidden inn lost its hidden look with a PC there (DM side)')
+    // An active PC moved there reveals it (main's revealedByMove): it is no longer faded on the DM's map.
+    await until(() => window.api.entity.get('location', 'inn').then(l => l.revealed === true), 'the inn revealed by Brannoc moving there')
+    await until(s => !document.querySelector(s).classList.contains('hidden-pin'), 'the inn no longer faded', pin('inn'))
     await shot(player, 'out/locations-player-map.png')
     // Double click on Move PCs moves them all.
     await mouse(pin('market'), 'contextmenu')
     await until(() => !!document.querySelector('.location-menu'), 'the market\'s menu')
     await mouse('.location-menu [aria-haspopup="menu"]', 'dblclick')
     await until(() => Promise.all(['brannoc', 'ilsa'].map(id => window.api.entity.get('player-character', id))).then(ps => ps.every(p => p.locationId === 'market')), 'all PCs moved to the market')
-    await untilPlayer('market:BI', 'the PCs at the market, the inn hidden again')
-    // Unticking Hidden in the menu reveals the inn (a checked item while hidden, with the eye-off's box).
+    // On an image a revealed place with no PCs has no marker (the image says the rest): the inn, revealed, has none.
+    await untilPlayer('market:BI', 'the PCs at the market, no marker for the empty inn')
+    // Ticking Hidden in the menu hides the inn again (a checked item while hidden, with the eye-off's box).
     await mouse(pin('inn'), 'contextmenu')
     await until(() => !!document.querySelector('.location-menu'), 'the inn\'s menu')
-    if (await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Hidden')?.getAttribute('aria-checked')) !== 'true') fail('Hidden is not checked for the hidden inn')
+    if (await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Hidden')?.getAttribute('aria-checked')) !== 'false') fail('Hidden is checked for the revealed inn')
     await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Hidden').click())
-    await until(() => window.api.entity.get('location', 'inn').then(l => l.revealed === true), 'the inn revealed')
-    // On an image a revealed place with no PCs has no marker (the image says the rest).
-    await sleep(300)
-    await untilPlayer('market:BI', 'the inn revealed, no marker without PCs')
-    await until(s => !document.querySelector(s).classList.contains('hidden-pin'), 'the inn no longer faded', pin('inn'))
-    // The party's PC chips drag onto a pin.
-    await js((from, to) => {
+    await until(() => window.api.entity.get('location', 'inn').then(l => !l.revealed), 'the inn hidden')
+    await until(s => document.querySelector(s).classList.contains('hidden-pin'), 'the inn faded as hidden', pin('inn'))
+    // The party's PC chips drag onto a pin: onto the hidden inn, which the move reveals; then on to the chapel.
+    const dragChip = (from, to) => js((from, to) => {
       const chip = document.querySelector(from), target = document.querySelector(to)
       const dt = new DataTransfer()
       chip.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }))
       target.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }))
       target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }))
-    }, pin('market') + ' .party-chip[data-pc="ilsa"]', pin('chapel'))
+    }, from, to)
+    await dragChip(pin('market') + ' .party-chip[data-pc="ilsa"]', pin('inn'))
+    await until(() => window.api.entity.get('player-character', 'ilsa').then(p => p.locationId === 'inn'), 'Ilsa dragged to the inn')
+    await until(() => window.api.entity.get('location', 'inn').then(l => l.revealed === true), 'the hidden inn revealed by Ilsa\'s chip dropped on it')
+    await until(s => !document.querySelector(s).classList.contains('hidden-pin') && !!document.querySelector(s + ' .party-chip[data-pc="ilsa"]'), 'the inn no longer faded, Ilsa\'s chip on it', pin('inn'))
+    await dragChip(pin('inn') + ' .party-chip[data-pc="ilsa"]', pin('chapel'))
     await until(() => window.api.entity.get('player-character', 'ilsa').then(p => p.locationId === 'chapel'), 'Ilsa dragged to the chapel')
     // ── NPCs on the map (2026-12-01): chips after the PCs' on the pin of where they are now (round tokens like the PCs',
     // a thin neutral ring; dashed in a place inside it; dead greyed), dragged onto a pin or moved by Move NPCs ▸, each

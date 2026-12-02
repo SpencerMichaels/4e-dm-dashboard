@@ -7,7 +7,7 @@ import { parentOf, reparentOnDelete } from '@common/location-tree'
 import { connectionsOf } from '@common/location-connections'
 import { applySnapshots, type ImportedFile, type ImportResult } from '@common/character/character-import'
 import { generateId } from '@common/utils/id'
-import { withVisit } from '@common/play'
+import { revealedByMove, withVisit } from '@common/play'
 import { keepPlayerStates } from '@common/play-player'
 import { dirname } from 'path'
 import { isLibrary, isRecordType, LIBRARY, RECORD_STORAGE, RECORD_TYPES, type Home, type RecordType } from '@common/adventure-records'
@@ -44,6 +44,15 @@ async function followPcs(moved: readonly PlayerCharacter[]): Promise<boolean> {
   for (const n of npcs) await store.saveEntity('npc', { ...n, updatedAt: at })
   if (npcs.length) broadcastEntityUpdate('npc')
   return npcs.length > 0
+}
+
+/** Active PCs that moved reveal where they went and the places holding it (@common/play `revealedByMove`), one broadcast. */
+async function revealWhereMoved(moved: readonly PlayerCharacter[]): Promise<void> {
+  if (!moved.length) return
+  const reveal = revealedByMove(await store.listEntities('location') as Location[], moved, (await store.getActiveAdventure())?.rootLocationId)
+  const at = new Date().toISOString()
+  for (const l of reveal) await store.saveEntity('location', { ...l, updatedAt: at })
+  if (reveal.length) broadcastEntityUpdate('location')
 }
 
 export function registerAdventureHandlers(): void {
@@ -101,7 +110,11 @@ export function registerAdventureHandlers(): void {
     if (entityType === 'npc') entity = await npcWithHistory(entity as Npc)
     await store.saveEntity(entityType, entity)
     // A PC moved: its companions go with it.
-    if (entityType === 'player-character' && before && before.locationId !== (entity as PlayerCharacter).locationId) await followPcs([entity as PlayerCharacter])
+    if (entityType === 'player-character' && before?.locationId !== (entity as PlayerCharacter).locationId) {
+      if (before) await followPcs([entity as PlayerCharacter])
+      // and, active, it sees where it is now.
+      await revealWhereMoved([entity as PlayerCharacter])
+    }
     const adventureId = store.getActiveAdventureId()
     if (adventureId && isRecordType(entityType)) authoringEntryChanged(adventureId, entity.id)
     if (entityType === 'creature') invalidateCreatureIndex()
@@ -208,6 +221,8 @@ export function registerAdventureHandlers(): void {
     if (moved.length) broadcastEntityUpdate('player-character')
     // Their companions go with them.
     await followPcs(saved)
+    // and they see where they are now.
+    await revealWhereMoved(saved)
     if (moved.length) void refreshScene()
   })
 

@@ -232,10 +232,15 @@ function PlaceBody({ stored, tab, fold }: { stored: Location; tab: PlayTabRecord
   const events = useAdventureStore(s => s.events)
   const shows = playerShows(useTabPlayer(tab.id), tab.placeId, locations, events)
   const showsMap = !!holder && shows.map === holder.holderId
+  // Shown to players or hidden (moving active PCs here reveals it, main's `revealedByMove`): state, so Play may change it. Not the top level, which has no pin.
+  const isRoot = useAdventureStore(s => s.adventure?.rootLocationId) === place.id || !place.parentId
+  const hiddenTitle = place.revealed ? 'Shown to players' : 'Hidden from players'
   return (
     <Panel id="place" fold={fold} right={<PlaceSteps tab={tab} />}
       title={<RefName name={place.name || 'Unnamed location'} refKey={placeKey(place, locations) || undefined} />}
       actions={<>
+        {!isRoot && <button className="sb-icon-btn play-place-hidden" aria-pressed={!place.revealed} aria-label={hiddenTitle} title={hiddenTitle}
+          onClick={() => save({ revealed: place.revealed ? undefined : true })}><Icon name={place.revealed ? 'eye' : 'eye-off'} /></button>}
         <button className="sb-icon-btn play-place-show-map" aria-label="Show map on Player window" aria-pressed={showsMap} disabled={!holder}
           title={!holder ? 'No map shows this place' : showsMap ? 'Its map is on the Player window, following the group as it moves (click: its art again)' : 'Show map on Player window instead of its art (for this tab; it follows the group as it moves)'}
           onClick={() => { if (holder) void window.api.play.player({ kind: 'view', view: showsMap ? 'banner' : 'map' }, tab.id) }}><Icon name="monitor-play" /></button>

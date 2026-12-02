@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deriveTabs, arrivalEvent, withPlaceTab, withoutTab, livePins, noteExists, togglePin, unpin, withRecent, withNote, RECENT_NOTES, type PlayNote, groupHistory, groupsOf, mapHolder, sameTabs, tabCast, tabEvents, tabName, tabNearby, withVisit, withoutArrivedPlace, HISTORY_LENGTH, type PlayTabRecord } from './play'
+import { deriveTabs, arrivalEvent, withPlaceTab, withoutTab, livePins, noteExists, togglePin, unpin, withRecent, withNote, RECENT_NOTES, type PlayNote, groupHistory, groupsOf, mapHolder, sameTabs, tabCast, tabEvents, tabName, tabNearby, withVisit, revealedByMove, withoutArrivedPlace, HISTORY_LENGTH, type PlayTabRecord } from './play'
 
 const at = '2026-11-30T00:00:00.000Z'
 const loc = (id: string, parentId?: string, extra: Record<string, unknown> = {}) => ({ id, name: id[0].toUpperCase() + id.slice(1), parentId, description: '', tags: [], createdAt: at, updatedAt: at, ...extra })
@@ -385,5 +385,24 @@ describe('withNote', () => {
   })
   it('starts a stack with a preview', () => {
     expect(withNote([], false, ev('a'), true)).toEqual({ notes: [ev('a')], preview: true })
+  })
+})
+
+describe('revealedByMove', () => {
+  it('reveals the place an active PC moved to and every place holding it, never the root', () => {
+    expect(revealedByMove(locations, [{ locationId: 'cellar' }], 'town').map(l => [l.id, (l as { revealed?: boolean }).revealed])).toEqual([['inn', true], ['cellar', true]])
+    expect(revealedByMove(locations, [{ locationId: 'town' }], 'town')).toEqual([])
+  })
+  it('leaves out what is already revealed, so it is idempotent', () => {
+    const shown = locations.map(l => l.id === 'inn' ? { ...l, revealed: true } : l)
+    expect(revealedByMove(shown, [{ locationId: 'cellar', active: true }], 'town').map(l => l.id)).toEqual(['cellar'])
+    const after = shown.map(l => l.id === 'cellar' ? { ...l, revealed: true } : l)
+    expect(revealedByMove(after, [{ locationId: 'cellar' }], 'town')).toEqual([])
+  })
+  it('an inactive PC, or a PC nowhere or somewhere gone, reveals nothing', () => {
+    expect(revealedByMove(locations, [{ locationId: 'cellar', active: false }, { locationId: undefined }, { locationId: 'gone' }], 'town')).toEqual([])
+  })
+  it('several PCs reveal each place once', () => {
+    expect(revealedByMove(locations, [{ locationId: 'hall' }, { locationId: 'cellar' }, { locationId: 'docks' }], 'town').map(l => l.id)).toEqual(['inn', 'hall', 'cellar', 'docks'])
   })
 })
