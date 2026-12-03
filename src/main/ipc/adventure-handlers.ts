@@ -5,6 +5,7 @@ import { linksOfEvent, unlinkFromEvent, whereOnDelete } from '@common/story-even
 import { companionsFollow, npcSaved, npcsMoved, npcsMovedOnDelete, ownCreaturesOf } from '@common/npcs'
 import { parentOf, reparentOnDelete } from '@common/location-tree'
 import { connectionsOf } from '@common/location-connections'
+import { carriedOnNpcDelete } from '@common/treasure-holders'
 import { applySnapshots, type ImportedFile, type ImportResult } from '@common/character/character-import'
 import { generateId } from '@common/utils/id'
 import { offGoneBlocks, revealedByMove, withVisit } from '@common/play'
@@ -194,6 +195,13 @@ export function registerAdventureHandlers(): void {
         for (const x of held) await store.saveEntity(type, unlinkFromEvent(x, ev?.partId))
         if (held.length) broadcastEntityUpdate(type)
       }
+    }
+    // What an NPC carried stays where it was: at its place (or held by no one, keeping its Part).
+    if (entityType === 'npc') {
+      const npc = await store.getEntity('npc', entityId) as Npc | null
+      const left = npc ? carriedOnNpcDelete(await store.listEntities('treasure') as Treasure[], npc) : []
+      for (const t of left) await store.saveEntity('treasure', { ...t, updatedAt: new Date().toISOString() })
+      if (left.length) broadcastEntityUpdate('treasure')
     }
     await store.deleteEntity(entityType, entityId)
     const adventure = store.getActiveAdventureId()

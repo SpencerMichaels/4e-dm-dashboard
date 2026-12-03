@@ -50,16 +50,18 @@ export function usePlaces() {
   const locations = useAdventureStore(s => s.locations)
   const quests = useAdventureStore(s => s.quests)
   const events = useAdventureStore(s => s.events)
+  const npcs = useAdventureStore(s => s.npcs)
   const frames = useFrames()
   return useMemo(() => {
-    const placeOf = (t: Treasure): { kind: 'location' | 'event' | 'quest'; id: string; name: string } | null => {
+    const placeOf = (t: Treasure): { kind: 'location' | 'event' | 'quest' | 'npc'; id: string; name: string } | null => {
       if (t.eventId) { const ev = events.find(x => x.id === t.eventId); if (ev) return { kind: 'event', id: ev.id, name: ev.name } }
       if (t.locationId) { const l = locations.find(x => x.id === t.locationId); if (l) return { kind: 'location', id: l.id, name: placeLabel(l, locations) } }
       if (t.questId) { const q = quests.find(x => x.id === t.questId); if (q) return { kind: 'quest', id: q.id, name: q.name } }
+      if (t.npcId) { const n = npcs.find(x => x.id === t.npcId); if (n) return { kind: 'npc', id: n.id, name: n.name } }
       return null
     }
-    return { locations, quests, events, placeOf, frameOf: frames.treasureFrame, partOf: frames.treasurePart }
-  }, [locations, quests, events, frames])
+    return { locations, quests, events, npcs, placeOf, frameOf: frames.treasureFrame, partOf: frames.treasurePart }
+  }, [locations, quests, events, npcs, frames])
 }
 
 export const gp = (n: number) => `${Math.round(n).toLocaleString('en-US')} gp`

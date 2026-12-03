@@ -1,12 +1,13 @@
-// NPCs, end to end: the NPCs page (+ NPC with its name typed in place, the attitude menu, the place picker, a note,
+// NPCs, end to end: the NPCs page (+ NPC with its name typed in place, the attitude menu, the place picker, a note, Tactics,
+// Carries: treasure the NPC carries, added in its pane,
 // dead ones greyed), "NPCs here" on the Location page (a place's summary and the location's own pane), a click on an
 // NPC's link showing its pane in place of the pane it is in (Esc back) there and in the adventure's description, an @ link to an
 // NPC with its hover card, "New NPC: <name>" from @, its creature (a published one picked, its stat block opened, Edit
 // making it the NPC's own copy, which the Creatures page does not list, Remove deleting it, New making a blank own one),
-// Delete (the key and the trash, after the app's confirm; an NPC's own creature goes with it), and a
+// Delete (the key and the trash, after the app's confirm; an NPC's own creature goes with it, what it carries stays where it was), and a
 // deleted location's NPCs moving to the place holding it, and NPCs in combat (the builder's NPCs tab adding a row, the
 // combatant's name, portrait and background with the creature's token as fallback, the Player window, End Combat's Dead
-// or Knocked out), the NPC pane's monitor putting it on the focused tab's stage and taking it off (and its Faces ← / →), and the NPC pane popped out into its own window (the
+// or Knocked out, then the grant offering what the defeated NPC carries), the NPC pane's monitor putting it on the focused tab's stage and taking it off (and its Faces ← / →), and the NPC pane popped out into its own window (the
 // placeholder, following the list, another NPC in place with Esc back, a place link opening Locations in the main
 // window, closing it), and a known-as name (typed in place, shown after the real name, the Player window's name plate saying
 // it until the reveal, revealed and hidden again). Invented content only. Windows are hidden and render
@@ -136,6 +137,29 @@ app.whenReady().then(async () => {
     await waitNpc('Maud Callow', n => n.background === 'The town reeve. She wants the crypt shut before the town panics.', 'the background saved')
     await js(() => document.querySelector('.npc-library .sb-columns').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))
     await until(() => document.querySelector('.npc-background .ProseMirror')?.getAttribute('contenteditable') === 'false', 'the background read only again')
+
+    // ── Tactics: the third note, after Background and Developments, edited in place the same way ──
+    const notes = await js(() => [...document.querySelectorAll('.npc-pane .npc-note-label')].map(l => l.textContent).join())
+    if (notes !== 'Background,Developments,Tactics,Carries') fail('The NPC pane\'s notes are not Background, Developments, Tactics, then Carries: ' + notes)
+    await mouse('.npc-pane .npc-tactics .location-description', 'dblclick')
+    await until(() => document.querySelector('.npc-tactics .ProseMirror')?.getAttribute('contenteditable') === 'true', 'the tactics editable')
+    await js(() => document.querySelector('.npc-tactics .ProseMirror').focus())
+    await wc.insertText('Talks first; calls the watch if pressed.')
+    await waitNpc('Maud Callow', n => n.tactics === 'Talks first; calls the watch if pressed.', 'the tactics saved')
+    await js(() => document.querySelector('.npc-library .sb-columns').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })))
+    await until(() => document.querySelector('.npc-tactics .ProseMirror')?.getAttribute('contenteditable') === 'false', 'the tactics read only again')
+
+    // ── Carries: treasure an NPC carries (Treasure.npcId), added as a place's is ──
+    await js(() => [...document.querySelectorAll('.npc-pane .npc-carries button')].find(b => b.textContent === '+ Currency').click())
+    const carried = async (npcId, test = () => true) => { for (let i = 0; i < 50; i++) { const t = (await js(() => window.api.entity.list('treasure'))).filter(x => x.npcId === npcId); if (t.length && test(t)) return t; await sleep(100) } fail('Timed out waiting for the treasure ' + npcId + ' carries') }
+    const purse = (await carried(maud.id))[0]
+    if (purse.locationId || purse.eventId || purse.questId || !purse.money) fail('The carried treasure is wrong: ' + JSON.stringify(purse))
+    await until(() => document.querySelectorAll('.npc-pane .npc-carries .treasure-row').length === 1, 'the carried treasure in the pane')
+    await js(() => { const i = document.querySelector('.npc-pane .npc-carries .treasure-row input[aria-label="Monetary treasure"]'); i.focus(); document.execCommand('insertText', false, 'the reeve\'s seal and 30 gp') })
+    await carried(maud.id, t => t[0].money.text === 'the reeve\'s seal and 30 gp')
+    await sleep(200)
+    await screenshot('out/npcs-tactics-carries.png')
+    // Deleting the NPC later leaves it where she was (main's ENTITY_DELETE); checked at the end.
     // Dead is the skull in the header (a toggle that moves nothing).
     const skullAt = () => js(() => { const r = document.querySelector('.npc-pane .npc-pane-dead').getBoundingClientRect(); return `${Math.round(r.left)},${Math.round(r.top)}` })
     const before = await skullAt()
@@ -342,12 +366,18 @@ app.whenReady().then(async () => {
     await until(id => !document.querySelector(`.npc-row[data-id="${id}"]`) && !document.querySelector('.dialog-shell'), 'Wren deleted', wren.id)
     if (await npcNamed('Wren the Ferryman')) fail('Wren was not deleted')
     await waitCreatures(all => !all.some(c => c.id === wrenOwn.creature.ownId), 'Wren\'s own creature deleted with Wren')
+    // What Ansel carries stays where he was once he is deleted.
+    const ansel = await js(() => window.api.entity.get('npc', 'ansel'))
+    await js(n => window.api.entity.save('treasure', { id: 'ansel-key', npcId: 'ansel', money: { text: 'a crypt key', gp: 5 }, createdAt: n, updatedAt: n }), now)
     await js(() => document.querySelector('.npc-row[data-id="ansel"]').click())
-    await until(() => document.querySelector('.npc-pane .npc-pane-name')?.textContent === 'Brother Ansel', 'Ansel selected')
+    await until(() => document.querySelector('.npc-pane .npc-pane-name')?.textContent === 'Brother Ansel' && document.querySelectorAll('.npc-pane .npc-carries .treasure-row').length === 1, 'Ansel selected, carrying the key')
     await js(() => document.querySelector('.npc-pane .npc-pane-delete').click())
     await until(() => !!document.querySelector('.dialog-shell'), 'the delete confirm from the trash')
     await js(() => [...document.querySelectorAll('.dialog-shell button')].find(b => b.textContent === 'Delete').click())
     await until(() => !document.querySelector('.npc-row[data-id="ansel"]'), 'Ansel deleted')
+    for (let i = 0; i < 50; i++) { const k = await js(() => window.api.entity.get('treasure', 'ansel-key')); if (k && !k.npcId) break; await sleep(100) }
+    const key0 = await js(() => window.api.entity.get('treasure', 'ansel-key'))
+    if (!key0 || key0.npcId || (key0.locationId ?? null) !== (ansel.locationId ?? null)) fail('Ansel\'s key did not stay where he was: ' + JSON.stringify({ key: key0, at: ansel.locationId }))
 
     // ── A deleted location's NPCs move to the place holding it ──
     await js(() => window.api.entity.delete('location', 'nave'))
@@ -414,6 +444,7 @@ app.whenReady().then(async () => {
     await screenshot('out/npcs-combat.png')
 
     // Defeated: End Combat asks Dead or Knocked out. Cancel keeps the combat going.
+    await js(n => window.api.entity.save('treasure', { id: 'corvin-purse', npcId: 'corvin', money: { text: 'a smuggler\'s purse', gp: 60 }, createdAt: n, updatedAt: n }), now)
     await js(id => window.api.combat.damage(id, 999, true), corvinC.id)
     await sleep(300)
     await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'End Combat').click())
@@ -429,8 +460,16 @@ app.whenReady().then(async () => {
     await js(() => [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'End Combat').click())
     await until(() => document.querySelectorAll('.npc-fate-row').length === 1, 'the dialog again')
     await js(() => document.querySelector('.dialog-shell .npc-fates-end').click())
+    // Then the treasure grant offers what the defeated NPC carries (the encounter has no place of its own).
+    await until(() => document.querySelector('.dialog-shell')?.textContent.includes('Grant treasure') && document.querySelectorAll('.grant-treasure-row').length === 1
+      && document.querySelector('.grant-treasure-row .grant-treasure-carrier')?.textContent === 'carried by Corvin Hale', 'the grant offering Corvin\'s purse')
+    await sleep(200)
+    await screenshot('out/npcs-grant-carried.png')
+    await js(() => [...document.querySelectorAll('.dialog-shell button')].find(b => b.textContent === 'Grant treasure').click())
+    for (let i = 0; i < 50 && !(await js(() => window.api.entity.get('treasure', 'corvin-purse')))?.found; i++) await sleep(100)
+    if (!(await js(() => window.api.entity.get('treasure', 'corvin-purse')))?.found) fail('Granting did not mark Corvin\'s purse found')
     await waitNpc('Corvin Hale', n => n.dead === true, 'Dead marking the NPC dead')
-    await until(() => !document.querySelector('.dialog-shell') && ![...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'End Combat'), 'the combat ended')
+    await until(() => !document.querySelector('.dialog-shell') &&![...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'End Combat'), 'the combat ended')
 
     // ── The monitor in the NPC's pane puts it on the focused tab's stage (theater inserts) and takes it off ──
     await nav('NPCs')

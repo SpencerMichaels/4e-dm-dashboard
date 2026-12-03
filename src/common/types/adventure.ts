@@ -249,6 +249,8 @@ export interface Npc {
   background?: string
   /** What changed in play: a note (Markdown with entity links). */
   developments?: string
+  /** How they fight or scheme: a note (Markdown with entity links), the third of the NPC pane's notes. */
+  tactics?: string
   /** Full-body portrait, and the token cut from it (the PC's image editor). */
   imageId?: string
   tokenImageId?: string

@@ -1,35 +1,34 @@
-// Granting treasure when something is over: an encounter's (its place's treasure, or its story event's) or a
-// quest's (its reward, which has no found checkboxes of its own; the Rewards page keeps them, to correct a grant).
+// Granting treasure when something is over: an encounter's (its place's treasure, or its story event's, and what its
+// defeated NPCs carry) or a quest's (its reward, which has no found checkboxes of its own; the Rewards page keeps
+// them, to correct a grant).
 // Whatever ends it (End Combat, a Done mark, a standalone skill challenge reaching its end) awaits `askGrant`, which opens one dialog, mounted once in the DM window
 // (`GrantTreasureHost`): the treasure not yet found, each ticked, to grant all or some of it, or none.
 
 import { useEffect, useState } from 'react'
 import { create } from 'zustand'
 import type { Treasure } from '@common/types'
+import { ungrantedOf, type TreasureHolder } from '@common/treasure-holders'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { Modal } from '../shared/Modal'
 import { useItemFacts } from './item-refs'
 import { gp, saveTreasure } from './treasure-data'
 import { missingName } from '../shared/missing'
 
-export type GrantPlace = { locationId: string } | { eventId: string } | { questId: string }
+export type GrantPlace = TreasureHolder
 /** `none`: nothing to grant; `granted`: some or all granted; `skipped`: ended without granting; `cancel`: not ended. */
 export type GrantResult = 'none' | 'granted' | 'skipped' | 'cancel'
 
 interface Pending { title: string; skipLabel: string; treasures: Treasure[]; resolve: (r: GrantResult) => void }
 const usePending = create<{ pending: Pending | null }>(() => ({ pending: null }))
 
-const at = (t: Treasure, place: GrantPlace) =>
-  'locationId' in place ? t.locationId === place.locationId : 'eventId' in place ? t.eventId === place.eventId : t.questId === place.questId
-
-/** The treasure at `place` not yet found. */
-export const ungranted = (place: GrantPlace) => useAdventureStore.getState().treasures.filter(t => at(t, place) && !t.found)
+/** The treasure at `place` (or at any of several) not yet found. */
+export const ungranted = (place: GrantPlace | GrantPlace[]) => ungrantedOf(useAdventureStore.getState().treasures, Array.isArray(place) ? place : [place])
 
 /**
  * Offers to grant `place`'s treasure not yet found. Resolves `none` at once when there is none; otherwise when the DM
  * answers. `skipLabel` names ending without granting ("End without granting", "Don't grant").
  */
-export function askGrant(place: GrantPlace, title: string, skipLabel = 'Don\'t grant'): Promise<GrantResult> {
+export function askGrant(place: GrantPlace | GrantPlace[], title: string, skipLabel = 'Don\'t grant'): Promise<GrantResult> {
   const treasures = ungranted(place)
   if (!treasures.length) return Promise.resolve('none')
   // A second ask while one is open cancels the first.
@@ -59,6 +58,8 @@ function GrantDialog({ pending }: { pending: Pending }) {
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
   })
+  const npcs = useAdventureStore(s => s.npcs)
+  const npcName = (id: string) => npcs.find(n => n.id === id)?.name || 'an NPC'
   const name = (t: Treasure) => {
     if (t.money) return `${t.money.text || 'Currency'} (${gp(t.money.gp)})`
     const f = t.item ? facts(t.item) : undefined
@@ -78,6 +79,7 @@ function GrantDialog({ pending }: { pending: Pending }) {
             <input type="checkbox" checked={picked.has(t.id)} aria-label={`Grant ${name(t)}`}
               onChange={e => setPicked(s => { const next = new Set(s); if (e.target.checked) next.add(t.id); else next.delete(t.id); return next })} />
             <span style={{ fontSize: 'var(--font-size-sm)' }}>{name(t)}</span>
+            {t.npcId && <span className="grant-treasure-carrier" style={{ fontSize: 'var(--font-size-sm)', color: 'var(--muted)' }}>carried by {npcName(t.npcId)}</span>}
           </label>
         ))}
       </div>
@@ -85,7 +87,9 @@ function GrantDialog({ pending }: { pending: Pending }) {
   )
 }
 
-/** Offers to grant what an encounter's event or place holds, when it has one; `none` otherwise. */
-export const askGrantEncounter = (e: { locationId?: string; eventId?: string }, title: string, skipLabel?: string): Promise<GrantResult> =>
-  e.eventId ? askGrant({ eventId: e.eventId }, title, skipLabel)
-    : e.locationId ? askGrant({ locationId: e.locationId }, title, skipLabel) : Promise.resolve('none')
+/**
+ * Offers to grant what an encounter's event or place holds, and what the NPCs in `carriers` carry (End Combat: its
+ * defeated NPCs, @common/combat/npc-fates `defeatedCarriers`), in one dialog; `none` when there is nothing.
+ */
+export const askGrantEncounter = (e: { locationId?: string; eventId?: string }, title: string, skipLabel?: string, carriers: readonly string[] = []): Promise<GrantResult> =>
+  askGrant([...(e.eventId ? [{ eventId: e.eventId }] : e.locationId ? [{ locationId: e.locationId }] : []), ...carriers.map(npcId => ({ npcId }))], title, skipLabel)

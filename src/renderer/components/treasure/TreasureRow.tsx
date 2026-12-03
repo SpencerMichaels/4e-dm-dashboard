@@ -14,6 +14,9 @@ import { placeLabel } from '@common/location-map'
 import { WarningIcon } from '../adventure/level-warnings'
 import { deleteTreasure, gp, slotMismatchText, useLiveTreasure, usePlaces } from './treasure-data'
 import { useViewOnly } from '../shared/view-only'
+import { useAdventureStore } from '../../stores/adventure-store'
+import { withHolder } from '@common/treasure-holders'
+import { CarriedBy } from './carried-by'
 
 const small = { fontSize: 'var(--font-size-xs)' }
 const muted = { ...small, color: 'var(--muted)', whiteSpace: 'nowrap' as const }
@@ -62,6 +65,7 @@ export function TreasureRow({ treasure, facts, showPlace = true, slots, level }:
   level?: number
 }) {
   const [t, update] = useLiveTreasure(treasure)
+  const npcs = useAdventureStore(s => s.npcs)
   // On Play: whether it was found (play) and what it is; no inputs, pickers or remove.
   const viewOnly = useViewOnly()
   // A quest's reward is granted when it's done (grant.tsx), so it shows only whether it was; the Part pane's list
@@ -100,16 +104,19 @@ export function TreasureRow({ treasure, facts, showPlace = true, slots, level }:
         : <span className="treasure-value" style={figures} title={value === '–' ? 'No price' : value ? `Value ${value}` : undefined}>{value}</span>}
       {cols.slot && <span style={{ minWidth: 0 }}>{slots && level != null && (slots.length > 0 || mismatch) && (!t.slot || mismatch) && <SlotPicker slots={slots} clear={mismatch}
         onPick={slot => update(slot ? { slot, slotLevel: level } : { slot: undefined, slotLevel: undefined })} />}</span>}
-      {cols.place && <span style={{ minWidth: 0 }}><PlacePicker treasure={t} onChange={update} /></span>}
+      {/* One an NPC carries says so, the NPC a link (moving it is the NPC pane's: remove it there, add it elsewhere). */}
+      {cols.place && <span style={{ minWidth: 0, display: 'flex' }}>{t.npcId && npcs.some(n => n.id === t.npcId)
+        ? <CarriedBy npcId={t.npcId} style={small} /> : <PlacePicker treasure={t} onChange={update} />}</span>}
       {cols.remove && <button onClick={() => void deleteTreasure(t.id)} title="Remove this treasure" aria-label="Remove this treasure"
         style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)', display: 'inline-flex', padding: 0 }}><Icon name="x" /></button>}
     </div>
   )
 }
 
-/** Where a treasure is: unplaced, a place (a location), a story event, or a quest's reward. */
+/** Where a treasure is: unplaced, a place (a location), a story event, a quest's reward, or carried by an NPC. */
 function PlacePicker({ treasure: t, onChange }: { treasure: Treasure; onChange: (patch: Partial<Treasure>) => void }) {
-  const { locations, quests, events: stored, placeOf, frameOf, partOf } = usePlaces()
+  const { locations, quests, npcs: people, events: stored, placeOf, frameOf, partOf } = usePlaces()
+  const npcs = [...people].filter(n => !n.dead || n.id === t.npcId).sort((a, b) => a.name.localeCompare(b.name))
   const place = placeOf(t)
   const places = [...locations].sort((a, b) => a.name.localeCompare(b.name))
   const events = [...stored].sort((a, b) => a.name.localeCompare(b.name))
@@ -118,7 +125,7 @@ function PlacePicker({ treasure: t, onChange }: { treasure: Treasure; onChange: 
     <select className="ghost" value={value} aria-label="Placed in" title="Where the party finds it (a quest: its reward)"
       onChange={e => {
         const [kind, id] = e.target.value.split(':')
-        const moved = { ...t, locationId: kind === 'l' ? id : undefined, eventId: kind === 'e' ? id : undefined, questId: kind === 'q' ? id : undefined }
+        const moved = withHolder(t, kind === 'l' ? { locationId: id } : kind === 'e' ? { eventId: id } : kind === 'q' ? { questId: id } : kind === 'n' ? { npcId: id } : null)
         // Its Part is its new place's now; it keeps the one it had for a place (or none) without one, and a slot of
         // another Part's plan no longer applies.
         const level = frameOf(t)
@@ -130,6 +137,7 @@ function PlacePicker({ treasure: t, onChange }: { treasure: Treasure; onChange: 
       {places.length > 0 && <optgroup label="Locations">{places.map(l => <option key={l.id} value={`l:${l.id}`}>{placeLabel(l, locations)}</option>)}</optgroup>}
       {events.length > 0 && <optgroup label="Events">{events.map(ev => <option key={ev.id} value={`e:${ev.id}`}>{ev.name || 'Unnamed event'}</option>)}</optgroup>}
       {quests.length > 0 && <optgroup label="Quest rewards">{quests.map(q => <option key={q.id} value={`q:${q.id}`}>{q.name}</option>)}</optgroup>}
+      {npcs.length > 0 && <optgroup label="Carried by">{npcs.map(n => <option key={n.id} value={`n:${n.id}`}>{n.name || 'Unnamed NPC'}</option>)}</optgroup>}
     </select>
   )
 }

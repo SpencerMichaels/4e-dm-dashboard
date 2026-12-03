@@ -14,12 +14,12 @@
 //
 // Reading order is Arc order, then Part order within the Arc (Parts in no Arc after every Arc), then event number. An
 // encounter takes its event's level, else its place's, else its own Part's; a quest its event's, else its Part's; a
-// treasure its quest's, else its event's, else its place's, else its Part's. Marks are never refused: one lower than the
+// treasure its quest's, else its event's, else its place's (an NPC's it carries: where the NPC is now), else its Part's. Marks are never refused: one lower than the
 // level already in effect, or a place marked lower than a place holding it, is reported as a warning. An event with a
 // When and no mark of its own follows the party (it is fought at the party's level at run time); what takes its level
 // from such an event carries the flag. Pure and shared by main and the renderer.
 
-import type { Adventure, Arc, Encounter, Location, Part, Quest, StoryEvent, Treasure } from './types'
+import type { Adventure, Arc, Encounter, Location, Npc, Part, Quest, StoryEvent, Treasure } from './types'
 
 const clampLevel = (n: number) => Math.min(30, Math.max(1, Math.round(n)))
 const isMark = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n)
@@ -94,7 +94,8 @@ type PartIn = PartLike & Partial<Pick<Part, 'levelMark'>>
 type ArcIn = Ordered & Partial<Pick<Arc, 'endLevel'>>
 type EncounterIn = Pick<Encounter, 'id'> & Partial<Pick<Encounter, 'eventId' | 'locationId' | 'partId'>>
 type QuestIn = Pick<Quest, 'id'> & Partial<Pick<Quest, 'eventId' | 'partId'>>
-type TreasureIn = Pick<Treasure, 'id'> & Partial<Pick<Treasure, 'questId' | 'eventId' | 'locationId' | 'partId'>>
+type TreasureIn = Pick<Treasure, 'id'> & Partial<Pick<Treasure, 'questId' | 'eventId' | 'locationId' | 'npcId' | 'partId'>>
+type NpcIn = Pick<Npc, 'id'> & Partial<Pick<Npc, 'locationId'>>
 
 export interface StoryLevelsInput {
   adventure: Pick<Adventure, 'startLevel'> | null | undefined
@@ -105,6 +106,8 @@ export interface StoryLevelsInput {
   encounters?: readonly EncounterIn[]
   quests?: readonly QuestIn[]
   treasures?: readonly TreasureIn[]
+  /** The NPCs (an NPC has no level: the treasure it carries takes the level of where it is now). */
+  npcs?: readonly NpcIn[]
 }
 
 export interface StoryLevels {
@@ -134,7 +137,7 @@ export interface StoryLevels {
 }
 
 let cache: { input: StoryLevelsInput; result: StoryLevels } | undefined
-const KEYS = ['arcs', 'parts', 'events', 'locations', 'encounters', 'quests', 'treasures'] as const
+const KEYS = ['arcs', 'parts', 'events', 'locations', 'encounters', 'quests', 'treasures', 'npcs'] as const
 
 /**
  * Every level in the adventure, computed once per change: the last result is returned while every list (and the
@@ -262,9 +265,13 @@ function computeLevels(input: StoryLevelsInput): StoryLevels {
   const ofQuest = (q: Omit<QuestIn, 'id'>): DerivedLevel =>
     (q.eventId ? eventLevels.get(q.eventId) : undefined) ?? entryOf(q.partId) ?? startLevel
   const questLevels = new Map((input.quests ?? []).map(q => [q.id, ofQuest(q)]))
-  const ofTreasure = (t: Omit<TreasureIn, 'id'>): DerivedLevel =>
-    (t.questId ? questLevels.get(t.questId) : undefined) ?? (t.eventId ? eventLevels.get(t.eventId) : undefined)
-      ?? (t.locationId ? placeLevels.get(t.locationId) : undefined) ?? entryOf(t.partId) ?? startLevel
+  // An NPC has no level: what it carries is at the level of the place it is now (else the treasure's own Part's).
+  const npcPlace = new Map((input.npcs ?? []).map(n => [n.id, n.locationId]))
+  const ofTreasure = (t: Omit<TreasureIn, 'id'>): DerivedLevel => {
+    const at = t.npcId ? npcPlace.get(t.npcId) : t.locationId
+    return (t.questId ? questLevels.get(t.questId) : undefined) ?? (t.eventId ? eventLevels.get(t.eventId) : undefined)
+      ?? (at ? placeLevels.get(at) : undefined) ?? entryOf(t.partId) ?? startLevel
+  }
   const encounterLevels = new Map((input.encounters ?? []).map(e => [e.id, ofEncounter(e)]))
   const treasureLevels = new Map((input.treasures ?? []).map(t => [t.id, ofTreasure(t)]))
 

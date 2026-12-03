@@ -1,6 +1,6 @@
 // An NPC's pane, wherever it shows: the NPCs page beside its list, and in place of another pane when a link to it is
-// clicked there (npc-host.tsx; Esc goes back). No edit mode: the name and the two notes are edited in place by double
-// click; the portrait and token through the PC's image editor; the attitude from a small menu; where they are now from a
+// clicked there (npc-host.tsx; Esc goes back). No edit mode: the name and the three notes are edited in place by double
+// click (Background, Developments, Tactics); what it carries (Treasure.npcId) under them; the portrait and token through the PC's image editor; the attitude from a small menu; where they are now from a
 // picker in the pane (state: on Play too; main keeps the history), Hidden from players (an ambush) beside it, and With
 // (a companion going with a PC) from a menu; its creature as a line among the facts, its stat block under them (NpcCreature.tsx). The monitor in its
 // header shows its portrait and name on the Player window (nothing else). Dead is the skull in its
@@ -14,6 +14,7 @@ import { isActivePc } from '@common/rules/party'
 import { moveNpcs } from '../adventure/location-places'
 import { useFocusedTab, useStage } from '../../stores/play-store'
 import { useLiveRecord } from '../treasure/treasure-data'
+import { TreasureSection } from '../treasure/TreasureSection'
 import { CreatureImageEditor } from '../shared/CreatureImageEditor'
 import { InPlaceText } from '../shared/InPlaceText'
 import { KnownAsName, RevealButton } from '../shared/known-as'
@@ -163,6 +164,12 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
             <Description className="npc-note-text" label="Developments" value={npc.developments ?? ''} empty="None"
               placeholder="What changed in play" onChange={developments => save({ developments: developments.trim() ? developments : undefined })} />
           </div>
+          <div className="npc-note npc-tactics">
+            <div className="npc-note-label">Tactics</div>
+            <Description className="npc-note-text" label="Tactics" value={npc.tactics ?? ''} empty="None"
+              placeholder="How they fight or scheme" onChange={tactics => save({ tactics: tactics.trim() ? tactics : undefined })} />
+          </div>
+          <NpcCarries npc={npc} />
         </>}
       {menu && <Menu x={menu.x} y={menu.y} label="Attitude" onClose={() => setMenu(null)} items={attitudeMenu(npc.attitude, attitude => save({ attitude }))} />}
       {withMenu && <Menu x={withMenu.x} y={withMenu.y} label="With" onClose={() => setWithMenu(null)} items={[
@@ -172,4 +179,17 @@ function NpcPaneBody({ stored, onDelete, autoRename, onRenameEnd, onPopout }: { 
       ]} />}
     </div>
   </NoRecordHeader>
+}
+
+/**
+ * What the NPC carries (Treasure.npcId): its treasure rows, and on the reference pages adding an item or currency as a
+ * place's treasure is added (adding is detail: on Play only the rows, each found or not). At the level of where the NPC
+ * is now; End Combat offers it once the NPC is defeated.
+ */
+function NpcCarries({ npc }: { npc: Npc }) {
+  return (
+    <div className="npc-note npc-carries">
+      <TreasureSection place={{ npcId: npc.id }} label={<div className="npc-note-label">Carries</div>} />
+    </div>
+  )
 }

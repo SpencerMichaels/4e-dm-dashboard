@@ -8,7 +8,7 @@
 // (`effectivePart`), an encounter takes its event's or its place's (else, in neither, its own), a treasure its quest's,
 // its event's or its place's (else its own), a quest its event's (else its own). Shared by main and the renderer.
 
-import type { Adventure, Arc, Encounter, Location, Part, Quest, StoryEvent, Treasure } from './types'
+import type { Adventure, Arc, Encounter, Location, Npc, Part, Quest, StoryEvent, Treasure } from './types'
 import { readingOrder, storyLevels, type StoryLevels, type StoryLevelsInput } from './story-levels'
 
 /** The party size the books build for (DMG p. 56): an adventure's designed size when none is set. */
@@ -117,13 +117,13 @@ export function questPart(q: Pick<Quest, 'partId' | 'eventId'>, events: EventPar
   return ev.found ? ev.partId : q.partId
 }
 
-/** A treasure's Part: its quest's (a reward), else its event's, else its place's, else its own (treasure in none). */
-export function treasurePart(t: Pick<Treasure, 'questId' | 'locationId' | 'partId' | 'eventId'>, locations: readonly Place[], quests: readonly Pick<Quest, 'id' | 'partId' | 'eventId'>[], events: EventParts = []): string | undefined {
+/** A treasure's Part: its quest's (a reward), else its event's, else its place's (an NPC's it carries: where the NPC is now), else its own (treasure in none). */
+export function treasurePart(t: Pick<Treasure, 'questId' | 'locationId' | 'partId' | 'eventId'> & { npcId?: string }, locations: readonly Place[], quests: readonly Pick<Quest, 'id' | 'partId' | 'eventId'>[], events: EventParts = [], npcs: readonly Pick<Npc, 'id' | 'locationId'>[] = []): string | undefined {
   const q = t.questId ? quests.find(x => x.id === t.questId) : undefined
   if (q) return questPart(q, events)
   const ev = eventPart(events, t.eventId)
   if (ev.found) return ev.partId
-  return placePart(locations, t.locationId) ?? t.partId
+  return placePart(locations, t.npcId ? npcs.find(n => n.id === t.npcId)?.locationId : t.locationId) ?? t.partId
 }
 
 // ─── Changing the order (ordinary saves; main writes the files each returns) ───

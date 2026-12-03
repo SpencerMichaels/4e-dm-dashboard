@@ -63,3 +63,4 @@
 .npc-creature-picker .stat-block-4e > .sb-header:first-child { background: var(--sb-subheader-bg); padding: 1px 8px; min-height: 22px; box-sizing: border-box; align-items: center; }
 .npc-creature-block .stat-block-4e > .sb-header:first-child .sb-name,
 .npc-creature-picker .stat-block-4e > .sb-header:first-child .sb-name { font-size: 12px; }
+.npc-carries .treasure-section { margin-bottom: 0 !important; }

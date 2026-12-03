@@ -35,6 +35,7 @@ import { useEncounterXp } from './encounter-xp'
 import { QuestEvent } from './Quests'
 import '../creature/statblock.css'
 import { askGrant, askGrantEncounter } from '../treasure/grant'
+import { CarriedBy } from '../treasure/carried-by'
 import { plannedByTarget, targetText } from '@common/rules/encounter-target'
 import { encounterName, useEncounterHolders } from '../adventure/encounter-name'
 import { placeLabel } from '@common/location-map'
@@ -366,10 +367,12 @@ function TreasureLine({ treasure, level }: { treasure: Treasure; level: number }
       </span>
       <span style={{ ...muted, ...figures }}>{item ? item.level : ''}</span>
       <span style={{ ...muted, ...figures }}>{value}</span>
-      <span style={{ ...muted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
-        title={place ? `${place.kind === 'quest' ? 'The reward of' : 'In'} ${place.name || 'an unnamed ' + place.kind}` : 'Not placed yet'}>
-        {place ? place.kind === 'quest' ? <><Icon name="gift" label="The reward of" style={{ verticalAlign: '-0.125em', marginRight: 3 }} />{place.name}</> : place.name : 'Not placed'}
-      </span>
+      {place?.kind === 'npc'
+        ? <span style={{ ...muted, display: 'flex', minWidth: 0 }}><CarriedBy npcId={place.id} /></span>
+        : <span style={{ ...muted, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+          title={place ? `${place.kind === 'quest' ? 'The reward of' : 'In'} ${place.name || 'an unnamed ' + place.kind}` : 'Not placed yet'}>
+          {place ? place.kind === 'quest' ? <><Icon name="gift" label="The reward of" style={{ verticalAlign: '-0.125em', marginRight: 3 }} />{place.name}</> : place.name : 'Not placed'}
+        </span>}
     </div>
   )
 }

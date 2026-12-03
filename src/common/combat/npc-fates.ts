@@ -21,3 +21,13 @@ export function defeatedNpcs(combatants: readonly CombatantState[], npcs: readon
 
 /** The NPCs to mark dead: those answered Dead. */
 export const deadNpcIds = (fates: Record<string, NpcFate>): string[] => Object.keys(fates).filter(id => fates[id] === 'dead')
+
+/**
+ * The NPCs whose carried treasure End Combat offers: each NPC fighting against the party (never a companion, `ally`)
+ * whose every combatant is defeated, dead already or not. In the order they fought.
+ */
+export function defeatedCarriers(combatants: readonly CombatantState[]): string[] {
+  const byNpc = new Map<string, CombatantState[]>()
+  for (const c of combatants) if (c.npcId && !c.ally) byNpc.set(c.npcId, [...byNpc.get(c.npcId) ?? [], c])
+  return [...byNpc].filter(([, cs]) => cs.every(isDefeated)).map(([id]) => id)
+}

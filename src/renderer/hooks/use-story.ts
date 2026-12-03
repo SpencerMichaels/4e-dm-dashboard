@@ -9,8 +9,8 @@ import { runLevel } from '@common/story-levels'
 import { partyLevel } from '@common/rules/party'
 import { useAdventureStore, type AdventureState } from '../stores/adventure-store'
 
-const storyFrom = (s: Pick<AdventureState, 'adventure' | 'parts' | 'arcs' | 'events' | 'locations' | 'encounters' | 'quests' | 'treasures'>) =>
-  storyOf(s.adventure, s.parts, { arcs: s.arcs, events: s.events, locations: s.locations, encounters: s.encounters, quests: s.quests, treasures: s.treasures })
+const storyFrom = (s: Pick<AdventureState, 'adventure' | 'parts' | 'arcs' | 'events' | 'locations' | 'encounters' | 'quests' | 'treasures' | 'npcs'>) =>
+  storyOf(s.adventure, s.parts, { arcs: s.arcs, events: s.events, locations: s.locations, encounters: s.encounters, quests: s.quests, treasures: s.treasures, npcs: s.npcs })
 
 export function useStory() {
   const adventure = useAdventureStore(s => s.adventure)
@@ -21,11 +21,13 @@ export function useStory() {
   const encounters = useAdventureStore(s => s.encounters)
   const quests = useAdventureStore(s => s.quests)
   const treasures = useAdventureStore(s => s.treasures)
-  return useMemo(() => storyFrom({ adventure, parts, arcs, events, locations, encounters, quests, treasures }), [adventure, parts, arcs, events, locations, encounters, quests, treasures])
+  // What an NPC carries is at the level of where it is now.
+  const npcs = useAdventureStore(s => s.npcs)
+  return useMemo(() => storyFrom({ adventure, parts, arcs, events, locations, encounters, quests, treasures, npcs }), [adventure, parts, arcs, events, locations, encounters, quests, treasures, npcs])
 }
 
 type EncounterHome = Pick<Encounter, 'locationId' | 'partId' | 'eventId'>
-type TreasureHome = Pick<Treasure, 'questId' | 'locationId' | 'partId' | 'eventId'>
+type TreasureHome = Pick<Treasure, 'questId' | 'locationId' | 'partId' | 'eventId' | 'npcId'>
 
 /** Derived levels (each with its source), the Parts content belongs to, and the designed party size. */
 export function useFrames() {
@@ -35,6 +37,7 @@ export function useFrames() {
   const quests = useAdventureStore(s => s.quests)
   const events = useAdventureStore(s => s.events)
   const pcs = useAdventureStore(s => s.playerCharacters)
+  const npcs = useAdventureStore(s => s.npcs)
   const today = useMemo(() => partyLevel(pcs), [pcs])
   return useMemo(() => {
     const { levels } = story
@@ -51,7 +54,7 @@ export function useFrames() {
       encounterFrame: (e: EncounterHome) => levels.encounter(e).level,
       /** The level an encounter is fought at: its derived level, or the party's now when it follows the party (`runLevel`). */
       runLevel: (e: EncounterHome) => runLevel(levels.encounter(e), today),
-      treasurePart: (t: TreasureHome) => story.byId(treasurePart(t, locations, quests, events)),
+      treasurePart: (t: TreasureHome) => story.byId(treasurePart(t, locations, quests, events, npcs)),
       treasureLevel: (t: TreasureHome) => levels.treasure(t),
       treasureFrame: (t: TreasureHome) => levels.treasure(t).level,
       questPart: (q: Pick<Quest, 'partId' | 'eventId'>) => story.byId(questPart(q, events)),
@@ -67,7 +70,7 @@ export function useFrames() {
       /** A place's derived level. */
       placeLevel: (id: string | undefined) => levels.levelOf('place', id).level,
     }
-  }, [story, adventure, locations, quests, events, today])
+  }, [story, adventure, locations, quests, events, npcs, today])
 }
 
 /** The Part new content goes into when nothing else says (`currentPart`), read once outside React. */

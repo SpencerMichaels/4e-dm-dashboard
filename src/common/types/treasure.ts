@@ -33,6 +33,11 @@ export interface Treasure {
   locationId?: string
   eventId?: string
   questId?: string
+  /**
+   * Or the NPC carrying it (a fourth holder, exclusive with the others): at the level of where the NPC is now; End Combat
+   * offers it when the NPC is defeated; deleting the NPC leaves it at the NPC's place.
+   */
+  npcId?: string
   /** The party has found it. */
   found?: boolean
   createdAt: string

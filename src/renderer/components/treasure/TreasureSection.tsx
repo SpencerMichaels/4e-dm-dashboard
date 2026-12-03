@@ -1,7 +1,8 @@
-// The treasure placed in a location, a story event or a quest (its reward): its rows, and adding an item or monetary treasure here.
+// The treasure placed in a location, a story event or a quest (its reward), or carried by an NPC: its rows, and adding an item or monetary treasure here.
 // The same records the Rewards page counts, each at its place's or quest's Part's level (`treasureFrame`).
 
 import type { Treasure } from '@common/types'
+import { heldBy, type TreasureHolder } from '@common/treasure-holders'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { Icon } from '../shared/Icon'
@@ -11,7 +12,7 @@ import { createTreasure, usePlaces } from './treasure-data'
 import { useFrames } from '../../hooks/use-story'
 import { useViewOnly } from '../shared/view-only'
 
-type Place = { locationId: string } | { eventId: string } | { questId: string }
+type Place = TreasureHolder
 
 /**
  * `level`: the level item searches here start at (default this place's or quest's Part's).
@@ -25,7 +26,7 @@ export function TreasureSection({ place, label, encounterStyle, level: frame, se
   const { frameOf } = usePlaces()
   const frames = useFrames()
   const here = treasures
-    .filter(t => 'locationId' in place ? t.locationId === place.locationId : 'eventId' in place ? t.eventId === place.eventId : t.questId === place.questId)
+    .filter(t => heldBy(t, place))
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   const level = frame ?? frames.treasureFrame(place) ?? 1
   // On Play: its rows alone (whether each was found), no adds.
