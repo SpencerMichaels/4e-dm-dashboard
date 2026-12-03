@@ -9,6 +9,9 @@
 //   npm run --silent convert:pdf -- text <book.pdf> [outDir]     -> text.md, hyphens.txt (needs roles.json)
 //   npm run --silent convert:pdf -- images <book.pdf> [outDir]   -> img/*.png, images.json (soft masks composited)
 //   npm run --silent convert:pdf -- render <book.pdf> [outDir] --pages 2,3 [--dpi 200]  -> pages/page-NNN.png
+//   npm run --silent convert:pdf -- map <book.pdf> [outDir] --page 2 --name town [--crop l,t,r,b] [--dpi 200]
+//     -> maps/town.png (that part of the page, l,t,r,b as fractions of it) and maps/town.labels.json: every text printed on
+//        it (its keys) with its centre as x, y in 0-1 of the map: a place's mapPos.
 //
 // outDir defaults to a folder beside the PDF named after it ("~/Downloads/Feast of Ravenmoor/").
 
@@ -229,6 +232,15 @@ export function composite(image: Buffer, mask: Buffer): Buffer {
   return writeRgbaPng(img.width, img.height, out)
 }
 
+/** The text printed on a part of a page (fractions l, t, r, b of it), each run's centre as 0-1 of that part. */
+export function mapLabels(page: Page, crop: [number, number, number, number]): { text: string; style: string; x: number; y: number }[] {
+  const [l, t, r, b] = crop
+  return page.runs.map(run => ({ run, cx: (run.left + run.width / 2) / page.width, cy: (run.top + run.height / 2) / page.height }))
+    .filter(({ cx, cy }) => cx >= l && cx <= r && cy >= t && cy <= b)
+    .map(({ run, cx, cy }) => ({ text: run.text.replace(/\*/g, '').trim(), style: run.style, x: +((cx - l) / (r - l)).toFixed(4), y: +((cy - t) / (b - t)).toFixed(4) }))
+    .filter(x => x.text)
+}
+
 /** `dir` (or the nearest folder holding it that exists) is in a git work tree. */
 function insideRepository(dir: string): boolean {
   let d = dir
@@ -239,10 +251,10 @@ function insideRepository(dir: string): boolean {
 function main() {
   const args = process.argv.slice(2)
   const opt = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : undefined }
-  const pagesOpt = opt('--pages'), dpi = opt('--dpi') ?? '200'
+  const pagesOpt = opt('--pages'), dpi = opt('--dpi') ?? '200', pageOpt = opt('--page'), nameOpt = opt('--name'), cropOpt = opt('--crop')
   const [command, pdfArg, outArg] = args
-  if (!command || !pdfArg || !['styles', 'text', 'images', 'render'].includes(command)) {
-    console.error('convert:pdf <styles|text|images|render> <book.pdf> [outDir] [--pages 2,3] [--dpi 200]')
+  if (!command || !pdfArg || !['styles', 'text', 'images', 'render', 'map'].includes(command)) {
+    console.error('convert:pdf <styles|text|images|render|map> <book.pdf> [outDir] [--pages 2,3] [--page 2 --name town --crop l,t,r,b] [--dpi 200]')
     process.exit(2)
   }
   const pdf = resolve(pdfArg)
@@ -297,6 +309,20 @@ function main() {
     rmSync(raw, { recursive: true, force: true })
     writeFileSync(join(out, 'images.json'), JSON.stringify(manifest, null, 1))
     console.log(`${manifest.length} images in ${dir} (images.json); maps with printed labels: render their pages`)
+  } else if (command === 'map') {
+    if (!pageOpt || !nameOpt || !/^[\w-]+$/.test(nameOpt)) throw new Error('map needs --page N and --name (letters, digits, - and _)')
+    const page = pages().find(p => p.number === +pageOpt)
+    if (!page) throw new Error(`No page ${pageOpt}`)
+    const crop = (cropOpt ?? '0,0,1,1').split(',').map(Number) as [number, number, number, number]
+    if (crop.length !== 4 || crop.some(n => !(n >= 0 && n <= 1)) || crop[0] >= crop[2] || crop[1] >= crop[3]) throw new Error('--crop l,t,r,b: fractions of the page, l < r, t < b')
+    mkdirSync(join(out, 'maps'), { recursive: true })
+    // pdftohtml lays pages out at 108 pixels an inch (its zoom 1.5); the render's pixels are the same fractions of the page.
+    const px = (n: number) => String(Math.round(n * +dpi / 108))
+    const [l, t, r, b] = crop
+    execFileSync('pdftoppm', ['-png', '-r', dpi, '-f', pageOpt, '-l', pageOpt, '-singlefile', '-x', px(l * page.width), '-y', px(t * page.height), '-W', px((r - l) * page.width), '-H', px((b - t) * page.height), pdf, join(out, 'maps', nameOpt)])
+    const labels = mapLabels(page, crop)
+    writeFileSync(join(out, 'maps', `${nameOpt}.labels.json`), JSON.stringify(labels, null, 1))
+    console.log(`maps/${nameOpt}.png and maps/${nameOpt}.labels.json (${labels.length} labels: ${labels.slice(0, 30).map(x => x.text).join(', ')}${labels.length > 30 ? ', ...' : ''})`)
   } else {
     if (!pagesOpt) throw new Error('render needs --pages')
     mkdirSync(join(out, 'pages'), { recursive: true })

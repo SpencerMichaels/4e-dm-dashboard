@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { deflateSync } from 'zlib'
-import { bookText, composite, parseXml, readPng, styleList, writeRgbaPng, type Role } from './pdf-extract'
+import { bookText, composite, mapLabels, parseXml, readPng, styleList, writeRgbaPng, type Role } from './pdf-extract'
 
 // Invented text, laid out as pdftohtml -xml lays out a two-column page.
 const xml = `<pdf2xml>
@@ -36,6 +36,15 @@ describe('pdf-extract', () => {
     expect(md.indexOf('A new paragraph after a gap.')).toBeLessThan(md.indexOf('> Flour dust hangs in the air.'))
     expect(hyphens).toEqual(['joined mill-stone', 'kept   two-story'])
     expect(unassigned).toEqual([])
+  })
+
+  it('gives the labels printed on a part of a page as 0-1 of that part', () => {
+    const page = parseXml(xml)[0]
+    // The right half of the page: the read-aloud line (centre 440, 137.5 of 600 by 800) and the folio.
+    expect(mapLabels(page, [0.5, 0, 1, 1])).toEqual([
+      { text: 'Flour dust hangs in the air.', style: '13|BookSans|#5e120e', x: 0.4667, y: 0.1719 },
+      { text: '7', style: '20|BookSans|#a6b28d', x: 0.8867, y: 0.975 },
+    ])
   })
 
   it('composites an image with its soft mask', () => {
