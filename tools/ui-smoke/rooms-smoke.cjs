@@ -423,7 +423,7 @@ app.whenReady().then(async () => {
     await sleep(200)
     if (JSON.stringify((await get('r1')).area) !== r1Before) fail('A click while painting changed the guard room')
 
-    // ── A middle-button drag, or a Ctrl+left drag, pans while painting, painting nothing ──
+    // ── A middle-button drag pans while painting, painting nothing ──
     {
       const areasBefore = JSON.stringify([(await list()).map(l => l.area), await blocksNow()])
       const v = await js(() => { const m = document.querySelector('.location-map'); return { x: +m.dataset.x, y: +m.dataset.y } })
@@ -431,12 +431,6 @@ app.whenReady().then(async () => {
       await until((v, d) => Math.abs(+document.querySelector('.location-map').dataset.x - v.x - d) < 0.5, 'a middle drag panning the map', v, (await screenAt(square(3, 16))).x - (await screenAt(square(1, 16))).x)
       await sleep(300)
       if (JSON.stringify([(await list()).map(l => l.area), await blocksNow()]) !== areasBefore) fail('A middle drag painted')
-      const v2 = await js(() => { const m = document.querySelector('.location-map'); return { x: +m.dataset.x, y: +m.dataset.y } })
-      const d = (await screenAt(square(3, 16))).x - (await screenAt(square(1, 16))).x
-      await stroke(square(1, 16), square(3, 16), 0, { ctrlKey: true })
-      await until((v, d) => Math.abs(+document.querySelector('.location-map').dataset.x - v.x - d) < 0.5, 'a Ctrl+drag panning the map', v2, d)
-      await sleep(300)
-      if (JSON.stringify([(await list()).map(l => l.area), await blocksNow()]) !== areasBefore) fail('A Ctrl+drag painted')
       await js(() => document.querySelector('.location-map-tools [aria-label="Fit"]').click())
       await sleep(200)
     }

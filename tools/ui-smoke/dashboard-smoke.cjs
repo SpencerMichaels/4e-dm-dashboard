@@ -999,17 +999,20 @@ app.whenReady().then(async () => {
     if (!(await pjs(mapWin, () => document.querySelector('.map-pin[data-id="inn"]').classList.contains('selected')))) fail('The inn is not selected on the map')
     const mapTools = await pjs(mapWin, () => [...document.querySelectorAll('.location-map-tools button')].map(b => b.getAttribute('aria-label')).join())
     if (mapTools !== 'Zoom in,Zoom out,Fit') fail('The Map window\'s tools are not zoom and fit alone: ' + mapTools)
-    // Shift+drag on a pin moves nothing.
+    // For viewing: a left drag on a pin moves nothing (nor pans), and the selected pin has no link handle.
+    if (await pjs(mapWin, () => !!document.querySelector('.link-handle'))) fail('A link handle in the Map window')
+    const mapViewBefore = await pjs(mapWin, () => { const m = document.querySelector('.location-map'); return m.dataset.x + ',' + m.dataset.y })
     const innPos = JSON.stringify((await js(() => window.api.entity.get('location', 'inn'))).mapPos)
     await pjs(mapWin, () => {
       const pin = document.querySelector('.map-pin[data-id="inn"]'), r = pin.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2
-      const o = { bubbles: true, cancelable: true, button: 0, buttons: 1, shiftKey: true, pointerId: 1, isPrimary: true }
+      const o = { bubbles: true, cancelable: true, button: 0, buttons: 1, pointerId: 1, isPrimary: true }
       pin.dispatchEvent(new PointerEvent('pointerdown', { ...o, clientX: x, clientY: y }))
       window.dispatchEvent(new PointerEvent('pointermove', { ...o, clientX: x + 80, clientY: y + 60 }))
       window.dispatchEvent(new PointerEvent('pointerup', { ...o, clientX: x + 80, clientY: y + 60 }))
     })
     await sleep(400)
-    if (JSON.stringify((await js(() => window.api.entity.get('location', 'inn'))).mapPos) !== innPos) fail('Shift+drag moved a pin in the Map window')
+    if (JSON.stringify((await js(() => window.api.entity.get('location', 'inn'))).mapPos) !== innPos) fail('A drag moved a pin in the Map window')
+    if (await pjs(mapWin, () => { const m = document.querySelector('.location-map'); return m.dataset.x + ',' + m.dataset.y }) !== mapViewBefore) fail('A left drag panned the Map window')
     await pshot(mapWin, 'out/dashboard-map.png')
     mapWin.close()
     if (await noScroll()) fail('The dashboard scrolls after the pop-outs: ' + await noScroll())

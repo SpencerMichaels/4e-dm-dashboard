@@ -68,7 +68,7 @@ const saveLocation = (l: Location, patch: Partial<Location>) => window.api.entit
 
 /**
  * The map showing the focused tab's place, as the Location page draws it (pins, connections, rooms): its own map when it
- * has one, else the one holding it, with it selected. For viewing (Play): zoom, fit and pan (a middle drag or Ctrl+drag),
+ * has one, else the one holding it, with it selected. For viewing (Play): zoom, fit and pan (a middle drag, a touchpad's three-finger drag; a left drag does nothing),
  * no Rotate, pin moves or other edits (its detail is the Location page's). Click selects, double click opens a place in
  * the tab's Notes for reference, a right click moves PCs there; PC chips drag onto pins (where PCs are is play). The
  * tab's group, standing in a room or on a block of the map, has an arrow at each exit (location-exits.tsx): a click
@@ -135,7 +135,7 @@ function MapBody({ holder, selectId, tabId }: { holder: Location; selectId?: str
         }}
         painting={false} onPaint={nothing} onTogglePaint={nothing} onFindRooms={nothing} onGrid={nothing} gridShown={null} busy={false}
         renamingId={null} onRenameEnd={nothing} onSave={(l, patch) => void saveLocation(l, patch)} onMoved={nothing}
-        onNewAt={nothing} onNewPlace={nothing} onSetMap={nothing} shift={false}
+        onNewAt={nothing} onNewPlace={nothing} onSetMap={nothing}
         selectedConnectionId={null} onConnect={nothing} onKeyPrefix={nothing}
         exitGroups={exitGroups} onExit={(_g, to) => { if (tab) moveGroup(tab, to.placeId, to.blockId) }} />
       {menu && <Menu x={menu.x} y={menu.y} label="Place" items={menu.items} onClose={() => setMenu(null)} />}

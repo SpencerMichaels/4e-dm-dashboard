@@ -81,7 +81,6 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
   const [renamingId, setRenamingId] = useState<string | null>(null)
   const [labellingId, setLabellingId] = useState<string | null>(null)
   const [whenId, setWhenId] = useState<string | null>(null)
-  const [shift, setShift] = useState(false)
   // A one-shot's first level or designed size being edited in its name bar (from its ⋯ menu).
   const [editing, setEditing] = useState<'level' | 'size' | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -159,7 +158,6 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
   // move the selection.
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {})
   onKey.current = e => {
-    if (e.key === 'Shift') setShift(true)
     if (menu || deleting || error || overlayOpen()) return
     const t = e.target as HTMLElement
     if (e.key === 'Escape') {
@@ -194,12 +192,8 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
   }
   useEffect(() => {
     const down = (e: KeyboardEvent) => onKey.current(e)
-    const keyUp = (e: KeyboardEvent) => { if (e.key === 'Shift') setShift(false) }
-    const blur = () => setShift(false)
     window.addEventListener('keydown', down)
-    window.addEventListener('keyup', keyUp)
-    window.addEventListener('blur', blur)
-    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', keyUp); window.removeEventListener('blur', blur) }
+    return () => window.removeEventListener('keydown', down)
   }, [])
 
   // Its Arc, in the path while there are several (one Arc is not shown: the one-shot display rule).
@@ -293,9 +287,9 @@ export function Storyline({ info, selectId }: { info: PartInfo | null; selectId?
       {graph && info
         ? <div className="story-graph-body">
             <StoryGraph info={info} rows={rows} selectedId={selectedId} selectedLinkId={selectedLinkId} ahead={ahead}
-              renamingId={renamingId} onRenameEnd={() => setRenamingId(null)} labellingId={labellingId} onLabelling={setLabellingId} shift={shift}
+              renamingId={renamingId} onRenameEnd={() => setRenamingId(null)} labellingId={labellingId} onLabelling={setLabellingId}
               onSelect={select} onSelectLink={selectLink} onMenu={(id, x, y) => setMenu({ kind: 'event', id, x, y })} onLinkMenu={(id, x, y) => { selectLink(id); setMenu({ kind: 'link', id, x, y }) }}
-              onMoved={(id, pos) => undo.current.push({ id, pos })} onNewAt={pos => void addEvent(pos)} onGo={go} onConnect={(a, b) => void connect(a, b)} />
+              onMoved={(id, pos) => undo.current.push({ id, pos })} onNewAt={pos => void addEvent(pos)} onGo={go} onConnect={(a, b) => void connect(a, b)} onConnectTo={menuActions.connect} />
           </div>
         : table}
     </div>

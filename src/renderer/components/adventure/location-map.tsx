@@ -1,24 +1,27 @@
 // The location page's left column: the places directly in this one, as pins on its map or as a table (one choice for
 // every location, remembered in this window), in one box filling the column under the banner either way, so switching
-// moves nothing and the page never scrolls. The map zooms (wheel, around the pointer; + - and 0 to fit while it has
-// focus; the icons in its bottom right corner) and pans (a middle-button drag, or Ctrl+drag), opening fitted; it turns in quarter turns
-// (stored, `mapRotation`). Click selects (the right pane shows it), double click (or Enter) opens its page, right click
-// opens its menu (location-menus.tsx). Pins: Shift+drag moves one (a plain drag never does), as does Move pin in its
-// menu; Ctrl+Z puts the last move back; double click on the map's background makes a place there, its name typed at
-// once; places not on the map wait in a strip along the box's top, to be dragged on. PC chips drag onto a pin or a row
-// to move that PC there. Pins keep their screen size at any zoom; their positions are image coordinates
-// (@common/location-map: toScreen, toImage). Connections (location-connections.tsx) are lines between pins, under them,
-// and stubs to places off the map; Shift+right drag from a pin to another connects them (released anywhere else, or
-// Esc, it doesn't), and a Shift+right click with no drag opens the pin's menu as a right click does.
+// moves nothing and the page never scrolls. The map zooms (wheel or pinch, around the pointer; + - and 0 to fit while
+// it has focus; the icons in its bottom right corner) and pans (a middle-button drag, a touchpad's three-finger drag),
+// opening fitted; it turns in quarter turns (stored, `mapRotation`). The pointer grammar (shared/pointer-drag.ts): click
+// selects (the right pane shows it), double click (or Enter) opens its page, right click opens its menu
+// (location-menus.tsx) on release; a left drag on a pin moves it (past a few pixels of slack, so a click stays a click),
+// as does Move pin in its menu; a left drag on the empty map does nothing; Ctrl+Z puts the last move back; double click
+// on the map's background makes a place there, its name typed at once; places not on the map wait in a strip along the
+// box's top, drawn as their pins, to be dragged on. PC chips drag onto a pin or a row to move that PC there. Pins'
+// markers are sized with the map, their positions image coordinates (@common/location-map: toScreen, toImage).
+// Connections (location-connections.tsx) are lines between pins, under them, and stubs to places off the map; a right
+// drag from a pin to another connects them, as does a drag from a selected pin's link handle (released anywhere else,
+// or Esc, nothing); a left drag on a line bends it.
 // Rooms on a battle map (location-areas.tsx), sets of the map's grid squares, are drawn under them: a click selects the
 // room's place, a double click opens it, a right click opens its menu. The map's blocks (floor no place has, no pin)
 // are drawn the same way: a click selects the block, a right click opens its menu. The rooms view (the brush in the
 // corner tools, on a map with an image, or Paint squares in a menu) is where everything about rooms is: Find rooms and
 // Grid… above the brush, and painting, every room and block filled in its colour (@common/area-colors: no two
-// touching ones alike) over the grid; a drag starting in a room or block extends it (each square crossed is its), one
-// starting on an empty square adds to the room or block selected (a new block with none), a right drag (or Alt+drag,
-// or a right click) erases (each square crossed is left empty); a click selects; the middle button (or Ctrl+drag)
-// pans; the hint names the square under the pointer's owner, else what is selected.
+// touching ones alike) over the grid; while it is on it owns the left drag: a drag starting in a room or block extends
+// it (each square crossed is its), one starting on an empty square adds to the room or block selected (a new block with
+// none), a right drag (or a right click) erases (each square crossed is left empty); a click selects; the middle button
+// pans; the hint names the square under the pointer's owner, else what is selected. Play's Map window is for viewing: a
+// left drag there does nothing, and no pin is linked.
 
 import { useContext, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Location, MapBlock, MapOpenings } from '@common/types'
@@ -43,6 +46,7 @@ import { ConnectedTo, ConnectionActionsContext, ConnectionLayer } from './locati
 import { AreaLayer, GridLines, MeasureLayer, SeedMarks, blockText, paintPreview, usePrintedKeySize, type MeasureState } from './location-areas'
 import { useViewOnly } from '../shared/view-only'
 import { BlockChips, ExitLayer, type ExitGroup } from './location-exits'
+import { DRAG_SLACK, MENU_SLACK, followPress, pressIgnored, windowOf } from '../shared/pointer-drag'
 import type { Spot } from '@common/map-exits'
 
 export type { Pos }
@@ -123,19 +127,20 @@ export interface PlacesProps {
   renamingId: string | null
   onRenameEnd: () => void
   onSave: (place: Location, patch: Partial<Location>) => void
-  /** A pin moved (Shift+drag, Move pin, or dropped from the tray): from where, for Ctrl+Z. */
+  /** A pin moved (dragged, Move pin, or dropped from the tray): from where, for Ctrl+Z. */
   onMoved: (place: Location, pos: Pos | undefined) => void
   onNewAt: (pos: Pos) => void
   onNewPlace: () => void
   onSetMap: (patch: MapPatch) => void
   /** Turn the map a quarter turn clockwise (none on Play: a map's rotation is detail, for the Location page). */
   onRotate?: () => void
-  shift: boolean
   onBack?: () => void
   /** The connection shown in the pane (highlighted on the map). */
   selectedConnectionId: string | null
-  /** Shift+right drag from one pin to another. */
+  /** A right drag (or the link handle's drag) from one pin to another. */
   onConnect: (a: string, b: string) => void
+  /** The link handle clicked: Connect to… from that place. */
+  onConnectTo?: (id: string) => void
   /** A row of the table dragged by its grip from `from` to `to`: the keys renumber (keysAfterDrop). */
   onReorder?: (from: number, to: number) => void
   /** A new letter for this map's keys. */
@@ -177,17 +182,8 @@ export function PlacesBox(props: PlacesProps) {
           <button className="btn btn-sm location-map-add" onClick={async () => { const id = await window.api.image.importDialog(); if (id) props.onSetMap({ mapImageId: id }) }}
             title="A map image of this place, seen from above: its places are pins on it">+ Map image</button>
         </>}
-        {map && !showTable && unplaced.length > 0 && <span className="location-tray">
-          <span style={{ color: 'var(--muted)' }}>Unplaced:</span>
-          {unplaced.map(p => (
-            <span key={p.id} className="location-tray-place" draggable={!viewOnly} data-id={p.id} title={viewOnly ? p.name || 'Unnamed location' : 'Drag onto the map'}
-              onDragStart={e => { trayDrag.id = p.id; e.dataTransfer.setData('text/plain', p.name); e.dataTransfer.effectAllowed = 'move' }}
-              onDragEnd={() => { trayDrag.id = null }}
-              onClick={() => props.onSelect(p.id)} onDoubleClick={() => props.onOpen(p.id)}
-              onContextMenu={e => { e.preventDefault(); props.onMenu(p.id, e.clientX, e.clientY) }}>
-              {p.key && <b style={{ color: 'var(--danger)' }}>{keyLabel(p.key, here.keyPrefix)} </b>}{p.name || 'Unnamed location'}
-            </span>
-          ))}
+        {map && !showTable && unplaced.length > 0 && <span className="location-tray" aria-label="Unplaced places">
+          {unplaced.map(p => <TrayPin key={p.id} place={p} here={here} viewOnly={viewOnly} onSelect={props.onSelect} onOpen={props.onOpen} onMenu={props.onMenu} selected={props.selectedId === p.id} />)}
         </span>}
       </div>
       {!props.compact && <span className="location-map-corner" onDoubleClick={e => e.stopPropagation()}>
@@ -219,7 +215,7 @@ function KeyLetter({ here, onChange }: { here: Here; onChange: (letter: string) 
 const trayDrag: { id: string | null } = { id: null }
 
 function PlaceMap(props: PlacesProps) {
-  const { here, places, selectedId, onSelect, onOpen, onMenu, onMapMenu, placing, seeding, onMoved, onNewAt, onSave, shift, painting } = props
+  const { here, places, selectedId, onSelect, onOpen, onMenu, onMapMenu, placing, seeding, onMoved, onNewAt, onSave, painting } = props
   const grid = here.mapGrid
   // On Play (the Map window) the map is for viewing: no pin moved, dropped from the tray or linked (shared/view-only.tsx).
   const viewOnly = useViewOnly()
@@ -229,10 +225,10 @@ function PlaceMap(props: PlacesProps) {
   const rotation = here.mapRotation ?? 0
   const box = useRef<HTMLDivElement>(null)
   // The view (zoom and pan): fitted until the DM zooms or pans, and again when the map, its turn or (while fitted) the box changes.
-  const mapView = useMapView(box, size, rotation, `${here.id}:${here.mapImageId}:${size?.w}x${size?.h}:${rotation}`, 'button, input, select, textarea, .location-map-strip, .grid-panel')
+  const mapView = useMapView(box, size, rotation, `${here.id}:${here.mapImageId}:${size?.w}x${size?.h}:${rotation}`)
   const { shown, panned, startPan } = mapView
   const [dragOver, setDragOver] = useState(false)
-  // A pin being Shift+dragged: where it shows until it is dropped (then saved once).
+  // A pin being dragged: where it shows until it is dropped (then saved once).
   const [moving, setMoving] = useState<{ id: string; pos: Pos } | null>(null)
   const pcs = useActivePcs()
   const npcs = useAdventureStore(s => s.npcs)
@@ -244,69 +240,40 @@ function PlaceMap(props: PlacesProps) {
     const p = toImage(local(x, y), size, rotation, shown)
     return p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1 ? null : { x: round(p.x), y: round(p.y) }
   }
-  // Shift+right drag from a pin: a line follows the pointer; released over another pin, they're connected. Without a
-  // drag it opens the pin's menu (on Linux the menu event comes with the press, so the release opens it); either way
-  // the menu event that follows the release (on Windows) is ignored.
+  // A right drag from a pin (or a left drag from a selected pin's link handle): a dashed line follows the pointer, the
+  // pin under it ringed; released over another pin, they're connected; anywhere else, or Esc, nothing. A right press
+  // that doesn't move is a right click: the map opens the pin's menu on its release (useMapView).
   const [linking, setLinking] = useState<{ from: Location; to: Pos; over: string | null } | null>(null)
-  const quietMenu = useRef(0)
-  const startLink = (e: React.PointerEvent, place: Location): boolean => {
-    if (viewOnly || e.button !== 2 || !e.shiftKey || !shown || !size) return false
-    e.preventDefault()
+  const startLink = (e: React.PointerEvent, place: Location) => {
+    if (!shown || !size) return
     e.stopPropagation()
-    const start = { x: e.clientX, y: e.clientY }
-    // The map's own window (a popped-out map's, or the DM window's).
-    const win = (e.currentTarget as HTMLElement).ownerDocument.defaultView ?? window
-    let moved = false
+    if (e.button === 0) e.preventDefault()
+    const win = windowOf(e.currentTarget)
     const pinAt = (x: number, y: number) => {
       const id = (win.document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('.location-map .map-pin')?.dataset.id
       return id && id !== place.id ? id : null
     }
-    const move = (ev: PointerEvent) => {
-      if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 4) return
-      moved = true
-      setLinking({ from: place, to: local(ev.clientX, ev.clientY), over: pinAt(ev.clientX, ev.clientY) })
-    }
-    const end = () => {
-      win.removeEventListener('pointermove', move)
-      win.removeEventListener('pointerup', up)
-      win.removeEventListener('keydown', key, true)
-      setLinking(null)
-      quietMenu.current = Date.now()
-    }
-    const up = (ev: PointerEvent) => {
-      if (ev.button !== 2) return
-      end()
-      if (!moved) { onMenu(place.id, ev.clientX, ev.clientY); return }
-      const to = pinAt(ev.clientX, ev.clientY)
-      if (to) props.onConnect(place.id, to)
-    }
-    // Esc drops it (before the page's Esc, which would deselect).
-    const key = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopImmediatePropagation(); end() } }
-    win.addEventListener('pointermove', move)
-    win.addEventListener('pointerup', up)
-    win.addEventListener('keydown', key, true)
-    return true
+    followPress(e, {
+      slack: e.button === 2 ? MENU_SLACK : DRAG_SLACK,
+      onMove: ev => setLinking({ from: place, to: local(ev.clientX, ev.clientY), over: pinAt(ev.clientX, ev.clientY) }),
+      onDrop: ev => { setLinking(null); const to = pinAt(ev.clientX, ev.clientY); if (to) props.onConnect(place.id, to) },
+      onCancel: () => setLinking(null),
+    })
   }
+  // A left drag on a pin moves it: the marker's centre (the place's point) follows the pointer, in the map's own window;
+  // released, it is saved once and selected (Ctrl+Z puts it back).
   const startMove = (e: React.PointerEvent, place: Location) => {
-    if (viewOnly || !e.shiftKey || e.button !== 0 || !place.mapPos || !shown || !size) return
-    e.preventDefault()
-    e.stopPropagation()
-    // The marker's centre (the place's point) follows the pointer, in the map's own window.
-    const win = (e.currentTarget as HTMLElement).ownerDocument.defaultView ?? window
+    if (!place.mapPos || !shown || !size || pressIgnored(e)) return
     let last: Pos | null = null
-    const move = (ev: PointerEvent) => {
-      const at = toImage(local(ev.clientX, ev.clientY), size, rotation, shown)
-      last = { x: round(clamp(at.x)), y: round(clamp(at.y)) }
-      setMoving({ id: place.id, pos: last })
-    }
-    const up = () => {
-      win.removeEventListener('pointermove', move)
-      win.removeEventListener('pointerup', up)
-      if (last) { onMoved(place, place.mapPos); onSave(place, { mapPos: last }) }
-      setMoving(null)
-    }
-    win.addEventListener('pointermove', move)
-    win.addEventListener('pointerup', up)
+    followPress(e, {
+      onMove: ev => {
+        const at = toImage(local(ev.clientX, ev.clientY), size, rotation, shown)
+        last = { x: round(clamp(at.x)), y: round(clamp(at.y)) }
+        setMoving({ id: place.id, pos: last })
+      },
+      onDrop: () => { if (last) { onMoved(place, place.mapPos); onSave(place, { mapPos: last }); onSelect(place.id) } setMoving(null) },
+      onCancel: () => setMoving(null),
+    })
   }
   // The pins on the screen, and where their labels go (clear of each other and of every marker; usePinLabels).
   // Markers and chips are sized with the map (@common/pin-size: a grid square, the printed keys' size, a share of a
@@ -324,7 +291,7 @@ function PlaceMap(props: PlacesProps) {
   const actions = useContext(ConnectionActionsContext)
   // Painting squares: a stroke's squares (shown as they will be) until the button is released, then saved at once. A
   // left drag extends the area it starts in (from an empty square: the room or block selected, else a new block), a
-  // right drag (or Alt+drag) erases; without moving, a left click selects what is there and a right click erases its square.
+  // right drag erases; without moving, a left click selects what is there and a right click erases its square.
   const [stroke, setStroke] = useState<{ cells: Cell[]; target: string | null; add: boolean } | null>(null)
   const frame = shown && size ? { w: size.w, h: size.h, matrix: imageMatrix(size, rotation, shown) } : null
   const areasNow = useMemo(() => mapAreas(places, props.blocks), [places, props.blocks])
@@ -339,7 +306,7 @@ function PlaceMap(props: PlacesProps) {
     if ((e.target as HTMLElement).closest('.location-map-tools, .location-map-strip, .location-map-corner, .location-map-up, .grid-panel')) return
     e.preventDefault()
     e.stopPropagation()
-    const add = e.button === 0 && !e.altKey
+    const add = e.button === 0
     let last = imagePx(e.clientX, e.clientY)
     const first = cellAt(grid, last)
     const owner = ownerOf(areasNow, first)
@@ -443,11 +410,13 @@ function PlaceMap(props: PlacesProps) {
   })()
   const selectedPlace = selectedId ? places.find(p => p.id === selectedId) : undefined
   return (
-    <div ref={box} tabIndex={0} aria-label="Map" className={`location-map${placing || seeding ? ' placing' : ''}${painting ? ' painting' : ''}${measure?.on ? ' measuring' : ''}${props.busy ? ' busy' : ''}${dragOver ? ' dragover' : ''}${shift ? ' shift' : ''}${linking ? ' linking' : ''}${mapView.panClass}`}
+    <div ref={box} tabIndex={0} aria-label="Map" className={`location-map${placing || seeding ? ' placing' : ''}${painting ? ' painting' : ''}${measure?.on ? ' measuring' : ''}${props.busy ? ' busy' : ''}${dragOver ? ' dragover' : ''}${linking ? ' linking' : ''}${moving ? ' moving' : ''}${viewOnly ? ' view-only' : ''}${mapView.panClass}`}
       style={{ position: 'absolute', inset: 0 }}
       data-scale={shown?.scale} data-x={shown?.x} data-y={shown?.y} data-rotation={rotation}
-      // A middle-button drag or Ctrl+drag pans before anything else takes the press (painting, a pin).
+      // A middle-button drag pans before anything else takes the press (painting, a pin).
       onPointerDownCapture={e => { startPan(e); if (!e.isPropagationStopped()) { if (measure?.on) startMeasure(e); else startPaint(e) } }}
+      // A left drag on the empty map (or one a pin, a line or a tool didn't take) does nothing: not even the click it ends in.
+      onPointerDown={e => { if (e.button === 0 && !(e.target as HTMLElement).closest('button, input, select, textarea, [contenteditable="true"]')) followPress(e, { onMove: () => {} }) }}
       onClickCapture={mapView.onClickCapture}
       onPointerMove={painting ? trackHover : undefined}
       onPointerLeave={painting ? () => setHover(null) : undefined}
@@ -497,10 +466,12 @@ function PlaceMap(props: PlacesProps) {
       {pins.map(({ place: p, at, r, chip, pcs: ps, npcs: ns }) => {
         return <Pin key={p.id} place={p} at={at} r={r} ring={ringed} chip={chip} chipLayout={labels.chips.get(p.id) ?? null} labelAt={labels.placed.get(p.id)} prefix={here.keyPrefix} dup={isDuplicateKey(dups, p.key)} selected={selectedId === p.id}
           pcs={ps} npcs={ns} renaming={props.renamingId === p.id} onRenameEnd={props.onRenameEnd} onSave={onSave} linkTarget={linking?.over === p.id}
-          onPointerDown={e => { if (!startLink(e, p)) startMove(e, p) }}
+          handle={!viewOnly && selectedId === p.id && !placing && !seeding && !painting && !linking && !moving}
+          onHandleDown={e => startLink(e, p)} onHandleClick={() => props.onConnectTo?.(p.id)}
+          onPointerDown={e => { if (viewOnly) return; if (e.button === 2) startLink(e, p); else if (e.button === 0) startMove(e, p) }}
           onClick={e => { e.stopPropagation(); if (!placing) onSelect(p.id) }}
           onDoubleClick={e => { e.stopPropagation(); onOpen(p.id) }}
-          onContextMenu={e => { e.preventDefault(); e.stopPropagation(); if (!e.shiftKey && !linking && Date.now() - quietMenu.current > 250) onMenu(p.id, e.clientX, e.clientY) }} />
+          onContextMenu={e => { e.preventDefault(); e.stopPropagation(); if (!linking) onMenu(p.id, e.clientX, e.clientY) }} />
       })}
       {frame && grid && shown && size && <BlockChips holder={here.location} blocks={props.blocks} grid={grid} frame={{ size, rotation, view: shown }} />}
       {frame && grid && shown && size && props.exitGroups && props.onExit && !painting && !placing && !seeding && !measure?.on && !linking && (
@@ -534,7 +505,7 @@ function PlaceMap(props: PlacesProps) {
 }
 
 /** What painting does, in its tooltips. */
-export const PAINT_HELP = 'drag from a room or block to extend it, from an empty square into the one selected (a new block with none); right drag to erase; click to select; middle drag or Ctrl+drag pans; Ctrl+Z undoes (Esc ends)'
+export const PAINT_HELP = 'drag from a room or block to extend it, from an empty square into the one selected (a new block with none); right drag to erase; click to select; middle drag pans; Ctrl+Z undoes (Esc ends)'
 const clamp = (n: number) => Math.max(0, Math.min(1, n))
 const round = (n: number) => Math.round(n * 10000) / 10000
 
@@ -545,7 +516,7 @@ function KeyText({ place, prefix, dup, letterOnly }: { place: Location; prefix: 
   return <>{dup && <WarningIcon icon="triangle-exclamation-point" text={`Two places on this map are ${label}: give one of them another key`} />}{letterOnly ? prefix : label}</>
 }
 
-function Pin({ place, at, r, ring, chip, chipLayout, prefix, dup, selected, pcs, npcs, renaming, onRenameEnd, onSave, linkTarget, labelAt, ...handlers }: {
+function Pin({ place, at, r, ring, chip, chipLayout, prefix, dup, selected, pcs, npcs, renaming, onRenameEnd, onSave, linkTarget, labelAt, handle, onHandleDown, onHandleClick, ...handlers }: {
   place: Location
   /** Where its label goes (usePinLabels). */
   labelAt: Placement | undefined
@@ -567,6 +538,10 @@ function Pin({ place, at, r, ring, chip, chipLayout, prefix, dup, selected, pcs,
   onSave: (place: Location, patch: Partial<Location>) => void
   /** The pin a connection being drawn would end at. */
   linkTarget: boolean
+  /** Its link handle shows (selected, on the Location page): dragged onto another pin it connects them, clicked Connect to…. */
+  handle: boolean
+  onHandleDown: (e: React.PointerEvent) => void
+  onHandleClick: () => void
 } & Pick<React.HTMLAttributes<HTMLDivElement>, 'onPointerDown' | 'onClick' | 'onDoubleClick' | 'onContextMenu'>) {
   const xp = useEncounterXp()
   const party = useParty()
@@ -587,6 +562,7 @@ function Pin({ place, at, r, ring, chip, chipLayout, prefix, dup, selected, pcs,
       onDragOver={e => { if (chipDragged()) { e.preventDefault(); setDropping(true) } }}
       onDragLeave={() => setDropping(false)}
       onDrop={e => { setDropping(false); if (chipDragged()) { e.preventDefault(); e.stopPropagation(); dropChip(place.id) } }}
+      extra={handle && <LinkHandle at={{ x: (r + 11) * Math.SQRT1_2, y: -(r + 11) * Math.SQRT1_2 }} onPointerDown={onHandleDown} onClick={onHandleClick} />}
       {...handlers} />
   )
 }
@@ -642,5 +618,45 @@ function PlacesTable({ here, places, selectedId, onSelect, onOpen, onMenu, renam
             })}
           </div>}
     </div>
+  )
+}
+
+/**
+ * A selected pin's or card's link handle, at its rim (top right): dragged (left) onto another it connects them; clicked,
+ * Connect to…. A same-size control over the map, its offset from the object's centre in pixels.
+ */
+export function LinkHandle({ at, onPointerDown, onClick, style }: { at: Pos; onPointerDown: (e: React.PointerEvent) => void; onClick: () => void; style?: React.CSSProperties }) {
+  return (
+    <button className="link-handle" aria-label="Connect" title="Connect: drag onto another (click: Connect to…)" style={{ left: at.x, top: at.y, ...style }}
+      onPointerDown={e => { if (e.button === 0) onPointerDown(e) }}
+      onClick={e => { e.stopPropagation(); onClick() }} onDoubleClick={e => e.stopPropagation()}>
+      <Icon name="link" />
+    </button>
+  )
+}
+
+/** The tray's pins' marker radius (screen pixels). */
+const TRAY_R = 13
+
+/**
+ * A place not on the map, in the tray along the box's top: drawn as its pin would be on this map (a ring with its key
+ * on a map image, its face on a sketch), its name under it; a plain drag puts it on the map (HTML drag and drop: the
+ * map's drop). Click selects it, double click opens it, right click opens its menu.
+ */
+function TrayPin({ place: p, here, viewOnly, selected, onSelect, onOpen, onMenu }: { place: Location; here: Here; viewOnly: boolean; selected: boolean; onSelect: (id: string) => void; onOpen: (id: string) => void; onMenu: (id: string, x: number, y: number) => void }) {
+  const label = keyLabel(p.key, here.keyPrefix)
+  const name = p.name || 'Unnamed location'
+  const ring = !!here.mapImageId
+  const tip = `${label ? `${name} (${label})` : name}${viewOnly ? '' : ': drag onto the map'}`
+  return (
+    <span className="location-tray-place" draggable={!viewOnly} data-id={p.id} title={tip}
+      onDragStart={e => { trayDrag.id = p.id; e.dataTransfer.setData('text/plain', p.name); e.dataTransfer.effectAllowed = 'move' }}
+      onDragEnd={() => { trayDrag.id = null }}
+      onClick={() => onSelect(p.id)} onDoubleClick={() => onOpen(p.id)}
+      onContextMenu={e => { e.preventDefault(); onMenu(p.id, e.clientX, e.clientY) }}>
+      <MapPin id={p.id} name={name} x={0} y={0} r={TRAY_R} ring={ring} ringText={label} faceImageId={p.sceneImageId ?? p.mapImageId}
+        faceText={label || (p.name.trim()[0] ?? '?').toUpperCase()} hidden={!p.revealed} selected={selected}
+        keyText={label && !ring ? label : undefined} fullText={tip} />
+    </span>
   )
 }

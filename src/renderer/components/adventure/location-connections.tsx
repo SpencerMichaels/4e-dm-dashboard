@@ -22,6 +22,7 @@ import { useLiveRecord } from '../treasure/treasure-data'
 import { Description } from './location-pane'
 import type { MenuItem } from './location-menus'
 import { useViewOnly } from '../shared/view-only'
+import { followPress } from '../shared/pointer-drag'
 
 const now = () => new Date().toISOString()
 
@@ -240,7 +241,7 @@ export const SNAP = 6
 
 /**
  * The lines between pins and the stubs off the map, an SVG layer under the pins, and their labels (HTML, upright,
- * screen-sized). A line may bend into an arc (`Connection.arc`, @common/location-connections): Shift+drag on it moves
+ * screen-sized). A line may bend into an arc (`Connection.arc`, @common/location-connections): a left drag on it moves
  * the arc's point to the pointer (the curve passes through it), and released nearly straight it is straight again.
  */
 export function ConnectionLayer({ parentId, posOf, project, unproject, img, selectedId, draft, panned, onSelect, onMenu, onFollow, taken = [], radiusOf }: {
@@ -257,7 +258,7 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, sele
   /** The image's size in pixels (arcs are worked out in them). */
   img: { w: number; h: number }
   selectedId: string | null
-  /** A connection being drawn (Shift+right drag): from a pin to the pointer. */
+  /** A connection being drawn (a right drag, or the link handle's): from a pin to the pointer. */
   draft: { from: Location; to: Pt } | null
   /** A pan just ended (its click selects nothing). */
   panned: { current: boolean }
@@ -273,7 +274,7 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, sele
   // The connection whose new label is being typed (double click on a line without one).
   const [labelling, setLabelling] = useState<string | null>(null)
   const svg = useRef<SVGSVGElement>(null)
-  // A line being bent (Shift+drag): its arc as it goes, kept after the release until the saved one comes back.
+  // A line being bent (a left drag): its arc as it goes, kept after the release until the saved one comes back.
   const [bending, setBending] = useState<{ id: string; arc: ConnectionArc | undefined; done?: boolean } | null>(null)
   const connections = useAdventureStore(s => s.connections)
   useEffect(() => setBending(b => b?.done ? null : b), [connections])
@@ -292,34 +293,25 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, sele
     const ctl = arc ? project(arcControl(pa, pb, arc, img)) : null
     return [{ c, pa, pb, arc, p, q, ctl, mid: project(arcPoint(pa, pb, arc, img)), shown: trimCurve(p, ctl ?? { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, q, rad(c.a), rad(c.b)) }]
   })
+  // A left drag on a line bends it: the arc's point follows the pointer (past a few pixels of slack, so a click selects
+  // it); dropped within a few pixels of the straight segment, it is straight.
   const startBend = (e: React.PointerEvent, c: Connection, pa: Pt, pb: Pt) => {
-    if (viewOnly || e.button !== 0 || !e.shiftKey) return
-    e.preventDefault()
+    if (viewOnly || e.button !== 0) return
     e.stopPropagation()
     const r = svg.current!.getBoundingClientRect()
-    const start = { x: e.clientX, y: e.clientY }
-    let moved = false
-    // The arc's point goes where the pointer is.
     let at = { x: e.clientX - r.left, y: e.clientY - r.top }
-    const move = (ev: PointerEvent) => {
-      if (!moved && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 3) return
-      moved = true
-      at = { x: ev.clientX - r.left, y: ev.clientY - r.top }
-      setBending({ id: c.id, arc: arcThrough(pa, pb, unproject(at), img) })
-    }
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      if (!moved) return
-      // Dropped within a few pixels of the straight segment: straight.
-      const round = (n: number) => Math.round(n * 10000) / 10000
-      const arc = arcThrough(pa, pb, unproject(at), img)
-      const final = distanceToSegment(at, project(pa), project(pb)) < SNAP ? undefined : { along: round(arc.along), across: round(arc.across) }
-      setBending({ id: c.id, arc: final, done: true })
-      void saveConnection(c, { arc: final })
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    followPress(e, {
+      onMove: ev => { at = { x: ev.clientX - r.left, y: ev.clientY - r.top }; setBending({ id: c.id, arc: arcThrough(pa, pb, unproject(at), img) }) },
+      onDrop: () => {
+        const round = (n: number) => Math.round(n * 10000) / 10000
+        const arc = arcThrough(pa, pb, unproject(at), img)
+        const final = distanceToSegment(at, project(pa), project(pb)) < SNAP ? undefined : { along: round(arc.along), across: round(arc.across) }
+        setBending({ id: c.id, arc: final, done: true })
+        void saveConnection(c, { arc: final })
+        onSelect(c.id)
+      },
+      onCancel: () => setBending(null),
+    })
   }
   for (const [pinId, list] of byPin) {
     const pos = posOf(list[0].near as Location)

@@ -1,8 +1,8 @@
 // Locations as places on maps, end to end: the adventure's top level (its map, the top-level places as pins), a town's
 // page with its map and pins placed from `mapPos`, the table in the same box, selection and the right pane, opening a
-// place, the back arrow, Shift+drag and plain drag, panning (middle drag, Ctrl+drag; never a plain drag or Space+drag), Move PCs from a pin's menu, NPCs on pins (chips after the PCs', dragged to move, Move NPCs ▸, history; the Player window showing those at the PCs' place by their known-as names, never a hidden one), hidden pins and what the Player window
-// shows, keys edited in place with the duplicate warning, Renumber, the + pickers in the pane, and connections (Shift+right
-// drag, lines and stubs, labels, Secret and One-way, Connect to…, Connected to, none on the Player window), the map's key letter, "Events here"
+// place, the back arrow, a plain drag moving a pin (a tiny one a click), panning (middle drag; never a left drag, Ctrl+drag or Space+drag), Move PCs from a pin's menu, NPCs on pins (chips after the PCs', dragged to move, Move NPCs ▸, history; the Player window showing those at the PCs' place by their known-as names, never a hidden one), hidden pins and what the Player window
+// shows, keys edited in place with the duplicate warning, Renumber, the + pickers in the pane, and connections (a right
+// drag, the link handle, lines and stubs, labels, Secret and One-way, Connect to…, Connected to, none on the Player window), the map's key letter, "Events here"
 // (the story events whose notes link a place, a link each to the Story page), and table rows dragged to renumber. Windows are hidden and
 // render offscreen. Run with `npm run test:ui -- locations` (or `npm run build` and electron on this file).
 process.env.FOUR_E_HIDDEN_WINDOWS = '1'
@@ -230,7 +230,9 @@ app.whenReady().then(async () => {
     if (marks !== 'Market Square; Tidewatch Inn hidden eye-off; Old Chapel badge') fail('The town\'s pins are wrong: ' + marks)
     if (await js(() => [...document.querySelectorAll('.location-map .map-pin')].some(p => !p.classList.contains('ring') || p.querySelector('.map-pin-face, .map-pin-key')))) fail('A pin on a map image has a face or a key')
     if (await js(() => document.querySelector('.location-map .map-pin[data-id="market"]').title) !== 'Market Square (T1)') fail('A ringed pin\'s tooltip is not its reference: ' + await js(() => document.querySelector('.location-map .map-pin[data-id="market"]').title))
-    if (await js(() => document.querySelector('.location-map-strip .location-tray').textContent.includes('T4 Gallows Hill')) !== true) fail('The unplaced place is not in the strip with its key')
+    // The tray draws each place as its pin would be on this map (a ring on a map image, its key in it), its name under it.
+    { const t = await js(() => { const p = document.querySelector('.location-map-strip .location-tray .location-tray-place[data-id="gallows"] .map-pin'); return p && { ring: p.classList.contains('ring'), key: p.querySelector('.map-pin-ring-key')?.textContent, name: p.querySelector('.map-pin-name')?.textContent } })
+      if (JSON.stringify(t) !== JSON.stringify({ ring: true, key: 'T4', name: 'Gallows Hill' })) fail('The unplaced place is not in the strip as its pin with its key: ' + JSON.stringify(t)) }
     // The pane shows the town itself: its description, Events here (the story events there, not those mentioning it), then + for what it has none of.
     if (await js(() => document.querySelector('.location-here .location-notes')?.textContent) !== 'A fishing town on a drowned coast.') fail('The pane does not show the town\'s description')
     if (await js(() => document.querySelector('.location-here-facts .location-fact-events')?.textContent) !== 'Wreckers on the road') fail('The pane does not list the event linking the town: ' + await js(() => document.querySelector('.location-here-facts .location-fact-events')?.textContent))
@@ -302,28 +304,36 @@ app.whenReady().then(async () => {
     await until(() => document.querySelectorAll('.location-map .map-pin .level-warning').length === 2, 'the duplicate key warnings on the pins')
     if (await layout() !== before) fail('The map moved the page coming back: ' + before + ' -> ' + await layout())
 
-    // ── Pins move only by Shift+drag; Ctrl+Z puts the move back ──
-    const drag = async (id, dx, dy, shiftKey) => {
+    // ── Pins move by a plain drag (past a few pixels of slack: a smaller one stays a click), and get selected; Ctrl+Z
+    // puts the move back; the grab cursor on a pin ──
+    // A drag of a pin's marker by (dx, dy), its click (if any) dispatched in the same task as the release, as a browser does.
+    const drag = async (id, dx, dy, click = false) => {
       const c = await center(pin(id) + ' .map-pin-marker')
-      await js((s, c, dx, dy, shiftKey) => {
+      await js((s, c, dx, dy, click) => {
         const el = document.querySelector(s)
-        const ev = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 1, shiftKey, pointerId: 1, isPrimary: true })
+        const ev = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 1, pointerId: 1, isPrimary: true })
         el.dispatchEvent(ev('pointerdown', c.x, c.y))
         window.dispatchEvent(ev('pointermove', c.x + dx / 2, c.y + dy / 2))
         window.dispatchEvent(ev('pointermove', c.x + dx, c.y + dy))
         window.dispatchEvent(ev('pointerup', c.x + dx, c.y + dy))
-      }, pin(id) + ' .map-pin-marker', c, dx, dy, shiftKey)
+        if (click) el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: c.x + dx, clientY: c.y + dy }))
+      }, pin(id) + ' .map-pin-marker', c, dx, dy, click)
     }
-    await drag('market', 120, 60, false)
-    await sleep(400)
-    if (JSON.stringify((await get('market')).mapPos) !== JSON.stringify({ x: 0.45, y: 0.4 })) fail('A plain drag moved a pin')
+    if (await js(s => getComputedStyle(document.querySelector(s + ' .map-pin-marker')).cursor, pin('market')) !== 'grab') fail('A pin does not show the grab cursor')
+    await drag('market', 2, 1, true)
+    await until(s => document.querySelector(s)?.classList.contains('selected'), 'a tiny drag selecting the pin (a click)', pin('market'))
+    await sleep(300)
+    if (JSON.stringify((await get('market')).mapPos) !== JSON.stringify({ x: 0.45, y: 0.4 })) fail('A drag under the slack moved a pin')
+    await js(() => document.querySelector('.location-map').click())
+    await until(() => !document.querySelector('.location-map .map-pin.selected'), 'deselected by a click on the map')
     await drag('market', 120, 60, true)
-    await until(() => window.api.entity.get('location', 'market').then(l => l.mapPos.x > 0.5 && l.mapPos.y > 0.45), 'the pin moved by Shift+drag')
+    await until(() => window.api.entity.get('location', 'market').then(l => l.mapPos.x > 0.5 && l.mapPos.y > 0.45), 'the pin moved by a plain drag')
+    await until(s => document.querySelector(s)?.classList.contains('selected'), 'the moved pin selected', pin('market'))
     await key('z', { ctrlKey: true })
     await until(() => window.api.entity.get('location', 'market').then(l => l.mapPos.x === 0.45 && l.mapPos.y === 0.4), 'the move undone')
 
     // ── Zoom and pan: the wheel zooms around the pointer (the image point under it stays put), a middle-button
-    // drag or Ctrl+drag pans (a plain left drag does not), + - 0 and the corner buttons zoom and fit; pins keep their screen size ──
+    // drag pans (a left drag does not), + - 0 and the corner buttons zoom and fit; pins keep their screen size ──
     const townImg = { w: 900, h: 600 }
     const v1 = await mapView()
     const markerW = () => js(s => document.querySelector(s + ' .map-pin-marker').getBoundingClientRect().width, pin('market'))
@@ -343,19 +353,30 @@ app.whenReady().then(async () => {
     await screenshot('out/locations-zoomed.png')
     const v2 = await mapView()
     const from = await screenAt({ x: 0.92, y: 0.92 }, townImg)
-    // A drag on the empty map with `button` (0 left, 1 middle), from p by (dx, dy), on `on` (default the map).
-    const dragOn = (p, dx, dy, button, on = '.location-map', ctrlKey = false) => js((p, dx, dy, button, on, ctrlKey) => {
+    // A drag on the empty map with `button` (0 left, 1 middle), from p by (dx, dy), on `on` (default the map); with
+    // `click`, the click a release makes, in the same task (as a browser does).
+    const dragOn = (p, dx, dy, button, on = '.location-map', ctrlKey = false, click = false) => js((p, dx, dy, button, on, ctrlKey, click) => {
       const ev = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button, buttons: button === 1 ? 4 : 1, pointerId: 1, isPrimary: true, ctrlKey })
-      ;(document.elementFromPoint(p.x, p.y)?.closest(on) ? document.elementFromPoint(p.x, p.y) : document.querySelector(on)).dispatchEvent(ev('pointerdown', p.x, p.y))
+      const el = document.elementFromPoint(p.x, p.y)?.closest(on) ? document.elementFromPoint(p.x, p.y) : document.querySelector(on)
+      el.dispatchEvent(ev('pointerdown', p.x, p.y))
       window.dispatchEvent(ev('pointermove', p.x + dx / 2, p.y + dy / 2))
       window.dispatchEvent(ev('pointermove', p.x + dx, p.y + dy))
       window.dispatchEvent(ev('pointerup', p.x + dx, p.y + dy))
-    }, p, dx, dy, button, on, ctrlKey)
+      if (click) el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: p.x + dx, clientY: p.y + dy }))
+    }, p, dx, dy, button, on, ctrlKey, click)
     const viewNow = () => js(() => { const m = document.querySelector('.location-map'); return { x: +m.dataset.x, y: +m.dataset.y } })
-    // A plain left drag on the empty map doesn't pan (the left button is the page's own drags').
-    await dragOn(from, 60, 40, 0)
+    // A plain left drag on the empty map neither pans nor selects (nor deselects: the click it ends in does nothing).
+    await js(s => document.querySelector(s).click(), pin('market'))
+    await until(s => document.querySelector(s)?.classList.contains('selected'), 'the market selected', pin('market'))
+    await dragOn(from, 60, 40, 0, '.location-map', false, true)
     await sleep(200)
     { const v = await viewNow(); if (Math.abs(v.x - v2.x) > 0.5 || Math.abs(v.y - v2.y) > 0.5) fail('A plain left drag panned the map') }
+    if (!await js(s => document.querySelector(s)?.classList.contains('selected'), pin('market'))) fail('A left drag on the empty map changed the selection')
+    // Ctrl no longer pans: a Ctrl+left drag on the empty map does nothing either.
+    await dragOn(from, -30, 25, 0, '.location-map', true)
+    await sleep(200)
+    { const v = await viewNow(); if (Math.abs(v.x - v2.x) > 0.5 || Math.abs(v.y - v2.y) > 0.5) fail('A Ctrl+left drag panned the map') }
+    await js(() => document.querySelector('.location-map').click())
     // A middle-button drag pans (anywhere: from a pin too).
     await dragOn(from, 60, 40, 1)
     await until(v => { const m = document.querySelector('.location-map'); return Math.abs(+m.dataset.x - v.x - 60) < 0.5 && Math.abs(+m.dataset.y - v.y - 40) < 0.5 }, 'the map panned by a middle drag', v2)
@@ -366,35 +387,12 @@ app.whenReady().then(async () => {
       await until(v => Math.abs(+document.querySelector('.location-map').dataset.x - v.x + 20) < 0.5, 'a middle drag from a pin panning', v)
       if (await js(() => window.api.entity.get('location', 'market').then(l => JSON.stringify(l.mapPos))) !== before) fail('A middle drag from a pin moved it')
     }
-    // Ctrl+left drag pans (from a pin too, which stays put), the grab cursor showing while Ctrl is held over the map
-    // (not while typing); Space no longer pans.
+    // Space doesn't pan: a left drag with it held does nothing.
     {
-      const v = await viewNow()
-      await js(p => document.querySelector('.location-map').dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: p.x, clientY: p.y, pointerId: 1 })), from)
-      await js(() => document.querySelector('.location-map').focus())
-      await key('Control', { ctrlKey: true })
-      await until(() => document.querySelector('.location-map').classList.contains('grab-pan') && getComputedStyle(document.querySelector('.location-map')).cursor === 'grab' && getComputedStyle(document.querySelector('.location-map .map-pin-marker')).cursor === 'grab', 'the grab cursor while Ctrl is held')
-      await dragOn(from, -30, 25, 0, '.location-map', true)
-      await until(v => { const m = document.querySelector('.location-map'); return Math.abs(+m.dataset.x - v.x + 30) < 0.5 && Math.abs(+m.dataset.y - v.y - 25) < 0.5 }, 'the map panned by Ctrl+drag', v)
-      const v3 = await viewNow(), at = await js(s => { const r = document.querySelector(s + ' .map-pin-marker').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } }, pin('market'))
-      const before = await js(() => window.api.entity.get('location', 'market').then(l => JSON.stringify(l.mapPos)))
-      await dragOn(at, 25, -15, 0, '.map-pin', true)
-      await until(v => { const m = document.querySelector('.location-map'); return Math.abs(+m.dataset.x - v.x - 25) < 0.5 && Math.abs(+m.dataset.y - v.y + 15) < 0.5 }, 'a Ctrl+drag from a pin panning', v3)
-      await sleep(200)
-      if (await js(() => window.api.entity.get('location', 'market').then(l => JSON.stringify(l.mapPos))) !== before) fail('A Ctrl+drag from a pin moved it')
-      await js(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Control', bubbles: true })))
-      await until(() => !document.querySelector('.location-map').classList.contains('grab-pan'), 'the grab cursor gone with Ctrl')
-      // Ctrl in a field is the field's: no grab.
-      await js(() => { const i = document.createElement('input'); i.id = 'ctrl-probe'; document.body.appendChild(i); i.focus(); i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Control', ctrlKey: true, bubbles: true, cancelable: true })) })
-      await sleep(150)
-      if (await js(() => document.querySelector('.location-map').classList.contains('grab-pan'))) fail('Ctrl while typing armed the pan')
-      await js(() => { document.getElementById('ctrl-probe').remove(); window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Control', bubbles: true })) })
-      // Space no longer pans: no grab, and a left drag with it held does nothing.
       const v4 = await viewNow()
       await js(() => document.querySelector('.location-map').focus())
       await key(' ')
       await sleep(150)
-      if (await js(() => document.querySelector('.location-map').classList.contains('grab-pan'))) fail('Space armed the pan')
       await dragOn(from, -30, 25, 0)
       await sleep(200)
       await js(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true })))
@@ -478,25 +476,42 @@ app.whenReady().then(async () => {
     if (wasMap) await js(() => document.querySelector('.location-view-toggle').click())
     await until(() => !document.querySelector('.level-warning'), 'the keys as they were')
 
-    // ── Connections: Shift+right drag from a pin to another connects them (no menu); Esc drops a drag; a plain right
-    // click still opens the menu; lines meet the pins' faces and follow the turn; labels, Secret, One-way; Connect to…
+    // ── Connections: a right drag from a pin to another connects them (no menu); Esc drops a drag; a plain right
+    // click opens the menu on its release; the selected pin's link handle connects too; lines meet the pins' faces and follow the turn; labels, Secret, One-way; Connect to…
     // and stubs to places off the map; "Connected to" in the pane and the table ──
     const conns = () => js(() => window.api.entity.list('connection'))
-    // A right press with Shift on a pin, moves (the menu event Linux sends with the press comes too), and a release.
+    // A plain right click on a pin (a press, the menu event Linux sends with it, a release, no motion): the menu opens
+    // on the release, not the press.
+    {
+      const c = await center(pin('market') + ' .map-pin-marker')
+      await js((s, c) => {
+        const el = document.querySelector(s), ev = type => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: c.x, clientY: c.y, button: 2, buttons: 2, pointerId: 1, isPrimary: true })
+        el.dispatchEvent(ev('pointerdown'))
+        el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: c.x, clientY: c.y, button: 2 }))
+      }, pin('market') + ' .map-pin-marker', c)
+      await sleep(200)
+      if (await js(() => !!document.querySelector('.location-menu'))) fail('A right press opened the menu before its release')
+      await js(c => window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, clientX: c.x + 1, clientY: c.y, button: 2, pointerId: 1, isPrimary: true })), c)
+      await until(() => !!document.querySelector('.location-menu'), 'the pin\'s menu on a right click\'s release')
+      await js(() => window.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))
+      await until(() => !document.querySelector('.location-menu'), 'the menu closed')
+      await sleep(400)
+    }
+    // A right press on a pin, moves (the menu event Linux sends with the press comes too), and a release.
     const rightDrag = (fromId, to, opts = {}) => js((s, to, opts) => {
       const el = document.querySelector(s), r = el.getBoundingClientRect(), c = { x: r.left + r.width / 2, y: r.top + r.height / 2 }
-      const ev = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2, buttons: 2, shiftKey: true, pointerId: 1, isPrimary: true })
+      const ev = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2, buttons: 2, pointerId: 1, isPrimary: true })
       el.dispatchEvent(ev('pointerdown', c.x, c.y))
-      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: c.x, clientY: c.y, button: 2, shiftKey: true }))
+      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: c.x, clientY: c.y, button: 2 }))
       window.dispatchEvent(ev('pointermove', (c.x + to.x) / 2, (c.y + to.y) / 2))
       window.dispatchEvent(ev('pointermove', to.x, to.y))
       if (!opts.hold) window.dispatchEvent(ev('pointerup', to.x, to.y))
     }, pin(fromId) + ' .map-pin-marker', to, opts)
     const releaseRight = to => js(to => window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, clientX: to.x, clientY: to.y, button: 2, pointerId: 1, isPrimary: true })), to)
     await rightDrag('market', await center(pin('inn') + ' .map-pin-marker'))
-    await until(() => window.api.entity.list('connection').then(cs => cs.length === 1 && cs[0].a === 'market' && cs[0].b === 'inn'), 'the market and the inn connected by Shift+right drag')
+    await until(() => window.api.entity.list('connection').then(cs => cs.length === 1 && cs[0].a === 'market' && cs[0].b === 'inn'), 'the market and the inn connected by a right drag')
     await until(() => !!document.querySelector('.location-map .map-connection[data-a="market"][data-b="inn"]') && !!document.querySelector('.location-connection-pane'), 'the line drawn and the connection in the pane')
-    if (await js(() => !!document.querySelector('.location-menu'))) fail('Shift+right drag opened the menu')
+    if (await js(() => !!document.querySelector('.location-menu'))) fail('A right drag opened the menu')
     // The line joins the places' points (the markers' centres), drawn from rim to rim, under the turn.
     const lineAt = async () => {
       const v = await mapView()
@@ -545,6 +560,29 @@ app.whenReady().then(async () => {
     await sleep(300)
     if ((await conns()).length !== 1) fail('A drag dropped by Esc connected the places')
     if (await js(() => document.querySelector('.location-summary .location-summary-name')?.textContent) !== 'Market Square') fail('Esc during a drag also stepped back in the page')
+    // The selected pin's link handle (at its rim, "Connect"): dragged (left) onto another pin, it connects them. (Then
+    // removed again: what follows counts one connection.)
+    {
+      await until(() => !!document.querySelector('.location-map .map-pin[data-id="market"] .link-handle[aria-label="Connect"]'), 'the selected pin\'s link handle')
+      if (await js(() => document.querySelectorAll('.location-map .link-handle').length) !== 1) fail('A link handle on a pin not selected')
+      await sleep(150)
+      await screenshot('out/locations-link-handle.png')
+      const h = await center('.location-map .map-pin[data-id="market"] .link-handle')
+      await js((h, to) => {
+        const el = document.querySelector('.location-map .map-pin[data-id="market"] .link-handle')
+        const ev = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 1, pointerId: 1, isPrimary: true })
+        el.dispatchEvent(ev('pointerdown', h.x, h.y))
+        window.dispatchEvent(ev('pointermove', (h.x + to.x) / 2, (h.y + to.y) / 2))
+        window.dispatchEvent(ev('pointermove', to.x, to.y))
+      }, h, chapelAt)
+      await until(() => !!document.querySelector('.map-connection-draft') && document.querySelector('.map-pin[data-id="chapel"]').classList.contains('droptarget'), 'a connection drawn from the link handle')
+      await js(to => window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, clientX: to.x, clientY: to.y, button: 0, pointerId: 1, isPrimary: true })), chapelAt)
+      await until(() => window.api.entity.list('connection').then(cs => cs.some(c => c.a === 'market' && c.b === 'chapel')), 'the market and the chapel connected by the link handle')
+      const made = (await conns()).find(c => c.a === 'market' && c.b === 'chapel')
+      await js(id => window.api.entity.delete('connection', id), made.id)
+      await until(() => window.api.entity.list('connection').then(cs => cs.length === 1) && !document.querySelector('.map-connection[data-b="chapel"]'), 'the handle\'s connection removed again')
+      await js(s => document.querySelector(s).click(), pin('market'))
+    }
     // Lines follow the turn: a quarter turn more, then back round to where it was.
     for (let turn = 0; turn < 4; turn++) {
       const was = await js(() => +document.querySelector('.location-map').dataset.rotation)
@@ -564,7 +602,7 @@ app.whenReady().then(async () => {
     await until(() => window.api.entity.list('connection').then(cs => cs[0].label === 'Harbour Road') && document.querySelector('.location-map .map-connection-label')?.textContent === 'Harbour Road', 'the label changed')
     // Nine places and the root.
     if (await js(() => window.api.entity.list('location').then(ls => ls.length)) !== 10) fail('Double clicks on a line or its label made a place')
-    // ── Arcs: Shift+drag on a line bends it (the arc passes through where it is dropped), a middle drag pans, a plain one nothing; the label sits at the
+    // ── Arcs: a left drag on a line bends it (the arc passes through where it is dropped), a middle drag pans, a tiny one nothing; the label sits at the
     // arc's middle; the shape keeps through a turn and a pin moved; released nearly straight it is straight; Straighten ──
     const arc = () => js(() => {
       const g = document.querySelector('.map-connection[data-a="market"]').dataset, r = document.querySelector('.location-map').getBoundingClientRect()
@@ -576,27 +614,27 @@ app.whenReady().then(async () => {
       const gap = l && Math.hypot(Math.max(l.left - r.left - m.x, 0, m.x - (l.right - r.left)), Math.max(l.top - r.top - m.y, 0, m.y - (l.bottom - r.top)))
       return { left: r.left, top: r.top, p, q, m, c, n, len, ratio: off / len, label: gap }
     })
-    const lineDrag = async (to, shiftKey, button = 0) => js((from, to, shiftKey, button) => {
+    const lineDrag = async (to, button = 0) => js((from, to, button) => {
       const el = document.querySelector('.map-connection[data-a="market"] .map-connection-hit')
-      const ev = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button, buttons: button === 1 ? 4 : 1, shiftKey, pointerId: 1, isPrimary: true })
+      const ev = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button, buttons: button === 1 ? 4 : 1, pointerId: 1, isPrimary: true })
       el.dispatchEvent(ev('pointerdown', from.x, from.y))
       window.dispatchEvent(ev('pointermove', (from.x + to.x) / 2, (from.y + to.y) / 2))
       window.dispatchEvent(ev('pointermove', to.x, to.y))
       window.dispatchEvent(ev('pointerup', to.x, to.y))
-    }, ...(a => [{ x: a.left + a.m.x, y: a.top + a.m.y }, to(a), shiftKey, button])(await arc()))
+    }, ...(a => [{ x: a.left + a.m.x, y: a.top + a.m.y }, to(a), button])(await arc()))
     const arcOf = () => js(() => window.api.entity.list('connection').then(cs => cs.find(c => c.a === 'market')?.arc ?? null))
-    // A plain drag on the line does nothing; a middle drag on it pans the map.
+    // A drag under the slack on the line does nothing; a middle drag on it pans the map.
     const panFrom = await mapView()
-    await lineDrag(a => ({ x: a.left + a.m.x + 40, y: a.top + a.m.y + 30 }), false)
+    await lineDrag(a => ({ x: a.left + a.m.x + 2, y: a.top + a.m.y + 1 }))
     await sleep(200)
-    if (Math.abs(+(await mapView()).x - panFrom.x) > 0.5) fail('A plain drag on a line panned the map')
-    await lineDrag(a => ({ x: a.left + a.m.x + 40, y: a.top + a.m.y + 30 }), false, 1)
+    if (Math.abs(+(await mapView()).x - panFrom.x) > 0.5) fail('A tiny drag on a line panned the map')
+    await lineDrag(a => ({ x: a.left + a.m.x + 40, y: a.top + a.m.y + 30 }), 1)
     await until(v => Math.abs(+document.querySelector('.location-map').dataset.x - v.x - 40) < 0.5, 'a middle drag on a line panning', panFrom)
-    if (await arcOf() !== null) fail('A plain or middle drag bent the line')
+    if (await arcOf() !== null) fail('A tiny or middle drag bent the line')
     await js(() => document.querySelector('.location-map-tools [aria-label="Fit"]').click())
     await sleep(200)
-    // Shift+drag 40px to one side of the line's middle.
-    await lineDrag(a => ({ x: a.left + a.c.x + a.n.x * 40, y: a.top + a.c.y + a.n.y * 40 }), true)
+    // A drag 40px to one side of the line's middle.
+    await lineDrag(a => ({ x: a.left + a.c.x + a.n.x * 40, y: a.top + a.c.y + a.n.y * 40 }))
     await until(() => window.api.entity.list('connection').then(cs => !!cs.find(c => c.a === 'market')?.arc), 'the arc saved')
     let bent = await arc()
     if (Math.abs(bent.ratio * bent.len - 40) > 2 || !await js(() => document.querySelector('.map-connection[data-a="market"]').classList.contains('bent'))) fail('The arc\'s middle is not where it was dragged: ' + JSON.stringify(bent))
@@ -604,7 +642,7 @@ app.whenReady().then(async () => {
     // Off-centre: dropped a quarter of the way from the market, the curve passes through that point, the label there.
     const quarter = a => ({ x: a.p.x + (a.q.x - a.p.x) * 0.25 + a.n.x * 30, y: a.p.y + (a.q.y - a.p.y) * 0.25 + a.n.y * 30 })
     const dropAt = quarter(await arc())
-    await lineDrag(a => ({ x: a.left + quarter(a).x, y: a.top + quarter(a).y }), true)
+    await lineDrag(a => ({ x: a.left + quarter(a).x, y: a.top + quarter(a).y }))
     await until(() => window.api.entity.list('connection').then(cs => { const r = cs.find(c => c.a === 'market')?.arc; return !!r && Math.abs(r.along - 0.25) < 0.02 && !('bend' in cs.find(c => c.a === 'market')) }), 'an off-centre arc saved')
     bent = await arc()
     if (Math.hypot(bent.m.x - dropAt.x, bent.m.y - dropAt.y) > 1) fail('The curve does not pass through the point dropped: ' + JSON.stringify({ m: bent.m, dropAt }))
@@ -627,17 +665,17 @@ app.whenReady().then(async () => {
     await key('z', { ctrlKey: true })
     await until(() => window.api.entity.get('location', 'inn').then(l => l.mapPos.x === 0.25 && l.mapPos.y === 0.65), 'the inn put back')
     // Released within a few pixels of straight: straight again.
-    await lineDrag(a => ({ x: a.left + a.c.x + a.n.x * 3, y: a.top + a.c.y + a.n.y * 3 }), true)
+    await lineDrag(a => ({ x: a.left + a.c.x + a.n.x * 3, y: a.top + a.c.y + a.n.y * 3 }))
     await until(() => window.api.entity.list('connection').then(cs => cs.find(c => c.a === 'market')?.arc === undefined), 'the line straight again')
     // Straighten in its menu.
-    await lineDrag(a => ({ x: a.left + a.c.x - a.n.x * 30, y: a.top + a.c.y - a.n.y * 30 }), true)
+    await lineDrag(a => ({ x: a.left + a.c.x - a.n.x * 30, y: a.top + a.c.y - a.n.y * 30 }))
     await until(() => window.api.entity.list('connection').then(cs => !!cs.find(c => c.a === 'market')?.arc), 'bent the other way')
     await js(() => document.querySelector('.map-connection .map-connection-hit').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300, button: 2 })))
     await until(() => [...document.querySelectorAll('.location-menu button')].some(b => b.textContent === 'Straighten'), 'Straighten in the menu')
     await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Straighten').click())
     await until(() => window.api.entity.list('connection').then(cs => cs.find(c => c.a === 'market')?.arc === undefined) && !document.querySelector('.map-connection.bent'), 'straightened')
     // Left bent for what follows (and its screenshot).
-    await lineDrag(a => ({ x: a.left + a.c.x + a.n.x * 45, y: a.top + a.c.y + a.n.y * 45 }), true)
+    await lineDrag(a => ({ x: a.left + a.c.x + a.n.x * 45, y: a.top + a.c.y + a.n.y * 45 }))
     await until(() => window.api.entity.list('connection').then(cs => !!cs.find(c => c.a === 'market')?.arc), 'bent again')
     // Right click the line: Secret dashes it, One-way gives it an arrow, Reverse direction turns it round.
     const lineMenu = async item => {
@@ -774,6 +812,23 @@ app.whenReady().then(async () => {
     await js(ls => Promise.all(ls.map(l => window.api.entity.save('location', l))), [loc('shed', 'Net Shed', { parentId: 'town' })])
     await js(c => window.api.entity.save('connection', c), { id: 'shed-path', a: 'shed', b: 'market', createdAt: now, updatedAt: now })
     await until(() => !!document.querySelector('.location-tray-place[data-id="shed"]'), 'the shed in the strip')
+    // The tray's pins (a screenshot), and a plain drag from it onto the map places the shed there; Ctrl+Z puts it back.
+    {
+      await sleep(150)
+      await screenshot('out/locations-tray.png')
+      const to = await screenAt({ x: 0.7, y: 0.2 }, townImg)
+      await js(to => {
+        const item = document.querySelector('.location-tray-place[data-id="shed"]'), map = document.querySelector('.location-map'), dt = new DataTransfer()
+        item.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }))
+        map.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: to.x, clientY: to.y }))
+        map.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: to.x, clientY: to.y }))
+        item.dispatchEvent(new DragEvent('dragend', { bubbles: true, dataTransfer: dt }))
+      }, to)
+      await until(() => window.api.entity.get('location', 'shed').then(l => !!l.mapPos && Math.abs(l.mapPos.x - 0.7) < 0.01 && Math.abs(l.mapPos.y - 0.2) < 0.01), 'the shed placed by a drag from the tray')
+      await until(() => !!document.querySelector('.location-map .map-pin[data-id="shed"]') && !document.querySelector('.location-tray-place[data-id="shed"]'), 'the shed\'s pin on the map, gone from the tray')
+      await js(() => { document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })) })
+      await until(() => window.api.entity.get('location', 'shed').then(l => !l.mapPos) && !!document.querySelector('.location-tray-place[data-id="shed"]'), 'the shed back in the tray by Ctrl+Z')
+    }
     await js(() => document.querySelector('.map-connection[data-a="inn"] .map-connection-hit').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 300, clientY: 300, button: 2 })))
     await until(() => [...document.querySelectorAll('.location-menu button')].some(b => b.textContent === 'DeleteDel'), 'Del beside Delete in the connection\'s menu')
     await js(() => window.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))
@@ -825,7 +880,7 @@ app.whenReady().then(async () => {
     await until(() => !!document.querySelector('.location-menu'), 'the pin\'s menu')
     const items = await js(() => [...document.querySelectorAll('.location-menu > button, .location-menu > .location-menu-sub > button')].map(b => b.textContent).join('|'))
     // The inn is a room: no Open, but the three ways to give it a page.
-    if (items !== 'Add map image…|Sketch layout|New place inside|Move PCs|Hidden|Connect to…|Part|Level from here…|Move pinShift+drag|Remove from map|DeleteDel') fail('The pin\'s menu is wrong: ' + items)
+    if (items !== 'Add map image…|Sketch layout|New place inside|Move PCs|Hidden|Connect to…|Part|Level from here…|Move pin|Remove from map|DeleteDel') fail('The pin\'s menu is wrong: ' + items)
     await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Move PCs').click())
     await until(() => document.querySelectorAll('.location-menu .location-menu-sub .record-menu button').length === 3, 'the Move PCs submenu')
     if (await js(() => [...document.querySelectorAll('.location-menu-sub .record-menu button')].map(b => b.textContent).join('|')) !== 'All PCs|Brannocin Nave|Ilsain Nave') fail('The Move PCs submenu is wrong')

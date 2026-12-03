@@ -94,10 +94,14 @@ export interface MapPinProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 
   chipLayout?: ChipLayout | null
   /** Its chips' names, the count's tooltip. */
   chipNames?: string
+  /** A ring's key, shown inside it (the tray's pins: no printed key under them). */
+  ringText?: string
+  /** More inside the pin (a selected pin's link handle), placed from its centre. */
+  extra?: React.ReactNode
 }
 
 export const MapPin = forwardRef<HTMLDivElement, MapPinProps>(function MapPin(
-  { id, name, x, y, r = MARKER_RADIUS, ring, faceImageId, faceText, keyText, fullText, label, labelAt, badge, hidden, selected, droptarget, chips, chipLayout, chipNames, className, style, title, ...rest }, ref) {
+  { id, name, x, y, r = MARKER_RADIUS, ring, faceImageId, faceText, keyText, fullText, label, labelAt, badge, hidden, selected, droptarget, chips, chipLayout, chipNames, ringText, extra, className, style, title, ...rest }, ref) {
   const url = useImage(ring ? undefined : faceImageId)
   const faceImage = useImageSize(url)
   const form = labelAt?.form ?? 'full'
@@ -112,6 +116,7 @@ export const MapPin = forwardRef<HTMLDivElement, MapPinProps>(function MapPin(
       <span className="map-pin-marker" style={{ width: 2 * r, height: 2 * r, left: -r, top: -r }}>
         {!ring && <span className="map-pin-face" style={{ fontSize: Math.max(7, Math.min(13, r * 0.6)), ...(url && { backgroundImage: `url("${url}")`, backgroundSize: faceSize(faceImage), backgroundPosition: 'center' }) }}>{url ? '' : faceText}</span>}
         {badge && <span className="map-pin-badge" title={badge.title} style={{ background: badge.color }} />}
+        {ring && ringText && <span className="map-pin-ring-key" style={{ fontSize: Math.max(7, Math.min(13, r * 0.6)) }}>{ringText}</span>}
         {hidden && <span className="map-pin-hidden" title="Hidden from players"><Icon name="eye-off" /></span>}
       </span>
       {block && chipLayout && (
@@ -125,6 +130,7 @@ export const MapPin = forwardRef<HTMLDivElement, MapPinProps>(function MapPin(
         {keyText && <span className="map-pin-key" data-part="key">{keyText}</span>}
         <span className="map-pin-name" data-part="name">{label ?? name}</span>
       </span>
+      {extra}
     </div>
   )
 })

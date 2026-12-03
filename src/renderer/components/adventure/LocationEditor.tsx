@@ -6,11 +6,12 @@
 // (location-map.tsx), and at the right one location at a time (location-pane.tsx): this one, or the place selected.
 // Only a container (a map, or places inside it; the root) has a page: a room opened is selected on its container's
 // (open-place.ts), and its menu offers the ways to give it one (Add map image…, Sketch layout, New place inside).
-// No edit mode: text is edited in place by double click, pins move by Shift+drag, a menu (right click, or ⋯)
+// No edit mode: text is edited in place by double click, pins move by a plain drag (shared/pointer-drag.ts), a menu (right click, or ⋯)
 // holds the rest. Esc steps back one thing at a time: a field, a menu or dialog, a picker, Move pin, the selection.
 // Delete removes what is selected: a connection at once, a place after the menu's confirm, a trap or treasure
 // of this location shown in the pane.
-// Connections between places (location-connections.tsx) are drawn on the map, made by Shift+right drag or Connect to…,
+// Connections between places (location-connections.tsx) are drawn on the map, made by a right drag from a pin to another, a
+// selected pin's link handle or Connect to…,
 // and shown in the pane when selected.
 // Where things go: the banner's icons are frequent actions on this location (show on Player window, the party is
 // here); its ⋯ holds occasional changes to it (banner, map image, renumber, rotate); the map's corner tools are about
@@ -142,7 +143,6 @@ function LocationPage({ here, bannerImageId, selectId, rename, n, onSaveHere, on
   const [renamingId, setRenamingId] = useState<string | null>(rename && selectId ? selectId : null)
   const [renumbering, setRenumbering] = useState(false)
   const [deleting, setDeleting] = useState<Location | null>(null)
-  const [shift, setShift] = useState(false)
   // What Ctrl+Z puts back: a pin move (the place and where it was) or a table drop (the keys it changed, as they were).
   const undo = useRef<({ id: string; pos: Pos | undefined } | { keys: { id: string; key: string | undefined }[] } | { paint: PaintUndo })[]>([])
   const map = hasMap(here)
@@ -353,7 +353,6 @@ function LocationPage({ here, bannerImageId, selectId, rename, n, onSaveHere, on
   // Ctrl+Z puts the last pin move back, the context menu key (or Shift+F10) opens a focused place's menu.
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {})
   onKey.current = e => {
-    if (e.key === 'Shift') setShift(true)
     if (menu || renumbering || deleting || notice || replacing) return
     if (e.key === 'Escape' && gridEdit) {
       e.preventDefault()
@@ -407,12 +406,8 @@ function LocationPage({ here, bannerImageId, selectId, rename, n, onSaveHere, on
   }
   useEffect(() => {
     const down = (e: KeyboardEvent) => onKey.current(e)
-    const up = (e: KeyboardEvent) => { if (e.key === 'Shift') setShift(false) }
-    const blur = () => setShift(false)
     window.addEventListener('keydown', down)
-    window.addEventListener('keyup', up)
-    window.addEventListener('blur', blur)
-    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur) }
+    return () => window.removeEventListener('keydown', down)
   }, [])
 
   const placeMenu = (id: string): MenuItem[] => {
@@ -436,10 +431,10 @@ function LocationPage({ here, bannerImageId, selectId, rename, n, onSaveHere, on
       ...moveNpcsItems(id, useAdventureStore.getState().npcs, locations),
       // Visible or hidden to players is the eye's (Player window sends are the monitor's): a checked item.
       ...([{ label: 'Hidden', icon: 'eye-off', checked: !l.revealed, title: 'Hidden from players (a hidden place shows on the Player window\'s map while PCs are there)', separated: true, onSelect: () => void saveLocation(l, { revealed: l.revealed ? undefined : true }) } as MenuItem]),
-      { label: 'Connect to…', icon: 'link', title: 'A way from here to another place (or Shift+right drag to a pin)', onSelect: () => connectFrom(id) },
+      { label: 'Connect to…', icon: 'link', title: 'A way from here to another place (or a right drag to a pin)', onSelect: () => connectFrom(id) },
       partMenuItem(l, locations, story, patch => void saveLocation(l, patch)),
       ...markMenuItems('place', id, l.levelMark, 'pane', () => select(id)),
-      ...(l.mapPos && map && !table ? [{ label: 'Move pin', icon: 'move', hint: 'Shift+drag', onSelect: () => { select(id); setPlacing(id) } } as MenuItem] : []),
+      ...(l.mapPos && map && !table ? [{ label: 'Move pin', icon: 'move', onSelect: () => { select(id); setPlacing(id) } } as MenuItem] : []),
       ...(l.mapPos ? [{ label: 'Remove from map', icon: 'map-pin-off', onSelect: () => { undo.current.push({ id, pos: l.mapPos }); void saveLocation(l, { mapPos: undefined }) } } as MenuItem] : []),
       ...roomItems(l),
       { label: 'Delete', icon: 'trash', hint: 'Del', danger: true, separated: true, onSelect: () => setDeleting(l) },
@@ -510,8 +505,8 @@ function LocationPage({ here, bannerImageId, selectId, rename, n, onSaveHere, on
                     onChange={saveGrid} onDone={() => setGridEdit(null)} onCancel={() => { onSetMap({ mapGrid: gridEdit.before }); setGridEdit(null) }} onDetect={redetectGrid}
                     measuring={!!gridEdit.measuring} onMeasure={() => setGridEdit({ ...gridEdit, measuring: !gridEdit.measuring, box: null, ask: false })} /> : undefined} measure={measure} renamingId={renamingAt === 'row' || renamingAt === 'pin' ? renamingId : null} onRenameEnd={() => setRenamingId(null)}
                   onSave={(l, patch) => void saveLocation(latest(l.id) ?? l, patch)} onMoved={moved} onNewAt={newAt} onNewPlace={newPlace}
-                  onSetMap={onSetMap} onRotate={rotate} shift={shift} onBack={here.up ? back : undefined}
-                  selectedConnectionId={mode.kind === 'connection' ? mode.id : null} onConnect={(a, b) => void connect(a, b)}
+                  onSetMap={onSetMap} onRotate={rotate} onBack={here.up ? back : undefined}
+                  selectedConnectionId={mode.kind === 'connection' ? mode.id : null} onConnect={(a, b) => void connect(a, b)} onConnectTo={connectFrom}
                   onKeyPrefix={keyPrefix => onSaveHere({ keyPrefix })} onReorder={reorder}
                   exitGroups={exitGroups} onExit={(g, to) => void movePcs(g.pcs, to.placeId, to.blockId)} />
               </div>

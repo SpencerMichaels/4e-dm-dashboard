@@ -4,7 +4,7 @@
 //   Encounters, Places (where its events happen), a pin on the Part where the story is), "+ Arc" and "+ Part" over it, and a
 //   "No part" row while events in no Part remain (Parts in no Arc, after an Arc was deleted, under "No Arc"). Click
 //   selects a Part (the pane shows it; with none, the adventure's pane), double click or Enter opens its storyline,
-//   right click its menu (Open, New Part before / after, Delete), Delete asks to delete it, Shift+drag moves it (into
+//   right click its menu (Open, New Part before / after, Delete), Delete asks to delete it, its grip drags it (into
 //   any Arc, anywhere: nothing is refused; an accent line shows where; Esc cancels). Parts carry no level: the Level
 //   column shows each one's derived entry level, or the levels it spans. An Arc's name is edited in place by double
 //   click; a right click on it deletes it (its Parts stay, in no Arc).
@@ -70,7 +70,6 @@ function PartsPage({ selectId }: { selectId?: string }) {
   const [deleting, setDeleting] = useState<PartInfo | null>(null)
   const [renamingArc, setRenamingArc] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [shift, setShift] = useState(false)
   const [drag, setDrag] = useState<{ id: string; over: PartDropOver | null } | null>(null)
   const popped = usePopoutStore(s => s.storyPopped)
   const { npc, setNpc, open: openInPlace } = useNpcInPlace()
@@ -97,7 +96,7 @@ function PartsPage({ selectId }: { selectId?: string }) {
     return [info.part.id, { evs, done: evs.filter(e => e.done).length, places, fights }]
   })), [story, events, locations, encounters, frames])
 
-  // Shift+drag: the row under the pointer says where it lands; released there, main moves it (refused: an error dialog).
+  // A Part dragged by its grip: the row under the pointer says where it lands; released there, main moves it (refused: an error dialog).
   const dragRef = useRef(drag)
   dragRef.current = drag
   useEffect(() => {
@@ -131,7 +130,6 @@ function PartsPage({ selectId }: { selectId?: string }) {
   // to delete it, j/k or the arrows move the selection.
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {})
   onKey.current = e => {
-    if (e.key === 'Shift') setShift(true)
     if (menu || deleting || error || drag || overlayOpen()) return
     const t = e.target as HTMLElement
     if (typingIn(t) || e.ctrlKey || e.metaKey || e.altKey) return
@@ -153,12 +151,8 @@ function PartsPage({ selectId }: { selectId?: string }) {
   }
   useEffect(() => {
     const down = (e: KeyboardEvent) => onKey.current(e)
-    const up = (e: KeyboardEvent) => { if (e.key === 'Shift') setShift(false) }
-    const blur = () => setShift(false)
     window.addEventListener('keydown', down)
-    window.addEventListener('keyup', up)
-    window.addEventListener('blur', blur)
-    return () => { window.removeEventListener('keydown', down); window.removeEventListener('keyup', up); window.removeEventListener('blur', blur) }
+    return () => window.removeEventListener('keydown', down)
   }, [])
 
   const partMenu = (id: string): MenuItem[] => {
@@ -208,9 +202,10 @@ function PartsPage({ selectId }: { selectId?: string }) {
             className={`story-row story-part-row${drag?.id === id ? ' dragging' : ''}${mark({ partId: id, after: false })}`}
             title={partTitle(info)}
             onClick={() => select(id)} onDoubleClick={() => openPart(id)}
-            onPointerDown={e => { if (e.shiftKey && e.button === 0) { e.preventDefault(); select(id); setDrag({ id, over: null }) } }}
             onContextMenu={e => { e.preventDefault(); select(id); setMenu({ kind: 'part', id, x: e.clientX, y: e.clientY }) }}>
             <span className="story-part-level-cell-wrap">
+              <span className="story-part-grip" title="Drag to move (into any Arc)" aria-hidden="true"
+                onPointerDown={e => { if (e.button !== 0) return; e.preventDefault(); select(id); setDrag({ id, over: null }) }}><Icon name="grip-vertical" size={10} /></span>
               <span className="story-part-level-cell" title={levelChipText(story.levels.levelOf('part', id), names, frames.partyLevel, info.maxLevel, id).title}>{info.minLevel === info.maxLevel ? info.level : `${info.minLevel}-${info.maxLevel}`}</span>
               <LevelMark on="part" id={id} mark={info.part.levelMark} inEffect={info.level} where="row" style={{ marginLeft: 4 }} />
             </span>
@@ -232,12 +227,12 @@ function PartsPage({ selectId }: { selectId?: string }) {
       <div className="story-box-top">
         <span className="story-box-count">{story.parts.length} {story.parts.length === 1 ? 'Part' : 'Parts'}</span>
         <span className="story-box-adds">
-          <button className="btn btn-sm story-add-arc" onClick={() => void addArc()} title="A new Arc after the last (Shift+drag Parts into it)">+ Arc</button>
+          <button className="btn btn-sm story-add-arc" onClick={() => void addArc()} title="A new Arc after the last (drag Parts into it by their grips)">+ Arc</button>
           <button className="btn btn-sm story-add-part" onClick={() => void addPart()} title="A new Part after the last">+ Part</button>
         </span>
       </div>
       <div className="story-box-body" onClick={e => { if (!(e.target as HTMLElement).closest('.story-row, .story-arc-row')) select(null) }}>
-        <div className={`story-table story-parts${shift ? ' shift' : ''}`} role="grid" aria-label="Parts">
+        <div className={`story-table story-parts${drag ? ' dragging' : ''}`} role="grid" aria-label="Parts">
           <div className="sb-columns" role="row"><span>Level</span><span>Part</span><span title="Done / all">Events</span><span>Encounters</span><span title="Where its events happen">Places</span><span /></div>
           {!showArcs && story.parts.length > 0 && partRows(story.parts)}
           {showArcs && arcList.map(arc => {
@@ -259,7 +254,7 @@ function PartsPage({ selectId }: { selectId?: string }) {
           {showArcs && noArc.length > 0 && <>
             <div className="story-arc-row story-no-arc" role="row">
               <span />
-              <span className="story-arc-name" style={{ gridColumn: 'span 3', color: 'var(--muted)' }} title="Parts whose Arc was deleted: Shift+drag one into an Arc">No Arc</span>
+              <span className="story-arc-name" style={{ gridColumn: 'span 3', color: 'var(--muted)' }} title="Parts whose Arc was deleted: drag one into an Arc by its grip">No Arc</span>
               <span className="story-arc-levels" style={{ gridColumn: 'span 2' }}>{spanText(noArc)}</span>
             </div>
             {partRows(noArc)}

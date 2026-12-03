@@ -1,6 +1,6 @@
 // A Part's storyline as a graph (docs/story-and-npcs-plan.md, step 7), the Story page's box in graph mode: an unbounded
 // canvas (2026-11-20) with the Location map's view (use-map-view.tsx: the wheel zooms around the pointer, a middle-button
-// drag or Ctrl+drag pans as far as the DM likes, the corner icons and + - 0 zoom and fit) and its blank sketch's grid, which
+// drag (a touchpad's three-finger drag) pans as far as the DM likes, the corner icons and + - 0 zoom and fit) and its blank sketch's grid, which
 // fills the whole box at any pan and zoom (a background sized and placed by the view, no sheet and no edges). Its events
 // are cards at `StoryEvent.pos`, in canvas units, any real numbers (@common/story-graph: those without one stand in a
 // grid near the origin until moved). Unlike the map's pins, everything on it is part of the picture: cards are 150
@@ -10,13 +10,13 @@
 // origin: `graphBounds`, `fitBounds`); the first press on it holds the view, so a card made or moved never makes it
 // jump. A card: its number and name (double click the name to rename it), its When, its encounter's difficulty dot
 // with "L5 Hard"; done ones faded with a check, those on the frontier outlined in the accent, the selected one ringed.
-// Click selects, right click opens the event's menu, Shift+drag moves a card anywhere (saved on release; Ctrl+Z, the
+// Click selects, right click opens the event's menu, a left drag moves a card anywhere (saved on release; Ctrl+Z, the
 // page's, puts it back), double click anywhere on the empty canvas makes an event there. A card shows its event's level
 // mark beside its number (level-mark.tsx). Leads-to links are drawn as the map's connections
 // (location-connections.tsx): a line from card edge to card edge with an arrowhead at its end, its label beside its
-// middle (double click edits it, or adds one), an arc through a free point (Shift+drag on the line; relative to a→b,
-// worked out in canvas units), a right click for its menu (the page's); Shift+right drag from a card to another
-// connects them. A link to an event in another Part is a stub from the card's edge to a ring with the far event's Part,
+// middle (double click edits it, or adds one), an arc through a free point (a left drag on the line; relative to a→b,
+// worked out in canvas units), a right click for its menu (the page's, on release); a right drag from a card to another
+// connects them, as does a drag from the selected card's link handle. A left drag on the empty canvas does nothing. A link to an event in another Part is a stub from the card's edge to a ring with the far event's Part,
 // number and name ("from …" for one coming in); a click goes there.
 
 import { useLayoutEffect, useRef, useState } from 'react'
@@ -31,6 +31,8 @@ import { Icon } from '../shared/Icon'
 import { InPlaceText } from '../shared/InPlaceText'
 import { useEncounterFacts } from '../adventure/location-places'
 import { Arrow, SNAP, beside, past, placedStyle } from '../adventure/location-connections'
+import { LinkHandle } from '../adventure/location-map'
+import { DRAG_SLACK, MENU_SLACK, followPress, pressIgnored, windowOf } from '../shared/pointer-drag'
 import { lineCandidates, stubCandidates } from '@common/label-placement'
 import { useLabelPlacement, useLabelSizes } from '../shared/label-layout'
 import { MapTools, useMapView, type Pos } from '../adventure/use-map-view'
@@ -64,7 +66,6 @@ export interface StoryGraphProps {
   /** The link whose label is being typed. */
   labellingId: string | null
   onLabelling: (id: string | null) => void
-  shift: boolean
   onSelect: (id: string | null) => void
   onSelectLink: (id: string) => void
   onMenu: (id: string, x: number, y: number) => void
@@ -75,6 +76,8 @@ export interface StoryGraphProps {
   /** A stub clicked: the far event, in its Part. */
   onGo: (id: string) => void
   onConnect: (a: string, b: string) => void
+  /** The link handle clicked: Connect to… from that event. */
+  onConnectTo: (id: string) => void
 }
 
 /** An arc's fractions to four places; a position to a tenth of a canvas unit. */
@@ -84,7 +87,7 @@ const roundPos = (p: Pos): Pos => ({ x: Math.round(p.x * 10) / 10, y: Math.round
 const estimate = (text: string) => ({ w: text.length * 6 + 12, h: 18 })
 
 export function StoryGraph(props: StoryGraphProps) {
-  const { info, rows, selectedId, selectedLinkId, ahead, shift, onSelect } = props
+  const { info, rows, selectedId, selectedLinkId, ahead, onSelect } = props
   const size = CANVAS_UNIT
   const box = useRef<HTMLDivElement>(null)
   const events = useAdventureStore(s => s.events)
@@ -111,112 +114,72 @@ export function StoryGraph(props: StoryGraphProps) {
     }) ?? { x0: 0, y0: 0, x1: 0, y1: 0 }
     return fitBounds(boxSize, b, FIT_MARGIN)
   }
-  const mapView = useMapView(box, size, 0, info.part.id, 'button, input, textarea, [contenteditable="true"]',
-    { fit, range: f => [Math.min(ZOOM_OUT, f.scale), ZOOM_IN] })
+  const mapView = useMapView(box, size, 0, info.part.id, { fit, range: f => [Math.min(ZOOM_OUT, f.scale), ZOOM_IN] })
   const { shown, panned } = mapView
   /** The zoom: screen pixels per canvas unit, what cards, lines and labels scale by. */
   const k = shown?.scale ?? 1
   const scaledHalf = (id: string, by = 0): Half => ({ w: half(id).w * k + by, h: half(id).h * k + by })
-  // A card being Shift+dragged: where it shows until it is dropped (then saved once).
+  // A card being dragged: where it shows until it is dropped (then saved once).
   const [moving, setMoving] = useState<{ id: string; pos: Pos } | null>(null)
-  // A line being bent (Shift+drag): its arc as it goes, kept after the release until the saved one comes back.
+  // A line being bent (a left drag): its arc as it goes, kept after the release until the saved one comes back.
   const [bending, setBending] = useState<{ id: string; arc: ConnectionArc | undefined; done?: boolean } | null>(null)
   const [bentFor, setBentFor] = useState(links)
   if (bentFor !== links) { setBentFor(links); if (bending?.done) setBending(null) }
-  // A link being drawn (Shift+right drag): from a card to the pointer.
+  // A link being drawn (a right drag, or the link handle's): from a card to the pointer.
   const [linking, setLinking] = useState<{ from: string; to: Pos; over: string | null } | null>(null)
-  const quietMenu = useRef(0)
 
   const posOf = (ev: StoryEvent): Pos => moving?.id === ev.id ? moving.pos : grid.get(ev.id) ?? { x: 0, y: 0 }
   const project = (p: Pos) => toScreen(p, size, 0, shown!)
   const local = (x: number, y: number) => { const r = box.current!.getBoundingClientRect(); return { x: x - r.left, y: y - r.top } }
   const canvasAt = (x: number, y: number): Pos | null => shown ? roundPos(toImage(local(x, y), size, 0, shown)) : null
 
-  // Shift+drag on a card moves it: its centre follows the pointer.
+  // A left drag on a card moves it (past a few pixels of slack, so a click selects): its centre follows the pointer;
+  // released, it is saved once and selected (Ctrl+Z, the page's, puts it back).
   const startMove = (e: React.PointerEvent, ev: StoryEvent) => {
-    if (!e.shiftKey || e.button !== 0 || !shown) return
-    e.preventDefault()
-    e.stopPropagation()
+    if (e.button !== 0 || !shown || pressIgnored(e)) return
     const from = ev.pos
     let last: Pos | null = null
-    const move = (m: PointerEvent) => {
-      const at = toImage(local(m.clientX, m.clientY), size, 0, shown)
-      last = roundPos(at)
-      setMoving({ id: ev.id, pos: last })
-    }
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      if (last) { props.onMoved(ev.id, from); void saveEvent({ ...latestEvent(ev), pos: last }) }
-      setMoving(null)
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    followPress(e, {
+      onMove: m => { last = roundPos(toImage(local(m.clientX, m.clientY), size, 0, shown)); setMoving({ id: ev.id, pos: last }) },
+      onDrop: () => { if (last) { props.onMoved(ev.id, from); void saveEvent({ ...latestEvent(ev), pos: last }); onSelect(ev.id) } setMoving(null) },
+      onCancel: () => setMoving(null),
+    })
   }
-  // Shift+right drag from a card: a line follows the pointer; released over another card, the first leads to it.
-  // Without a drag it opens the card's menu (on Linux the menu event comes with the press, so the release opens it);
-  // either way the menu event that follows the release (on Windows) is ignored.
-  const startLink = (e: React.PointerEvent, ev: StoryEvent): boolean => {
-    if (e.button !== 2 || !e.shiftKey || !shown) return false
-    e.preventDefault()
+  // A right drag from a card (or a left drag from the selected card's link handle): a dashed line follows the pointer,
+  // the card under it ringed; released over another card, the first leads to it; anywhere else, or Esc, nothing. A
+  // right press that doesn't move is a right click: the graph opens the card's menu on its release (useMapView).
+  const startLink = (e: React.PointerEvent, ev: StoryEvent) => {
+    if (!shown) return
     e.stopPropagation()
-    const start = { x: e.clientX, y: e.clientY }
-    let moved = false
+    if (e.button === 0) e.preventDefault()
+    const win = windowOf(e.currentTarget)
     const cardAt = (x: number, y: number) => {
-      const id = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('.story-graph .story-node')?.dataset.id
+      const id = (win.document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('.story-graph .story-node')?.dataset.id
       return id && id !== ev.id ? id : null
     }
-    const move = (m: PointerEvent) => {
-      if (!moved && Math.hypot(m.clientX - start.x, m.clientY - start.y) < 4) return
-      moved = true
-      setLinking({ from: ev.id, to: local(m.clientX, m.clientY), over: cardAt(m.clientX, m.clientY) })
-    }
-    const end = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      window.removeEventListener('keydown', key, true)
-      setLinking(null)
-      quietMenu.current = Date.now()
-    }
-    const up = (m: PointerEvent) => {
-      if (m.button !== 2) return
-      end()
-      if (!moved) { props.onMenu(ev.id, m.clientX, m.clientY); return }
-      const to = cardAt(m.clientX, m.clientY)
-      if (to) props.onConnect(ev.id, to)
-    }
-    // Esc drops it (before the page's Esc, which would deselect).
-    const key = (k: KeyboardEvent) => { if (k.key === 'Escape') { k.preventDefault(); k.stopImmediatePropagation(); end() } }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
-    window.addEventListener('keydown', key, true)
-    return true
+    followPress(e, {
+      slack: e.button === 2 ? MENU_SLACK : DRAG_SLACK,
+      onMove: m => setLinking({ from: ev.id, to: local(m.clientX, m.clientY), over: cardAt(m.clientX, m.clientY) }),
+      onDrop: m => { setLinking(null); const to = cardAt(m.clientX, m.clientY); if (to) props.onConnect(ev.id, to) },
+      onCancel: () => setLinking(null),
+    })
   }
-  // Shift+drag on a line: the arc's point goes where the pointer is; released near the straight line, it is straight.
+  // A left drag on a line: the arc's point goes where the pointer is; released near the straight line, it is straight.
   const startBend = (e: React.PointerEvent, l: EventLink, pa: Pos, pb: Pos) => {
-    if (e.button !== 0 || !e.shiftKey || !shown) return
-    e.preventDefault()
+    if (e.button !== 0 || !shown) return
     e.stopPropagation()
-    const start = { x: e.clientX, y: e.clientY }
-    let moved = false
     let at = local(e.clientX, e.clientY)
-    const move = (m: PointerEvent) => {
-      if (!moved && Math.hypot(m.clientX - start.x, m.clientY - start.y) < 3) return
-      moved = true
-      at = local(m.clientX, m.clientY)
-      setBending({ id: l.id, arc: arcThrough(pa, pb, toImage(at, size, 0, shown), size) })
-    }
-    const up = () => {
-      window.removeEventListener('pointermove', move)
-      window.removeEventListener('pointerup', up)
-      if (!moved) return
-      const arc = arcThrough(pa, pb, toImage(at, size, 0, shown), size)
-      const final = distanceToSegment(at, project(pa), project(pb)) < SNAP ? undefined : { along: round(arc.along), across: round(arc.across) }
-      setBending({ id: l.id, arc: final, done: true })
-      void saveEventLink({ ...latestLink(l), arc: final })
-    }
-    window.addEventListener('pointermove', move)
-    window.addEventListener('pointerup', up)
+    followPress(e, {
+      onMove: m => { at = local(m.clientX, m.clientY); setBending({ id: l.id, arc: arcThrough(pa, pb, toImage(at, size, 0, shown), size) }) },
+      onDrop: () => {
+        const arc = arcThrough(pa, pb, toImage(at, size, 0, shown), size)
+        const final = distanceToSegment(at, project(pa), project(pb)) < SNAP ? undefined : { along: round(arc.along), across: round(arc.across) }
+        setBending({ id: l.id, arc: final, done: true })
+        void saveEventLink({ ...latestLink(l), arc: final })
+        props.onSelectLink(l.id)
+      },
+      onCancel: () => setBending(null),
+    })
   }
 
   const drawn = !shown ? [] : lines.flatMap(({ link: l, a, b }) => {
@@ -269,11 +232,13 @@ export function StoryGraph(props: StoryGraphProps) {
   const labelForm = (id: string) => placedLabels.get(id)?.form === 'none' ? ' none' : ''
 
   return (
-    <div ref={box} tabIndex={0} aria-label="Storyline" className={`location-map story-graph${shift ? ' shift' : ''}${linking ? ' linking' : ''}${mapView.panClass}`}
+    <div ref={box} tabIndex={0} aria-label="Storyline" className={`location-map story-graph${linking ? ' linking' : ''}${moving ? ' moving' : ''}${mapView.panClass}`}
       style={{ position: 'absolute', inset: 0, '--k': k } as React.CSSProperties} data-scale={shown?.scale} data-x={shown?.x} data-y={shown?.y}
-      // A middle-button drag or Ctrl+drag pans before a card or a line takes the press.
+      // A middle-button drag pans before a card or a line takes the press.
       onPointerDownCapture={e => { if (!(e.target as HTMLElement).closest('.location-map-tools')) mapView.hold(); mapView.startPan(e) }}
       onClickCapture={mapView.onClickCapture}
+      // A left drag on the empty canvas does nothing: not even the click it ends in.
+      onPointerDown={e => { if (e.button === 0 && !(e.target as HTMLElement).closest('button, input, select, textarea, [contenteditable="true"]')) followPress(e, { onMove: () => {} }) }}
       onClick={e => {
         if (panned.current) { panned.current = false; return }
         if ((e.target as HTMLElement).closest('.location-map-tools')) return
@@ -352,10 +317,12 @@ export function StoryGraph(props: StoryGraphProps) {
           return (
             <Card key={ev.id} ev={ev} at={c} inEffect={story.levels.levelOf('event', ev.id).level} selected={selectedId === ev.id} frontier={ahead.has(ev.id)} target={linking?.over === ev.id}
               renaming={props.renamingId === ev.id} onRenameEnd={props.onRenameEnd}
-              onPointerDown={e => { if (!startLink(e, ev)) startMove(e, ev) }}
+              onPointerDown={e => { if (e.button === 2) startLink(e, ev); else startMove(e, ev) }}
               onClick={e => { e.stopPropagation(); onSelect(ev.id) }}
               onDoubleClick={e => e.stopPropagation()}
-              onContextMenu={e => { e.preventDefault(); e.stopPropagation(); if (!e.shiftKey && !linking && Date.now() - quietMenu.current > 250) { onSelect(ev.id); props.onMenu(ev.id, e.clientX, e.clientY) } }}>
+              onContextMenu={e => { e.preventDefault(); e.stopPropagation(); if (!linking) { onSelect(ev.id); props.onMenu(ev.id, e.clientX, e.clientY) } }}>
+              {selectedId === ev.id && !linking && !moving && <LinkHandle at={{ x: 0, y: 0 }} style={{ left: '100%', top: 0, transform: 'translate(-50%, -50%) scale(calc(1 / var(--k, 1)))' }}
+                onPointerDown={e => startLink(e, ev)} onClick={() => props.onConnectTo(ev.id)} />}
             </Card>
           )
         })}

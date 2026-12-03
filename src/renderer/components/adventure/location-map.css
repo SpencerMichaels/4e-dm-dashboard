@@ -5,8 +5,8 @@
 /* The map's box fills the column under the banner (the page never scrolls); the map zooms and pans inside it. Its
    image (or a blank sketch) is a layer the view places, scales and turns; pins sit on it at screen size. */
 .location-map { overflow: hidden; user-select: none; touch-action: none; cursor: default; outline: none; background: color-mix(in srgb, var(--surface) 60%, var(--background)); }
-/* No focus ring on the map or graph box itself: Chromium shows :focus-visible on a click that follows any key (Shift for
-   Shift+drag, Esc), which put a ring around the whole map at random; its keys (+ - 0, arrows) work without one, and the
+/* No focus ring on the map or graph box itself: Chromium shows :focus-visible on a click that follows any key (Esc,
+   Ctrl+Z), which put a ring around the whole map at random; its keys (+ - 0, arrows) work without one, and the
    pins and cards inside keep their own focus marks. */
 .location-map:focus-visible { outline: none; box-shadow: none; }
 .location-map-layer.sketch { background-color: var(--parchment); background-image: linear-gradient(var(--sb-separator) 1px, transparent 1px), linear-gradient(90deg, var(--sb-separator) 1px, transparent 1px); }
@@ -18,12 +18,19 @@
 /* Painting squares: the map takes every click (pins and areas let it through); the cell cursor says so. */
 .location-map.painting { cursor: cell; }
 .location-map.painting .map-pin, .location-map.painting .map-area, .location-map.painting .map-connection, .location-map.painting .map-connection-label { pointer-events: none; }
-/* Panning (use-map-view.tsx): the grab cursor while Ctrl is held over the box, grabbing while it pans (a middle-button
-   drag too), over everything on it. */
-.location-map.grab-pan, .location-map.grab-pan * { cursor: grab !important; }
+/* Panning (use-map-view.tsx): grabbing while a middle drag pans, over everything on it. */
 .location-map.panning, .location-map.panning * { cursor: grabbing !important; }
 .location-map.dragover { outline: 2px dashed var(--accent); outline-offset: -4px; }
-.location-map.shift .map-pin .map-pin-marker { cursor: move; }
+/* The pointer grammar (shared/pointer-drag.ts): what a left drag moves shows the grab cursor (grabbing while it moves); a
+   few pixels round a pin's marker take the press too. Play's Map window (view-only) moves nothing. */
+.location-map:not(.view-only) .map-pin-marker { cursor: grab; }
+.location-map.moving, .location-map.moving * { cursor: grabbing !important; }
+.map-pin-marker::before { content: ''; position: absolute; inset: -5px; border-radius: 50%; z-index: -1; }
+/* A selected pin's (or card's) link handle at its rim: dragged onto another, it connects them. */
+.link-handle { position: absolute; z-index: 3; width: 16px; height: 16px; padding: 0; transform: translate(-50%, -50%); display: grid; place-items: center;
+  border-radius: 50%; border: 1.5px solid var(--accent); background: var(--pin-paper, var(--surface)); color: var(--pin-ink, var(--text)); cursor: crosshair; box-shadow: 0 1px 2px rgb(0 0 0 / 30%); }
+.link-handle svg { width: 10px; height: 10px; }
+.link-handle:hover { background: var(--accent); color: var(--on-fill, #fff); }
 
 /* Over the box, a top row that stays put whether the map or the table shows: the way back (top left), the places not
    on the map or the map buttons (a strip right of it), + Place (top right). The table scrolls under that row. */
@@ -106,7 +113,16 @@
 /* Places not on the map yet, in the strip along its top: drag one onto the map. */
 .location-tray { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 8px; font-size: 12px; min-height: 28px; max-height: 64px; overflow-y: auto;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow-sm); }
-.location-tray-place { border: 1px solid var(--border); border-radius: 999px; padding: 0 8px; cursor: grab; background: var(--surface); }
+/* Each drawn as its pin would be on this map, at the tray's size, its name under it (TrayPin). */
+.location-tray { align-items: flex-start; gap: 4px 10px; max-height: 92px; }
+.location-tray-place { position: relative; display: inline-flex; flex-direction: column; align-items: center; cursor: grab; padding: 2px 2px 0; border-radius: var(--radius-sm); }
+.location-tray-place .map-pin { position: relative; width: auto; height: auto; display: flex; flex-direction: column; align-items: center; gap: 2px; left: 0 !important; top: 0 !important; cursor: grab; }
+.location-tray-place .map-pin-marker { position: relative; left: 0 !important; top: 0 !important; cursor: grab; }
+.location-tray-place .map-pin-label { position: static !important; transform: none !important; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.map-pin.ring .map-pin-ring-key { position: absolute; inset: 0; display: grid; place-items: center; font: 700 9px var(--font-card); color: var(--pin-key); }
+.location-tray-place .map-pin.ring .map-pin-marker { background: var(--pin-paper); }
+.location-tray-place .map-pin-hidden { width: 11px; height: 11px; left: 8%; top: 8%; }
+.location-tray-place .map-pin-hidden svg { width: 7px; height: 7px; }
 
 /* The places as a table (or with no map), in the map's box: key, name, encounter, treasure, PCs. */
 .location-table { display: grid; grid-template-columns: max-content minmax(120px, 1fr) max-content max-content max-content minmax(60px, 0.6fr); column-gap: 12px; align-content: start; font-size: 12px; }
@@ -165,7 +181,7 @@
    off the map, ending in a small ring, with that place's name past its end. Labels are upright and screen-sized. */
 .location-map.linking, .location-map.linking .map-pin .map-pin-marker { cursor: crosshair; }
 .map-connection-casing, .map-connection-line, .map-connection-hit { fill: none; }
-.location-map.shift .map-connection:not(.map-connection-stub) .map-connection-hit { cursor: move; }
+.location-map:not(.view-only) .map-connection:not(.map-connection-stub) .map-connection-hit { cursor: grab; }
 .map-connection-casing { stroke: var(--pin-paper); stroke-width: 5; stroke-linecap: round; opacity: 0.85; }
 .map-connection-line { stroke: var(--pin-ink); stroke-width: 2; stroke-linecap: round; }
 .map-connection.secret .map-connection-casing, .map-connection.secret .map-connection-line { stroke-dasharray: 7 5; stroke-linecap: butt; }

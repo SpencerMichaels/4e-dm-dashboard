@@ -13,12 +13,12 @@
 // Location event migrated when it opens: the story event on the Story page, "Events here" on the place it links, its
 // encounter on Rewards, its fight on the event's banner, End Combat granting its treasure; and (step 6b) the Story page: the
 // Parts table by Arc with the pin, levels from marks, select, open and back, + Part, New Part before / after anywhere,
-// Shift+drag into another Arc, the delete confirm, + Arc; a Part's storyline with + Event, renames in place, When, Done, the XP
+// a Part dragged by its grip into another Arc, the delete confirm, + Arc; a Part's storyline with + Event, renames in place, When, Done, the XP
 // dividers, Connect to… with Leads to and Comes after, Move to Part, an NPC's link in place with Esc back; the NPCs page
 // grouped by Part; the button audit on it; a one-shot (one Part: the Story page is its Part, named by the adventure, no
 // way up, ⋯ editing the first level and size and adding a Part; Play naming no Part); and (step 7) where the story is (Locations falling back to a frontier
 // event's place, Play's Part, Story opening on it) and the storyline graph (the toggle, cards, labelled links, the
-// XP pills, Shift+drag and Ctrl+Z, a new event by double click, Shift+right drag connecting, a stub to
+// XP pills, a plain drag and Ctrl+Z, a new event by double click, a right drag and the link handle connecting, a stub to
 // another Part), and (step 9) the event pane popped out into its own window (the placeholder, the window following
 // the selection, an NPC in place there with Esc back, its menu, an event link selecting on the page, a place link
 // opening Locations in the main window, closing it) and a Part's pane brought back. Invented content only. Windows
@@ -474,7 +474,7 @@ app.whenReady().then(async () => {
 
 
     // ── The Story page (step 6b): the Parts table by Arc with the pin, select / open / back, + Part, New Part before,
-    // Shift+drag into another Arc, the delete confirm's level changes, + Arc; a Part's storyline: + Event named in place,
+    // a Part's grip dragged into another Arc, the delete confirm's level changes, + Arc; a Part's storyline: + Event named in place,
     // When, Done, the XP divider, Connect to… with Leads to / Comes after, Move to Part, an NPC's link in
     // place with Esc back; the NPCs page grouped by Part ──
     const bellId = await js(async () => { const c = await window.api.adventure.create('The Drowned Bell'); await window.api.adventure.open(c.id); return c.id })
@@ -585,14 +585,19 @@ app.whenReady().then(async () => {
     await js(() => document.querySelector('.story-delete-part').click())
     await until(() => document.querySelectorAll('.story-part-row').length === 4 && document.querySelector('.story-part-row').querySelector('.story-part-level-cell').textContent === '2', 'the Part deleted, the rest where they were')
 
-    // Shift+drag Part 1 onto Blackfen's header: it joins that Arc, first in it, at the level in effect there (3).
-    const shiftDrag = async (from, to, after) => {
-      await js(s => { const el = document.querySelector(s), b = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, shiftKey: true, button: 0, clientX: b.left + 40, clientY: b.top + b.height / 2 })) }, from)
+    // A Part's grip dragged onto Blackfen's header: it joins that Arc, first in it, at the level in effect there (3). A
+    // drag on the row itself (not its grip) moves nothing (Shift+drag is gone).
+    const gripDrag = async (from, to, after) => {
+      await js(s => { const el = document.querySelector(s + ' .story-part-grip'), b = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 })) }, from)
       await sleep(150)
-      await js((s, a) => { const el = document.querySelector(s), b = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, shiftKey: true, clientX: b.left + 60, clientY: a ? b.bottom - 3 : b.top + 3 })) }, to, after)
+      await js((s, a) => { const el = document.querySelector(s), b = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, cancelable: true, clientX: b.left + 60, clientY: a ? b.bottom - 3 : b.top + 3 })) }, to, after)
       await sleep(150)
     }
-    await shiftDrag(`.story-part-row[data-id="${p1.id}"]`, `.story-arc-row[data-id="${arc2.id}"]`, true)
+    await js(s => { const el = document.querySelector(s), b = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, shiftKey: true, button: 0, clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 })) }, `.story-part-row[data-id="${p1.id}"] .story-part-name`)
+    await sleep(150)
+    if (await js(() => !!document.querySelector('.story-part-row.dragging'))) fail('A Shift+drag on a Part\'s row started a drag')
+    await js(() => window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })))
+    await gripDrag(`.story-part-row[data-id="${p1.id}"]`, `.story-arc-row[data-id="${arc2.id}"]`, true)
     await until(id => document.querySelector(`.story-arc-row[data-id="${id}"]`)?.classList.contains('drop-after'), 'the accent line on the Arc', arc2.id)
     await sleep(100)
     await screenshot('out/story-drag-part.png')
@@ -601,7 +606,7 @@ app.whenReady().then(async () => {
     if ((await parts()).map(p => p.id).join() !== [p2.id, p3.id, p1.id, p4.id].join()) fail('The drag did not put it first in Blackfen: ' + JSON.stringify(await parts()))
     await until(() => document.querySelectorAll('.story-part-row')[2]?.textContent.startsWith('3Part 3: Strangers in Harrowmere'), 'its row at level 3 in Blackfen')
     // Esc cancels a drag.
-    await shiftDrag(`.story-part-row[data-id="${p4.id}"]`, `.story-part-row[data-id="${p2.id}"]`, false)
+    await gripDrag(`.story-part-row[data-id="${p4.id}"]`, `.story-part-row[data-id="${p2.id}"]`, false)
     await js(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
     await js(() => window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true })))
     await sleep(300)
@@ -826,8 +831,8 @@ app.whenReady().then(async () => {
 
     // ── The storyline graph (step 7) and where the story is: the sidebar's Locations falls back to the place a frontier
     // event links; Play names the current Part; Story opens on it; the graph's cards, a labelled link, the
-    // ≈ XP pill, Shift+drag moving a card (Ctrl+Z puts it back), a new
-    // event by double click, Shift+right drag connecting two cards, a stub to another Part going there ──
+    // ≈ XP pill, a plain drag moving a card (Ctrl+Z puts it back; a tiny one a click), a new
+    // event by double click, a right drag (a right click: the menu on release) and the link handle connecting two cards, a stub to another Part going there ──
     // No PC has a place: Locations opens at the Old Chapel, where the nave (on the frontier) happens: a room, so on the
     // abbey's page with it selected.
     await nav('Locations')
@@ -907,7 +912,7 @@ app.whenReady().then(async () => {
       await until(s => Math.abs(+document.querySelector('.story-graph').dataset.scale - s) < 1e-6, 'Fit again', fitted.scale)
       await sleep(150)
     }
-    // A plain left drag on the empty canvas doesn't pan; Ctrl+drag does, from a card too, which stays where it is; Space+drag doesn't.
+    // A left drag on the empty canvas doesn't pan; a middle drag does, from a card too, which stays where it is; Space+drag doesn't.
     {
       const viewNow = () => js(() => { const g = document.querySelector('.story-graph'); return { x: +g.dataset.x, y: +g.dataset.y } })
       const dragFrom = (sel, dx, dy, ctrlKey = false) => js((sel, dx, dy, ctrlKey) => {
@@ -925,20 +930,21 @@ app.whenReady().then(async () => {
       { const v = await viewNow(); if (Math.abs(v.x - v0.x) > 0.5 || Math.abs(v.y - v0.y) > 0.5) fail('A plain left drag panned the graph') }
       const card = await js(() => document.querySelector('.story-graph .story-node').dataset.id)
       const posBefore = await js(id => window.api.entity.get('event', id).then(e => JSON.stringify(e.pos ?? null)), card)
-      await js(() => { const g = document.querySelector('.story-graph'), r = g.getBoundingClientRect(); g.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, clientX: r.left + 10, clientY: r.top + 10, pointerId: 1 })); g.focus(); g.dispatchEvent(new KeyboardEvent('keydown', { key: 'Control', ctrlKey: true, bubbles: true, cancelable: true })) })
-      await until(() => getComputedStyle(document.querySelector('.story-graph')).cursor === 'grab' && getComputedStyle(document.querySelector('.story-graph .story-node')).cursor === 'grab', 'the grab cursor over the graph while Ctrl is held')
-      await dragFrom(`.story-graph .story-node[data-id="${card}"]`, -40, 20, true)
-      await until(v => { const g = document.querySelector('.story-graph'); return Math.abs(+g.dataset.x - v.x + 40) < 0.5 && Math.abs(+g.dataset.y - v.y - 20) < 0.5 }, 'Ctrl+drag from a card panning the graph', v0)
-      await js(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Control', bubbles: true })))
+      // Cards show the grab cursor (a drag moves one); a middle drag from a card pans, the card staying where it is.
+      if (await js(() => getComputedStyle(document.querySelector('.story-graph .story-node')).cursor) !== 'grab') fail('A card does not show the grab cursor')
+      await js(sel => {
+        const el = document.querySelector(sel), r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2
+        const ev = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 1, buttons: 4, pointerId: 1, isPrimary: true })
+        el.dispatchEvent(ev('pointerdown', x, y)); window.dispatchEvent(ev('pointermove', x - 20, y + 10)); window.dispatchEvent(ev('pointermove', x - 40, y + 20)); window.dispatchEvent(ev('pointerup', x - 40, y + 20))
+      }, `.story-graph .story-node[data-id="${card}"]`)
+      await until(v => { const g = document.querySelector('.story-graph'); return Math.abs(+g.dataset.x - v.x + 40) < 0.5 && Math.abs(+g.dataset.y - v.y - 20) < 0.5 }, 'a middle drag from a card panning the graph', v0)
       await sleep(200)
-      if (await js(id => window.api.entity.get('event', id).then(e => JSON.stringify(e.pos ?? null)), card) !== posBefore) fail('Ctrl+drag moved the card')
-      if (await js(() => document.querySelector('.story-graph').classList.contains('grab-pan'))) fail('The grab cursor stayed after Ctrl')
+      if (await js(id => window.api.entity.get('event', id).then(e => JSON.stringify(e.pos ?? null)), card) !== posBefore) fail('A middle drag moved the card')
       // Space no longer pans.
       {
         const v1 = await viewNow()
         await js(() => { const g = document.querySelector('.story-graph'); g.focus(); g.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })) })
         await sleep(150)
-        if (await js(() => document.querySelector('.story-graph').classList.contains('grab-pan'))) fail('Space armed the pan on the graph')
         await dragFrom('.story-graph', 50, 30)
         await sleep(200)
         await js(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: ' ', bubbles: true })))
@@ -967,14 +973,26 @@ app.whenReady().then(async () => {
     await until(() => +document.querySelector('.story-graph').dataset.scale <= 1, 'Fit')
     await sleep(100)
     if (!framed(await graphView())) fail('Fit does not frame every card again')
-    // Shift+drag moves the door's card to (300, 720) in canvas units; Ctrl+Z puts it back in its grid cell.
+    // A drag under the slack is a click: it selects the card and moves nothing.
+    {
+      await js(() => { const el = document.querySelector('.story-node[data-id="door"]'), b = el.getBoundingClientRect(), x = b.left + 20, y = b.top + 10
+        el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y }))
+        window.dispatchEvent(new PointerEvent('pointermove', { clientX: x + 2, clientY: y + 1 }))
+        window.dispatchEvent(new PointerEvent('pointerup', { button: 0, clientX: x + 2, clientY: y + 1 }))
+        el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x + 2, clientY: y + 1 })) })
+      await until(() => document.querySelector('.story-node[data-id="door"]')?.classList.contains('selected'), 'a tiny drag selecting the card')
+      await sleep(300)
+      if (await js(() => window.api.entity.get('event', 'door').then(e => !!e.pos))) fail('A drag under the slack moved a card')
+    }
+    // A plain drag moves the door's card to (300, 720) in canvas units, selecting it; Ctrl+Z puts it back in its grid cell.
     const graphPoint = (x, y) => js((x, y) => { const g = document.querySelector('.story-graph'), r = g.getBoundingClientRect(); return { x: r.left + +g.dataset.x + x * +g.dataset.scale, y: r.top + +g.dataset.y + y * +g.dataset.scale } }, x, y)
     const to = await graphPoint(300, 720)
-    await js(() => { const el = document.querySelector('.story-node[data-id="door"]'), b = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, shiftKey: true, button: 0, clientX: b.left + 20, clientY: b.top + 10 })) })
+    await js(() => { const el = document.querySelector('.story-node[data-id="door"]'), b = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: b.left + 20, clientY: b.top + 10 })) })
     await js(p => window.dispatchEvent(new PointerEvent('pointermove', { clientX: p.x, clientY: p.y })), to)
     await sleep(100)
     await js(() => window.dispatchEvent(new PointerEvent('pointerup', { button: 0 })))
     await until(() => window.api.entity.get('event', 'door').then(e => e.pos && Math.abs(e.pos.x - 300) < 1 && Math.abs(e.pos.y - 720) < 1), 'the card moved and saved')
+    await until(() => document.querySelector('.story-node[data-id="door"]')?.classList.contains('selected'), 'the moved card selected')
     await js(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })))
     await until(() => window.api.entity.get('event', 'door').then(e => !e.pos), 'Ctrl+Z putting it back')
     // Double click on the empty canvas: a new event there, its name typed on its card (a mouse event's point is whole
@@ -990,12 +1008,12 @@ app.whenReady().then(async () => {
     await until(id => !!document.querySelector(`.story-graph .story-node[data-id="${id}"]`), 'the bell\'s card', bell.id)
     await sleep(150)
     if (!framed(await graphView())) fail('Fit does not frame the new card')
-    // The canvas has no edges (2026-11-20): Shift+drag takes the door's card past the old 1200x900 sheet's corner, where
+    // The canvas has no edges (2026-11-20): a drag takes the door's card past the old 1200x900 sheet's corner, where
     // it stays after a reload; Fit frames every card and label; panned far beyond the old sheet the sketch grid still
     // fills the box, with no sheet edge; a double click out there makes an event there.
     const farDoor = { x: 1700, y: 1300 }
     const farAt = await graphPoint(farDoor.x, farDoor.y)
-    await js(() => { const el = document.querySelector('.story-node[data-id="door"]'), b = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, shiftKey: true, button: 0, clientX: b.left + 20, clientY: b.top + 10 })) })
+    await js(() => { const el = document.querySelector('.story-node[data-id="door"]'), b = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: b.left + 20, clientY: b.top + 10 })) })
     await js(p => window.dispatchEvent(new PointerEvent('pointermove', { clientX: p.x, clientY: p.y })), farAt)
     await sleep(100)
     await js(() => window.dispatchEvent(new PointerEvent('pointerup', { button: 0 })))
@@ -1063,17 +1081,51 @@ app.whenReady().then(async () => {
     await until(id => !document.querySelector(`.story-node[data-id="${id}"]`), 'the far event gone', farEvent.id)
     await js(() => document.querySelector('.story-graph [aria-label="Fit"]').click())
     await sleep(150)
-    // Shift+right drag from the bell's card onto the door's: the bell leads to the door.
+    // A right drag from the bell's card onto the door's: the bell leads to the door.
     await until(id => !!document.querySelector(`.story-node[data-id="${id}"]`), 'the bell\'s card', bell.id)
-    await js(id => { const el = document.querySelector(`.story-node[data-id="${id}"]`), b = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, shiftKey: true, button: 2, clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 })) }, bell.id)
+    await js(id => { const el = document.querySelector(`.story-node[data-id="${id}"]`), b = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 2, clientX: b.left + b.width / 2, clientY: b.top + b.height / 2 })) }, bell.id)
     const door = await js(() => { const b = document.querySelector('.story-node[data-id="door"]').getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 } })
-    await js(p => window.dispatchEvent(new PointerEvent('pointermove', { clientX: p.x, clientY: p.y, shiftKey: true })), door)
+    await js(p => window.dispatchEvent(new PointerEvent('pointermove', { clientX: p.x, clientY: p.y })), door)
     await until(() => !!document.querySelector('.story-graph .map-connection-draft') && document.querySelector('.story-node[data-id="door"]').classList.contains('droptarget'), 'the link being drawn')
     await sleep(100)
     await screenshot('out/story-graph-connect.png')
     await js(p => window.dispatchEvent(new PointerEvent('pointerup', { button: 2, clientX: p.x, clientY: p.y })), door)
     await until(id => window.api.entity.list('event-link').then(ls => ls.some(l => l.a === id && l.b === 'door')), 'the bell leading to the door', bell.id)
     await until(id => !!document.querySelector(`.story-link[data-a="${id}"][data-b="door"]`), 'its line', bell.id)
+    // A right click on a card (a press, the menu event Linux sends with it, a release, no motion): its menu on the release.
+    {
+      const c = await js(id => { const b = document.querySelector(`.story-node[data-id="${id}"]`).getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 } }, bell.id)
+      await sleep(400)
+      await js((id, c) => { const el = document.querySelector(`.story-node[data-id="${id}"]`)
+        el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 2, clientX: c.x, clientY: c.y }))
+        el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: c.x, clientY: c.y })) }, bell.id, c)
+      await sleep(200)
+      if (await js(() => !!document.querySelector('[role="menu"]'))) fail('A right press on a card opened its menu before the release')
+      await js(c => window.dispatchEvent(new PointerEvent('pointerup', { button: 2, clientX: c.x, clientY: c.y })), c)
+      await until(() => !!document.querySelector('[role="menu"]'), 'the card\'s menu on the release')
+      await js(() => document.querySelector('[role="menu"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
+      await until(() => !document.querySelector('[role="menu"]'), 'the menu closed')
+    }
+    // The selected card's link handle ("Connect", at its rim): dragged onto another card, it links them (then removed).
+    {
+      await js(id => document.querySelector(`.story-node[data-id="${id}"] .story-node-num`).click(), bell.id)
+      await until(id => document.querySelector(`.story-node[data-id="${id}"]`)?.classList.contains('selected') && !!document.querySelector(`.story-node[data-id="${id}"] .link-handle[aria-label="Connect"]`), 'the bell selected, its link handle', bell.id)
+      if (await js(() => document.querySelectorAll('.story-graph .link-handle').length) !== 1) fail('A link handle on a card not selected')
+      await sleep(150)
+      await screenshot('out/story-graph-link-handle.png')
+      const h = await js(id => { const b = document.querySelector(`.story-node[data-id="${id}"] .link-handle`).getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 } }, bell.id)
+      const nave = await js(() => { const b = document.querySelector('.story-node[data-id="nave"]').getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 } })
+      await js((id, h, to) => { const el = document.querySelector(`.story-node[data-id="${id}"] .link-handle`)
+        el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: h.x, clientY: h.y }))
+        window.dispatchEvent(new PointerEvent('pointermove', { clientX: (h.x + to.x) / 2, clientY: (h.y + to.y) / 2 }))
+        window.dispatchEvent(new PointerEvent('pointermove', { clientX: to.x, clientY: to.y })) }, bell.id, h, nave)
+      await until(() => !!document.querySelector('.story-graph .map-connection-draft') && document.querySelector('.story-node[data-id="nave"]').classList.contains('droptarget'), 'a link drawn from the handle')
+      await js(p => window.dispatchEvent(new PointerEvent('pointerup', { button: 0, clientX: p.x, clientY: p.y })), nave)
+      await until(id => window.api.entity.list('event-link').then(ls => ls.some(l => l.a === id && l.b === 'nave')), 'the bell leading to the nave by the handle', bell.id)
+      const made = (await js(() => window.api.entity.list('event-link'))).find(l => l.a === bell.id && l.b === 'nave')
+      await js(id => window.api.entity.delete('event-link', id), made.id)
+      await until(id => !document.querySelector(`.story-link[data-a="${id}"][data-b="nave"]`), 'that link removed again', bell.id)
+    }
     // The stub goes to the ossuary's Part with it selected; there the stub comes in "from" the nave.
     await js(() => document.querySelector('.story-stub-label[data-far="ossuary"]').click())
     await until(() => document.querySelector('.story-bar .story-title')?.textContent === 'Part 2: Under the Abbey' && document.querySelector('.story-node[data-id="ossuary"]')?.classList.contains('selected'), "the ossuary's Part, it selected")

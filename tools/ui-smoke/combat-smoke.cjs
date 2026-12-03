@@ -215,7 +215,7 @@ app.whenReady().then(async () => {
     await pageName('Smoke Hall')
     // ? lists Global and this page's keys, and toggles.
     await press('?', { shiftKey: true })
-    await until(() => { const d = document.querySelector('[role="dialog"]'); return !!d && d.textContent.includes('Location page') && d.textContent.includes('Shift+right drag') && d.textContent.includes('Painting rooms') && d.textContent.includes('Global') }, 'the Location page keys in the help')
+    await until(() => { const d = document.querySelector('[role="dialog"]'); return !!d && d.textContent.includes('Location page') && d.textContent.includes('Right drag') && !d.textContent.includes('Shift+drag') && !d.textContent.includes('Ctrl+drag') && d.textContent.includes('Painting rooms') && d.textContent.includes('Global') }, 'the Location page keys in the help')
     await press('?', { shiftKey: true })
     await until(() => !document.querySelector('[role="dialog"]'), 'the help closed by ?')
     const path = await js(() => [...document.querySelectorAll('.location-page .location-path-link')].map(a => a.textContent).join(' > '))

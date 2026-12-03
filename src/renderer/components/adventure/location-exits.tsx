@@ -70,7 +70,7 @@ export function ExitLayer({ holder, places, grid, frame, groups, onMove }: {
         return (
           <button key={`${group.pcs.join()}:${exit.to}:${i}`} className={`map-exit${exit.secret ? ' secret' : ''}`} data-to={exit.to}
             style={{ left: at.x + dx / n * OUT, top: at.y + dy / n * OUT }} aria-label={`Move to ${to}`} title={title}
-            onPointerDown={e => { if (e.button === 0 && !e.ctrlKey) e.stopPropagation() }}
+            onPointerDown={e => { if (e.button === 0) e.stopPropagation() }}
             onClick={e => { e.stopPropagation(); onMove(group, regionSpot(holder.id, exit.to)) }}
             onDoubleClick={e => e.stopPropagation()}
             onContextMenu={e => { e.preventDefault(); e.stopPropagation() }}>
