@@ -217,10 +217,11 @@ export function trimCurveOutside(p: Pt, c: Pt, q: Pt, insideP: (at: Pt) => boole
 
 /**
  * The part of the quadratic curve p, c, q (screen points; a straight line has c midway) outside circles of radius `r`
- * round its ends (the markers), as a quadratic curve of its own; null when the circles leave nothing between them.
+ * round its ends (the markers; `rq` round q when its marker is another size), as a quadratic curve of its own; null
+ * when the circles leave nothing between them.
  */
-export function trimCurve(p: Pt, c: Pt, q: Pt, r: number): { p: Pt; c: Pt; q: Pt } | null {
-  if (Math.hypot(q.x - p.x, q.y - p.y) <= 2 * r) return null
-  const round = (end: Pt) => (at: Pt) => Math.hypot(at.x - end.x, at.y - end.y) < r
-  return trimCurveOutside(p, c, q, round(p), round(q))
+export function trimCurve(p: Pt, c: Pt, q: Pt, r: number, rq = r): { p: Pt; c: Pt; q: Pt } | null {
+  if (Math.hypot(q.x - p.x, q.y - p.y) <= r + rq) return null
+  const round = (end: Pt, k: number) => (at: Pt) => Math.hypot(at.x - end.x, at.y - end.y) < k
+  return trimCurveOutside(p, c, q, round(p, r), round(q, rq))
 }

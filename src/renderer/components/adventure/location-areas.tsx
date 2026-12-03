@@ -16,6 +16,7 @@ import { encodeOpenings } from '@common/map-exits'
 import { areaCells, cellKey, defaultGrid, encodeSquares, hasSquares, latticeOf, loopsPath, nudgeGrid, paintSquares, scaleGrid, squaresOutline, type Cell, type GridLattice, type MapGrid } from '@common/map-grid'
 import { blockCells, blockKey, mapAreas, mapFromRooms, middlePoint, paintMap, placeFromBlock, seedsOf } from '@common/map-blocks'
 import { findRooms, fitGrid, luminance, type RgbaImage } from '@common/room-areas'
+import { printedKeySize } from '@common/pin-size'
 import { measureGrid, type Measure } from '@common/grid-measure'
 import { generateId } from '@common/utils/id'
 import { useAdventureStore } from '../../stores/adventure-store'
@@ -412,4 +413,29 @@ export function MeasureLayer({ measure, frame, corner }: { measure: MeasureState
       ) : null}
     </>
   )
+}
+
+/** The printed keys' size of each map image read (its pixels; null: none found), once per image. */
+const keySizes = new Map<string, Promise<number | null>>()
+
+/**
+ * The size of the keys printed on a map image round its pins (@common/pin-size `printedKeySize`, in the image's own
+ * pixels), for markers on a map without a grid; read once per image (a map's keys don't move). Null until read, or
+ * when none is found (the marker then takes a share of the image).
+ */
+export function usePrintedKeySize(imageId: string | undefined, points: readonly { x: number; y: number }[], enabled: boolean): number | null {
+  const [size, setSize] = useState<{ id: string; size: number | null } | null>(null)
+  const have = points.length > 0
+  useEffect(() => {
+    if (!enabled || !imageId || !have) return
+    let cancelled = false
+    let job = keySizes.get(imageId)
+    if (!job) {
+      job = mapPixels(imageId).then(({ img, k }) => { const s = printedKeySize(img, points); return s == null ? null : s / k }).catch(() => null)
+      keySizes.set(imageId, job)
+    }
+    void job.then(s => { if (!cancelled) setSize({ id: imageId, size: s }) })
+    return () => { cancelled = true }
+  }, [imageId, enabled, have])
+  return enabled && size?.id === imageId ? size!.size : null
 }

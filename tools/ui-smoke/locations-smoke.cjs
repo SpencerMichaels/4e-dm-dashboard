@@ -226,8 +226,10 @@ app.whenReady().then(async () => {
     // ── The town: pins with keys, the hidden inn faded, the chapel's encounter badge; the table in the same box ──
     await until(() => document.querySelectorAll('.location-map .map-pin').length === 3, 'the town\'s pins')
     const marks = await js(() => [...document.querySelectorAll('.location-map .map-pin')].map(p => `${p.querySelector('.map-pin-label').textContent}${p.classList.contains('hidden-pin') ? ' hidden' : ''}${p.querySelector('.map-pin-hidden') ? ' eye-off' : ''}${p.querySelector('.map-pin-badge') ? ' badge' : ''}`).join('; '))
-    if (marks !== 'T1Market Square; T2Tidewatch Inn hidden eye-off; T3Old Chapel badge') fail('The town\'s pins are wrong: ' + marks)
-    if (await js(() => getComputedStyle(document.querySelector('.map-pin.hidden-pin .map-pin-face')).filter) !== 'grayscale(1)') fail('A hidden pin\'s face is not grey')
+    // On a map image (2026-12-02) a pin is a ring over its printed key, no face; its label its name alone, the key in its tooltip.
+    if (marks !== 'Market Square; Tidewatch Inn hidden eye-off; Old Chapel badge') fail('The town\'s pins are wrong: ' + marks)
+    if (await js(() => [...document.querySelectorAll('.location-map .map-pin')].some(p => !p.classList.contains('ring') || p.querySelector('.map-pin-face, .map-pin-key')))) fail('A pin on a map image has a face or a key')
+    if (await js(() => document.querySelector('.location-map .map-pin[data-id="market"]').title) !== 'Market Square (T1)') fail('A ringed pin\'s tooltip is not its reference: ' + await js(() => document.querySelector('.location-map .map-pin[data-id="market"]').title))
     if (await js(() => document.querySelector('.location-map-strip .location-tray').textContent.includes('T4 Gallows Hill')) !== true) fail('The unplaced place is not in the strip with its key')
     // The pane shows the town itself: its description, Events here (the story events there, not those mentioning it), then + for what it has none of.
     if (await js(() => document.querySelector('.location-here .location-notes')?.textContent) !== 'A fishing town on a drowned coast.') fail('The pane does not show the town\'s description')
@@ -324,13 +326,18 @@ app.whenReady().then(async () => {
     // drag or Ctrl+drag pans (a plain left drag does not), + - 0 and the corner buttons zoom and fit; pins keep their screen size ──
     const townImg = { w: 900, h: 600 }
     const v1 = await mapView()
+    const markerW = () => js(s => document.querySelector(s + ' .map-pin-marker').getBoundingClientRect().width, pin('market'))
+    const labelFont = () => js(s => getComputedStyle(document.querySelector(s + ' .map-pin-label')).fontSize, pin('market'))
+    const [w1, f1] = [await markerW(), await labelFont()]
     const under = { x: 0.3, y: 0.6 }
     const at = await screenAt(under, townImg)
     await js(p => document.querySelector('.location-map').dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -300, clientX: p.x, clientY: p.y })), at)
     await until(s => +document.querySelector('.location-map').dataset.scale > s * 1.2, 'the map zoomed in by the wheel', v1.scale)
     const stays = await screenAt(under, townImg)
     if (Math.hypot(stays.x - at.x, stays.y - at.y) > 1) fail('The wheel did not zoom around the pointer: ' + JSON.stringify({ at, stays }))
-    if (await js(s => Math.round(document.querySelector(s + ' .map-pin-marker').getBoundingClientRect().width), pin('market')) !== 36) fail('A pin changed its size with the zoom')
+    // Markers are sized with the map (2026-12-02: @common/pin-size), never under 12px; labels stay screen-sized.
+    { const v = await mapView(), w2 = await markerW(), want = Math.max(12, w1 / v1.scale * v.scale); if (Math.abs(w2 - want) > 1.5 || w1 < 11.5) fail(`A pin did not scale with the map: ${w1} at ${v1.scale}, ${w2} at ${v.scale}`) }
+    if (await labelFont() !== f1) fail('A pin\'s label changed its size with the zoom')
     if (await js(() => { const main = document.querySelector('.location-page').parentElement; return main.scrollHeight > main.clientHeight })) fail('Zooming scrolled the page')
     await sleep(200)
     await screenshot('out/locations-zoomed.png')
@@ -498,14 +505,14 @@ app.whenReady().then(async () => {
       return got.every((p, i) => Math.hypot(p.x - want[i].x, p.y - want[i].y) < 0.5) ? null : JSON.stringify({ got, want, rotation: v.rotation })
     }
     if (await lineAt()) fail('The line does not meet the pins: ' + await lineAt())
-    // The markers are centred on the places' points, and the drawn line starts and ends at their rims (18px out).
+    // The markers are centred on the places' points, and the drawn line starts and ends at their rims (sized with the map).
     const rim = await js(() => {
       const g = document.querySelector('.map-connection[data-a="market"][data-b="inn"]'), d = g.querySelector('.map-connection-line').getAttribute('d').match(/-?[\d.]+/g).map(Number)
       const m = document.querySelector('.location-map').getBoundingClientRect(), mk = document.querySelector('.location-map .map-pin[data-id="market"] .map-pin-marker').getBoundingClientRect()
-      return { start: Math.hypot(d[0] - +g.dataset.x1, d[1] - +g.dataset.y1), end: Math.hypot(d[4] - +g.dataset.x2, d[5] - +g.dataset.y2),
+      return { r: mk.width / 2, start: Math.hypot(d[0] - +g.dataset.x1, d[1] - +g.dataset.y1), end: Math.hypot(d[4] - +g.dataset.x2, d[5] - +g.dataset.y2),
         centred: Math.hypot(mk.left + mk.width / 2 - m.left - +g.dataset.x1, mk.top + mk.height / 2 - m.top - +g.dataset.y1) }
     })
-    if (Math.abs(rim.start - 18) > 0.5 || Math.abs(rim.end - 18) > 0.5 || rim.centred > 1) fail('The line does not run rim to rim, or a marker is not centred on its point: ' + JSON.stringify(rim))
+    if (Math.abs(rim.start - rim.r) > 0.5 || Math.abs(rim.end - rim.r) > 0.5 || rim.centred > 1) fail('The line does not run rim to rim, or a marker is not centred on its point: ' + JSON.stringify(rim))
     // Marker labels draw over the lines (the inn's line leaves it downward, across its name), on solid paper, a hidden
     // place's too (only its text fades).
     const over = await js(() => {
@@ -884,13 +891,15 @@ app.whenReady().then(async () => {
       { id: 'ghost', name: 'Old Tobin', locationId: 'nave', dead: true, createdAt: now, updatedAt: now },
     ])
     await until(s => [...document.querySelectorAll(s + ' .map-pin-chips .party-chip')].map(c => c.dataset.pc ?? 'npc:' + c.dataset.npc).join() === 'brannoc,npc:maud,npc:lurker', 'the market\'s chips: Brannoc, then Maud and Sefton', pin('market'))
-    // Both round; an NPC's ring thin and neutral, a PC's broad.
+    // Both round; an NPC's ring thin and neutral, a PC's broad (thin too when small).
     const chipLooks = await js((m, c) => {
       const look = el => { const cs = getComputedStyle(el); return cs.borderRadius + ' ' + cs.borderTopWidth }
-      return { maud: look(document.querySelector(m + ' .npc-chip[data-npc="maud"]')), brannoc: look(document.querySelector(m + ' .party-chip[data-pc="brannoc"]')),
+      const b = document.querySelector(m + ' .party-chip[data-pc="brannoc"]')
+      return { maud: look(document.querySelector(m + ' .npc-chip[data-npc="maud"]')), brannoc: look(b), small: b.getBoundingClientRect().width < 14,
         ghost: document.querySelector(c + ' .npc-chip[data-npc="ghost"]')?.className }
     }, pin('market'), pin('chapel'))
-    if (chipLooks.maud !== '50% 1px' || chipLooks.brannoc !== '50% 2px' || !/inside/.test(chipLooks.ghost ?? '') || !/dead/.test(chipLooks.ghost ?? ''))
+    // Chips are sized with the map (2026-12-02): a small PC chip\'s ring is thin too.
+    if (chipLooks.maud !== '50% 1px' || chipLooks.brannoc !== (chipLooks.small ? '50% 1px' : '50% 2px') || !/inside/.test(chipLooks.ghost ?? '') || !/dead/.test(chipLooks.ghost ?? ''))
       fail('The NPC chips\' looks: ' + JSON.stringify(chipLooks))
     await sleep(200)
     await screenshot('out/locations-npc-chips.png')
@@ -1125,7 +1134,7 @@ app.whenReady().then(async () => {
       'Customs House', 'Chandlery', 'Boatwright\'s Shed', 'Tar Pits', 'Lantern Pier', 'Gull Rock Steps']
     await js(ls => Promise.all(ls.map(l => window.api.entity.save('location', l))), [
       loc('docks', 'Drowned Docks', { mapPos: { x: 0.2, y: 0.3 }, revealed: true, keyPrefix: 'G', mapSketch: true }),
-      ...dockNames.map((name, i) => loc(`dock${i}`, name, { parentId: 'docks', key: String(18 + i), revealed: true, mapPos: { x: 0.36 + (i % 4) * 0.09, y: 0.38 + Math.floor(i / 4) * 0.1 } })),
+      ...dockNames.map((name, i) => loc(`dock${i}`, name, { parentId: 'docks', key: String(18 + i), revealed: true, mapPos: { x: 0.4 + (i % 4) * 0.06, y: 0.42 + Math.floor(i / 4) * 0.06 } })),
     ])
     await nav('Locations')
     await onPage('Harrowmere')

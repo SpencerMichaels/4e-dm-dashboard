@@ -27,13 +27,18 @@ export interface LabelRequest {
   pinned?: boolean
   /** Where it must stay (the visible box): a candidate reaching outside is passed over. */
   bounds?: Rect
+  /**
+   * What goes with it (a pin's chips, 2026-12-02): `gap` under the label when the label takes its first candidate (the
+   * stack: marker, label, chips), else at `under` (under the marker). Kept clear of labels either way.
+   */
+  attached?: { size: Size; under: Rect; gap?: number }
 }
 
 /** Something labels keep off: a marker, a card. `owner` (a label's id) doesn't keep its own label off. */
 export interface Obstacle extends Rect { owner?: string }
 
 export type LabelForm = 'full' | 'short' | 'none'
-export interface Placement { form: LabelForm; rect: Rect; candidate: number }
+export interface Placement { form: LabelForm; rect: Rect; candidate: number; /** Where what goes with it is (`LabelRequest.attached`). */ attached?: Rect }
 
 export const rectAt = (c: Candidate, s: Size): Rect => ({ x: c.x - c.ax * s.w, y: c.y - c.ay * s.h, w: s.w, h: s.h })
 
@@ -55,9 +60,9 @@ export const within = (r: Rect, b: Rect) => r.x >= b.x && r.y >= b.y && r.x + r.
  * between places frame to frame as the view zooms; who gets room, keys first, is decided as before.
  */
 export function placeLabels(labels: readonly LabelRequest[], obstacles: readonly Obstacle[] = [], previous?: ReadonlyMap<string, Placement>): Map<string, Placement> {
-  const placed = new Map<string, Rect>()
+  const placed = new Map<string, Rect[]>()
   const out = new Map<string, Placement>()
-  const free = (r: Rect, id: string) => ![...placed].some(([k, p]) => k !== id && overlaps(p, r)) && !obstacles.some(o => o.owner !== id && overlaps(o, r))
+  const free = (r: Rect, id: string) => ![...placed].some(([k, rs]) => k !== id && rs.some(p => overlaps(p, r))) && !obstacles.some(o => o.owner !== id && overlaps(o, r))
   // The order a label tries its candidates in: the one it had first, then the rest best first.
   const order = (l: LabelRequest): number[] => {
     const all = l.candidates.map((_, i) => i)
@@ -65,25 +70,41 @@ export function placeLabels(labels: readonly LabelRequest[], obstacles: readonly
     if (!was || was.form === 'none' || was.candidate >= all.length) return all
     return [was.candidate, ...all.filter(i => i !== was.candidate)]
   }
+  // What goes with a label (a pin's chips): under it at its first candidate (the stack), else at `under`.
+  const attachedAt = (l: LabelRequest, i: number, r: Rect): Rect | undefined => {
+    const a = l.attached
+    if (!a) return undefined
+    return i === 0 ? { x: r.x + r.w / 2 - a.size.w / 2, y: r.y + r.h + (a.gap ?? 0), w: a.size.w, h: a.size.h } : a.under
+  }
+  const set = (l: LabelRequest, form: LabelForm, r: Rect, i: number) => {
+    const att = attachedAt(l, i, r)
+    placed.set(l.id, att ? [r, att] : [r])
+    out.set(l.id, { form, rect: r, candidate: i, ...(att && { attached: att }) })
+  }
   const take = (l: LabelRequest, form: LabelForm, size: Size): boolean => {
     for (const i of order(l)) {
       const r = rectAt(l.candidates[i], size)
       if (l.bounds && !within(r, l.bounds)) continue
-      if (free(r, l.id)) { placed.set(l.id, r); out.set(l.id, { form, rect: r, candidate: i }); return true }
+      const att = attachedAt(l, i, r)
+      // Under its label the stack must be free; elsewhere the label must keep off its own attached block too.
+      if (!free(r, l.id) || (att && i === 0 && !free(att, l.id)) || (att && i > 0 && overlaps(att, r))) continue
+      set(l, form, r, i)
+      return true
     }
     return false
   }
   const open = labels.filter(l => l.candidates.length)
-  for (const l of open) if (l.pinned) {
-    const r = rectAt(l.candidates[0], l.full)
-    placed.set(l.id, r)
-    out.set(l.id, { form: 'full', rect: r, candidate: 0 })
-  }
+  for (const l of open) if (l.pinned) set(l, 'full', rectAt(l.candidates[0], l.full), 0)
   const rest = open.filter(l => !l.pinned)
   for (const l of rest) if (l.short) take(l, 'short', l.short)
   // Its own short form doesn't keep its full form off (`free` skips its own id); taking the full one replaces it.
   for (const l of rest) take(l, 'full', l.full)
-  for (const l of rest) if (!out.has(l.id)) out.set(l.id, { form: 'none', rect: rectAt(l.candidates[0], l.full), candidate: 0 })
+  // Left out, its label goes nowhere, but what goes with it stays (under the marker).
+  for (const l of rest) if (!out.has(l.id)) {
+    const r = rectAt(l.candidates[0], l.full)
+    out.set(l.id, { form: 'none', rect: r, candidate: 0, ...(l.attached && { attached: l.attached.under }) })
+    if (l.attached) placed.set(l.id, [l.attached.under])
+  }
   return out
 }
 

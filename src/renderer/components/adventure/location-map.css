@@ -45,21 +45,25 @@
 .location-map-tool:disabled { opacity: 0.45; cursor: default; }
 .location-map-tool.pressed { background: color-mix(in srgb, var(--accent) 18%, var(--surface)); border-color: var(--accent); color: var(--accent); }
 
-/* A pin: a round marker centred on the place, its face filling it (its banner, its map, its key or its initial) inside
-   a ring, its label under it.
+/* A pin: an anchor at the place's point, its parts placed from it (location-pin.tsx): a round marker centred on it,
+   sized with the map (@common/pin-size: a grid square, the printed key's size, a share of a sketch); on a map image a
+   thin ring with a clear centre, so the key printed there shows through; on a sketch its face filling it (its banner,
+   its map, its key or its initial). Its label (screen-sized) under it, the chips under that.
    Its paper and ink are fixed, not themed: pins sit on a map image, which looks the same in either theme. */
 .map-pin, .location-connections, .location-areas, .map-connection-label, .map-exit { --pin-paper: #f3ead6; --pin-ink: #2a2216; --pin-key: #8b1e10; --pin-face: #6b5a3c; }
-.map-pin { position: absolute; transform: translate(-50%, -18px); display: flex; cursor: pointer; z-index: 1; }
+.map-pin { position: absolute; width: 0; height: 0; cursor: pointer; z-index: 1; }
 .map-pin:focus-visible { outline: none; }
 .map-pin:focus-visible .map-pin-label { outline: 2px solid var(--focus); }
-.map-pin-marker { width: 36px; height: 36px; box-sizing: border-box; position: relative; border-radius: 50%; background: var(--pin-paper); border: 2px solid var(--pin-ink);
+.map-pin-marker { position: absolute; box-sizing: border-box; border-radius: 50%; background: var(--pin-paper); border: 2px solid var(--pin-ink);
   box-shadow: 0 1px 3px rgb(0 0 0 / 45%); }
-.map-pin-face { position: absolute; left: 1px; top: 1px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; overflow: hidden;
-  background: var(--pin-face) center / cover no-repeat; color: var(--pin-paper); font: 700 11px var(--font-card); }
+.map-pin-face { position: absolute; inset: 1px; border-radius: 50%; display: grid; place-items: center; overflow: hidden;
+  background: var(--pin-face) center / cover no-repeat; color: var(--pin-paper); font-family: var(--font-card); font-weight: 700; }
+/* On a map image: a ring alone, ink inside a paper halo, so it reads on light and dark floors; the printed key shows in it. */
+.map-pin.ring .map-pin-marker { background: transparent; border: 2px solid var(--pin-ink); box-shadow: 0 0 0 1.5px var(--pin-paper), inset 0 0 0 1px var(--pin-paper); }
 /* Its label: placed clear of every other label and marker (usePinLabels, @common/label-placement), under the marker
    until then. Crowded, it shows its key alone (`.short`) or nothing (`.none`); the tooltip, and a hover or focus,
    show it whole. */
-.map-pin-label { position: absolute; left: 50%; top: calc(100% + 1px); transform: translateX(-50%); font: 700 11px var(--font-card); color: var(--pin-ink); background: var(--pin-paper);
+.map-pin-label { position: absolute; font: 700 11px var(--font-card); color: var(--pin-ink); background: var(--pin-paper);
   padding: 0 4px; border-radius: 2px; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
 .map-pin-key { display: inline-flex; align-items: center; gap: 3px; }
 .map-pin-label.short .map-pin-name { position: absolute; visibility: hidden; }
@@ -69,20 +73,27 @@
 .map-pin:is(:hover, :focus-visible) .map-pin-label.short .map-pin-name { position: static; visibility: visible; }
 .map-pin-key { color: var(--pin-key); }
 .map-pin.selected .map-pin-marker { border-color: var(--accent); box-shadow: 0 0 0 1.5px var(--accent), 0 1px 3px rgb(0 0 0 / 45%); }
+.map-pin.ring.selected .map-pin-marker { box-shadow: 0 0 0 1.5px var(--accent), inset 0 0 0 1px var(--pin-paper); }
 .map-pin.selected .map-pin-label { outline: 2px solid var(--accent); }
 .map-pin.droptarget .map-pin-label { outline: 2px dashed var(--accent); }
-.map-pin-badge { position: absolute; top: 22px; left: -4px; width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--pin-paper); }
+/* The difficulty dot and the eye-off mark sit on the ring's rim (bottom left, top left: 14.6% is 45 degrees round). */
+.map-pin-badge { position: absolute; left: 14.6%; top: 85.4%; transform: translate(-50%, -50%); width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--pin-paper); box-sizing: border-box; }
 /* Hidden from players (DM side): faded, the face greyed, a dashed outline, an eye-off mark. */
 /* The label keeps its paper solid (it hides the lines under it, which pins draw over); only its text fades. */
 .map-pin.hidden-pin .map-pin-marker, .map-pin.hidden-pin .map-pin-label > * { opacity: 0.55; }
+.map-pin.ring.hidden-pin .map-pin-marker { opacity: 0.8; }
 .map-pin.hidden-pin .map-pin-face { filter: grayscale(1); }
 .map-pin.hidden-pin .map-pin-marker { border-style: dashed; }
-.map-pin-hidden { position: absolute; left: -6px; top: -4px; width: 15px; height: 15px; border-radius: 50%; background: var(--pin-ink); color: var(--pin-paper);
+.map-pin-hidden { position: absolute; left: 14.6%; top: 14.6%; transform: translate(-50%, -50%); width: 15px; height: 15px; border-radius: 50%; background: var(--pin-ink); color: var(--pin-paper);
   display: grid; place-items: center; z-index: 1; }
 .map-pin-hidden svg { width: 10px; height: 10px; }
 
-/* PCs on a pin: chips beside its face, dashed for a PC in a place inside it. A bigger hit target than they look. */
-.map-pin-chips { position: absolute; left: 50%; top: 2px; transform: translateX(16px); display: flex; }
+/* PCs and NPCs on a pin: their chips in rows under its label (or under the marker), sized with the map (pin-size.ts);
+   too small to tell apart, a count. */
+.map-pin-chips { position: absolute; }
+.map-pin-chip-at { position: absolute; transform: translate(-50%, -50%); display: grid; }
+.map-pin-chip-at .party-chip { margin: 0; box-sizing: border-box; }
+.map-pin-chip-count { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 7px; background: var(--pin-ink); color: var(--pin-paper); font: 700 10px var(--font-card); }
 .party-chip { width: 21px; height: 21px; border-radius: 50%; border: 2px solid var(--on-dark); font: 700 9px var(--font-card); color: var(--on-fill);
   display: grid; place-items: center; margin-left: -5px; box-shadow: 0 1px 2px rgb(0 0 0 / 40%); background: var(--muted) center / cover no-repeat; position: relative; }
 .party-chip.inside { border-style: dashed; }
@@ -270,3 +281,4 @@
 .location-map.painting .map-exit { display: none; }
 /* PCs and NPCs on a block (no pin): their chips at its middle square. */
 .map-block-chips { display: flex; gap: 2px; pointer-events: auto; }
+.place-chips-more { margin-left: 3px; font-size: 11px; color: var(--muted); white-space: nowrap; }

@@ -155,9 +155,12 @@ export function NpcChips({ npcs, draggable }: { npcs: PinNpc[]; draggable?: bool
   ))}</>
 }
 
-/** A place's chips: the active PCs' first, then the NPCs' (each draggable). */
-export function PlaceChips({ pcs, npcs, draggable }: { pcs: PinPc[]; npcs: PinNpc[]; draggable?: boolean }) {
-  return <><PcChips pcs={pcs} draggable={draggable} /><NpcChips npcs={npcs} draggable={draggable} /></>
+/** A place's chips: the active PCs' first, then the NPCs' (each draggable); past `max` of them, "+N" (its tooltip names the rest: a table cell stays one line). */
+export function PlaceChips({ pcs, npcs, draggable, max }: { pcs: PinPc[]; npcs: PinNpc[]; draggable?: boolean; max?: number }) {
+  if (max == null || pcs.length + npcs.length <= max) return <><PcChips pcs={pcs} draggable={draggable} /><NpcChips npcs={npcs} draggable={draggable} /></>
+  const shownPcs = pcs.slice(0, max), shownNpcs = npcs.slice(0, Math.max(0, max - pcs.length))
+  const rest = [...pcs.slice(max), ...npcs.slice(shownNpcs.length)]
+  return <><PcChips pcs={shownPcs} draggable={draggable} /><NpcChips npcs={shownNpcs} draggable={draggable} /><span className="place-chips-more" title={rest.map(c => c.name).join(', ')}>+{rest.length}</span></>
 }
 
 /** Moves NPCs to a place, together; main keeps where each came from (a companion moved away from its PC leaves the party). */
@@ -200,4 +203,20 @@ export function moveNpcsItems(placeId: string, npcs: readonly Npc[], locations: 
  */
 export async function movePcs(pcIds: string[], locationId: string, blockId?: string) {
   await window.api.pc.move(pcIds, locationId, blockId)
+}
+
+/** A chip's look at `size` pixels across (a pin's, sized with the map): its font and ring with it. */
+export const chipStyle = (size: number): React.CSSProperties => ({ width: size, height: size, fontSize: Math.max(6, size * 0.42), marginLeft: 0 })
+/** A PC chip's at `size`: its broad ring thinner when small. */
+const pcChipStyle = (size: number): React.CSSProperties => ({ ...chipStyle(size), ...(size < 14 && { borderWidth: 1 }) })
+
+/** A pin's chips one by one (PCs' first, then NPCs'), each `size` across, draggable onto a pin or a row; for a pin to lay out in rows. */
+export function chipNodes(pcs: PinPc[], npcs: PinNpc[], size: number | null, draggable?: boolean): React.ReactNode[] {
+  const style = size != null ? chipStyle(size) : undefined
+  return [
+    ...pcs.map(pc => <PcChip key={pc.id} pc={pc} style={size != null ? pcChipStyle(size) : undefined} title={pc.inside ? `${pc.name} in ${pc.at}` : pc.name}
+      onDragStart={draggable ? e => { draggedPc.id = pc.id; e.dataTransfer.setData('text/plain', pc.name); e.dataTransfer.effectAllowed = 'move'; e.stopPropagation() } : undefined} />),
+    ...npcs.map(n => <NpcChip key={n.id} npc={n} style={style} title={npcChipTitle(n)}
+      onDragStart={draggable ? e => { draggedNpc.id = n.id; e.dataTransfer.setData('text/plain', n.name); e.dataTransfer.effectAllowed = 'move'; e.stopPropagation() } : undefined} />),
+  ]
 }

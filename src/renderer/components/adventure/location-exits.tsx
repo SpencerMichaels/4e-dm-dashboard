@@ -11,13 +11,14 @@ import { toScreen, placeLabel, type MapView } from '@common/location-map'
 import { liveConnections } from '@common/location-connections'
 import { blockRegion, exitMarkers, placeRegion, regionAdjacency, regionAreas, regionSpot, type RegionKey, type Spot } from '@common/map-exits'
 import { blockCells, middleCell } from '@common/map-blocks'
-import { cellCentre, type MapGrid } from '@common/map-grid'
+import { cellCentre, latticeOf, type MapGrid } from '@common/map-grid'
 import { BLOCK_NAME } from '@common/play'
 import { byName } from '@common/npcs'
 import { isActivePc } from '@common/rules/party'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { Icon } from '../shared/Icon'
-import { PlaceChips } from './location-places'
+import { chipNodes } from './location-places'
+import { pinScreenSizes } from '@common/pin-size'
 
 /** A group the map shows exits for: its PCs and where it stands. */
 export interface ExitGroup { pcs: string[]; spot: Spot }
@@ -94,11 +95,13 @@ export function BlockChips({ holder, blocks, grid, frame }: { holder: Location; 
     if (!cell) return []
     const c = cellCentre(grid, cell)
     const at = toScreen({ x: c.x / size.w, y: c.y / size.h }, size, rotation, view)
+    // Sized with the map, as a pin's (@common/pin-size); too small to tell apart, a count.
+    const { chip } = pinScreenSizes(latticeOf(grid, cell[2]).size, view.scale)
+    const nodes = chipNodes(here.map(p => ({ id: p.id, name: p.name || '?', color: p.color, imageId: p.tokenImageId, inside: false })),
+      them.map(n => ({ id: n.id, name: n.name || '?', imageId: n.tokenImageId, inside: false, dead: n.dead })), chip, true)
     return [
-      <div key={b.id} className="map-block-chips party-chips-inline" data-block={b.id} style={{ position: 'absolute', left: at.x, top: at.y, transform: 'translate(-50%, -50%)', zIndex: 2 }}>
-        <PlaceChips draggable
-          pcs={here.map(p => ({ id: p.id, name: p.name || '?', color: p.color, imageId: p.tokenImageId, inside: false }))}
-          npcs={them.map(n => ({ id: n.id, name: n.name || '?', imageId: n.tokenImageId, inside: false, dead: n.dead }))} />
+      <div key={b.id} className="map-block-chips" data-block={b.id} style={{ position: 'absolute', left: at.x, top: at.y, transform: 'translate(-50%, -50%)', zIndex: 2 }}>
+        {chip == null ? <span className="map-pin-chip-count" style={{ width: 20, height: 14 }} title={[...here, ...them].map(x => x.name).join(', ')}>{nodes.length}</span> : nodes}
       </div>,
     ]
   })}</>

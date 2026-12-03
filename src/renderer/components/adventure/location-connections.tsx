@@ -243,7 +243,9 @@ export const SNAP = 6
  * screen-sized). A line may bend into an arc (`Connection.arc`, @common/location-connections): Shift+drag on it moves
  * the arc's point to the pointer (the curve passes through it), and released nearly straight it is straight again.
  */
-export function ConnectionLayer({ parentId, posOf, project, unproject, img, selectedId, draft, panned, onSelect, onMenu, onFollow, taken = [] }: {
+export function ConnectionLayer({ parentId, posOf, project, unproject, img, selectedId, draft, panned, onSelect, onMenu, onFollow, taken = [], radiusOf }: {
+  /** Each pin's marker radius on the screen (markers are sized with the map, @common/pin-size); MARKER_RADIUS when not given. */
+  radiusOf?: (id: string) => number | undefined
   parentId: string
   /** What its labels keep clear of: the pins' markers and their labels, placed first (usePinLabels). */
   taken?: Obstacle[]
@@ -264,6 +266,7 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, sele
   onFollow: (id: string) => void
 }) {
   const { lines, stubs } = useMapConnections(parentId)
+  const rad = (id: string) => radiusOf?.(id) ?? MARKER_RADIUS
   // On Play (the Map window) lines are for viewing: no arc bent (shared/view-only.tsx).
   const viewOnly = useViewOnly()
   const locations = useAdventureStore(s => s.locations)
@@ -287,7 +290,7 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, sele
     const arc = bending?.id === c.id ? bending.arc : arcOf(c)
     const p = project(pa), q = project(pb)
     const ctl = arc ? project(arcControl(pa, pb, arc, img)) : null
-    return [{ c, pa, pb, arc, p, q, ctl, mid: project(arcPoint(pa, pb, arc, img)), shown: trimCurve(p, ctl ?? { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, q, MARKER_RADIUS) }]
+    return [{ c, pa, pb, arc, p, q, ctl, mid: project(arcPoint(pa, pb, arc, img)), shown: trimCurve(p, ctl ?? { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, q, rad(c.a), rad(c.b)) }]
   })
   const startBend = (e: React.PointerEvent, c: Connection, pa: Pt, pb: Pt) => {
     if (viewOnly || e.button !== 0 || !e.shiftKey) return
@@ -327,7 +330,7 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, sele
     const toward = drawn.flatMap(({ c, pa, pb, arc }) => c.a === pinId ? [arc ? arcControl(pa, pb, arc, img) : pb] : c.b === pinId ? [arc ? arcControl(pa, pb, arc, img) : pa] : [])
     const dirs = mapStubDirections(pos, img, list.length, toward).map(d => screenDirection(pos, d, img, project))
     const at = (d: Pt, k: number) => ({ x: from.x + d.x * k, y: from.y + d.y * k })
-    list.forEach((s, i) => stubEnds.set(s.connection.id, { from: at(dirs[i], MARKER_RADIUS), dir: dirs[i], to: at(dirs[i], MARKER_RADIUS + STUB) }))
+    list.forEach((s, i) => stubEnds.set(s.connection.id, { from: at(dirs[i], rad(pinId)), dir: dirs[i], to: at(dirs[i], rad(pinId) + STUB) }))
   }
   const handlers = (c: Connection) => ({
     onClick: (e: React.MouseEvent) => { e.stopPropagation(); if (panned.current) { panned.current = false; return } onSelect(c.id) },
@@ -375,8 +378,9 @@ export function ConnectionLayer({ parentId, posOf, project, unproject, img, sele
       {draft && (() => {
         const p = centre(draft.from)
         const d = p && Math.hypot(draft.to.x - p.x, draft.to.y - p.y)
-        if (!p || !d || d <= MARKER_RADIUS) return null
-        const from = { x: p.x + (draft.to.x - p.x) / d * MARKER_RADIUS, y: p.y + (draft.to.y - p.y) / d * MARKER_RADIUS }
+        const rr = rad(draft.from.id)
+        if (!p || !d || d <= rr) return null
+        const from = { x: p.x + (draft.to.x - p.x) / d * rr, y: p.y + (draft.to.y - p.y) / d * rr }
         return <line className="map-connection-draft" x1={from.x} y1={from.y} x2={draft.to.x} y2={draft.to.y} />
       })()}
     </svg>

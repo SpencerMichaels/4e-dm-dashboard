@@ -53,7 +53,7 @@ app.whenReady().then(async () => {
       w.webContents.off('paint', on)
       return f
     }
-    const shot = async (w, path) => { const f = await frame(w); if (f && !f.isEmpty()) writeFileSync(join(process.cwd(), path), f.toPNG()) }
+    const shot = async (w, path, rect) => { let f = await frame(w); if (f && !f.isEmpty() && rect) { const k = f.getSize().width / await w.webContents.executeJavaScript('innerWidth'); f = f.crop({ x: Math.max(0, Math.round(rect.x * k)), y: Math.max(0, Math.round(rect.y * k)), width: Math.round(rect.width * k), height: Math.round(rect.height * k) }) } if (f && !f.isEmpty()) writeFileSync(join(process.cwd(), path), f.toPNG()) }
     const until = async (fn, what, ...args) => { for (let i = 0; i < 100; i++) { if (await js(fn, ...args)) return; await sleep(100) } await shot(win, 'out/rooms-smoke-failure.png'); throw new Error('Timed out waiting for ' + what + '\n' + (await js(() => document.body.innerText)).slice(0, 1500)) }
     const fail = message => { throw new Error(message) }
     const get = id => js(id => window.api.entity.get('location', id), id)
@@ -567,6 +567,54 @@ app.whenReady().then(async () => {
     await js(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
     await until(() => !document.querySelector('.location-map').classList.contains('painting') && !document.querySelector('.location-map .location-grid'), 'the rooms view and grid gone')
 
+
+    // ── Pins on a map image (2026-12-02): a ring over the printed key (no face), its label the name alone, the chips
+    // under the label in rows as wide as it (at least three a row; PCs first, then NPCs); ring and chips sized with the
+    // map (a grid square here; a chip 0.6 of it), the label screen-sized ──
+    await js(() => window.api.entity.get('location', 'r2').then(l => window.api.entity.save('location', { ...l, name: 'Ossuary of the Nameless Dead', updatedAt: new Date().toISOString() })))
+    await js(ns => Promise.all(ns.map(n => window.api.entity.save('npc', n))), [
+      ...['Ashen Monk', 'Bone Warden', 'Cinder Nun', 'Dust Reeve', 'Ember Hound', 'Faded Squire', 'Grey Sexton'].map((name, i) => ({ id: `o${i}`, name, locationId: 'r2', createdAt: now, updatedAt: now })),
+      ...['Hollow Priest', 'Iron Acolyte', 'Jade Keeper'].map((name, i) => ({ id: `s${i}`, name, locationId: 'r3', createdAt: now, updatedAt: now })),
+    ])
+    await js(ps => Promise.all(ps.map(p => window.api.entity.save('player-character', p))), [
+      { id: 'vela', name: 'Vela', playerName: '', color: '#2e6a8a', active: true, locationId: 'r3', createdAt: now, updatedAt: now },
+      { id: 'brannoc', name: 'Brannoc', playerName: '', color: '#8a4a2e', active: true, locationId: 'r3', createdAt: now, updatedAt: now },
+    ])
+    const pinLook = id => js(id => {
+      const p = document.querySelector(`.location-map .map-pin[data-id="${id}"]`), m = p.querySelector('.map-pin-marker').getBoundingClientRect(), l = p.querySelector('.map-pin-label'), lr = l.getBoundingClientRect()
+      const chips = [...p.querySelectorAll('.map-pin-chips .party-chip')].map(c => { const r = c.getBoundingClientRect(); return { top: Math.round(r.top), w: r.width, pc: !!c.dataset.pc } })
+      const block = p.querySelector(".map-pin-chips")?.getBoundingClientRect()
+      return { ring: p.classList.contains('ring'), face: !!p.querySelector('.map-pin-face'), label: l.textContent, title: p.title, marker: m.width, font: getComputedStyle(l).fontSize, form: l.dataset.form,
+        labelBottom: lr.bottom, labelW: lr.width, markerBottom: m.bottom, rows: new Set(chips.map(c => c.top)).size, chipTop: Math.min(...chips.map(c => c.top)), chip: chips[0]?.w, order: chips.map(c => c.pc ? "pc" : "npc").join(), blockW: block?.width ?? 0 }
+    }, id)
+    await until(() => document.querySelectorAll('.location-map .map-pin[data-id="r2"] .map-pin-chips .party-chip').length === 7 && document.querySelectorAll('.location-map .map-pin[data-id="r3"] .map-pin-chips .party-chip').length === 5, 'the chips on the ossuary and the shrine')
+    await sleep(300)
+    const g = (await get('crypt')).mapGrid
+    const scale0 = +await js(() => document.querySelector('.location-map').dataset.scale)
+    const oss = await pinLook('r2'), shrine = await pinLook('r3')
+    if (!oss.ring || oss.face || oss.label !== 'Ossuary of the Nameless Dead' || !oss.title.startsWith('Ossuary of the Nameless Dead (K2)')) fail('A pin on a map image is not a ring with its name alone: ' + JSON.stringify(oss))
+    if (Math.abs(oss.marker - g.size * scale0) > 1.5) fail(`A ring is not a grid square across: ${oss.marker} for ${g.size * scale0}`)
+    if (Math.abs(oss.chip - 0.6 * g.size * scale0) > 1.5) fail(`A chip is not 0.6 of a square: ${oss.chip}`)
+    if (oss.chipTop < oss.labelBottom - 0.5 || oss.blockW > oss.labelW + 1) fail('The ossuary\'s seven chips are not under its label, as wide as it at most: ' + JSON.stringify(oss))
+    if (shrine.order !== 'pc,pc,npc,npc,npc' || shrine.chipTop < shrine.labelBottom - 0.5 || shrine.rows < 2) fail('The shrine\'s chips are not PCs then NPCs under its label: ' + JSON.stringify(shrine))
+    await shot(win, 'out/rooms-pin-chips.png')
+    const crop = async (id, path) => shot(win, path, await js(id => { const p = document.querySelector(`.location-map .map-pin[data-id="${id}"]`), rs = [...p.querySelectorAll('*')].map(e => e.getBoundingClientRect()).filter(r => r.width); const x0 = Math.min(...rs.map(r => r.left)) - 20, y0 = Math.min(...rs.map(r => r.top)) - 20; return { x: Math.round(x0), y: Math.round(y0), width: Math.round(Math.max(...rs.map(r => r.right)) - x0 + 20), height: Math.round(Math.max(...rs.map(r => r.bottom)) - y0 + 20) } }, id))
+    await crop('r2', 'out/rooms-pin-long-name-7-npcs.png')
+    await crop('r3', 'out/rooms-pin-short-name-2-pcs-3-npcs.png')
+    // Zoomed in twice as far: the ring twice as wide, the label's text the same size.
+    await js(() => document.querySelector('.location-map-tool[aria-label="Zoom in"]').click())
+    await until(s => +document.querySelector('.location-map').dataset.scale > s * 1.05, 'zoomed in', scale0)
+    await sleep(300)
+    const scale1 = +await js(() => document.querySelector('.location-map').dataset.scale)
+    const oss2 = await pinLook('r2')
+    if (Math.abs(oss2.marker / oss.marker - scale1 / scale0) > 0.03) fail(`The ring did not scale with the map: ${oss.marker} to ${oss2.marker}, the scale ${scale0} to ${scale1}`)
+    if (oss2.font !== oss.font) fail('The label\'s text changed its size with the zoom')
+    await shot(win, 'out/rooms-pins-zoomed-in.png')
+    await js(() => document.querySelector('.location-map-tool[aria-label="Fit"]').click())
+    for (let i = 0; i < 3; i++) await js(() => document.querySelector('.location-map-tool[aria-label="Zoom out"]').click())
+    await sleep(400)
+    await shot(win, 'out/rooms-pins-zoomed-out.png')
+    await js(() => document.querySelector('.location-map-tool[aria-label="Fit"]').click())
     await js(() => document.querySelector('.location-map').click())
     await sleep(300)
     await shot(win, 'out/rooms-dm.png')

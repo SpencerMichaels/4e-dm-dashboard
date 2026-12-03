@@ -141,3 +141,24 @@ describe('label placement with hysteresis', () => {
     }
   })
 })
+
+describe('placeLabels: what goes with a label (a pin\'s chips)', () => {
+  const at = { x: 100, y: 100 }
+  const chips = { size: { w: 30, h: 10 }, under: { x: 85, y: 111, w: 30, h: 10 }, gap: 2 }
+  it('stacks under its label when the label goes under the marker', () => {
+    const p = placeLabels([{ id: 'a', full: { w: 60, h: 12 }, candidates: markerCandidates(at, 10), attached: chips }]).get('a')!
+    expect(p.candidate).toBe(0)
+    expect(p.attached).toEqual({ x: 85, y: p.rect.y + 12 + 2, w: 30, h: 10 })
+  })
+  it('goes under the marker when the label goes elsewhere, the label clear of it; others keep off both', () => {
+    // Something under the marker's label place (not where the chips go): the label goes above, the chips stay under the marker.
+    const out = placeLabels([{ id: 'a', full: { w: 60, h: 12 }, candidates: markerCandidates(at, 10), attached: chips }], [{ x: 60, y: 120, w: 80, h: 30 }])
+    const p = out.get('a')!
+    expect(p.candidate).toBe(1)
+    expect(p.attached).toEqual(chips.under)
+    // A label left out keeps its chips under the marker.
+    const none = placeLabels([{ id: 'b', full: { w: 60, h: 12 }, candidates: [{ x: 0, y: 0, ax: 0, ay: 0 }], attached: chips }], [{ x: -10, y: -10, w: 100, h: 100 }]).get('b')!
+    expect(none.form).toBe('none')
+    expect(none.attached).toEqual(chips.under)
+  })
+})
