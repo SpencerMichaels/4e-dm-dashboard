@@ -6,7 +6,7 @@
 // the tabs of one lists panel, lists.tsx) and Player window (what players see now). Every panel shows the focused tab.
 // Lists: a click on a row (or Enter, j/k moving to it) selects it and shows it in Notes, as a preview: the next replaces
 // it, so clicking through rows leaves one entry (@common/play `withNote`). A double click adds nothing to the click, but
-// in Cast, where it puts someone on stage or takes them off (as Shift+click does).
+// in Cast, where it puts someone on stage or takes them off (Shift+Enter from the keyboard).
 // while the list has focus; a row's controls sit in fixed columns.
 
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -752,7 +752,7 @@ const stageSideItems = (tabId: string, who: string, side: StageSide | undefined)
   { label: 'Stage right', checked: side === 'right', title: 'On the right side of the stage, facing left', onSelect: () => void window.api.play.player({ kind: 'stage', who, side: 'right' }, tabId) },
 ]
 const offStageItem = (tabId: string, who: string): MenuItem =>
-  ({ label: 'Off stage', icon: 'x', hint: 'Shift+click', separated: true, onSelect: () => void window.api.play.player({ kind: 'unstage', who }, tabId) })
+  ({ label: 'Off stage', icon: 'x', hint: 'Double click', separated: true, onSelect: () => void window.api.play.player({ kind: 'unstage', who }, tabId) })
 
 /** An NPC's name hidden from players (known as …) or revealed, everywhere at once (the stage's plate, every combat). */
 const revealNpc = (id: string, revealed: boolean) => {
@@ -806,7 +806,7 @@ function portraitMenu(tabId: string, who: string, side: StageSide, speaking: boo
     ...(npc?.knownAs?.trim() ? [{ label: 'Name hidden', icon: 'eye-off', checked: hidden, separated: true,
       title: hidden ? `Players know them as ${npc.knownAs.trim()} (click: reveal the name)` : `Name revealed to players (click: hide it, as ${npc.knownAs.trim()})`,
       onSelect: () => revealNpc(npc.id, hidden) } as MenuItem] : []),
-    { label: 'Open', icon: 'file-text', hint: 'Double click', separated: true, title: 'Show them in Notes', onSelect: () => openPerson(tabId, who) },
+    { label: 'Open', icon: 'file-text', separated: true, title: 'Show them in Notes', onSelect: () => openPerson(tabId, who) },
     offStageItem(tabId, who),
   ]
 }
@@ -826,8 +826,8 @@ function StageToken({ slot, children }: { slot: number; children: React.ReactNod
  * Who is in the scene: NPCs (here, linked in the notes, in the encounter, added), the encounter's creatures, this group's
  * PCs, then their companions (a band of their own). Columns: token (with its stage slot as a badge while on stage), name (and the name players
  * know), and at the right, muted, why it is there ("Here", "In Cellar"; 2026-12-01: no attitude, the pane has it); no icons (the
- * reveal and speaking are the stage portraits', a right click there). Shift+click (or Shift+Enter) puts someone on the
- * tab's stage or takes them off, as a double click does. A click (or Enter, j/k) shows them in Notes (an NPC's pane, a creature's stat block, a
+ * reveal and speaking are the stage portraits', a right click there). A double click (or Shift+Enter) puts someone on
+ * the tab's stage or takes them off. A click (or Enter, j/k) shows them in Notes (an NPC's pane, a creature's stat block, a
  * PC's sheet; Esc there steps back), the list staying. A right click: Open, Stage left / right, Off stage, Remove from
  * cast (an NPC added from the search; Del with its row selected).
  */
@@ -864,11 +864,9 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
         const slot = stage.indexOf(key)
         const common = {
           role: 'listitem', 'data-row': key, 'data-slot': slot >= 0 ? slot + 1 : undefined, 'aria-selected': view.cast === key,
-          // Shift+click stages (no text selection), opening nothing; a plain click shows them in Notes.
-          onMouseDown: (e: React.MouseEvent) => { if (e.shiftKey) e.preventDefault() },
-          onClick: (e: React.MouseEvent) => { if (e.shiftKey) { select(key); toggleStage(tab.id, key) } else open(key) },
-          // A double click stages (its first click has shown them in Notes); with Shift, its clicks did.
-          onDoubleClick: (e: React.MouseEvent) => { if (!e.shiftKey) toggleStage(tab.id, key) },
+          // A click shows them in Notes; a double click stages (its first click has shown them).
+          onClick: () => open(key),
+          onDoubleClick: () => toggleStage(tab.id, key),
           onContextMenu: (e: React.MouseEvent) => {
             e.preventDefault(); select(key)
             const n = r.kind === 'npc' ? npcs.find(x => x.id === r.id) : undefined
@@ -903,7 +901,7 @@ export function CastPanel({ tab }: { tab: PlayTabRecord }) {
     </div>
   }
   return (
-    <Panel id="cast" right={<span title="Click shows someone in Notes; j / k move; double click, Shift+click or Shift+Enter puts someone on stage or takes them off">{rows.length}</span>} bodyRef={box}
+    <Panel id="cast" right={<span title="Click shows someone in Notes; j / k move; double click or Shift+Enter puts someone on stage or takes them off">{rows.length}</span>} bodyRef={box}
       onKeyDown={e => {
         const r = view.cast ? removable(view.cast) : undefined
         if (e.key === 'Delete' && r && e.target === e.currentTarget) { e.preventDefault(); r() }
@@ -1072,7 +1070,7 @@ export function PlayerPanel({ tab }: { tab: PlayTabRecord }) {
         onClick={() => void window.api.playerWindow.show()}><Icon name="monitor" /></button>
       <button className="sb-icon-btn play-clear-stage" disabled={!stage.length} aria-label="Clear stage" title="Clear stage (x)"
         onClick={() => void window.api.play.player({ kind: 'clear-stage' }, tab.id)}><Icon name="user-x" /></button></>}>
-      <div className="play-thumb" title={`${closed}What players see now. Shift+click someone in Cast to put them on stage. A portrait: click speaks, Shift+click takes off, double click opens, drag reorders (1-9 speak, Shift+1-9 off)`}>
+      <div className="play-thumb" title={`${closed}What players see now. Double click someone in Cast to put them on stage. A portrait: click speaks, double click takes off, right click: menu (Open), drag reorders (1-9 speak, Shift+1-9 off)`}>
         <PlayerMiniature view={view} overlay={size => <StagePreview tabId={tab.id} stage={stage} sides={player?.sides} speaking={player?.speaking}
           size={size} inserts={view?.scene.stage} />} />
       </div>
@@ -1094,13 +1092,14 @@ function useStageNames() {
   }
 }
 
-/** How long a click on the stage preview waits for a second press (a double click opens instead). */
+/** How long a click on the stage preview waits for a second press (a double click takes it off instead). */
 const DOUBLE_CLICK_MS = 300
 
 /**
  * The stage over the thumbnail: a box where each insert stands, its slot number at its foot; drag one sideways to
  * reorder (an accent line marks where it goes; Esc cancels), across the middle to move it to the other side. A click
- * makes one speak (again: nobody), Shift+click takes it off, double click opens it in Notes; a drag is never a click.
+ * makes one speak (again: nobody), a double click takes it off (as in Cast); a drag is never a click. Open (in Notes)
+ * is its menu's.
  * A right click opens its menu: Speaking, Stage left / right, Name hidden (an NPC with a known-as name), Open, Off stage.
  */
 function StagePreview({ tabId, stage, sides: sideMap, speaking, size, inserts }: { tabId: string; stage: string[]; sides?: Record<string, StageSide>; speaking?: string
@@ -1113,7 +1112,7 @@ function StagePreview({ tabId, stage, sides: sideMap, speaking, size, inserts }:
   const dragRef = useRef(drag)
   dragRef.current = drag
   // The click after a drag's release is the drag's, not a click. A plain click waits out a double click's second
-  // press, so a double click (open) never makes someone speak and stop.
+  // press, so a double click (off stage) never makes someone speak first.
   const dragged = useRef(false)
   const clickTimer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearTimeout(clickTimer.current), [])
@@ -1121,13 +1120,12 @@ function StagePreview({ tabId, stage, sides: sideMap, speaking, size, inserts }:
     if (dragged.current) { dragged.current = false; return }
     if (e.detail > 1) return
     window.clearTimeout(clickTimer.current)
-    if (e.shiftKey) void window.api.play.player({ kind: 'unstage', who }, tabId)
-    else clickTimer.current = window.setTimeout(() => void window.api.play.player({ kind: 'speak', who }, tabId), DOUBLE_CLICK_MS)
+    clickTimer.current = window.setTimeout(() => void window.api.play.player({ kind: 'speak', who }, tabId), DOUBLE_CLICK_MS)
   }
-  const open = (e: React.MouseEvent, who: string) => {
+  const unstage = (who: string) => {
     window.clearTimeout(clickTimer.current)
     if (dragged.current) { dragged.current = false; return }
-    if (!e.shiftKey) openPerson(tabId, who)
+    void window.api.play.player({ kind: 'unstage', who }, tabId)
   }
   const sides = stage.map(w => sideOf({ sides: sideMap }, w))
   const shownArt = new Map((inserts ?? []).map(i => [i.key, i.imageId]))
@@ -1172,10 +1170,10 @@ function StagePreview({ tabId, stage, sides: sideMap, speaking, size, inserts }:
     <div ref={box} className="play-stage-preview">
       {stage.map((who, i) => (
         <div key={who} className={`play-insert${who === speaking ? ' speaking' : ''}${drag?.who === who && drag.moved ? ' dragging' : ''}`} data-who={who} data-slot={i + 1} data-side={sides[i]}
-          title={`${i + 1}. ${nameOf(who)}${who === speaking ? ' (speaking)' : ''}, stage ${sides[i]}\nClick: speaks (${i + 1}) · Shift+click: off (Shift+${i + 1}) · Double click: open · Right click: menu (reveal the name) · Drag: reorder, across the middle: other side`}
+          title={`${i + 1}. ${nameOf(who)}${who === speaking ? ' (speaking)' : ''}, stage ${sides[i]}\nClick: speaks (${i + 1}) · Double click: off (Shift+${i + 1}) · Right click: menu (open, reveal the name) · Drag: reorder, across the middle: other side`}
           style={{ left: `${(lay[i].x - lay[i].width / 2) * 100}%`, width: `${lay[i].width * 100}%`, height: `${lay[i].height * 100}%`, bottom: `${lay[i].strip * 100}%`, zIndex: lay[i].z }}
           onPointerDown={e => { if (e.button !== 0) return; e.preventDefault(); dragged.current = false; const r = box.current!.getBoundingClientRect(); setDrag({ who, x0: e.clientX, at: (e.clientX - r.left) / r.width, moved: false }) }}
-          onClick={e => click(e, who)} onDoubleClick={e => open(e, who)}
+          onClick={e => click(e, who)} onDoubleClick={() => unstage(who)}
           onContextMenu={e => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY, who }) }}>
           <span className="play-slot-no">{i + 1}</span>
         </div>
