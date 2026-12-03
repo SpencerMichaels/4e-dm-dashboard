@@ -1,0 +1,308 @@
+// Extracts a published adventure (a PDF the DM owns) into a private working folder for the convert-adventure skill:
+// its text in reading order, its art and its maps. Book-independent: which font is body text, a heading, a read-aloud
+// box, a sidebar or a stat block differs per book, so the agent first lists the styles (`styles`), names their roles in
+// roles.json, then assembles the text (`text`). Never run on, or write into, anything inside a repository: the output
+// is the book's own text (skills/convert-adventure/SKILL.md). Needs poppler-utils (pdftohtml, pdfimages, pdftoppm),
+// which the Nix dev shell has.
+//
+//   npm run --silent convert:pdf -- styles <book.pdf> [outDir]   -> styles.json (every text style, with samples)
+//   npm run --silent convert:pdf -- text <book.pdf> [outDir]     -> text.md, hyphens.txt (needs roles.json)
+//   npm run --silent convert:pdf -- images <book.pdf> [outDir]   -> img/*.png, images.json (soft masks composited)
+//   npm run --silent convert:pdf -- render <book.pdf> [outDir] --pages 2,3 [--dpi 200]  -> pages/page-NNN.png
+//
+// outDir defaults to a folder beside the PDF named after it ("~/Downloads/Feast of Ravenmoor/").
+
+import { execFileSync } from 'child_process'
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from 'fs'
+import { basename, dirname, join, resolve } from 'path'
+import { inflateSync, deflateSync, crc32 } from 'zlib'
+
+export const ROLES = ['body', 'h1', 'h2', 'h3', 'readaloud', 'sidebar', 'sidebar-head', 'stat', 'caption', 'folio', 'ignore'] as const
+export type Role = typeof ROLES[number]
+
+export interface Run { page: number; top: number; left: number; width: number; height: number; style: string; text: string }
+export interface Page { number: number; width: number; height: number; runs: Run[] }
+
+const decode = (s: string) => s.replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n)).replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')
+
+/** A run's text with bold and italics as Markdown (pdftohtml marks them with <b> and <i>). */
+export function runText(inner: string): string {
+  const s = inner.replace(/<a [^>]*>|<\/a>/g, '').replace(/<b>\s*<\/b>|<i>\s*<\/i>/g, '')
+    .replace(/<b>(\s*)/g, '$1**').replace(/(\s*)<\/b>/g, '**$1').replace(/<i>(\s*)/g, '$1*').replace(/(\s*)<\/i>/g, '*$1')
+  return decode(s.replace(/<[^>]+>/g, ''))
+}
+
+/** The pdftohtml -xml output as pages of runs; a style is size, family (its subset prefix dropped) and colour. */
+export function parseXml(xml: string): Page[] {
+  const fonts = new Map<string, string>()
+  for (const m of xml.matchAll(/<fontspec id="(\d+)" size="(-?\d+)" family="([^"]*)" color="([^"]*)"/g)) fonts.set(m[1], `${m[2]}|${m[3].replace(/^[A-Z]{6}\+/, '')}|${m[4]}`)
+  const pages: Page[] = []
+  for (const pm of xml.matchAll(/<page number="(\d+)"[^>]*height="(\d+)" width="(\d+)">([\s\S]*?)<\/page>/g)) {
+    const page: Page = { number: +pm[1], height: +pm[2], width: +pm[3], runs: [] }
+    const seen = new Set<string>()
+    for (const m of pm[4].matchAll(/<text top="(-?\d+)" left="(-?\d+)" width="(\d+)" height="(\d+)" font="(\d+)">([\s\S]*?)<\/text>/g)) {
+      const text = runText(m[6])
+      if (!text.trim()) continue
+      // A run printed twice at one spot (a shadow, an outline) is one run.
+      const key = `${m[1]}|${m[2]}|${text}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      page.runs.push({ page: page.number, top: +m[1], left: +m[2], width: +m[3], height: +m[4], style: fonts.get(m[5]) ?? m[5], text })
+    }
+    pages.push(page)
+  }
+  return pages
+}
+
+/** Every style with how much text it holds, where, and a few samples: what the agent names roles from. */
+export function styleList(pages: Page[]) {
+  const by = new Map<string, { chars: number; runs: number; pages: Set<number>; samples: string[] }>()
+  for (const p of pages) for (const r of p.runs) {
+    const s = by.get(r.style) ?? by.set(r.style, { chars: 0, runs: 0, pages: new Set(), samples: [] }).get(r.style)!
+    s.chars += r.text.length; s.runs++; s.pages.add(p.number)
+    if (s.samples.length < 4 && r.text.trim().length > 3 && !s.samples.includes(r.text.trim())) s.samples.push(r.text.trim().slice(0, 80))
+  }
+  return [...by].sort((a, b) => b[1].chars - a[1].chars).map(([style, s]) => {
+    const [size, family, color] = style.split('|')
+    const pg = [...s.pages].sort((a, b) => a - b)
+    return { style, size: +size, family, color, chars: s.chars, runs: s.runs, pages: pg.length > 12 ? `${pg.length} pages, ${pg[0]}-${pg.at(-1)}` : pg.join(', '), samples: s.samples }
+  })
+}
+
+interface Line { top: number; left: number; right: number; height: number; role: Role; text: string }
+const STREAM: Record<Role, 'flow' | 'side' | 'caption' | 'folio' | null> = {
+  body: 'flow', h1: 'flow', h2: 'flow', h3: 'flow', readaloud: 'flow', stat: 'flow',
+  sidebar: 'side', 'sidebar-head': 'side', caption: 'caption', folio: 'folio', ignore: null,
+}
+
+/** Runs on one baseline (within 3pt) and close together, left to right, as a line; its role the one holding most of its characters. */
+/** `r` sits on `line`: the same top within 3pt, or (a drop cap, a small-caps heading) most of the shorter one's height shared. */
+function sameLine(line: Run[], r: Run): boolean {
+  return line.some(x => Math.abs(x.top - r.top) <= 3 || Math.min(x.top + x.height, r.top + r.height) - Math.max(x.top, r.top) >= 0.6 * Math.min(x.height, r.height))
+}
+
+function linesOf(runs: Run[], roles: Record<string, Role>): Line[] {
+  const sorted = [...runs].sort((a, b) => a.left - b.left || a.top - b.top)
+  const lines: Run[][] = []
+  for (const r of sorted) {
+    // A gap wider than about a word space is a gutter: the next column's line, never this one's.
+    const l = lines.find(l => { const end = Math.max(...l.map(x => x.left + x.width)); return sameLine(l, r) && r.left >= end - 2 && r.left - end <= Math.max(8, r.height * 0.8) })
+    if (l) l.push(r); else lines.push([r])
+  }
+  return lines.map(rs => {
+    rs.sort((a, b) => a.left - b.left)
+    const count = new Map<Role, number>()
+    for (const r of rs) { const role = roles[r.style] ?? 'ignore'; count.set(role, (count.get(role) ?? 0) + r.text.length) }
+    const role = [...count].sort((a, b) => b[1] - a[1])[0][0]
+    let text = ''
+    for (const r of rs) text += text && !/\s$/.test(text) && !/^\s/.test(r.text) && r.left - (rs[rs.indexOf(r) - 1].left + rs[rs.indexOf(r) - 1].width) > 1 ? ' ' + r.text : r.text
+    return { top: rs[0].top, left: rs[0].left, right: Math.max(...rs.map(r => r.left + r.width)), height: rs[0].height, role, text: text.replace(/\*\*\*\*/g, '').replace(/\s+$/, '') }
+  })
+}
+
+/**
+ * A page's lines in reading order: lines wider than a column (spanning the gutter) cut the page into bands; within a
+ * band the left column, then the right, each top to bottom.
+ */
+export function readingOrder(lines: Line[], width: number): Line[] {
+  const mid = width / 2
+  const spans = (l: Line) => l.left < mid - 20 && l.right > mid + 20
+  const cuts = lines.filter(spans).map(l => l.top).sort((a, b) => a - b)
+  const band = (l: Line) => cuts.filter(c => c < l.top).length * 2 + (spans(l) ? 1 : 0)
+  return [...lines].sort((a, b) => band(a) - band(b) || (spans(a) ? 0 : (a.left < mid ? 0 : 1)) - (spans(b) ? 0 : (b.left < mid ? 0 : 1)) || a.top - b.top || a.left - b.left)
+}
+
+const HYPHEN = '\u0000'
+
+/**
+ * Line-end hyphens: poppler already joins the words the typesetter broke at a syllable (soft hyphens), so a hyphen left at
+ * a line's end is printed (corn-husk, two-story) and stays, unless the joined form is printed elsewhere in the book.
+ * Every decision is listed for the agent to check.
+ */
+export function unhyphenate(md: string): { md: string; decisions: string[] } {
+  const words = new Set(md.replace(new RegExp(`[A-Za-z]+${HYPHEN}[a-z]+`, 'g'), ' ').toLowerCase().match(/[a-z]+(?:-[a-z]+)*/g) ?? [])
+  const decisions = new Set<string>()
+  const out = md.replace(new RegExp(`([A-Za-z]+)${HYPHEN}([a-z]+)`, 'g'), (_, a: string, b: string) => {
+    const lo = `${a}-${b}`.toLowerCase(), joined = (a + b).toLowerCase()
+    const keep = words.has(lo) || !words.has(joined)
+    decisions.add(`${keep ? 'kept  ' : 'joined'} ${a}-${b}`)
+    return keep ? `${a}-${b}` : a + b
+  })
+  return { md: out, decisions: [...decisions].sort() }
+}
+
+/** Lines of one role into paragraphs: a gap, an indent or a role change starts one; line-end hyphens marked. */
+export function paragraphs(lines: Line[], _hyphens: string[]): { role: Role; text: string }[] {
+  const out: { role: Role; text: string; last: Line }[] = []
+  const colLeft = new Map<number, number>()
+  for (const l of lines) { const c = Math.round(l.left / 40); colLeft.set(c, Math.min(colLeft.get(c) ?? Infinity, l.left)) }
+  for (const l of lines) {
+    const p = out.at(-1)
+    const gap = p ? l.top - p.last.top : 0
+    const indented = l.left - (colLeft.get(Math.round(l.left / 40)) ?? l.left) > 4
+    const stat = l.role === 'stat'
+    const fresh = !p || p.role !== l.role || stat || gap > p.last.height * 1.7 || gap < -5 || indented
+    if (fresh) { out.push({ role: l.role, text: l.text, last: l }); continue }
+    const m = /([A-Za-z]+)-$/.exec(p.text)
+    // A line-end hyphen: marked, and decided once the whole book is read (`unhyphenate`).
+    if (m && /^[a-z]/.test(l.text)) p.text = p.text.slice(0, -1) + HYPHEN + l.text
+    else p.text += (p.text.endsWith('­') ? '' : ' ') + l.text
+    p.text = p.text.replace('­', '')
+    p.last = l
+  }
+  return out.map(({ role, text }) => ({ role, text: text.replace(/\s+/g, ' ').trim() }))
+}
+
+/** The book as Markdown, page by page: headings, read-aloud as quotes, stat blocks and sidebars fenced, captions apart. */
+export function bookText(pages: Page[], roles: Record<string, Role>): { md: string; hyphens: string[]; unassigned: { style: string; chars: number }[] } {
+  const hyphens: string[] = []
+  const unassigned = new Map<string, number>()
+  const out: string[] = []
+  for (const p of pages) {
+    for (const r of p.runs) if (!(r.style in roles)) unassigned.set(r.style, (unassigned.get(r.style) ?? 0) + r.text.length)
+    const lines = linesOf(p.runs, roles)
+    const folio = lines.filter(l => l.role === 'folio').map(l => l.text.replace(/\*/g, '').trim()).find(t => /^\d+$/.test(t))
+    out.push(`\n<!-- page ${p.number}${folio ? ` (printed ${folio})` : ''} -->\n`)
+    const stream = (s: string) => readingOrder(lines.filter(l => STREAM[l.role] === s), p.width)
+    for (const para of paragraphs(stream('flow'), hyphens)) {
+      const plain = para.text.replace(/\*\*/g, '').replace(/\s+/g, ' ').trim()
+      if (para.role === 'h1') out.push(`# ${plain}\n`)
+      else if (para.role === 'h2') out.push(`## ${plain}\n`)
+      else if (para.role === 'h3') out.push(`### ${plain}\n`)
+      else if (para.role === 'readaloud') out.push(`> ${para.text}\n`)
+      else if (para.role === 'stat') out.push('```stat\n' + para.text + '\n```\n')
+      else out.push(para.text + '\n')
+    }
+    const side = paragraphs(stream('side'), hyphens)
+    if (side.length) out.push('::: sidebar\n' + side.map(s => s.role === 'sidebar-head' ? `**${s.text.replace(/^\*\*|\*\*$/g, '')}**\n` : s.text + '\n').join('\n') + ':::\n')
+    for (const c of paragraphs(stream('caption'), hyphens)) out.push(`::: caption\n${c.text}\n:::\n`)
+  }
+  // Stat lines are kept one per printed line: consecutive stat fences merge into one block.
+  const { md, decisions } = unhyphenate(out.join('\n').replace(/\n```\n\n```stat\n/g, '\n'))
+  return { md, hyphens: decisions, unassigned: [...unassigned].map(([style, chars]) => ({ style, chars })).sort((a, b) => b.chars - a.chars) }
+}
+
+// PNG, enough for pdfimages' output (8-bit, not interlaced): read, and write RGBA.
+export function readPng(buf: Buffer): { width: number; height: number; channels: number; data: Buffer } {
+  if (buf.readUInt32BE(0) !== 0x89504e47) throw new Error('Not a PNG')
+  let i = 8, width = 0, height = 0, depth = 0, type = 0, interlace = 0
+  const idat: Buffer[] = []
+  while (i < buf.length) {
+    const n = buf.readUInt32BE(i), t = buf.toString('latin1', i + 4, i + 8), c = buf.subarray(i + 8, i + 8 + n)
+    if (t === 'IHDR') { width = c.readUInt32BE(0); height = c.readUInt32BE(4); depth = c[8]; type = c[9]; interlace = c[12] }
+    if (t === 'IDAT') idat.push(c)
+    i += 12 + n
+  }
+  if (depth !== 8 || interlace) throw new Error(`PNG depth ${depth}${interlace ? ', interlaced' : ''} not handled`)
+  const channels = ({ 0: 1, 2: 3, 4: 2, 6: 4 } as Record<number, number>)[type]
+  if (!channels) throw new Error(`PNG colour type ${type} not handled`)
+  const raw = inflateSync(Buffer.concat(idat)), stride = width * channels, data = Buffer.alloc(stride * height)
+  for (let y = 0; y < height; y++) {
+    const f = raw[y * (stride + 1)], line = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)), out = data.subarray(y * stride, (y + 1) * stride)
+    for (let x = 0; x < stride; x++) {
+      const a = x >= channels ? out[x - channels] : 0, b = y ? data[(y - 1) * stride + x] : 0, c = x >= channels && y ? data[(y - 1) * stride + x - channels] : 0
+      const pr = () => { const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c); return pa <= pb && pa <= pc ? a : pb <= pc ? b : c }
+      out[x] = (line[x] + (f === 1 ? a : f === 2 ? b : f === 3 ? (a + b) >> 1 : f === 4 ? pr() : 0)) & 255
+    }
+  }
+  return { width, height, channels, data }
+}
+
+export function writeRgbaPng(width: number, height: number, rgba: Buffer): Buffer {
+  const raw = Buffer.alloc((width * 4 + 1) * height)
+  for (let y = 0; y < height; y++) rgba.copy(raw, y * (width * 4 + 1) + 1, y * width * 4, (y + 1) * width * 4)
+  const chunk = (t: string, c: Buffer) => { const len = Buffer.alloc(4); len.writeUInt32BE(c.length); const tc = Buffer.concat([Buffer.from(t, 'latin1'), c]); const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(tc) >>> 0); return Buffer.concat([len, tc, crc]) }
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4); ihdr[8] = 8; ihdr[9] = 6
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))])
+}
+
+/** An image and its soft mask (same size) as one RGBA PNG. */
+export function composite(image: Buffer, mask: Buffer): Buffer {
+  const img = readPng(image), m = readPng(mask)
+  if (img.width !== m.width || img.height !== m.height) throw new Error('mask size differs')
+  const out = Buffer.alloc(img.width * img.height * 4)
+  for (let p = 0; p < img.width * img.height; p++) {
+    const gray = img.channels < 3
+    out[p * 4] = img.data[p * img.channels]; out[p * 4 + 1] = img.data[p * img.channels + (gray ? 0 : 1)]; out[p * 4 + 2] = img.data[p * img.channels + (gray ? 0 : 2)]
+    out[p * 4 + 3] = m.data[p * m.channels]
+  }
+  return writeRgbaPng(img.width, img.height, out)
+}
+
+/** `dir` (or the nearest folder holding it that exists) is in a git work tree. */
+function insideRepository(dir: string): boolean {
+  let d = dir
+  while (!existsSync(d)) d = dirname(d)
+  try { return execFileSync('git', ['-C', d, 'rev-parse', '--is-inside-work-tree'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim() === 'true' } catch { return false }
+}
+
+function main() {
+  const args = process.argv.slice(2)
+  const opt = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : undefined }
+  const pagesOpt = opt('--pages'), dpi = opt('--dpi') ?? '200'
+  const [command, pdfArg, outArg] = args
+  if (!command || !pdfArg || !['styles', 'text', 'images', 'render'].includes(command)) {
+    console.error('convert:pdf <styles|text|images|render> <book.pdf> [outDir] [--pages 2,3] [--dpi 200]')
+    process.exit(2)
+  }
+  const pdf = resolve(pdfArg)
+  const out = resolve(outArg ?? join(dirname(pdf), basename(pdf).replace(/\.pdf$/i, '')))
+  if (insideRepository(out)) throw new Error(`${out} is inside a git repository: book text stays out of repositories`)
+  mkdirSync(out, { recursive: true })
+  const xmlPath = join(out, 'pdf.xml')
+  const pages = () => {
+    if (!existsSync(xmlPath)) writeFileSync(xmlPath, execFileSync('pdftohtml', ['-xml', '-i', '-q', '-stdout', pdf], { maxBuffer: 1 << 30 }))
+    return parseXml(readFileSync(xmlPath, 'utf8'))
+  }
+  if (command === 'styles') {
+    const list = styleList(pages())
+    writeFileSync(join(out, 'styles.json'), JSON.stringify(list, null, 1))
+    const roles = join(out, 'roles.json')
+    if (!existsSync(roles)) writeFileSync(roles, JSON.stringify(Object.fromEntries(list.map(s => [s.style, s.chars > 2000 ? 'body' : 'ignore'])), null, 1))
+    console.log(`${list.length} styles in ${join(out, 'styles.json')}; name each one's role (${ROLES.join(', ')}) in ${roles}, then run text`)
+  } else if (command === 'text') {
+    const rolesPath = join(out, 'roles.json')
+    if (!existsSync(rolesPath)) throw new Error(`No ${rolesPath}: run styles first`)
+    const roles = JSON.parse(readFileSync(rolesPath, 'utf8')) as Record<string, Role>
+    for (const [s, r] of Object.entries(roles)) if (!ROLES.includes(r)) throw new Error(`roles.json: ${s} has role ${r}; roles are ${ROLES.join(', ')}`)
+    const { md, hyphens, unassigned } = bookText(pages(), roles)
+    writeFileSync(join(out, 'text.md'), md)
+    writeFileSync(join(out, 'hyphens.txt'), hyphens.join('\n') + '\n')
+    console.log(`text.md (${md.length} characters), hyphens.txt (${hyphens.length} line-end hyphens kept or joined: check them)`)
+    if (unassigned.length) console.log(`Styles not in roles.json, left out: ${unassigned.map(u => `${u.style} (${u.chars})`).join('; ')}`)
+  } else if (command === 'images') {
+    const dir = join(out, 'img'), raw = join(out, 'img', 'raw')
+    mkdirSync(raw, { recursive: true })
+    const list = execFileSync('pdfimages', ['-list', pdf]).toString().split('\n').slice(2).map(l => l.trim().split(/\s+/)).filter(c => c.length > 10)
+    execFileSync('pdfimages', ['-png', '-p', pdf, join(raw, 'i')])
+    const files = readdirSync(raw).sort()
+    const manifest: { file: string; page: number; width: number; height: number; alpha: boolean; object: string }[] = []
+    const done = new Set<string>()
+    for (let k = 0; k < list.length; k++) {
+      const [page, num, type, width, height, , , , , , object] = list[k]
+      if (type !== 'image') continue
+      const file = files.find(f => f.endsWith(`-${num.padStart(3, '0')}.png`))
+      // Repeats of one object (page furniture), tiny images (ornaments) and masks alone are skipped.
+      if (!file || done.has(object) || +width < 120 || +height < 120) continue
+      done.add(object)
+      const next = list[k + 1], maskFile = next?.[2] === 'smask' ? files.find(f => f.endsWith(`-${next[1].padStart(3, '0')}.png`)) : undefined
+      const name = `p${page.padStart(3, '0')}-${num.padStart(3, '0')}.png`
+      let alpha = false
+      try {
+        if (maskFile) { writeFileSync(join(dir, name), composite(readFileSync(join(raw, file)), readFileSync(join(raw, maskFile)))); alpha = true }
+        else renameSync(join(raw, file), join(dir, name))
+      } catch (e) { console.log(`${file}: ${(e as Error).message}; kept without its mask`); renameSync(join(raw, file), join(dir, name)) }
+      manifest.push({ file: `img/${name}`, page: +page, width: +width, height: +height, alpha, object })
+    }
+    rmSync(raw, { recursive: true, force: true })
+    writeFileSync(join(out, 'images.json'), JSON.stringify(manifest, null, 1))
+    console.log(`${manifest.length} images in ${dir} (images.json); maps with printed labels: render their pages`)
+  } else {
+    if (!pagesOpt) throw new Error('render needs --pages')
+    mkdirSync(join(out, 'pages'), { recursive: true })
+    for (const p of pagesOpt.split(',').map(Number)) execFileSync('pdftoppm', ['-png', '-r', dpi, '-f', String(p), '-l', String(p), '-singlefile', pdf, join(out, 'pages', `page-${String(p).padStart(3, '0')}`)])
+    console.log(`pages/ ${pagesOpt} at ${dpi} dpi`)
+  }
+}
+
+if (process.argv[1] && /pdf-extract\.ts$/.test(process.argv[1])) main()
