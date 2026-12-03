@@ -1,0 +1,622 @@
+{
+  "title": "Encounter difficulty and XP: Pathfinder 1e to D&D 4e",
+  "status": "draft reference for the convert-adventure skill",
+  "sources": {
+    "aon": "Archives of Nethys, PF1 (aonprd.com): the canonical source for every Pathfinder 1e number here (the official PRD, with book and page). d20pfsrd.com only where AoN lacks something (nothing here).",
+    "crb": "Pathfinder Roleplaying Game Core Rulebook (Paizo, 2009)",
+    "ui": "Pathfinder Roleplaying Game: Ultimate Intrigue (Paizo, 2016)",
+    "rc": "D&D 4e Rules Compendium (2010)",
+    "dmg": "D&D 4e Dungeon Master's Guide (2008)",
+    "dmg2": "D&D 4e Dungeon Master's Guide 2 (2009)",
+    "phb": "D&D 4e Player's Handbook (2008)",
+    "upd": "WotC Rules Update 08/2012 (\"4e Updates - Complete\", 4eBooks/4ECollectedErrataFAQ.zip)",
+    "app": "the app's rules modules (src/common/rules/, vendor/4e-kit/src/vocab.ts), each citing its book and page"
+  },
+  "pf": {
+    "apl": {
+      "rule": "Average party level, rounded to the nearest whole number; the guidelines assume 4-5 PCs: +1 with six or more, -1 with three or fewer.",
+      "source": {
+        "book": "Core Rulebook",
+        "page": 397,
+        "url": "https://aonprd.com/Rules.aspx?ID=252"
+      }
+    },
+    "encounterDesign": {
+      "source": {
+        "book": "Core Rulebook",
+        "page": 397,
+        "table": "Table 12-1: Encounter Design",
+        "url": "https://aonprd.com/Rules.aspx?ID=252"
+      },
+      "crRelativeToApl": {
+        "easy": -1,
+        "average": 0,
+        "challenging": 1,
+        "hard": 2,
+        "epic": 3
+      }
+    },
+    "xpAwards": {
+      "source": {
+        "book": "Core Rulebook",
+        "page": 397,
+        "table": "Table 12-2: Experience Point Awards (AoN gives the section's page)",
+        "url": "https://aonprd.com/Rules.aspx?ID=252"
+      },
+      "columns": [
+        "totalXp",
+        "individual 1-3 PCs",
+        "individual 4-5 PCs",
+        "individual 6+ PCs"
+      ],
+      "byCr": {
+        "1": [
+          400,
+          135,
+          100,
+          65
+        ],
+        "2": [
+          600,
+          200,
+          150,
+          100
+        ],
+        "3": [
+          800,
+          265,
+          200,
+          135
+        ],
+        "4": [
+          1200,
+          400,
+          300,
+          200
+        ],
+        "5": [
+          1600,
+          535,
+          400,
+          265
+        ],
+        "6": [
+          2400,
+          800,
+          600,
+          400
+        ],
+        "7": [
+          3200,
+          1070,
+          800,
+          535
+        ],
+        "8": [
+          4800,
+          1600,
+          1200,
+          800
+        ],
+        "9": [
+          6400,
+          2130,
+          1600,
+          1070
+        ],
+        "10": [
+          9600,
+          3200,
+          2400,
+          1600
+        ],
+        "11": [
+          12800,
+          4270,
+          3200,
+          2130
+        ],
+        "12": [
+          19200,
+          6400,
+          4800,
+          3200
+        ],
+        "13": [
+          25600,
+          8530,
+          6400,
+          4270
+        ],
+        "14": [
+          38400,
+          12800,
+          9600,
+          6400
+        ],
+        "15": [
+          51200,
+          17100,
+          12800,
+          8530
+        ],
+        "16": [
+          76800,
+          25600,
+          19200,
+          12800
+        ],
+        "17": [
+          102400,
+          34100,
+          25600,
+          17100
+        ],
+        "18": [
+          153600,
+          51200,
+          38400,
+          25600
+        ],
+        "19": [
+          204800,
+          68300,
+          51200,
+          34100
+        ],
+        "20": [
+          307200,
+          102000,
+          76800,
+          51200
+        ],
+        "21": [
+          409600,
+          137000,
+          102400,
+          68300
+        ],
+        "22": [
+          614400,
+          205000,
+          153600,
+          102400
+        ],
+        "23": [
+          819200,
+          273000,
+          204800,
+          137000
+        ],
+        "24": [
+          1228800,
+          410000,
+          307200,
+          204800
+        ],
+        "25": [
+          1638400,
+          546000,
+          409600,
+          273000
+        ],
+        "1/8": [
+          50,
+          15,
+          15,
+          10
+        ],
+        "1/6": [
+          65,
+          20,
+          15,
+          10
+        ],
+        "1/4": [
+          100,
+          35,
+          25,
+          15
+        ],
+        "1/3": [
+          135,
+          45,
+          35,
+          25
+        ],
+        "1/2": [
+          200,
+          65,
+          50,
+          35
+        ]
+      },
+      "note": "An encounter's CR is the CR whose total XP its creatures' XP adds up to (Step 3 of Designing Encounters). XP doubles every 2 CR."
+    },
+    "highCrEquivalencies": {
+      "source": {
+        "book": "Core Rulebook",
+        "page": 397,
+        "table": "Table 12-3",
+        "url": "https://aonprd.com/Rules.aspx?ID=252"
+      },
+      "identicalCreatures": {
+        "1": "CR",
+        "2": "CR +2",
+        "3": "CR +3",
+        "4": "CR +4",
+        "6": "CR +5",
+        "8": "CR +6",
+        "12": "CR +7",
+        "16": "CR +8"
+      }
+    },
+    "npcCr": {
+      "rule": "A creature with class levels and no racial Hit Dice: CR = class levels - 1; only NPC-class levels (adept, aristocrat, commoner, expert, warrior): CR = levels - 2; below 1, step down 1/2, 1/3, 1/4, 1/6, 1/8. No gear: CR -1; PC-level wealth: CR +1.",
+      "source": {
+        "book": "Core Rulebook",
+        "page": 397,
+        "url": "https://aonprd.com/Rules.aspx?ID=252"
+      }
+    },
+    "adHoc": {
+      "rule": "Favorable terrain for the PCs: award XP as CR -1; unfavorable terrain: optionally as CR +1.",
+      "source": {
+        "book": "Core Rulebook",
+        "page": 397,
+        "url": "https://aonprd.com/Rules.aspx?ID=252"
+      }
+    },
+    "roleplayingEncounters": {
+      "rule": "Pure roleplaying encounters: CR = APL (one higher or lower if particularly hard or easy).",
+      "source": {
+        "book": "Core Rulebook",
+        "page": 399,
+        "url": "https://aonprd.com/Rules.aspx?ID=253"
+      }
+    },
+    "storyAwards": {
+      "rule": "Double the XP of a CR equal to the APL, for concluding a major storyline or an important accomplishment.",
+      "source": {
+        "book": "Core Rulebook",
+        "page": 399,
+        "url": "https://aonprd.com/Rules.aspx?ID=253"
+      }
+    },
+    "advancement": {
+      "source": {
+        "book": "Core Rulebook",
+        "page": 30,
+        "table": "Table 3-1: Character Advancement",
+        "url": "https://aonprd.com/Rules.aspx?ID=85"
+      },
+      "columns": [
+        "slow",
+        "medium",
+        "fast"
+      ],
+      "xpTotalByLevel": {
+        "1": [
+          0,
+          0,
+          0
+        ],
+        "2": [
+          3000,
+          2000,
+          1300
+        ],
+        "3": [
+          7500,
+          5000,
+          3300
+        ],
+        "4": [
+          14000,
+          9000,
+          6000
+        ],
+        "5": [
+          23000,
+          15000,
+          10000
+        ],
+        "6": [
+          35000,
+          23000,
+          15000
+        ],
+        "7": [
+          53000,
+          35000,
+          23000
+        ],
+        "8": [
+          77000,
+          51000,
+          34000
+        ],
+        "9": [
+          115000,
+          75000,
+          50000
+        ],
+        "10": [
+          160000,
+          105000,
+          71000
+        ],
+        "11": [
+          235000,
+          155000,
+          105000
+        ],
+        "12": [
+          330000,
+          220000,
+          145000
+        ],
+        "13": [
+          475000,
+          315000,
+          210000
+        ],
+        "14": [
+          665000,
+          445000,
+          295000
+        ],
+        "15": [
+          955000,
+          635000,
+          425000
+        ],
+        "16": [
+          1350000,
+          890000,
+          600000
+        ],
+        "17": [
+          1900000,
+          1300000,
+          850000
+        ],
+        "18": [
+          2700000,
+          1800000,
+          1200000
+        ],
+        "19": [
+          3850000,
+          2550000,
+          1700000
+        ],
+        "20": [
+          5350000,
+          3600000,
+          2400000
+        ]
+      }
+    }
+  },
+  "dnd4e": {
+    "encounterLevel": {
+      "source": {
+        "book": "Dungeon Master's Guide",
+        "page": 56
+      },
+      "relativeToPartyLevel": {
+        "easy": [
+          -2,
+          -1
+        ],
+        "standard": [
+          0,
+          1
+        ],
+        "hard": [
+          2,
+          4
+        ]
+      },
+      "individualThreats": "Threats within two or three levels of the party; down to four below in an easy encounter, three to five above in a hard one (DMG p. 56).",
+      "appLabels": "The app's difficulty bar also names -3 and below \"Trivial\" and +5 and above \"Deadly\" (src/renderer/components/creature/dnd4e-utils.ts): app labels, not DMG terms."
+    },
+    "xpBudget": {
+      "formula": "XP for a standard monster of the encounter level x number of characters (DMG p. 57). Published encounters assume five characters (DMG p. 57). The app plans for the adventure's designed party size (Adventure.partySize, default 5).",
+      "source": {
+        "book": "Dungeon Master's Guide",
+        "page": 57
+      }
+    },
+    "xpByLevel": {
+      "source": {
+        "book": "Dungeon Master's Guide",
+        "pages": [
+          56,
+          120
+        ],
+        "app": "vendor/4e-kit/src/vocab.ts XP_BY_LEVEL"
+      },
+      "standardMonster": {
+        "1": 100,
+        "2": 125,
+        "3": 150,
+        "4": 175,
+        "5": 200,
+        "6": 250,
+        "7": 300,
+        "8": 350,
+        "9": 400,
+        "10": 500,
+        "11": 600,
+        "12": 700,
+        "13": 800,
+        "14": 1000,
+        "15": 1200,
+        "16": 1400,
+        "17": 1600,
+        "18": 2000,
+        "19": 2400,
+        "20": 2800,
+        "21": 3200,
+        "22": 4150,
+        "23": 5100,
+        "24": 6050,
+        "25": 7000,
+        "26": 9000,
+        "27": 11000,
+        "28": 13000,
+        "29": 15000,
+        "30": 19000,
+        "31": 23000,
+        "32": 27000,
+        "33": 31000,
+        "34": 39000,
+        "35": 47000,
+        "36": 55000,
+        "37": 63000,
+        "38": 79000,
+        "39": 95000,
+        "40": 111000
+      },
+      "rankMultiplier": {
+        "standard": 1,
+        "elite": 2,
+        "solo": 5,
+        "minion": 0.25
+      },
+      "note": "Traps, hazards, NPCs and noncombat encounters use the standard column (DMG p. 120). Minion XP is printed rounded (31 at level 2)."
+    },
+    "substitutions": "One standard monster = four minions, or two standards = one elite, or five standards = one solo, of the same level; a trap or hazard replaces a standard monster (DMG p. 59).",
+    "encountersPerLevel": "Eight to ten encounters per level; in practice six to eight encounters, one major quest and one minor quest (DMG p. 121).",
+    "quests": {
+      "major": "one standard monster of its level per PC: an encounter's worth (DMG p. 122, RC p. 294)",
+      "minor": "one standard monster of its level, shared (DMG p. 122, RC p. 294)",
+      "app": "src/common/rules/rewards.ts questXp (also the app's Moderate kind, RC pp. 294-295)"
+    },
+    "skillChallenges": "XP = complexity x a standard monster of its level (DMG p. 121, RC pp. 293-294); complexity 1-5 needs 4-12 successes before 3 failures (RC p. 159).",
+    "advancement": {
+      "source": {
+        "book": "Player's Handbook",
+        "page": 29,
+        "alsoIn": "RC p. 85",
+        "app": "src/common/rules/rewards.ts ADVANCEMENT_XP"
+      },
+      "xpTotalByLevel": {
+        "1": 0,
+        "2": 1000,
+        "3": 2250,
+        "4": 3750,
+        "5": 5500,
+        "6": 7500,
+        "7": 10000,
+        "8": 13000,
+        "9": 16500,
+        "10": 20500,
+        "11": 26000,
+        "12": 32000,
+        "13": 39000,
+        "14": 47000,
+        "15": 57000,
+        "16": 69000,
+        "17": 83000,
+        "18": 99000,
+        "19": 119000,
+        "20": 143000,
+        "21": 175000,
+        "22": 210000,
+        "23": 255000,
+        "24": 310000,
+        "25": 375000,
+        "26": 450000,
+        "27": 550000,
+        "28": 675000,
+        "29": 825000,
+        "30": 1000000
+      }
+    }
+  },
+  "mapping": {
+    "method": "Find the PF encounter's difficulty tier from its CR relative to the APL (PF Table 12-1), then build the 4e encounter at the level relative to the party that the same tier has in DMG p. 56.",
+    "tierMap": {
+      "note": "PF tier (CR - APL) -> 4e encounter level relative to party level. PF's average and challenging fall in 4e standard (level, level +1); PF hard in the middle of 4e hard, epic at its top. Beyond the tables (CR - APL <= -2 or >= +4) is extrapolation: flagged.",
+      "table": [
+        {
+          "pf": "CR <= APL - 2 (below PF easy)",
+          "pfDelta": "<= -2",
+          "dnd4eDelta": -2,
+          "dnd4eTier": "easy (lowest); lower is trivial, consider not running it as a combat",
+          "uncertain": true
+        },
+        {
+          "pf": "easy",
+          "pfDelta": -1,
+          "dnd4eDelta": -1,
+          "dnd4eTier": "easy"
+        },
+        {
+          "pf": "average",
+          "pfDelta": 0,
+          "dnd4eDelta": 0,
+          "dnd4eTier": "standard"
+        },
+        {
+          "pf": "challenging",
+          "pfDelta": 1,
+          "dnd4eDelta": 1,
+          "dnd4eTier": "standard (upper)"
+        },
+        {
+          "pf": "hard",
+          "pfDelta": 2,
+          "dnd4eDelta": 3,
+          "dnd4eTier": "hard (middle)"
+        },
+        {
+          "pf": "epic",
+          "pfDelta": 3,
+          "dnd4eDelta": 4,
+          "dnd4eTier": "hard (top)"
+        },
+        {
+          "pf": "beyond epic",
+          "pfDelta": ">= 4",
+          "dnd4eDelta": 5,
+          "dnd4eTier": "above DMG's hard (the app's \"Deadly\"); usually a set piece the module expects the PCs to avoid, weaken, or face later; ask the DM",
+          "uncertain": true
+        }
+      ],
+      "byPfDelta": {
+        "0": 0,
+        "1": 1,
+        "2": 3,
+        "3": 4,
+        "-2": -2,
+        "-1": -1
+      }
+    },
+    "steps": [
+      "APL: the PF party level where the encounter happens (pf.apl, party size adjustment included). The PF CR: the module's printed encounter CR, else from its creatures' XP (Table 12-2; NPCs by pf.npcCr).",
+      "d = CR - APL; d4e = tierMap; target 4e encounter level = 4e party level (levelCorrespondence in pf1-dc.json) + d4e.",
+      "Budget = XP_BY_LEVEL[target] x the adventure's designed party size (DMG p. 57).",
+      "Split the budget among the PF creatures by their share of the PF encounter's XP (each creature's Table 12-2 XP / the total). A PF trap or haunt in the encounter takes its share the same way and becomes a 4e trap or hazard.",
+      "For each share, pick a rank and level whose XP is close (dnd4e.xpByLevel x rankMultiplier), keeping levels inside DMG p. 56's window for individual threats (party level -4 .. +5): a share of about a standard monster = standard; about 2 = elite; about 4-5 = solo (a lone PF boss); a quarter or less = minion (crowds of low-CR creatures). Prefer raising rank over pushing the level outside the window.",
+      "Find or build each 4e monster at that level and rank (monsters.md). The encounter's 4e XP is what the app computes; treasure is placed separately (pf1-treasure.json)."
+    ],
+    "doNot": "Do not convert by XP share of a level: PF medium advancement takes about 20 CR = APL encounters per level (encounters per level in pf1-treasure.json, from Tables 3-1 and 12-2), 4e eight to ten (DMG p. 121), so XP shares understate 4e encounters by about half.",
+    "workedExample": {
+      "input": "A PF CR 6 encounter for APL 4: a CR 5 leader (1,600 XP) and two CR 1 guards (400 XP each), 2,400 XP; a 4e party of five at level 4",
+      "tier": "CR - APL = +2: PF hard -> 4e +3",
+      "target": "level 7 encounter, budget 300 x 5 = 1,500 XP",
+      "shares": "leader 1,600 / 2,400 = 2/3 -> 1,000 XP; each guard 1/6 -> 250 XP",
+      "picks": "leader: solo level 5 (1,000 XP; an elite would be level 10, outside the window); guards: standard level 6 (250 XP each)",
+      "result": "1,500 XP, a level 7 encounter for five PCs: hard, as intended"
+    },
+    "storyAwards": {
+      "rule": "A PF story award (2 x XP of CR = APL) becomes a 4e quest. By the share of a level: at APL 4, medium track, four PCs it is 600 XP each of the 6,000 the level takes (10%); 10% of 4e level 4 (1,750 XP per PC, PHB p. 29) is 175 XP each, one monster of the level per PC: a major quest (DMG p. 122). This matches DMG p. 121's one major quest per level.",
+      "result": "PF story award -> 4e major quest at the party level; a smaller PF award (less than a CR = APL encounter's XP) -> minor quest."
+    },
+    "roleplayingEncounters": "A PF roleplaying encounter worth XP (CR = APL) becomes a 4e skill challenge or a minor quest, not a combat; a skill challenge of complexity 1-2 at the party level is about a standard encounter's XP for a party of five (complexity x a standard monster, RC pp. 293-294)."
+  }
+}

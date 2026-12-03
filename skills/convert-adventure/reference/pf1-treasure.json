@@ -1,0 +1,1109 @@
+{
+  "title": "Treasure and wealth: Pathfinder 1e to D&D 4e",
+  "status": "draft reference for the convert-adventure skill",
+  "sources": {
+    "aon": "Archives of Nethys, PF1 (aonprd.com): the canonical source for every Pathfinder 1e number here (the official PRD, with book and page). d20pfsrd.com only where AoN lacks something (nothing here).",
+    "crb": "Pathfinder Roleplaying Game Core Rulebook (Paizo, 2009)",
+    "ui": "Pathfinder Roleplaying Game: Ultimate Intrigue (Paizo, 2016)",
+    "rc": "D&D 4e Rules Compendium (2010)",
+    "dmg": "D&D 4e Dungeon Master's Guide (2008)",
+    "dmg2": "D&D 4e Dungeon Master's Guide 2 (2009)",
+    "phb": "D&D 4e Player's Handbook (2008)",
+    "upd": "WotC Rules Update 08/2012 (\"4e Updates - Complete\", 4eBooks/4ECollectedErrataFAQ.zip)",
+    "app": "the app's rules modules (src/common/rules/, vendor/4e-kit/src/vocab.ts), each citing its book and page"
+  },
+  "pf": {
+    "wealthByLevel": {
+      "source": {
+        "book": "Core Rulebook",
+        "page": 399,
+        "table": "Table 12-4: Character Wealth by Level",
+        "url": "https://aonprd.com/Rules.aspx?ID=254"
+      },
+      "note": "Per PC, at the start of the level; a standard-fantasy game (low fantasy about half, high fantasy double). Assumes some treasure is consumed and some sold at half.",
+      "gpByLevel": {
+        "2": 1000,
+        "3": 3000,
+        "4": 6000,
+        "5": 10500,
+        "6": 16000,
+        "7": 23500,
+        "8": 33000,
+        "9": 46000,
+        "10": 62000,
+        "11": 82000,
+        "12": 108000,
+        "13": 140000,
+        "14": 185000,
+        "15": 240000,
+        "16": 315000,
+        "17": 410000,
+        "18": 530000,
+        "19": 685000,
+        "20": 880000
+      }
+    },
+    "treasurePerEncounter": {
+      "source": {
+        "book": "Core Rulebook",
+        "page": 399,
+        "table": "Table 12-5: Treasure Values per Encounter",
+        "url": "https://aonprd.com/Rules.aspx?ID=254"
+      },
+      "columns": [
+        "slow",
+        "medium",
+        "fast"
+      ],
+      "gpByApl": {
+        "1": [
+          170,
+          260,
+          400
+        ],
+        "2": [
+          350,
+          550,
+          800
+        ],
+        "3": [
+          550,
+          800,
+          1200
+        ],
+        "4": [
+          750,
+          1150,
+          1700
+        ],
+        "5": [
+          1000,
+          1550,
+          2300
+        ],
+        "6": [
+          1350,
+          2000,
+          3000
+        ],
+        "7": [
+          1750,
+          2600,
+          3900
+        ],
+        "8": [
+          2200,
+          3350,
+          6000
+        ],
+        "9": [
+          2850,
+          4250,
+          6400
+        ],
+        "10": [
+          3650,
+          5450,
+          8200
+        ],
+        "11": [
+          4650,
+          7000,
+          10500
+        ],
+        "12": [
+          6000,
+          9000,
+          13500
+        ],
+        "13": [
+          7750,
+          11600,
+          17500
+        ],
+        "14": [
+          10000,
+          15000,
+          22000
+        ],
+        "15": [
+          13000,
+          19500,
+          29000
+        ],
+        "16": [
+          16500,
+          25000,
+          38000
+        ],
+        "17": [
+          22000,
+          32000,
+          48000
+        ],
+        "18": [
+          28000,
+          41000,
+          72000
+        ],
+        "19": [
+          35000,
+          53000,
+          79000
+        ],
+        "20": [
+          44000,
+          67000,
+          100000
+        ]
+      },
+      "notes": [
+        "For the whole party, by average party level and XP track. Easy encounters: treasure of APL -1; challenging, hard, epic: APL +1, +2, +3. Encounters against NPCs typically award three times as much (their gear); low fantasy half, high fantasy double.",
+        "AoN prints fast-track 6,000 gp at APL 8 and 72,000 gp at APL 18; Paizo's legacy PRD (legacy.aonprd.com) and d20pfsrd print 5,000 and 62,000. AoN is canonical here; the slow and medium columns agree in all three."
+      ]
+    },
+    "npcGear": {
+      "source": {
+        "book": "Core Rulebook",
+        "page": 453,
+        "table": "Table 14-9: NPC Gear",
+        "url": "https://aonprd.com/Rules.aspx?ID=359"
+      },
+      "note": "Total gp value by heroic NPC level (a basic NPC of level L carries the gear of a heroic NPC of level L - 1; basic level 1: 260 gp).",
+      "gpByHeroicLevel": {
+        "1": 390,
+        "2": 780,
+        "3": 1650,
+        "4": 2400,
+        "5": 3450,
+        "6": 4650,
+        "7": 6000,
+        "8": 7800,
+        "9": 10050,
+        "10": 12750,
+        "11": 16350,
+        "12": 21000,
+        "13": 27000,
+        "14": 34800,
+        "15": 45000,
+        "16": 58500,
+        "17": 75000,
+        "18": 96000,
+        "19": 123000,
+        "20": 159000
+      }
+    },
+    "advancement": "XP tracks: pf1-encounters.json pf.advancement (Table 3-1)."
+  },
+  "derived": {
+    "pfLevelTreasure": {
+      "formula": "Encounters at CR = APL to gain level L = (XP to reach L + 1 - XP to reach L) x party size / total XP of CR L (Tables 3-1 and 12-2, Exact XP method, CRB pg. 399); level treasure = that x Table 12-5[L]. Computed for a party of four (PF's guidelines assume four or five PCs, CRB pg. 397). For another party size scale it by size / 4 (more PCs need more encounters for the same XP each).",
+      "uncertain": "A model, not a printed table: Paizo never states a per-level treasure total. Cross-check: Table 12-4's growth over the level x 4 PCs is lower (it nets out consumption and half-price sales; at level 4: (10,500 - 6,000) x 4 = 18,000 against 23,000 here).",
+      "note": "The three tracks give nearly the same treasure per level (slower tracks have more, poorer encounters), so the track hardly changes a share.",
+      "byLevel": {
+        "1": {
+          "slow": {
+            "encountersAtApl": 30,
+            "treasure": 5100
+          },
+          "medium": {
+            "encountersAtApl": 20,
+            "treasure": 5200
+          },
+          "fast": {
+            "encountersAtApl": 13,
+            "treasure": 5200
+          }
+        },
+        "2": {
+          "slow": {
+            "encountersAtApl": 30,
+            "treasure": 10500
+          },
+          "medium": {
+            "encountersAtApl": 20,
+            "treasure": 11000
+          },
+          "fast": {
+            "encountersAtApl": 13.33,
+            "treasure": 10667
+          }
+        },
+        "3": {
+          "slow": {
+            "encountersAtApl": 32.5,
+            "treasure": 17875
+          },
+          "medium": {
+            "encountersAtApl": 20,
+            "treasure": 16000
+          },
+          "fast": {
+            "encountersAtApl": 13.5,
+            "treasure": 16200
+          }
+        },
+        "4": {
+          "slow": {
+            "encountersAtApl": 30,
+            "treasure": 22500
+          },
+          "medium": {
+            "encountersAtApl": 20,
+            "treasure": 23000
+          },
+          "fast": {
+            "encountersAtApl": 13.33,
+            "treasure": 22667
+          }
+        },
+        "5": {
+          "slow": {
+            "encountersAtApl": 30,
+            "treasure": 30000
+          },
+          "medium": {
+            "encountersAtApl": 20,
+            "treasure": 31000
+          },
+          "fast": {
+            "encountersAtApl": 12.5,
+            "treasure": 28750
+          }
+        },
+        "6": {
+          "slow": {
+            "encountersAtApl": 30,
+            "treasure": 40500
+          },
+          "medium": {
+            "encountersAtApl": 20,
+            "treasure": 40000
+          },
+          "fast": {
+            "encountersAtApl": 13.33,
+            "treasure": 40000
+          }
+        },
+        "7": {
+          "slow": {
+            "encountersAtApl": 30,
+            "treasure": 52500
+          },
+          "medium": {
+            "encountersAtApl": 20,
+            "treasure": 52000
+          },
+          "fast": {
+            "encountersAtApl": 13.75,
+            "treasure": 53625
+          }
+        },
+        "8": {
+          "slow": {
+            "encountersAtApl": 31.67,
+            "treasure": 69667
+          },
+          "medium": {
+            "encountersAtApl": 20,
+            "treasure": 67000
+          },
+          "fast": {
+            "encountersAtApl": 13.33,
+            "treasure": 80000
+          }
+        },
+        "9": {
+          "slow": {
+            "encountersAtApl": 28.13,
+            "treasure": 80156
+          },
+          "medium": {
+            "encountersAtApl": 18.75,
+            "treasure": 79688
+          },
+          "fast": {
+            "encountersAtApl": 13.13,
+            "treasure": 84000
+          }
+        },
+        "10": {
+          "slow": {
+            "encountersAtApl": 31.25,
+            "treasure": 114063
+          },
+          "medium": {
+            "encountersAtApl": 20.83,
+            "treasure": 113542
+          },
+          "fast": {
+            "encountersAtApl": 14.17,
+            "treasure": 116167
+          }
+        },
+        "11": {
+          "slow": {
+            "encountersAtApl": 29.69,
+            "treasure": 138047
+          },
+          "medium": {
+            "encountersAtApl": 20.31,
+            "treasure": 142188
+          },
+          "fast": {
+            "encountersAtApl": 12.5,
+            "treasure": 131250
+          }
+        },
+        "12": {
+          "slow": {
+            "encountersAtApl": 30.21,
+            "treasure": 181250
+          },
+          "medium": {
+            "encountersAtApl": 19.79,
+            "treasure": 178125
+          },
+          "fast": {
+            "encountersAtApl": 13.54,
+            "treasure": 182813
+          }
+        },
+        "13": {
+          "slow": {
+            "encountersAtApl": 29.69,
+            "treasure": 230078
+          },
+          "medium": {
+            "encountersAtApl": 20.31,
+            "treasure": 235625
+          },
+          "fast": {
+            "encountersAtApl": 13.28,
+            "treasure": 232422
+          }
+        },
+        "14": {
+          "slow": {
+            "encountersAtApl": 30.21,
+            "treasure": 302083
+          },
+          "medium": {
+            "encountersAtApl": 19.79,
+            "treasure": 296875
+          },
+          "fast": {
+            "encountersAtApl": 13.54,
+            "treasure": 297917
+          }
+        },
+        "15": {
+          "slow": {
+            "encountersAtApl": 30.86,
+            "treasure": 401172
+          },
+          "medium": {
+            "encountersAtApl": 19.92,
+            "treasure": 388477
+          },
+          "fast": {
+            "encountersAtApl": 13.67,
+            "treasure": 396484
+          }
+        },
+        "16": {
+          "slow": {
+            "encountersAtApl": 28.65,
+            "treasure": 472656
+          },
+          "medium": {
+            "encountersAtApl": 21.35,
+            "treasure": 533854
+          },
+          "fast": {
+            "encountersAtApl": 13.02,
+            "treasure": 494792
+          }
+        },
+        "17": {
+          "slow": {
+            "encountersAtApl": 31.25,
+            "treasure": 687500
+          },
+          "medium": {
+            "encountersAtApl": 19.53,
+            "treasure": 625000
+          },
+          "fast": {
+            "encountersAtApl": 13.67,
+            "treasure": 656250
+          }
+        },
+        "18": {
+          "slow": {
+            "encountersAtApl": 29.95,
+            "treasure": 838542
+          },
+          "medium": {
+            "encountersAtApl": 19.53,
+            "treasure": 800781
+          },
+          "fast": {
+            "encountersAtApl": 13.02,
+            "treasure": 937500
+          }
+        },
+        "19": {
+          "slow": {
+            "encountersAtApl": 29.3,
+            "treasure": 1025391
+          },
+          "medium": {
+            "encountersAtApl": 20.51,
+            "treasure": 1086914
+          },
+          "fast": {
+            "encountersAtApl": 13.67,
+            "treasure": 1080078
+          }
+        }
+      }
+    },
+    "dnd4eLevelTreasure": {
+      "formula": "Ten parcels per party level for five characters: four magic items of level +4, +3, +2, +1 at their market value (PHB p. 223, RC p. 278) plus six monetary parcels adding up to the level's Total Monetary Treasure (DMG pp. 126-129; parties of other sizes add or drop parcels, DMG p. 125).",
+      "app": "src/common/rules/treasure.ts (dmgSlots, DMG_MONEY_PARCELS, DMG_MONEY_TOTAL), src/common/rules/items.ts MAGIC_ITEM_VALUE",
+      "byLevel": {
+        "1": {
+          "itemParcelLevels": [
+            5,
+            4,
+            3,
+            2
+          ],
+          "itemParcelsGp": 3040,
+          "moneyParcelsGp": [
+            200,
+            180,
+            120,
+            120,
+            60,
+            40
+          ],
+          "moneyTotalGp": 720,
+          "totalValueGp": 3760
+        },
+        "2": {
+          "itemParcelLevels": [
+            6,
+            5,
+            4,
+            3
+          ],
+          "itemParcelsGp": 4320,
+          "moneyParcelsGp": [
+            290,
+            260,
+            170,
+            170,
+            90,
+            60
+          ],
+          "moneyTotalGp": 1040,
+          "totalValueGp": 5360
+        },
+        "3": {
+          "itemParcelLevels": [
+            7,
+            6,
+            5,
+            4
+          ],
+          "itemParcelsGp": 6240,
+          "moneyParcelsGp": [
+            380,
+            340,
+            225,
+            225,
+            110,
+            75
+          ],
+          "moneyTotalGp": 1355,
+          "totalValueGp": 7595
+        },
+        "4": {
+          "itemParcelLevels": [
+            8,
+            7,
+            6,
+            5
+          ],
+          "itemParcelsGp": 8800,
+          "moneyParcelsGp": [
+            470,
+            420,
+            280,
+            280,
+            140,
+            90
+          ],
+          "moneyTotalGp": 1680,
+          "totalValueGp": 10480
+        },
+        "5": {
+          "itemParcelLevels": [
+            9,
+            8,
+            7,
+            6
+          ],
+          "itemParcelsGp": 12000,
+          "moneyParcelsGp": [
+            550,
+            500,
+            340,
+            340,
+            160,
+            110
+          ],
+          "moneyTotalGp": 2000,
+          "totalValueGp": 14000
+        },
+        "6": {
+          "itemParcelLevels": [
+            10,
+            9,
+            8,
+            7
+          ],
+          "itemParcelsGp": 15200,
+          "moneyParcelsGp": [
+            1000,
+            900,
+            600,
+            600,
+            300,
+            200
+          ],
+          "moneyTotalGp": 3600,
+          "totalValueGp": 18800
+        },
+        "7": {
+          "itemParcelLevels": [
+            11,
+            10,
+            9,
+            8
+          ],
+          "itemParcelsGp": 21600,
+          "moneyParcelsGp": [
+            1500,
+            1300,
+            850,
+            850,
+            400,
+            300
+          ],
+          "moneyTotalGp": 5200,
+          "totalValueGp": 26800
+        },
+        "8": {
+          "itemParcelLevels": [
+            12,
+            11,
+            10,
+            9
+          ],
+          "itemParcelsGp": 31200,
+          "moneyParcelsGp": [
+            1900,
+            1700,
+            1100,
+            1100,
+            600,
+            400
+          ],
+          "moneyTotalGp": 6800,
+          "totalValueGp": 38000
+        },
+        "9": {
+          "itemParcelLevels": [
+            13,
+            12,
+            11,
+            10
+          ],
+          "itemParcelsGp": 44000,
+          "moneyParcelsGp": [
+            2400,
+            2100,
+            1400,
+            1400,
+            700,
+            400
+          ],
+          "moneyTotalGp": 8400,
+          "totalValueGp": 52400
+        },
+        "10": {
+          "itemParcelLevels": [
+            14,
+            13,
+            12,
+            11
+          ],
+          "itemParcelsGp": 60000,
+          "moneyParcelsGp": [
+            2800,
+            2500,
+            1700,
+            1700,
+            800,
+            500
+          ],
+          "moneyTotalGp": 10000,
+          "totalValueGp": 70000
+        },
+        "11": {
+          "itemParcelLevels": [
+            15,
+            14,
+            13,
+            12
+          ],
+          "itemParcelsGp": 76000,
+          "moneyParcelsGp": [
+            5000,
+            4000,
+            3000,
+            3000,
+            2000,
+            1000
+          ],
+          "moneyTotalGp": 18000,
+          "totalValueGp": 94000
+        },
+        "12": {
+          "itemParcelLevels": [
+            16,
+            15,
+            14,
+            13
+          ],
+          "itemParcelsGp": 108000,
+          "moneyParcelsGp": [
+            7200,
+            7000,
+            4400,
+            4400,
+            2000,
+            1000
+          ],
+          "moneyTotalGp": 26000,
+          "totalValueGp": 134000
+        },
+        "13": {
+          "itemParcelLevels": [
+            17,
+            16,
+            15,
+            14
+          ],
+          "itemParcelsGp": 156000,
+          "moneyParcelsGp": [
+            9500,
+            8500,
+            5700,
+            5700,
+            2800,
+            1800
+          ],
+          "moneyTotalGp": 34000,
+          "totalValueGp": 190000
+        },
+        "14": {
+          "itemParcelLevels": [
+            18,
+            17,
+            16,
+            15
+          ],
+          "itemParcelsGp": 220000,
+          "moneyParcelsGp": [
+            12000,
+            10000,
+            7000,
+            7000,
+            4000,
+            2000
+          ],
+          "moneyTotalGp": 42000,
+          "totalValueGp": 262000
+        },
+        "15": {
+          "itemParcelLevels": [
+            19,
+            18,
+            17,
+            16
+          ],
+          "itemParcelsGp": 300000,
+          "moneyParcelsGp": [
+            14000,
+            12000,
+            8500,
+            8500,
+            5000,
+            2000
+          ],
+          "moneyTotalGp": 50000,
+          "totalValueGp": 350000
+        },
+        "16": {
+          "itemParcelLevels": [
+            20,
+            19,
+            18,
+            17
+          ],
+          "itemParcelsGp": 380000,
+          "moneyParcelsGp": [
+            25000,
+            22000,
+            15000,
+            15000,
+            8000,
+            5000
+          ],
+          "moneyTotalGp": 90000,
+          "totalValueGp": 470000
+        },
+        "17": {
+          "itemParcelLevels": [
+            21,
+            20,
+            19,
+            18
+          ],
+          "itemParcelsGp": 540000,
+          "moneyParcelsGp": [
+            36000,
+            33000,
+            22000,
+            22000,
+            11000,
+            6000
+          ],
+          "moneyTotalGp": 130000,
+          "totalValueGp": 670000
+        },
+        "18": {
+          "itemParcelLevels": [
+            22,
+            21,
+            20,
+            19
+          ],
+          "itemParcelsGp": 780000,
+          "moneyParcelsGp": [
+            48000,
+            42000,
+            29000,
+            29000,
+            15000,
+            7000
+          ],
+          "moneyTotalGp": 170000,
+          "totalValueGp": 950000
+        },
+        "19": {
+          "itemParcelLevels": [
+            23,
+            22,
+            21,
+            20
+          ],
+          "itemParcelsGp": 1100000,
+          "moneyParcelsGp": [
+            60000,
+            52000,
+            35000,
+            35000,
+            18000,
+            10000
+          ],
+          "moneyTotalGp": 210000,
+          "totalValueGp": 1310000
+        },
+        "20": {
+          "itemParcelLevels": [
+            24,
+            23,
+            22,
+            21
+          ],
+          "itemParcelsGp": 1500000,
+          "moneyParcelsGp": [
+            70000,
+            61000,
+            42000,
+            42000,
+            21000,
+            14000
+          ],
+          "moneyTotalGp": 250000,
+          "totalValueGp": 1750000
+        },
+        "21": {
+          "itemParcelLevels": [
+            25,
+            24,
+            23,
+            22
+          ],
+          "itemParcelsGp": 1900000,
+          "moneyParcelsGp": [
+            125000,
+            112000,
+            75000,
+            75000,
+            38000,
+            25000
+          ],
+          "moneyTotalGp": 450000,
+          "totalValueGp": 2350000
+        },
+        "22": {
+          "itemParcelLevels": [
+            26,
+            25,
+            24,
+            23
+          ],
+          "itemParcelsGp": 2700000,
+          "moneyParcelsGp": [
+            180000,
+            160000,
+            110000,
+            110000,
+            55000,
+            35000
+          ],
+          "moneyTotalGp": 650000,
+          "totalValueGp": 3350000
+        },
+        "23": {
+          "itemParcelLevels": [
+            27,
+            26,
+            25,
+            24
+          ],
+          "itemParcelsGp": 3900000,
+          "moneyParcelsGp": [
+            240000,
+            210000,
+            140000,
+            140000,
+            70000,
+            50000
+          ],
+          "moneyTotalGp": 850000,
+          "totalValueGp": 4750000
+        },
+        "24": {
+          "itemParcelLevels": [
+            28,
+            27,
+            26,
+            25
+          ],
+          "itemParcelsGp": 5500000,
+          "moneyParcelsGp": [
+            300000,
+            250000,
+            175000,
+            175000,
+            90000,
+            60000
+          ],
+          "moneyTotalGp": 1050000,
+          "totalValueGp": 6550000
+        },
+        "25": {
+          "itemParcelLevels": [
+            29,
+            28,
+            27,
+            26
+          ],
+          "itemParcelsGp": 7500000,
+          "moneyParcelsGp": [
+            350000,
+            320000,
+            200000,
+            200000,
+            100000,
+            80000
+          ],
+          "moneyTotalGp": 1250000,
+          "totalValueGp": 8750000
+        },
+        "26": {
+          "itemParcelLevels": [
+            30,
+            29,
+            28,
+            27
+          ],
+          "itemParcelsGp": 9500000,
+          "moneyParcelsGp": [
+            625000,
+            560000,
+            375000,
+            375000,
+            190000,
+            125000
+          ],
+          "moneyTotalGp": 2250000,
+          "totalValueGp": 11750000
+        },
+        "27": {
+          "itemParcelLevels": [
+            30,
+            30,
+            29,
+            28
+          ],
+          "itemParcelsGp": 11000000,
+          "moneyParcelsGp": [
+            900000,
+            800000,
+            550000,
+            550000,
+            280000,
+            170000
+          ],
+          "moneyTotalGp": 3250000,
+          "totalValueGp": 14250000
+        },
+        "28": {
+          "itemParcelLevels": [
+            30,
+            30,
+            30,
+            29
+          ],
+          "itemParcelsGp": 12000000,
+          "moneyParcelsGp": [
+            1200000,
+            1000000,
+            720000,
+            720000,
+            360000,
+            250000
+          ],
+          "moneyTotalGp": 4250000,
+          "totalValueGp": 16250000
+        },
+        "29": {
+          "itemParcelLevels": [
+            30,
+            30,
+            30,
+            30
+          ],
+          "itemParcelsGp": 12500000,
+          "moneyParcelsGp": [
+            1500000,
+            1300000,
+            875000,
+            875000,
+            450000,
+            250000
+          ],
+          "moneyTotalGp": 5250000,
+          "totalValueGp": 17750000
+        },
+        "30": {
+          "itemParcelLevels": [
+            30,
+            30,
+            30,
+            30,
+            30
+          ],
+          "itemParcelsGp": 15625000,
+          "moneyParcelsGp": [
+            1750000,
+            1500000,
+            1000000,
+            1000000,
+            600000,
+            400000
+          ],
+          "moneyTotalGp": 6250000,
+          "totalValueGp": 21875000
+        }
+      }
+    }
+  },
+  "dnd4e": {
+    "parcels": "DMG pp. 125-129: ten parcels per level for five PCs (parcels 1-4 magic items of level +4 .. +1, parcels 5-10 money). Over eight to ten encounters: one hoard of three parcels, two of two, three of one, two to four encounters with none (DMG p. 126). Three to five potions per level at most (DMG p. 126).",
+    "rcRolls": "Alternative: about ten treasures per level rolled on the Treasure by Party Level table (RC pp. 298-302); no gp total printed.",
+    "magicItemValue": {
+      "source": "PHB p. 223, RC p. 278",
+      "gpByLevel": {
+        "1": 360,
+        "2": 520,
+        "3": 680,
+        "4": 840,
+        "5": 1000,
+        "6": 1800,
+        "7": 2600,
+        "8": 3400,
+        "9": 4200,
+        "10": 5000,
+        "11": 9000,
+        "12": 13000,
+        "13": 17000,
+        "14": 21000,
+        "15": 25000,
+        "16": 45000,
+        "17": 65000,
+        "18": 85000,
+        "19": 105000,
+        "20": 125000,
+        "21": 225000,
+        "22": 325000,
+        "23": 425000,
+        "24": 525000,
+        "25": 625000,
+        "26": 1125000,
+        "27": 1625000,
+        "28": 2125000,
+        "29": 2625000,
+        "30": 3125000
+      }
+    },
+    "currency": "10 sp = 1 gp (RC p. 263), 1 pp = 100 gp (RC p. 295), 1 astral diamond = 10,000 gp (RC p. 296)."
+  },
+  "mapping": {
+    "method": "A PF amount as a share of PF's expected treasure for that level (derived.pfLevelTreasure) becomes the same share of 4e's treasure for that level (derived.dnd4eLevelTreasure), in parcels (the DM's method).",
+    "steps": [
+      "L = party level where the treasure is found; track = the module's XP track (stated in its credits; medium if not).",
+      "share = PF gp value / derived.pfLevelTreasure.byLevel[L][track].treasure. Value coins, gems and art at face value; magic items at their PF price.",
+      "4e value = share x the 4e level total for the adventure's designed party size: derived.dnd4eLevelTreasure.byLevel[L].totalValueGp is for five; for another size drop or add the item parcels DMG p. 125 names (the app's dmgSlots), e.g. four PCs lose parcel 3 (an item of level + 2). Parcels = share x the number of parcels for that size (10 for five).",
+      "Realize it: under about one parcel and spendable (coins, gems, art): a money amount of about the 4e value, rounded to the nearest money parcel of level L (moneyParcelsGp) or folded into one. One parcel or more: that many parcels of level L, the largest as magic items (parcels 1-4) when the hoard has any magic, the rest money; a coin hoard larger than one money parcel keeps its money parcels and the excess becomes a magic item parcel (4e puts most of a level's value in items).",
+      "Fill the app's treasure plan slots (a Part's Treasure: the level's DMG parcels) instead of loose treasure where a parcel fits. Never record the PF amount."
+    ],
+    "workedExample": {
+      "input": "1,000 gp of coins found at APL 4, medium track, a PF party of four; the 4e adventure designed for five",
+      "pfLevelTreasure": 23000,
+      "share": 0.0435,
+      "dnd4eValue": 456,
+      "parcels": 0.43,
+      "result": "about 456 gp: the level 4 money parcel of 470 gp (parcel 5)"
+    },
+    "npcEncounters": "PF NPC encounters carry three times the treasure (their gear). Their gear is mostly not treasure in 4e: convert what the module lists as treasure (or what the PCs would keep and use) by the method; mundane and masterwork gear and items the converted monster does not use become nothing or flavour."
+  }
+}

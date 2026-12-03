@@ -1,0 +1,396 @@
+{
+  "title": "Skill check DCs: Pathfinder 1e to D&D 4e",
+  "status": "draft reference for the convert-adventure skill",
+  "sources": {
+    "aon": "Archives of Nethys, PF1 (aonprd.com): the canonical source for every Pathfinder 1e number here (the official PRD, with book and page). d20pfsrd.com only where AoN lacks something (nothing here).",
+    "crb": "Pathfinder Roleplaying Game Core Rulebook (Paizo, 2009)",
+    "ui": "Pathfinder Roleplaying Game: Ultimate Intrigue (Paizo, 2016)",
+    "rc": "D&D 4e Rules Compendium (2010)",
+    "dmg": "D&D 4e Dungeon Master's Guide (2008)",
+    "dmg2": "D&D 4e Dungeon Master's Guide 2 (2009)",
+    "phb": "D&D 4e Player's Handbook (2008)",
+    "upd": "WotC Rules Update 08/2012 (\"4e Updates - Complete\", 4eBooks/4ECollectedErrataFAQ.zip)",
+    "app": "the app's rules modules (src/common/rules/, vendor/4e-kit/src/vocab.ts), each citing its book and page"
+  },
+  "pf": {
+    "genericDifficultyTable": {
+      "exists": false,
+      "note": "The PF1 Core Rulebook has no generic table of DCs by difficulty (the 3.5 PHB's \"very easy 0 ... nearly impossible 40\" table was not carried over): its Skill Checks rules (CRB pg. 86) only set check = d20 + ranks + modifiers against a DC; DCs are given per skill use. Checked on AoN 2026-12-02.",
+      "source": {
+        "book": "Core Rulebook",
+        "page": 86,
+        "url": "https://aonprd.com/Rules.aspx?ID=338"
+      }
+    },
+    "freeformCheckDcsByLevel": {
+      "note": "PF1's only level-relative DC table: suggested DCs for checks the rules do not define. Easy: about 50% for a character trained in the skill but otherwise ill-suited (or barely trained with other advantages), and for checks several party members must all pass; medium: a single, relatively skilled adventurer, with some risk; hard: masters of the skill, or many assisting (paraphrased). The jump at level 10 (34 to 39) is as printed.",
+      "source": {
+        "book": "Ultimate Intrigue",
+        "page": 171,
+        "table": "Table 4-1: Freeform Check DCs by Level",
+        "url": "https://aonprd.com/Rules.aspx?ID=2229"
+      },
+      "columns": [
+        "easy",
+        "medium",
+        "hard"
+      ],
+      "byLevel": {
+        "1": [
+          12,
+          17,
+          22
+        ],
+        "2": [
+          14,
+          19,
+          23
+        ],
+        "3": [
+          15,
+          21,
+          26
+        ],
+        "4": [
+          16,
+          22,
+          28
+        ],
+        "5": [
+          17,
+          23,
+          29
+        ],
+        "6": [
+          18,
+          24,
+          30
+        ],
+        "7": [
+          19,
+          25,
+          31
+        ],
+        "8": [
+          20,
+          26,
+          33
+        ],
+        "9": [
+          21,
+          27,
+          34
+        ],
+        "10": [
+          22,
+          28,
+          39
+        ],
+        "11": [
+          23,
+          29,
+          41
+        ],
+        "12": [
+          24,
+          30,
+          43
+        ],
+        "13": [
+          25,
+          31,
+          44
+        ],
+        "14": [
+          26,
+          32,
+          45
+        ],
+        "15": [
+          27,
+          33,
+          47
+        ],
+        "16": [
+          28,
+          34,
+          48
+        ],
+        "17": [
+          29,
+          35,
+          50
+        ],
+        "18": [
+          30,
+          36,
+          51
+        ],
+        "19": [
+          31,
+          37,
+          52
+        ],
+        "20": [
+          32,
+          38,
+          54
+        ]
+      }
+    }
+  },
+  "dnd4e": {
+    "dcByLevel": {
+      "source": {
+        "book": "Rules Compendium",
+        "page": 126,
+        "table": "Difficulty Class by Level",
+        "app": "src/common/rules/benchmarks.ts dcTable, challengeDc in rewards.ts"
+      },
+      "note": "Supersedes the DMG p. 42 table and its 2008 errata. Use the level of the creature making the check (RC p. 126): for a converted adventure, the party level where the check happens (the note's derived level in the app).",
+      "tierMeaning": {
+        "easy": "about 65% for a creature of that level untrained in the skill; the standard choice when everyone must attempt it (group checks) (RC p. 126)",
+        "moderate": "about 65% for one trained, or untrained with 18+ in the key ability; the standard choice for one creature's check and in skill challenges (RC pp. 126-127)",
+        "hard": "about 65% for one trained with 18+ in the key ability; for checks only an expert should pass consistently (RC p. 127)"
+      },
+      "columns": [
+        "easy",
+        "moderate",
+        "hard"
+      ],
+      "byLevel": {
+        "1": [
+          8,
+          12,
+          19
+        ],
+        "2": [
+          9,
+          13,
+          20
+        ],
+        "3": [
+          9,
+          13,
+          21
+        ],
+        "4": [
+          10,
+          14,
+          21
+        ],
+        "5": [
+          10,
+          15,
+          22
+        ],
+        "6": [
+          11,
+          15,
+          23
+        ],
+        "7": [
+          11,
+          16,
+          23
+        ],
+        "8": [
+          12,
+          16,
+          24
+        ],
+        "9": [
+          12,
+          17,
+          25
+        ],
+        "10": [
+          13,
+          18,
+          26
+        ],
+        "11": [
+          13,
+          19,
+          27
+        ],
+        "12": [
+          14,
+          20,
+          28
+        ],
+        "13": [
+          14,
+          20,
+          29
+        ],
+        "14": [
+          15,
+          21,
+          29
+        ],
+        "15": [
+          15,
+          22,
+          30
+        ],
+        "16": [
+          16,
+          22,
+          31
+        ],
+        "17": [
+          16,
+          23,
+          31
+        ],
+        "18": [
+          17,
+          23,
+          32
+        ],
+        "19": [
+          17,
+          24,
+          33
+        ],
+        "20": [
+          18,
+          25,
+          34
+        ],
+        "21": [
+          19,
+          26,
+          35
+        ],
+        "22": [
+          20,
+          27,
+          36
+        ],
+        "23": [
+          20,
+          27,
+          37
+        ],
+        "24": [
+          21,
+          28,
+          37
+        ],
+        "25": [
+          21,
+          29,
+          38
+        ],
+        "26": [
+          22,
+          29,
+          39
+        ],
+        "27": [
+          22,
+          30,
+          39
+        ],
+        "28": [
+          23,
+          30,
+          40
+        ],
+        "29": [
+          23,
+          31,
+          41
+        ],
+        "30": [
+          24,
+          32,
+          42
+        ]
+      }
+    },
+    "fixedDcs": {
+      "note": "Fixed DCs exist and get easier with level (RC p. 126: \"Some DCs are fixed\"). Examples, for precedent only: breaking down doors DC 16 / 20 / 25 / 29 / 38 (DMG p. 60); locks and traps Thievery DC 20 heroic, 30 paragon, 35 epic (PHB p. 189; not yet checked against the RC's Thievery entry, which may supersede it)."
+    }
+  },
+  "levelCorrespondence": {
+    "rule": "A PF level L becomes 4e level L (the same number), the DM's choice for The Midnight Mirror (PF 4th-level module run as 4e levels 4-5).",
+    "uncertain": "A DM decision, not a rule: PF spans levels 1-20, 4e 1-30. Ask the DM if an adventure is high level."
+  },
+  "mapping": {
+    "method": "Find where the PF DC falls among PF's own tiers for the intended party level, then take the 4e DC at the same relative position (the DM's method).",
+    "steps": [
+      "L = the party level where the check happens (PF APL from the adventure's stated level and its Parts; the same L in 4e, see levelCorrespondence).",
+      "Row PF = pf.freeformCheckDcsByLevel.byLevel[L] = [e, m, h]. Position t: t = (DC - e) / (m - e) if DC <= m, else 1 + (DC - m) / (h - m). t = 0 is easy, 1 medium, 2 hard; below 0 or above 2 extrapolates with the nearest segment's width.",
+      "Row 4e = dnd4e.dcByLevel.byLevel[L] = [E, M, H]. 4e DC = E + t (M - E) if t <= 1, else M + (t - 1)(H - M). Round to the nearest whole number.",
+      "Express it as a tier where it lands within 1 of one (easy, moderate, hard), else as the nearest tier with an adjustment (\"hard +2\"). A tier scales with the note's level; that is the point of DC objects (a proposal: DCs as inline objects in notes).",
+      "t < -1 (far below PF easy): trivial at this level. Either drop the check or keep a fixed low DC. t > 3: a deliberate wall (a vault's lock); keep it a fixed DC (hard + adjustment) and note nothing about PF."
+    ],
+    "notTheseDcs": [
+      "Saving throw DCs (spells, poisons, traps, special attacks): 4e has no save DCs. The effect becomes an attack: a monster or trap of level N attacks at N + 5 vs AC, N + 3 vs Fortitude, Reflex or Will (UPD p. 46, src/common/rules/benchmarks.ts), with 4e saving throws (d20, 10+) for \"save ends\" effects. Belongs to the monsters / traps sub-skills.",
+      "Concentration and caster level checks: no 4e equivalent; turn into a skill check (Arcana, Endurance) or drop.",
+      "Knowledge DCs keyed to a monster's CR (DC 10 + CR): 4e monster knowledge uses its own DCs; convert the information ladder as a DC ladder (each rung by the method above).",
+      "Opposed checks (Stealth vs Perception, Bluff vs Sense Motive): stay opposed in 4e (RC p. 127); use the 4e creature's skill."
+    ],
+    "workedExample": {
+      "input": "A PF DC 20 skill check for a party of level 4",
+      "pfRow": [
+        16,
+        22,
+        28
+      ],
+      "position": 0.667,
+      "pfBand": "two thirds of the way from easy (16) to medium (22)",
+      "dnd4eRow": [
+        10,
+        14,
+        21
+      ],
+      "dnd4eDc": 12.67,
+      "result": "DC 13 at level 4: moderate (14) - 1, within 1 of moderate, so \"moderate\""
+    }
+  },
+  "skills": {
+    "note": "Judgment, not a rule: the closest 4e skill (PHB ch. 5, RC ch. 4). Where two fit, pick by what the check does.",
+    "map": {
+      "Acrobatics": "Acrobatics",
+      "Appraise": "no check (state the value) or History / Thievery",
+      "Bluff": "Bluff",
+      "Climb": "Athletics",
+      "Craft": "no 4e skill; an ability check or the relevant knowledge skill",
+      "Diplomacy": "Diplomacy",
+      "Disable Device": "Thievery",
+      "Disguise": "Bluff",
+      "Escape Artist": "Acrobatics",
+      "Fly": "Acrobatics or Athletics",
+      "Handle Animal": "Nature",
+      "Heal": "Heal",
+      "Intimidate": "Intimidate",
+      "Knowledge (arcana)": "Arcana",
+      "Knowledge (dungeoneering)": "Dungeoneering",
+      "Knowledge (engineering)": "Dungeoneering or History",
+      "Knowledge (geography)": "History or Nature",
+      "Knowledge (history)": "History",
+      "Knowledge (local)": "Streetwise or History",
+      "Knowledge (nature)": "Nature",
+      "Knowledge (nobility)": "History",
+      "Knowledge (planes)": "Arcana",
+      "Knowledge (religion)": "Religion",
+      "Linguistics": "History (or a language the PC knows)",
+      "Perception": "Perception",
+      "Perform": "Bluff, Diplomacy or a Charisma check",
+      "Profession": "an ability check",
+      "Ride": "Nature or Athletics",
+      "Sense Motive": "Insight",
+      "Sleight of Hand": "Thievery",
+      "Spellcraft": "Arcana",
+      "Stealth": "Stealth",
+      "Survival": "Nature (foraging, weather); tracking is Perception (PHB p. 186)",
+      "Swim": "Athletics",
+      "Use Magic Device": "Arcana",
+      "Strength check (break)": "Strength check (break DCs: DMG p. 60) or Athletics"
+    }
+  }
+}
