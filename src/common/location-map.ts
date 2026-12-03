@@ -5,7 +5,8 @@
 // Where the PCs are (`PlayerCharacter.locationId`) and what the Player window may see of a map. Shared by main (the
 // Player window's map) and the renderer (the location page).
 
-import type { Location, Npc, PlayerCharacter, PlayerMap } from './types'
+import type { Location, Npc, PlayerCharacter, PlayerMap, PlayerPin } from './types'
+import { blockCells, middleCell } from './map-blocks'
 import { ancestorsOf, byName, childrenOf, parentOf } from './location-tree'
 import { isActivePc } from './rules/party'
 
@@ -184,7 +185,7 @@ export function partyLocation(locations: readonly Place[], pcs: readonly PlayerC
 export function playerMap(locations: readonly Location[], pcs: readonly PlayerCharacter[], place: Location): PlayerMap {
   const active = pcs.filter(isActivePc)
   const sketch = !place.mapImageId && !!place.mapSketch
-  const pins = placesIn(locations, place.id).flatMap(l => {
+  const pins: PlayerPin[] = placesIn(locations, place.id).flatMap(l => {
     const here = pcsWithin(locations, active, l.id)
     if (!l.mapPos || (!here.length && !(sketch && l.revealed))) return []
     return [{
@@ -192,6 +193,12 @@ export function playerMap(locations: readonly Location[], pcs: readonly PlayerCh
       pcs: here.map(pc => ({ id: pc.id, name: pc.name, color: pc.color, imageId: pc.tokenImageId, inside: pcPlace(locations, pc) !== l.id })),
     }]
   })
+  // PCs on a block of this map (a passage): at its middle square (`cell`: the Player window places it on the grid).
+  if (place.mapGrid && place.mapImageId) for (const b of place.mapBlocks ?? []) {
+    const here = active.filter(pc => pc.locationId === place.id && pc.blockId === b.id)
+    const cell = here.length ? middleCell(place.mapGrid, blockCells(b)) : null
+    if (cell) pins.push({ id: opaqueKey('b', `${place.id}:${b.id}`), x: 0, y: 0, cell, pcs: here.map(pc => ({ id: pc.id, name: pc.name, color: pc.color, imageId: pc.tokenImageId, inside: false })) })
+  }
   return { imageId: place.mapImageId, sketch, ...(place.mapRotation && { rotation: place.mapRotation }), pins }
 }
 

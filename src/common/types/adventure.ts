@@ -92,6 +92,12 @@ export interface Location {
    * on that map alone (@common/map-blocks). Find rooms makes them; the DM paints them, reveals them, or makes one a place.
    */
   mapBlocks?: MapBlock[]
+  /**
+   * Where the rooms and blocks on its map open into each other (a doorway, a door): the sides between squares of two
+   * areas that Find rooms found open, written by it each time (@common/map-exits). None (a map Find rooms never ran on
+   * since): any side two areas share counts, as it does for an area painted since.
+   */
+  mapOpenings?: MapOpenings
   /** Its pin on the map of the place holding it (none on the root), 0-1 of its width and height; none: not on it. */
   mapPos?: { x: number; y: number }
   /**
@@ -123,6 +129,13 @@ export interface LocationArea {
   /** Painted or erased by the DM since the last Find rooms (which replaces it, after asking). */
   manual?: boolean
 }
+
+/**
+ * The open sides between squares of two areas on a map (`Location.mapOpenings`): `right`, the squares whose right side
+ * is open into the square beside it; `down`, those whose bottom side is; each encoded as an area's squares
+ * (@common/map-grid `encodeSquares`).
+ */
+export interface MapOpenings { right: string[]; down: string[] }
 
 /**
  * A block of floor on a map (`Location.mapBlocks`): squares of that map's grid no place has, as
@@ -244,6 +257,8 @@ export interface Npc {
   facing?: import('./scene').Facing
   /** Where they are now (a place): prep sets it, play moves it (main keeps `placeHistory`). */
   locationId?: string
+  /** The block of that place's map they stand on, as a PC's (`PlayerCharacter.blockId`): a companion follows its PC into one. */
+  blockId?: string
   /** The places they left, newest first (main records each move, @common/play `withVisit`), as a PC's. */
   placeHistory?: import('../play').PlaceVisit[]
   /**

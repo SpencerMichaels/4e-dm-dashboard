@@ -18,6 +18,8 @@ import { InWindowContext, NoteWindowBody, PANEL_TITLES, PlacePanel, PlayerPanel,
 import { LIST_TITLES, ListsPanel } from './lists'
 import { moveGroup } from './play-actions'
 import { moveNpcsItems } from '../adventure/location-places'
+import type { ExitGroup } from '../adventure/location-exits'
+import type { Spot } from '@common/map-exits'
 import { ViewOnlyContext } from '../shared/view-only'
 import '../creature/statblock.css'
 import '../adventure/location-map.css'
@@ -68,7 +70,9 @@ const saveLocation = (l: Location, patch: Partial<Location>) => window.api.entit
  * The map showing the focused tab's place, as the Location page draws it (pins, connections, rooms): its own map when it
  * has one, else the one holding it, with it selected. For viewing (Play): zoom, fit and pan (a middle drag or Ctrl+drag),
  * no Rotate, pin moves or other edits (its detail is the Location page's). Click selects, double click opens a place in
- * the tab's Notes for reference, a right click moves PCs there; PC chips drag onto pins (where PCs are is play).
+ * the tab's Notes for reference, a right click moves PCs there; PC chips drag onto pins (where PCs are is play). The
+ * tab's group, standing in a room or on a block of the map, has an arrow at each exit (location-exits.tsx): a click
+ * moves it there. A right click on a room or a block shows or hides it from players (state, so Play may: 2026-12-02).
  */
 function MapWindow({ onClosed }: { onClosed: () => void }) {
   const tab = useFocusedTab()
@@ -84,33 +88,56 @@ function MapWindow({ onClosed }: { onClosed: () => void }) {
 function MapBody({ holder, selectId, tabId }: { holder: Location; selectId?: string; tabId: string }) {
   const locations = useAdventureStore(s => s.locations)
   const pcs = useAdventureStore(s => s.playerCharacters)
+  const tab = usePlayStore(s => s.tabs.find(t => t.id === tabId))
   const [selected, setSelected] = useState<string | null>(selectId ?? null)
+  const [selectedBlock, setSelectedBlock] = useState<string | null>(tab?.blockId && tab.placeId === holder.id ? tab.blockId : null)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   const places = placesIn(locations, holder.id)
   const here: Here = {
     id: holder.id, name: holder.name, location: holder, mapImageId: holder.mapImageId, mapSketch: holder.mapSketch, mapRotation: holder.mapRotation,
     mapGrid: holder.mapGrid, mapBlocks: holder.mapBlocks, keyPrefix: holder.keyPrefix,
   }
-  const tab = usePlayStore(s => s.tabs.find(t => t.id === tabId))
   const open = (id: string) => usePlayStore.getState().openNotes(tabId, { kind: 'place', id })
+  const select = (id: string | null) => { setSelected(id); setSelectedBlock(null) }
+  const selectBlock = (id: string) => { setSelected(null); setSelectedBlock(id) }
+  // The tab's group: where it stands, for its exits' arrows.
+  const exitGroups: ExitGroup[] = tab?.pcs.length ? [{ pcs: tab.pcs, spot: { placeId: tab.placeId, ...(tab.blockId && { blockId: tab.blockId }) } }] : []
+  const moveHere = (to: Spot): MenuItem[] => tab?.pcs.length ? [{ label: 'Move this group here', icon: 'map-pin', onSelect: () => moveGroup(tab, to.placeId, to.blockId) }] : []
+  // Shown to players or hidden: the reveal pattern's icon is the state (eye shown, eye-off hidden), checked while shown.
+  const shownItem = (shown: boolean, set: (shown: boolean) => void): MenuItem => ({ label: 'Shown to players', icon: shown ? 'eye' : 'eye-off', checked: shown, onSelect: () => set(!shown) })
+  const latestHolder = () => useAdventureStore.getState().locations.find(l => l.id === holder.id) ?? holder
+  const setBlockShown = (id: string, shown: boolean) => {
+    const h = latestHolder()
+    void saveLocation(h, { mapBlocks: (h.mapBlocks ?? []).map(b => b.id !== id ? b : shown ? { ...b, revealed: true } : (({ revealed: _r, ...rest }) => rest)(b)) })
+  }
   const nothing = () => {}
   return (
     <div className="play-map-body">
       <div className="stat-block-4e play-map-title"><div className="sb-header"><span className="sb-name">{holder.name || 'Unnamed location'}</span></div></div>
       <PlacesBox compact here={here} places={places} view={hasMap(holder) ? 'map' : 'table'}
-        selectedId={selected} onSelect={setSelected} onOpen={open}
-        onMenu={(id, x, y) => setMenu({ x, y, items: [
-          { label: 'Open', icon: 'file-text', title: 'Show it in Notes for reference', onSelect: () => open(id) },
-          ...(tab?.pcs.length ? [{ label: 'Move this group here', icon: 'map-pin', onSelect: () => moveGroup(tab, id) } as MenuItem] : []),
-          ...movePcsItems(id, pcs.filter(isActivePc), locations),
-          ...moveNpcsItems(id, useAdventureStore.getState().npcs, locations),
-        ] })}
+        selectedId={selected} onSelect={select} onOpen={open}
+        onMenu={(id, x, y) => {
+          const place = useAdventureStore.getState().locations.find(l => l.id === id)
+          setMenu({ x, y, items: [
+            { label: 'Open', icon: 'file-text', title: 'Show it in Notes for reference', onSelect: () => open(id) },
+            ...moveHere({ placeId: id }),
+            ...(place ? [shownItem(!!place.revealed, shown => void saveLocation(place, { revealed: shown ? true : undefined }))] : []),
+            ...movePcsItems(id, pcs.filter(isActivePc), locations),
+            ...moveNpcsItems(id, useAdventureStore.getState().npcs, locations),
+          ] })
+        }}
         onMapMenu={nothing} placing={null} seeding={null} onSeed={nothing}
-        blocks={holder.mapBlocks ?? []} selectedBlock={null} onSelectBlock={nothing} onBlockMenu={nothing}
+        blocks={holder.mapBlocks ?? []} selectedBlock={selectedBlock} onSelectBlock={selectBlock}
+        onBlockMenu={(id, x, y) => {
+          selectBlock(id)
+          const block = holder.mapBlocks?.find(b => b.id === id)
+          setMenu({ x, y, items: [...moveHere({ placeId: holder.id, blockId: id }), ...(block ? [shownItem(!!block.revealed, shown => setBlockShown(id, shown))] : [])] })
+        }}
         painting={false} onPaint={nothing} onTogglePaint={nothing} onFindRooms={nothing} onGrid={nothing} gridShown={null} busy={false}
         renamingId={null} onRenameEnd={nothing} onSave={(l, patch) => void saveLocation(l, patch)} onMoved={nothing}
         onNewAt={nothing} onNewPlace={nothing} onSetMap={nothing} shift={false}
-        selectedConnectionId={null} onConnect={nothing} onKeyPrefix={nothing} />
+        selectedConnectionId={null} onConnect={nothing} onKeyPrefix={nothing}
+        exitGroups={exitGroups} onExit={(_g, to) => { if (tab) moveGroup(tab, to.placeId, to.blockId) }} />
       {menu && <Menu x={menu.x} y={menu.y} label="Place" items={menu.items} onClose={() => setMenu(null)} />}
     </div>
   )

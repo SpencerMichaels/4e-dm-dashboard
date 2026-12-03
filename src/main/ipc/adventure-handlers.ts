@@ -7,7 +7,7 @@ import { parentOf, reparentOnDelete } from '@common/location-tree'
 import { connectionsOf } from '@common/location-connections'
 import { applySnapshots, type ImportedFile, type ImportResult } from '@common/character/character-import'
 import { generateId } from '@common/utils/id'
-import { revealedByMove, withVisit } from '@common/play'
+import { offGoneBlocks, revealedByMove, withVisit } from '@common/play'
 import { keepPlayerStates } from '@common/play-player'
 import { dirname } from 'path'
 import { isLibrary, isRecordType, LIBRARY, RECORD_STORAGE, RECORD_TYPES, type Home, type RecordType } from '@common/adventure-records'
@@ -20,13 +20,28 @@ import { adventureOpened, refreshScene } from './system-handlers'
 import { npcChanged } from './combat-handlers'
 import { invalidateCreatureIndex } from './compendium-handlers'
 
-/** A PC about to be saved, with its stored history, and the place it left when it moved (@common/play `withVisit`). */
+/**
+ * A PC about to be saved, with its stored history, and the place (and block) it left when it moved (@common/play
+ * `withVisit`). Moved to another place without naming a block, it is off the one it stood on.
+ */
 async function withHistory(pc: PlayerCharacter): Promise<PlayerCharacter> {
   const stored = await store.getEntity<PlayerCharacter>('player-character', pc.id)
-  const history = withVisit(stored?.placeHistory, stored?.locationId, pc.locationId, new Date().toISOString())
   const next = { ...pc }
+  if (stored && next.locationId !== stored.locationId && next.blockId === stored.blockId) delete next.blockId
+  const history = withVisit(stored?.placeHistory, stored?.locationId, next.locationId, new Date().toISOString(), stored?.blockId, next.blockId)
   if (history?.length) next.placeHistory = history; else delete next.placeHistory
   return next
+}
+
+/** PCs and NPCs on a block no longer on their place's map (@common/play `offGoneBlocks`) are at that place: saved so. */
+export async function dropGoneBlocks(): Promise<void> {
+  const locations = await store.listEntities('location') as Location[]
+  const pcs = offGoneBlocks(await store.listEntities('player-character') as PlayerCharacter[], locations)
+  const npcs = offGoneBlocks(await store.listEntities('npc') as Npc[], locations)
+  for (const pc of pcs) await store.saveEntity('player-character', pc)
+  for (const n of npcs) await store.saveEntity('npc', n)
+  if (pcs.length) broadcastEntityUpdate('player-character')
+  if (npcs.length) broadcastEntityUpdate('npc')
 }
 
 /** An NPC about to be saved: its history is main's, and a companion's place follows its PC (@common/npcs `npcSaved`). */
@@ -64,6 +79,8 @@ export function registerAdventureHandlers(): void {
 
   ipcMain.handle(CMD.ADVENTURE_OPEN, async (_e, adventureId: string) => {
     const adventure = await store.openAdventure(adventureId)
+    // PCs and NPCs on a block that is gone (deleted, or not found again) are at its place.
+    await dropGoneBlocks()
     authoringAdventureOpened(adventureId)
     broadcastAdventureState()
     void adventureOpened()
@@ -93,7 +110,11 @@ export function registerAdventureHandlers(): void {
   })
 
   // `home`: LIBRARY for a Library entry; otherwise the open adventure.
-  ipcMain.handle(CMD.ENTITY_SAVE, async (_e, entityType: EntityType, entity: { id: string }, home?: Home) => {
+  // Saves of one record run one at a time, in the order they came: a save reads what is stored before it writes (a
+  // PC's history, a map's blocks), so two in flight (Find rooms saving a map's blocks, then its openings) must never
+  // finish out of order and put back the older one.
+  ipcMain.handle(CMD.ENTITY_SAVE, (_e, entityType: EntityType, entity: { id: string }, home?: Home) => inTurn(`${home ?? ''}:${entityType}:${entity.id}`, () => saveRecord(entityType, entity, home)))
+  const saveRecord = async (entityType: EntityType, entity: { id: string }, home?: Home) => {
     if (isLibrary(home)) {
       if (!isRecordType(entityType)) throw new Error(`The Library holds no ${entityType}`)
       await library.saveLibraryRecord(entityType, entity)
@@ -103,18 +124,22 @@ export function registerAdventureHandlers(): void {
       return entity
     }
     if (entityType === 'location') entity = await store.placeInTree(entity as Location)
+    // A map's blocks before (PCs on a block that goes are at its place then).
+    const blocksBefore = entityType === 'location' ? JSON.stringify((await store.getEntity<Location>('location', entity.id))?.mapBlocks?.map(b => b.id) ?? []) : null
     // A PC's history is main's: the stored one, with the place it left on a move.
     const before = entityType === 'player-character' ? await store.getEntity<PlayerCharacter>('player-character', entity.id) : null
     if (entityType === 'player-character') entity = await withHistory(entity as PlayerCharacter)
     // An NPC's history is main's too, and a companion goes where its PC is.
     if (entityType === 'npc') entity = await npcWithHistory(entity as Npc)
     await store.saveEntity(entityType, entity)
-    // A PC moved: its companions go with it.
-    if (entityType === 'player-character' && before?.locationId !== (entity as PlayerCharacter).locationId) {
-      if (before) await followPcs([entity as PlayerCharacter])
+    // A PC moved (to another place, or onto or off a block): its companions go with it.
+    const pcNow = entity as PlayerCharacter
+    if (entityType === 'player-character' && (before?.locationId !== pcNow.locationId || (before?.blockId ?? '') !== (pcNow.blockId ?? ''))) {
+      if (before) await followPcs([pcNow])
       // and, active, it sees where it is now.
-      await revealWhereMoved([entity as PlayerCharacter])
+      await revealWhereMoved([pcNow])
     }
+    if (blocksBefore !== null && blocksBefore !== JSON.stringify((entity as Location).mapBlocks?.map(b => b.id) ?? [])) await dropGoneBlocks()
     const adventureId = store.getActiveAdventureId()
     if (adventureId && isRecordType(entityType)) authoringEntryChanged(adventureId, entity.id)
     if (entityType === 'creature') invalidateCreatureIndex()
@@ -123,7 +148,7 @@ export function registerAdventureHandlers(): void {
     // Its known-as name or reveal: every combatant and the Player window's portrait follow at once.
     if (entityType === 'npc') await npcChanged(entity as Npc)
     return entity
-  })
+  }
 
   ipcMain.handle(CMD.ENTITY_DELETE, async (_e, entityType: EntityType, entityId: string, home?: Home) => {
     if (isLibrary(home)) {
@@ -210,13 +235,17 @@ export function registerAdventureHandlers(): void {
     return result
   })
 
-  // PCs moved together (a group on the dashboard, Move PCs): saved, then broadcast once, so the tabs derived from where
-  // they are (@common/play) never see half of them moved.
-  ipcMain.handle(CMD.PC_MOVE, async (_e, pcIds: string[], locationId: string) => {
+  // PCs moved together (a group on the dashboard, Move PCs, an exit on the map): saved, then broadcast once, so the
+  // tabs derived from where they are (@common/play) never see half of them moved. `blockId`: onto that block of the
+  // place's map (a passage); none, into the place itself.
+  ipcMain.handle(CMD.PC_MOVE, async (_e, pcIds: string[], locationId: string, blockId?: string) => {
     const pcs = await store.listEntities('player-character') as PlayerCharacter[]
     const at = new Date().toISOString()
-    const moved = pcs.filter(pc => pcIds.includes(pc.id) && pc.locationId !== locationId)
-    const saved = moved.map(pc => ({ ...pc, locationId, placeHistory: withVisit(pc.placeHistory, pc.locationId, locationId, at), updatedAt: at }))
+    const moved = pcs.filter(pc => pcIds.includes(pc.id) && (pc.locationId !== locationId || (pc.blockId ?? '') !== (blockId ?? '')))
+    const saved = moved.map(pc => {
+      const { blockId: _was, ...rest } = pc
+      return { ...rest, locationId, ...(blockId && { blockId }), placeHistory: withVisit(pc.placeHistory, pc.locationId, locationId, at, pc.blockId, blockId), updatedAt: at }
+    })
     for (const pc of saved) await store.saveEntity('player-character', pc)
     if (moved.length) broadcastEntityUpdate('player-character')
     // Their companions go with them.
@@ -403,4 +432,14 @@ async function sendAdventureState(): Promise<void> {
 /** A Library record type changed: the DM window's Library store gets that type's entries. */
 export async function broadcastLibraryUpdate(entityType: RecordType): Promise<void> {
   broadcastToDm(SYNC.LIBRARY_UPDATE, { entityType, key: RECORD_STORAGE[entityType].storeKey, data: await library.listLibrary(entityType) })
+}
+
+/** Runs `work` after every earlier one under `key` has finished (failed or not), so they finish in the order they came. */
+const turns = new Map<string, Promise<unknown>>()
+function inTurn<T>(key: string, work: () => Promise<T>): Promise<T> {
+  const run = (turns.get(key) ?? Promise.resolve()).then(work, work)
+  const settled = run.catch(() => undefined)
+  turns.set(key, settled)
+  void settled.then(() => { if (turns.get(key) === settled) turns.delete(key) })
+  return run
 }

@@ -21,7 +21,7 @@
 // pans; the hint names the square under the pointer's owner, else what is selected.
 
 import { useContext, useMemo, useRef, useState, type ReactNode } from 'react'
-import type { Location, MapBlock } from '@common/types'
+import type { Location, MapBlock, MapOpenings } from '@common/types'
 import { duplicateKeys, imageMatrix, isDuplicateKey, keyLabel, parseKey, toImage, toScreen } from '@common/location-map'
 import { cellAt, cellBox, cellKey, cellsAlong, ownerOf, type Cell, type MapGrid } from '@common/map-grid'
 import { blockIdOf, blockKey, isBlockKey, mapAreas, newBlockId } from '@common/map-blocks'
@@ -41,6 +41,8 @@ import { EncounterCell, PlaceChips, chipDragged, dropChip, pinNpcs, pinPcs, useA
 import { ConnectedTo, ConnectionActionsContext, ConnectionLayer } from './location-connections'
 import { AreaLayer, GridLines, MeasureLayer, SeedMarks, blockText, paintPreview, type MeasureState } from './location-areas'
 import { useViewOnly } from '../shared/view-only'
+import { BlockChips, ExitLayer, type ExitGroup } from './location-exits'
+import type { Spot } from '@common/map-exits'
 
 export type { Pos }
 
@@ -62,7 +64,7 @@ export interface Here {
 }
 
 /** A change to a page's map (on the place holding it). */
-export type MapPatch = { mapImageId?: string; mapSketch?: boolean; mapRotation?: number; mapGrid?: MapGrid; mapBlocks?: MapBlock[] }
+export type MapPatch = { mapImageId?: string; mapSketch?: boolean; mapRotation?: number; mapGrid?: MapGrid; mapBlocks?: MapBlock[]; mapOpenings?: MapOpenings }
 
 export const hasMap = (here: Pick<Here, 'mapImageId' | 'mapSketch'>) => !!here.mapImageId || !!here.mapSketch
 
@@ -139,6 +141,10 @@ export interface PlacesProps {
   onKeyPrefix: (letter: string) => void
   /** Shown away from its page (the dashboard's Map window): no + Place, key letter or map buttons. */
   compact?: boolean
+  /** The groups whose exits show as arrows (those standing in a room or on a block of this map; location-exits.tsx). */
+  exitGroups?: ExitGroup[]
+  /** An exit's arrow clicked: the group goes there. */
+  onExit?: (group: ExitGroup, to: Spot) => void
 }
 
 /**
@@ -485,6 +491,10 @@ function PlaceMap(props: PlacesProps) {
           onDoubleClick={e => { e.stopPropagation(); onOpen(p.id) }}
           onContextMenu={e => { e.preventDefault(); e.stopPropagation(); if (!e.shiftKey && !linking && Date.now() - quietMenu.current > 250) onMenu(p.id, e.clientX, e.clientY) }} />
       })}
+      {frame && grid && shown && size && <BlockChips holder={here.location} blocks={props.blocks} grid={grid} frame={{ size, rotation, view: shown }} />}
+      {frame && grid && shown && size && props.exitGroups && props.onExit && !painting && !placing && !seeding && !measure?.on && !linking && (
+        <ExitLayer holder={here.location} places={places} grid={grid} frame={{ size, rotation, view: shown }} groups={props.exitGroups} onMove={props.onExit} />
+      )}
       {placing && <span className="location-map-placing" style={{ position: 'absolute', left: '50%', bottom: 8, transform: 'translateX(-50%)', zIndex: 3, background: 'var(--surface)', border: '1px solid var(--border)', padding: '2px 8px', fontSize: 12 }}>
         {places.find(p => p.id === placing)?.name}: click where it goes (Esc cancels)</span>}
       {seeding && <span className="location-map-placing" style={{ position: 'absolute', left: '50%', bottom: 8, transform: 'translateX(-50%)', zIndex: 3, background: 'var(--surface)', border: '1px solid var(--border)', padding: '2px 8px', fontSize: 12 }}>

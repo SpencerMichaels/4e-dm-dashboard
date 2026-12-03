@@ -20,6 +20,7 @@ const { tmpdir } = require('os')
 const { join, resolve } = require('path')
 const dungeon = require('./fixtures/dungeon-map.cjs')
 const { playerPlaceKey } = require('./player-keys.cjs')
+const { popoutHelpers } = require('./popout-helpers.cjs')
 const root = mkdtempSync(join(tmpdir(), '4e-rooms-ui-'))
 app.setPath('appData', root)
 mkdirSync(join(root, 'user'))
@@ -41,6 +42,7 @@ app.whenReady().then(async () => {
     wc.on('console-message', (_e, level, message) => { if (level >= 2) console.error('renderer:', message) })
     await sleep(1000)
     const js = (fn, ...args) => wc.executeJavaScript(`(${fn})(...${JSON.stringify(args)})`)
+    const { popped, pjs: wjs, puntil, pshot } = popoutHelpers(BrowserWindow, sleep)
     // The window's current frame (the `paint` event of an offscreen window).
     const frame = async w => {
       let f = null
@@ -281,6 +283,70 @@ app.whenReady().then(async () => {
     await shot(player, 'out/rooms-player-block.png')
     // Re-fitted (zoomed out to both): the chip scaled with the map; then Vela back where she was.
     await chipIsSquare('re-fitted to the guard room and the corridor block')
+
+    // ── Exits (2026-12-02): Vela in the guard room has an arrow at each of its openings (Find rooms recorded them: the
+    // door bar into the corridor to the ossuary, the doorway into the corridor down to the hall), none through a wall;
+    // a click puts her on that corridor's block: it is revealed, her chip stands on it (DM side and Player window), and
+    // the tab is named by the crypt then "Passage" ──
+    const openings = (await get('crypt')).mapOpenings
+    if (!openings || !openings.right.length || !openings.down.length) fail('Find rooms recorded no openings: ' + JSON.stringify(openings))
+    await until(() => document.querySelectorAll('.location-map .map-exit').length > 0, 'the guard room\'s exit arrows')
+    const exitsTo = () => js(() => [...document.querySelectorAll('.location-map .map-exit')].map(b => b.dataset.to).sort().join())
+    const want = ids => ids.sort().join()
+    if (await exitsTo() !== want(['block:' + corridors[0].id, 'block:' + corridors[2].id])) fail('The guard room\'s exits are not its two corridors: ' + await exitsTo())
+    if (await js(() => document.querySelector('.location-map .map-exit').title) !== 'Passage') fail('An exit\'s tooltip is not its destination')
+    await shot(win, 'out/rooms-exits.png')
+    await js(id => document.querySelector(`.location-map .map-exit[data-to="block:${id}"]`).click(), corridors[2].id)
+    await waitFor(async () => { const v = await js(() => window.api.entity.get('player-character', 'vela')); return v.locationId === 'crypt' && v.blockId === corridors[2].id }, 'Vela on the corridor\'s block')
+    await waitFor(async () => blockAt(square(4, 7), await blocksNow())?.revealed === true, 'the corridor block revealed by her stepping onto it')
+    await until(id => !!document.querySelector(`.location-map .map-block-chips[data-block="${id}"] .party-chip[data-pc="vela"]`), 'Vela\'s chip on the block', corridors[2].id)
+    // From the corridor: back into the guard room, on into the hall (its door bar).
+    await until((a, b) => [...document.querySelectorAll('.location-map .map-exit')].map(x => x.dataset.to).sort().join() === [a, b].sort().join(), 'the corridor\'s exits: the guard room and the hall', 'place:r1', 'block:' + hall.id)
+    await waitFor(async () => (await pjs(() => [...document.querySelectorAll('.player-map-mask .player-map-area')].map(g => g.dataset.id))).includes('block:' + corridors[2].id), 'the corridor on the Player window')
+    await waitFor(async () => !!(await pjs(() => document.querySelector('.player-map .player-marker .party-chip[data-pc="vela"]'))), 'Vela\'s token on the Player window\'s map')
+    // On the block's middle square: inside the corridor's squares.
+    const velaAt = await pjs(() => { const c = document.querySelector('.player-map .player-marker .party-chip[data-pc="vela"]').getBoundingClientRect(), l = document.querySelector('.player-map .location-map-layer').getBoundingClientRect(); return { x: (c.left + c.width / 2 - l.left) / l.width, y: (c.top + c.height / 2 - l.top) / l.height } })
+    if (!decode(corridors[2].squares).includes(cellOf(velaAt))) fail('Vela\'s token is not on the corridor: ' + JSON.stringify(velaAt))
+    await shot(win, 'out/rooms-exits-block.png')
+    await shot(player, 'out/rooms-player-exit-block.png')
+    await nav('Play')
+    await until(() => /Ash Crypt · Passage/.test(document.querySelector('.play-dashboard .play-tab-name')?.textContent ?? ''), 'the tab named by the crypt and "Passage"')
+    // Nearby: Came from the guard room, then Exits: the hall's block ("Passage", selected by a click, nothing in Notes).
+    await until(() => { document.querySelector('.play-dashboard .play-list-tab[data-list="nearby"]')?.click(); return !!document.querySelector('.play-dashboard .play-nearby-exit') }, 'Nearby\'s Exits')
+    const nearby = await js(() => [...document.querySelectorAll('.play-dashboard .play-nearby-row')].map(r => `${r.className.match(/play-nearby-(came-from|exit|connection|inside|linked|npc|map)/)[1]}:${r.querySelector('.play-nearby-name').textContent}`).join('|'))
+    if (!nearby.startsWith('came-from:Came from: Guard Room (K1)|exit:Passage')) fail('Nearby is not Came from, then the Exits: ' + nearby)
+    if (await js(() => [...document.querySelectorAll('.play-dashboard .play-nearby .play-band')].map(b => b.textContent).join()) .then(t => !t.startsWith('Exits'))) fail('The Exits band is not first after Came from')
+    const notesBefore = await js(() => document.querySelector('.play-dashboard .play-notes-body')?.dataset.notes)
+    await js(() => document.querySelector('.play-dashboard .play-nearby-exit.play-nearby-block').click())
+    await until(() => document.querySelector('.play-dashboard .play-nearby-exit.play-nearby-block')?.getAttribute('aria-selected') === 'true', 'the block selected')
+    await sleep(200)
+    if (await js(() => document.querySelector('.play-dashboard .play-notes-body')?.dataset.notes) !== notesBefore) fail('A block showed in Notes')
+    await js(() => document.querySelector('.play-dashboard .play-nearby-exit.play-nearby-block .play-move').click())
+    await waitFor(async () => (await js(() => window.api.entity.get('player-character', 'vela'))).blockId === hall.id, 'Vela moved onto the hall\'s block by its map pin')
+    await waitFor(async () => blockAt(centre('hall'), await blocksNow())?.revealed === true, 'the hall revealed')
+    // The Map window: a right click on a block shows or hides it from players (state: Play may), and moves the group.
+    const mapWin = await popped(() => js(() => { document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true, cancelable: true })) }))
+    await puntil(mapWin, id => !!document.querySelector(`.location-map .map-area[data-block="${id}"]`) && document.querySelectorAll('.location-map .map-exit').length > 0, 'the Map window with the hall\'s exits', hall.id)
+    await pshot(mapWin, 'out/rooms-map-window-exits.png')
+    const blockMenu = async id => {
+      await wjs(mapWin, id => { const el = document.querySelector(`.location-map .map-area[data-block="${id}"]`), r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })) }, id)
+      await puntil(mapWin, () => !!document.querySelector('.location-menu'), 'the block\'s menu on the Map window')
+      return wjs(mapWin, () => [...document.querySelectorAll('.location-menu button')].map(b => `${b.textContent}${b.getAttribute('aria-checked') === 'true' ? '+' : ''}`).join('|'))
+    }
+    const items2 = await blockMenu(corridors[0].id)
+    if (items2 !== 'Move this group here|Shown to players') fail('The Map window\'s block menu is wrong: ' + items2)
+    await wjs(mapWin, () => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Shown to players').click())
+    await waitFor(async () => blockAt(square(8, 3), await blocksNow())?.revealed === true, 'the ossuary corridor shown from the Map window')
+    await puntil(mapWin, id => !document.querySelector(`.location-map .map-area[data-block="${id}"]`).classList.contains('hidden-area'), 'the corridor drawn as shown on the Map window', corridors[0].id)
+    if (await blockMenu(corridors[0].id) !== 'Move this group here|Shown to players+') fail('Shown to players is not checked once shown')
+    await wjs(mapWin, () => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Shown to players').click())
+    await waitFor(async () => !blockAt(square(8, 3), await blocksNow())?.revealed, 'the ossuary corridor hidden again')
+    mapWin.close()
+    await nav('Locations')
+    await until(() => document.querySelectorAll('.location-map .map-area').length >= 7, 'the crypt\'s map again')
+    // As they were for what follows: the corridor and the hall hidden.
+    await js((a, b) => window.api.entity.get('location', 'crypt').then(c => window.api.entity.save('location', { ...c, updatedAt: new Date().toISOString(), mapBlocks: c.mapBlocks.map(x => x.id === a || x.id === b ? (({ revealed, ...r }) => r)(x) : x) })), corridors[2].id, hall.id)
+    await until((a, b) => [a, b].every(id => document.querySelector(`.location-map .map-area[data-block="${id}"]`)?.classList.contains('hidden-area')), 'the corridor and the hall hidden again', corridors[2].id, hall.id)
     await js(p => window.api.entity.save('player-character', p), vela)
     await waitFor(async () => (await pjs(() => document.querySelectorAll('.player-map .player-marker').length)) === 0, 'Vela back in the crypt, no marker')
 

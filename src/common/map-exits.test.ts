@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest'
+import { blockRegion, encodeOpenings, exitMarkers, exitsOfSpot, placeRegion, regionAdjacency, regionAreas, sameSpot, spotRegion } from './map-exits'
+import { encodeSquares, type Cell } from './map-grid'
+import type { Location, MapBlock } from './types'
+
+const rect = (c0: number, r0: number, c1: number, r1: number): Cell[] => {
+  const out: Cell[] = []
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) out.push([c, r, 0])
+  return out
+}
+const now = '2026-12-02T00:00:00.000Z'
+const loc = (id: string, more: Partial<Location> = {}): Location => ({ id, name: id, description: '', tags: [], createdAt: now, updatedAt: now, ...more })
+const grid = { size: 10, x: 0, y: 0 }
+
+// A room R (columns 0-3), a passage block P beside it (columns 4-5), a room S right of P (columns 6-9), all rows 0-3;
+// a room T below R (rows 4-6). R opens into P at rows 1-2; P into S at row 0; R and T share a wall.
+const R = loc('R', { parentId: 'map', area: { squares: encodeSquares(rect(0, 0, 3, 3)) } })
+const S = loc('S', { parentId: 'map', area: { squares: encodeSquares(rect(6, 0, 9, 3)) } })
+const T = loc('T', { parentId: 'map', area: { squares: encodeSquares(rect(0, 4, 3, 6)) } })
+const P: MapBlock = { id: 'p', squares: encodeSquares(rect(4, 0, 5, 3)) }
+const openings = encodeOpenings([[3, 1, 0], [3, 2, 0], [5, 0, 0]], [])
+const map = loc('map', { mapGrid: grid, mapBlocks: [P], mapOpenings: openings })
+
+describe('regionAdjacency', () => {
+  it('joins areas where Find rooms found them open, and nowhere else', () => {
+    const adj = regionAdjacency(map, [R, S, T])
+    expect(adj.get(placeRegion('R'))!.map(e => e.to)).toEqual([blockRegion('p')])
+    expect(adj.get(blockRegion('p'))!.map(e => e.to)).toEqual([placeRegion('R'), placeRegion('S')])
+    expect(adj.get(placeRegion('T'))).toEqual([])
+    const rp = adj.get(placeRegion('R'))![0]
+    expect(rp.sides).toEqual([{ from: [3, 1, 0], to: [4, 1, 0] }, { from: [3, 2, 0], to: [4, 2, 0] }])
+    expect(rp.loose).toBeUndefined()
+  })
+
+  it('falls back to any shared side on a map without openings, and for an area painted since', () => {
+    const bare = { ...map, mapOpenings: undefined }
+    const adj = regionAdjacency(bare, [R, S, T])
+    expect(adj.get(placeRegion('R'))!.map(e => e.to).sort()).toEqual([placeRegion('T'), blockRegion('p')].sort())
+    expect(adj.get(placeRegion('R'))!.every(e => e.loose)).toBe(true)
+    // T painted since: its sides with R count again; R and P keep their recorded openings.
+    const painted = { ...T, area: { ...T.area!, manual: true } }
+    const adj2 = regionAdjacency(map, [R, S, painted])
+    expect(adj2.get(placeRegion('T'))!.map(e => e.to)).toEqual([placeRegion('R')])
+    expect(adj2.get(placeRegion('R'))!.find(e => e.to === blockRegion('p'))!.loose).toBeUndefined()
+  })
+
+  it('a connection between two places with areas is an exit where no opening joins them; secret marked, one-way its way', () => {
+    const adj = regionAdjacency(map, [R, S, T], [{ a: 'R', b: 'T', secret: true }, { a: 'S', b: 'R', oneWay: true }])
+    expect(adj.get(placeRegion('R'))!.find(e => e.to === placeRegion('T'))).toEqual({ to: placeRegion('T'), sides: [], connection: true, secret: true })
+    expect(adj.get(placeRegion('T'))!.map(e => e.to)).toEqual([placeRegion('R')])
+    expect(adj.get(placeRegion('S'))!.some(e => e.to === placeRegion('R'))).toBe(true)
+    expect(adj.get(placeRegion('R'))!.some(e => e.to === placeRegion('S'))).toBe(false)
+    // An opening wins over a connection: R to P stays the opening's.
+    const adj2 = regionAdjacency(map, [R, S, T], [{ a: 'R', b: 'S' }])
+    expect(adj2.get(placeRegion('R'))!.find(e => e.to === placeRegion('S'))!.connection).toBe(true)
+  })
+})
+
+describe('exitMarkers', () => {
+  it('one arrow per run of open sides, at its middle, pointing out', () => {
+    const adj = regionAdjacency(map, [R, S, T])
+    const areas = regionAreas(map, [R, S, T])
+    const [m] = exitMarkers(grid, adj.get(placeRegion('R'))![0], areas, placeRegion('R'))
+    expect(m).toEqual({ x: 40, y: 20, dx: 1, dy: 0 })
+    expect(exitMarkers(grid, adj.get(blockRegion('p'))![0], areas, blockRegion('p'))).toEqual([{ x: 40, y: 20, dx: -1, dy: 0 }])
+  })
+
+  it('a loose exit has one arrow (its longest run); a connection one toward the other area', () => {
+    const adj = regionAdjacency({ ...map, mapOpenings: undefined }, [R, S, T], [{ a: 'R', b: 'S', secret: true }])
+    const areas = regionAreas(map, [R, S, T])
+    expect(exitMarkers(grid, adj.get(placeRegion('R'))!.find(e => e.to === placeRegion('T'))!, areas, placeRegion('R'))).toEqual([{ x: 20, y: 40, dx: 0, dy: 1 }])
+    const [c] = exitMarkers(grid, adj.get(placeRegion('R'))!.find(e => e.to === placeRegion('S'))!, areas, placeRegion('R'))
+    expect(c.x).toBe(40)
+    expect(c.dx).toBeGreaterThan(0.9)
+  })
+})
+
+describe('spots', () => {
+  const locations = [loc('root'), { ...map, parentId: 'root' }, R, S, T, loc('U', { parentId: 'map' })]
+  it('a place with squares is a region of its parent\'s map; a block of its holder\'s; others none', () => {
+    expect(spotRegion(locations, { placeId: 'R' })).toEqual({ holderId: 'map', region: placeRegion('R') })
+    expect(spotRegion(locations, { placeId: 'map', blockId: 'p' })).toEqual({ holderId: 'map', region: blockRegion('p') })
+    expect(spotRegion(locations, { placeId: 'map', blockId: 'gone' })).toBeUndefined()
+    expect(spotRegion(locations, { placeId: 'U' })).toBeUndefined()
+    expect(sameSpot({ placeId: 'map' }, { placeId: 'map', blockId: undefined })).toBe(true)
+    expect(sameSpot({ placeId: 'map' }, { placeId: 'map', blockId: 'p' })).toBe(false)
+  })
+  it('a spot\'s exits lead to spots: a block on the holder\'s map, a place', () => {
+    expect(exitsOfSpot(locations, [], { placeId: 'R' })!.exits.map(e => e.spot)).toEqual([{ placeId: 'map', blockId: 'p' }])
+    expect(exitsOfSpot(locations, [], { placeId: 'map', blockId: 'p' })!.exits.map(e => e.spot)).toEqual([{ placeId: 'R' }, { placeId: 'S' }])
+  })
+})

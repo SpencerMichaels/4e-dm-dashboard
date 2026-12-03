@@ -48,7 +48,7 @@
 /* A pin: a round marker centred on the place, its face filling it (its banner, its map, its key or its initial) inside
    a ring, its label under it.
    Its paper and ink are fixed, not themed: pins sit on a map image, which looks the same in either theme. */
-.map-pin, .location-connections, .location-areas, .map-connection-label { --pin-paper: #f3ead6; --pin-ink: #2a2216; --pin-key: #8b1e10; --pin-face: #6b5a3c; }
+.map-pin, .location-connections, .location-areas, .map-connection-label, .map-exit { --pin-paper: #f3ead6; --pin-ink: #2a2216; --pin-key: #8b1e10; --pin-face: #6b5a3c; }
 .map-pin { position: absolute; transform: translate(-50%, -18px); display: flex; cursor: pointer; z-index: 1; }
 .map-pin:focus-visible { outline: none; }
 .map-pin:focus-visible .map-pin-label { outline: 2px solid var(--focus); }
@@ -256,3 +256,17 @@
 .party-chip.npc-chip.inside { border-style: dashed; }
 .party-chip.npc-chip.dead { filter: grayscale(1); opacity: 0.6; }
 .party-chip:not(.npc-chip) + .party-chip.npc-chip { margin-left: 2px; }
+
+/* Exits (location-exits.tsx): a small round arrow just outside the room or block a group stands in, at each opening,
+   pointing out; in the pins' ink on a paper ring, screen-sized and upright (only the arrow turns). A secret one dashed, with a
+   lock. Above the areas and connections, under the pins' labels. */
+.map-exit { position: absolute; transform: translate(-50%, -50%); z-index: 2; width: 24px; height: 24px; padding: 0; border-radius: 50%;
+  display: grid; place-items: center; background: var(--pin-ink); color: var(--pin-paper); border: 2px solid var(--pin-paper);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 45%); cursor: pointer; pointer-events: auto; }
+.map-exit:hover { background: var(--accent); }
+.map-exit svg { width: 15px; height: 15px; stroke-width: 2.75; }
+.map-exit.secret { border-style: dashed; }
+.map-exit .map-exit-lock { position: absolute; right: -7px; top: -7px; width: 12px; height: 12px; padding: 1px; border-radius: 50%; background: var(--pin-paper); color: var(--pin-ink); stroke-width: 2; }
+.location-map.painting .map-exit { display: none; }
+/* PCs and NPCs on a block (no pin): their chips at its middle square. */
+.map-block-chips { display: flex; gap: 2px; pointer-events: auto; }

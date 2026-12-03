@@ -810,3 +810,36 @@ describe('fitGrid: the grid, not a texture finer than it or a multiple of it', (
     for (const o of [grid.x, grid.y]) expect(Math.min((o - 1 + 40) % 40, 40 - ((o - 1 + 40) % 40))).toBeLessThan(1.5)
   })
 })
+
+describe('findRooms: openings between areas', () => {
+  const sideKeys = (cells: Cell[]) => new Set(cells.map(cellKey))
+
+  it('records the sides a doorway opens, between a room and a passage, and none through a wall', () => {
+    const { img, W, H } = dungeon()
+    const res = findRooms(img, { seeds: [{ id: 'A', ...frac(140, 120, W, H) }, { id: 'B', ...frac(420, 80, W, H) }], unkeyed: true })
+    const right = sideKeys(res.openings.right), down = sideKeys(res.openings.down)
+    // A (columns 2-11) opens into the corridor A-B (y 110-130: rows 5 and 6) through its east doorway.
+    expect([...right].filter(k => k.startsWith('0:11,')).sort()).toEqual(['0:11,5', '0:11,6'])
+    // The corridor opens into B (from column 17, its square at the doorway, into B's column 18).
+    expect([...right].some(k => /^0:17,[56]$/.test(k))).toBe(true)
+    // B opens down into the corridor B-C (columns 22-23 at x 450-470), its bottom row 9.
+    expect([...down].filter(k => k.endsWith(',9')).length).toBeGreaterThan(0)
+    // Nothing between A and B directly, nor along A's other walls.
+    for (const k of right) expect(k).not.toMatch(/^0:(2|3|4|5|6|7|8|9|10),/)
+  })
+
+  it('a door bar on the wall between two rooms opens it; a wall without one does not', () => {
+    // Three rooms in a row on a 20px grid, walls 6px of rock centred on the lines x 200 and x 400; a door bar across a
+    // doorway in the first wall (rows 6-7), the second wall solid.
+    const W = 600, H = 360
+    const c = canvas(W, H)
+    c.fill([40, 40, 157, 280], GREY_FLOOR); c.fill([203, 40, 194, 280], GREY_FLOOR); c.fill([403, 40, 157, 280], GREY_FLOOR)
+    c.fill([197, 124, 6, 32], GREY_FLOOR)
+    doorBar(c, [198, 126, 4, 28])
+    c.grid(20)
+    const res = findRooms(c.img, { seeds: [{ id: 'P', ...frac(100, 200, W, H) }, { id: 'Q', ...frac(300, 200, W, H) }, { id: 'S', ...frac(480, 200, W, H) }] })
+    const right = [...sideKeys(res.openings.right)]
+    expect(right.filter(k => k.startsWith('0:9,')).length).toBeGreaterThan(0)
+    expect(right.filter(k => k.startsWith('0:19,'))).toEqual([])
+  })
+})

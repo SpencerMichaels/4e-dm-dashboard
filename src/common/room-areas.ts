@@ -34,6 +34,8 @@
 // 7. A square left out between squares of one area, open to them on two sides (opposite: a hallway's square between
 //    two of its pieces; or at a corner: the tip of a diagonal wall's corner), a fifth floor or more, is that area's; one
 //    between two passages joins them, and passages meeting along an open side are one (`joinSquares`).
+// 8. The open sides between squares of two areas (`openings`): the floor crosses the side through a doorway or a door
+//    bar over a quarter square or more; never through a wall. They say which areas open into which (@common/map-exits).
 
 import { cellBox, cellKey, cellOfKey, cellOwnedByLattice, latticeOf, regionAt, type Cell, type GridLattice, type GridRegion, type MapGrid } from './map-grid'
 
@@ -63,6 +65,11 @@ export interface RoomResult {
   unkeyed: { cells: Cell[]; at: Pt }[]
   /** The grid fitted (or given); null when none was found (then nothing is). */
   grid: MapGrid | null
+  /**
+   * The open sides between squares of two areas found (a doorway, a door bar): `right`, squares whose right side is
+   * open into another area's square; `down`, whose bottom side is (@common/map-exits).
+   */
+  openings: { right: Cell[]; down: Cell[] }
 }
 
 /** Pixels per grid square at the scale the fill works at (thin walls, a few pixels wide on the map, must survive). */
@@ -76,7 +83,7 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
   const { width: W0, height: H0 } = img
   const lum0 = luminance(img)
   const mapGrid = opts.grid ?? fitGrid(img, lum0)
-  if (!mapGrid) return { rooms: new Map(opts.seeds.map(s => [s.id, null])), unkeyed: [], grid: null }
+  if (!mapGrid) return { rooms: new Map(opts.seeds.map(s => [s.id, null])), unkeyed: [], grid: null, openings: { right: [], down: [] } }
   const grid = mapGrid.size
   const maxDim = Math.max(W0, H0)
   let s = grid ? Math.min(1, WORK_SQUARE / grid) : Math.min(1, 1000 / maxDim)
@@ -896,7 +903,59 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
     return { x: round4(at.x / W0), y: round4(at.y / H0) }
   }
   const unkeyed = unkeyedRegions.flatMap(r => cellsOf[r].length ? [{ cells: cellsOf[r], at: middle(cellsOf[r]) }] : [])
-  return { rooms, unkeyed, grid: mapGrid }
+  return { rooms, unkeyed, grid: mapGrid, openings: openings() }
+
+  /**
+   * The open sides between squares of two areas (rooms and passages found here): the floor crosses the side, from a
+   * little inside one square to a little inside the other, over a quarter of a square or more of its length, through a
+   * doorway or a door bar (a door opens), never a wall. Each side once: from a square to the one right of it or below it.
+   */
+  function openings(): { right: Cell[]; down: Cell[] } {
+    const mg = mapGrid!
+    const areaOf = new Map<string, number>()
+    let n = 0
+    for (const cells of rooms.values()) { if (cells) { for (const c of cells) areaOf.set(cellKey(c), n); n++ } }
+    for (const u of unkeyed) { for (const c of u.cells) areaOf.set(cellKey(c), n); n++ }
+    const doorways = doorBars(px, W, H, g, true, onLine)
+    // A pixel is open: a room's or a passage's floor, a door, or floor no one has by the walls of a floor beside it.
+    const box = (cell: Cell) => {
+      const b = cellBox(mg, cell)
+      return { x0: Math.max(0, Math.ceil(b.x0 * sx - 0.5)), x1: Math.min(W - 1, Math.ceil(b.x1 * sx - 0.5) - 1), y0: Math.max(0, Math.ceil(b.y0 * sy - 0.5)), y1: Math.min(H - 1, Math.ceil(b.y1 * sy - 0.5) - 1) }
+    }
+    const depth = Math.max(1, Math.round(0.15 * g))
+    const openSide = (p: Cell, q: Cell) => {
+      const A = box(p), B = box(q)
+      // The floors of the regions in the two squares: unowned floor counts by their walls.
+      const groupsHere = new Set<number>()
+      for (const bx of [A, B]) for (let y = bx.y0; y <= bx.y1; y++) for (let x = bx.x0; x <= bx.x1; x++) { const o = owner[y * W + x]; if (o >= 0) groupsHere.add(groupOf[o]) }
+      const open = (i: number) => doorways[i] === 1 || owner[i] >= 0 || (owner[i] === -1 && [...groupsHere].some(gi => !walls[gi].wall[i]))
+      let count = 0
+      if (p[1] === q[1]) {
+        for (let y = Math.max(A.y0, B.y0); y <= Math.min(A.y1, B.y1); y++) {
+          let ok = true
+          for (let x = A.x1 - depth + 1; x <= B.x0 + depth - 1 && ok; x++) ok = x >= 0 && x < W && open(y * W + x)
+          if (ok) count++
+        }
+      } else {
+        for (let x = Math.max(A.x0, B.x0); x <= Math.min(A.x1, B.x1); x++) {
+          let ok = true
+          for (let y = A.y1 - depth + 1; y <= B.y0 + depth - 1 && ok; y++) ok = y >= 0 && y < H && open(y * W + x)
+          if (ok) count++
+        }
+      }
+      return count >= 0.25 * g
+    }
+    const right: Cell[] = [], down: Cell[] = []
+    for (const [key, a] of areaOf) {
+      const c = cellOfKey(key)
+      for (const [q, out] of [[[c[0] + 1, c[1], c[2]] as Cell, right], [[c[0], c[1] + 1, c[2]] as Cell, down]] as const) {
+        const b = areaOf.get(cellKey(q))
+        if (b === undefined || b === a) continue
+        if (openSide(c, q)) out.push(c)
+      }
+    }
+    return { right, down }
+  }
 }
 
 /** A colour as luminance and two opponent channels (red-green, yellow-blue), each 0-255-ish. */

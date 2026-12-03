@@ -172,9 +172,9 @@ export function dropChip(locationId: string) {
   draggedNpc.id = null
   const s = useAdventureStore.getState()
   const pc = pcId && s.playerCharacters.find(p => p.id === pcId)
-  if (pc && pc.locationId !== locationId) void movePcs([pc.id], locationId)
+  if (pc && (pc.locationId !== locationId || pc.blockId)) void movePcs([pc.id], locationId)
   const npc = npcId && s.npcs.find(n => n.id === npcId)
-  if (npc && npc.locationId !== locationId) void moveNpcs([npc.id], locationId)
+  if (npc && (npc.locationId !== locationId || npc.blockId)) void moveNpcs([npc.id], locationId)
 }
 
 /** Whether a chip is being dragged (a drop target lights up). */
@@ -194,7 +194,10 @@ export function moveNpcsItems(placeId: string, npcs: readonly Npc[], locations: 
   }]
 }
 
-/** Moves PCs to a place, together (one broadcast: the dashboard's tabs reshape once); main keeps where each came from. */
-export async function movePcs(pcIds: string[], locationId: string) {
-  await window.api.pc.move(pcIds, locationId)
+/**
+ * Moves PCs to a place, together (one broadcast: the dashboard's tabs reshape once); main keeps where each came from.
+ * `blockId`: onto that block of the place's map (a passage; an exit on the map, Nearby's Exits).
+ */
+export async function movePcs(pcIds: string[], locationId: string, blockId?: string) {
+  await window.api.pc.move(pcIds, locationId, blockId)
 }

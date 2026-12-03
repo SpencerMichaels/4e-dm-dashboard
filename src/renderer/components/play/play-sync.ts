@@ -39,7 +39,8 @@ export function usePlaySync() {
     // Arrivals: a tab now at another place than before, a tab with no PCs a group joined, a tab a move opened.
     if (same) for (const tab of tabs) {
       const before = previous.find(t => t.id === tab.id)
-      const arrived = before ? before.placeId !== tab.placeId || (!!before.noPcs && !tab.noPcs) : opened.includes(tab.id)
+      // Onto a block (a passage) is no arrival: nothing happens there, no event, no place for Notes to give up.
+      const arrived = !tab.blockId && (before ? before.placeId !== tab.placeId || !!before.blockId || (!!before.noPcs && !tab.noPcs) : opened.includes(tab.id))
       // The place it arrived at, open in Notes for reference, moves from Notes to Place; then its one open event opens.
       if (arrived) { usePlayStore.getState().arrivedNotes(tab.id, tab.placeId); openArrival(tab.id, tab.placeId) }
     }

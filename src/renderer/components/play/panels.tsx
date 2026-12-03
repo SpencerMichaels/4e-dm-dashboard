@@ -11,7 +11,8 @@
 
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Encounter, Location, Npc, PlayerInsert, StoryEvent } from '@common/types'
-import { EVENT_BANDS, groupHistory, mapHolder, NEARBY_GROUPS, sameNote, tabCast, tabEvents, tabName, tabNearby, type CastRow, type NearbyKind, type PlayTabRecord } from '@common/play'
+import { BLOCK_NAME, EVENT_BANDS, groupHistory, mapHolder, NEARBY_GROUPS, nearbyId, nearbySpot, sameNote, tabCast, tabEvents, tabName, tabNearby, type CastRow, type NearbyKind, type NearbyRow, type PlayTabRecord } from '@common/play'
+import { exitsOfSpot, type Spot } from '@common/map-exits'
 import { insertKey, playerShows, sideOf, type StageSide } from '@common/play-player'
 import { hiddenAs } from '@common/known-as'
 import { keyNeighbours, placeKey, placeLabel } from '@common/location-map'
@@ -157,13 +158,16 @@ export function useTabFacts(tab: PlayTabRecord | undefined) {
       encounters: fights, pcs: tab.pcs, added: tab.cast, pcNames: Object.fromEntries(pcs.map(p => [p.id, p.name])),
     })
     const group = pcs.filter(p => tab.pcs.includes(p.id))
-    const history = groupHistory(group, locations, tab.placeId)
+    const spot: Spot = { placeId: tab.placeId, ...(tab.blockId && { blockId: tab.blockId }) }
+    const history = groupHistory(group, locations, spot)
+    // The exits of where it stands on a battle map: the rooms and blocks it opens into (@common/map-exits).
+    const exits = exitsOfSpot(locations, connections, spot)?.exits ?? []
     const castNpcs = cast.flatMap(r => r.kind === 'npc' ? npcs.filter(n => n.id === r.id) : [])
     // Nearby reads the notes of the place, of its own events, of the pulled ones and of the one open in Notes (not
     // of the Nearby events, which come from Nearby).
     const own = events.filter(e => e.where?.includes(tab.placeId) || pulled.includes(e.id) || e.id === openId)
     const nearby = tabNearby({
-      placeId: tab.placeId, locations, connections, history,
+      placeId: tab.placeId, blockId: tab.blockId, locations, connections, history, exits,
       notes: [{ text: place?.description ?? '' }, ...own.map(e => ({ text: e.notes ?? '', event: e.name || `Event ${e.number}` }))], castNpcs,
     })
     const rows = tabEvents(events, { locations, placeId: tab.placeId, rootId, pulled, open: openId, links, nearby, parts, arcs })
@@ -241,7 +245,7 @@ function PlaceBody({ stored, tab, fold }: { stored: Location; tab: PlayTabRecord
   // One fixed order (2026-12-01): pop-out, its page, the Map window, the map on the Player window, the reveal (none at the top level: last, so it leaves no gap).
   return (
     <Panel id="place" fold={fold} right={<PlaceSteps tab={tab} />}
-      title={<RefName name={place.name || 'Unnamed location'} refKey={placeKey(place, locations) || undefined} />}
+      title={<><RefName name={place.name || 'Unnamed location'} refKey={placeKey(place, locations) || undefined} />{tab.blockId && <span className="play-muted play-place-block"> · {BLOCK_NAME}</span>}</>}
       actions={<>
         <button className="sb-icon-btn play-place-page" aria-label="Open its page" title="Locations page" onClick={() => openPlace(place.id)}><Icon name="arrow-right" /></button>
         <button className="sb-icon-btn play-map-open" aria-label="Map window" title="Map window (m)" onClick={() => usePlayStore.getState().pop('map')}><Icon name="map" /></button>
@@ -298,6 +302,8 @@ function PlaceSteps({ tab }: { tab: PlayTabRecord }) {
       </button>
     )
   }
+  // On a block (a passage) the keyed places are no guess at where it goes: its exits are (the map's arrows, Nearby).
+  if (tab.blockId) return <span className="play-place-steps play-place-slots">{step(-1, undefined)}{step(1, undefined)}</span>
   if (!prev && !next) return null
   return <span className="play-place-steps play-place-slots">{step(-1, prev)}{step(1, next)}</span>
 }
@@ -306,7 +312,7 @@ function PlaceSteps({ tab }: { tab: PlayTabRecord }) {
 export function stepFocusedPlace(dir: -1 | 1) {
   const p = usePlayStore.getState()
   const tab = p.tabs.find(t => t.id === p.focused) ?? p.tabs[0]
-  if (!tab) return
+  if (!tab || tab.blockId) return
   const n = keyNeighbours(useAdventureStore.getState().locations, tab.placeId)
   const to = dir < 0 ? n.prev : n.next
   if (to) stepPlace(tab, to.id)
@@ -607,7 +613,7 @@ export function NoteWindowBody({ entry, onGone }: { entry: NotesEntry; onGone: (
 
 // ── Nearby ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const NEARBY_ICONS: Record<NearbyKind, string> = { 'came-from': 'undo-2', connection: 'link', inside: 'layers', linked: 'file-text', npc: 'user', map: 'map' }
+const NEARBY_ICONS: Record<NearbyKind, string> = { 'came-from': 'undo-2', exit: 'door-open', connection: 'link', inside: 'layers', linked: 'file-text', npc: 'user', map: 'map' }
 
 /** The Move PCs ▸ submenu, as the Location page's: All PCs, then each PC not there with where they are. */
 export function movePcsItems(placeId: string, pcs: { id: string; name: string; color?: string; locationId?: string }[], locations: Location[]): MenuItem[] {
@@ -625,6 +631,7 @@ export function movePcsItems(placeId: string, pcs: { id: string; name: string; c
 
 /**
  * Where the group can go: Came from first (the place it left last; earlier ones behind the history icon), then the
+ * exits of the room or block it stands in on a battle map (blocks read "Passage": a click only selects one), the
  * connections, the places inside, those the notes link, where the cast's NPCs are, and the neighbours on the
  * same map. The map pin in each row (or Ctrl+Enter) moves the group there; a click (or Enter, j/k) shows it in Notes
  * for reference; a right click, Move PCs ▸.
@@ -646,38 +653,45 @@ export function NearbyPanel({ tab }: { tab: PlayTabRecord }) {
   if (!facts) return null
   const rows = facts.nearby
   const ids = rows.map(r => r.id)
+  const rowOf = (id: string) => rows.find(r => r.id === id)
   const select = (id: string) => usePlayStore.getState().setView(tab.id, { nearby: id })
-  const open = (id: string) => { select(id); usePlayStore.getState().openNotes(tab.id, { kind: 'place', id }, true) }
-  const move = (id: string) => moveGroup(tab, id)
+  // A block (a passage) has nothing to show in Notes: a click only selects it.
+  const open = (id: string) => { select(id); if (!rowOf(id)?.block) usePlayStore.getState().openNotes(tab.id, { kind: 'place', id }, true) }
+  const moveTo = (s: Spot) => moveGroup(tab, s.placeId, s.blockId)
+  const move = (id: string) => { const r = rowOf(id); if (r) moveTo(nearbySpot(r)) }
   const group = tab.pcs.map(id => pcs.find(p => p.id === id)?.name || '?').join(', ')
   const earlier = facts.history.slice(1)
-  const label = (id: string) => { const l = locations.find(x => x.id === id); return l ? placeLabel(l, locations) : '?' }
-  const rowMenu = (id: string, x: number, y: number) => setMenu({ x, y, items: [
-    { label: 'Open', icon: 'file-text', hint: 'Enter', title: 'Show it in Notes for reference: nobody moves', onSelect: () => open(id) },
-    ...(tab.pcs.length ? [{ label: `Move ${group}`, icon: 'map-pin', hint: 'Ctrl+Enter', onSelect: () => move(id) } as MenuItem] : []),
-    ...movePcsItems(id, active, locations),
-    ...moveNpcsItems(id, useAdventureStore.getState().npcs, locations),
-  ] })
+  const label = (s: Spot) => { const l = locations.find(x => x.id === s.placeId); return s.blockId ? `${BLOCK_NAME} · ${l?.name || '?'}` : l ? placeLabel(l, locations) : '?' }
+  const rowMenu = (r: NearbyRow, x: number, y: number) => setMenu({ x, y, items: r.block
+    ? [...(tab.pcs.length ? [{ label: `Move ${group}`, icon: 'map-pin', hint: 'Ctrl+Enter', onSelect: () => move(r.id) } as MenuItem] : [])]
+    : [
+      { label: 'Open', icon: 'file-text', hint: 'Enter', title: 'Show it in Notes for reference: nobody moves', onSelect: () => open(r.id) },
+      ...(tab.pcs.length ? [{ label: `Move ${group}`, icon: 'map-pin', hint: 'Ctrl+Enter', onSelect: () => move(r.id) } as MenuItem] : []),
+      ...movePcsItems(r.id, active, locations),
+      ...moveNpcsItems(r.id, useAdventureStore.getState().npcs, locations),
+    ] })
   const Card = kind?.Card
   const groups = NEARBY_GROUPS.filter(g => g.kind !== 'came-from' && rows.some(r => r.kind === g.kind))
   const row = (r: (typeof rows)[number]) => {
-    const l = locations.find(x => x.id === r.id)
-    const here = active.filter(p => p.locationId === r.id)
+    const l = locations.find(x => x.id === (r.block?.placeId ?? r.id))
+    const block = r.block && l?.mapBlocks?.find(b => b.id === r.block!.blockId)
+    const here = active.filter(p => r.block ? p.locationId === r.block.placeId && p.blockId === r.block.blockId : p.locationId === r.id && !p.blockId)
+    const shown = block ? !!block.revealed : !!l?.revealed
     return (
-      <div key={r.id} role="listitem" data-row={r.id} className={`sb-list-row play-row play-nearby-row play-nearby-${r.kind}`} aria-selected={view.nearby === r.id}
-        title={r.why.join(' · ')}
+      <div key={r.id} role="listitem" data-row={r.id} className={`sb-list-row play-row play-nearby-row play-nearby-${r.kind}${r.block ? ' play-nearby-block' : ''}`} aria-selected={view.nearby === r.id}
+        title={r.block ? [`${BLOCK_NAME} on the map of ${l?.name || '?'}`, ...r.why].join(' · ') : r.why.join(' · ')}
         onClick={() => open(r.id)}
-        onContextMenu={e => { e.preventDefault(); rowMenu(r.id, e.clientX, e.clientY) }}
-        onMouseEnter={e => { const rect = e.currentTarget.getBoundingClientRect(); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setHover({ id: r.id, rect }), 400) }}
+        onContextMenu={e => { e.preventDefault(); rowMenu(r, e.clientX, e.clientY) }}
+        onMouseEnter={e => { if (r.block) return; const rect = e.currentTarget.getBoundingClientRect(); window.clearTimeout(timer.current); timer.current = window.setTimeout(() => setHover({ id: r.id, rect }), 400) }}
         onMouseLeave={() => { window.clearTimeout(timer.current); setHover(null) }}>
         <span className="play-row-icon"><Icon name={NEARBY_ICONS[r.kind]} /></span>
         <span className="play-nearby-name">
           {r.kind === 'came-from' && <span className="play-muted">Came from: </span>}
-          {l ? <RefName name={l.name || 'Unnamed location'} refKey={placeKey(l, locations) || undefined} /> : '?'}
-          {r.kind !== 'came-from' && r.why[0] !== NEARBY_GROUPS.find(g => g.kind === r.kind)?.label && <span className="play-muted"> · {r.why[0]}</span>}
+          {r.block ? BLOCK_NAME : l ? <RefName name={l.name || 'Unnamed location'} refKey={placeKey(l, locations) || undefined} /> : '?'}
+          {r.kind !== 'came-from' && r.why[0] !== NEARBY_GROUPS.find(g => g.kind === r.kind)?.label && r.why[0] !== 'Exit' && <span className="play-muted"> · {r.why[0]}</span>}
         </span>
         <span className="party-chips-inline">{here.map(pc => <PcChip key={pc.id} pc={{ id: pc.id, name: pc.name || '?', color: pc.color, imageId: pc.tokenImageId, inside: false }} />)}</span>
-        <span className="play-cell">{l && !l.revealed && <span className="play-hidden" title="Hidden from players"><Icon name="eye-off" label="Hidden" /></span>}</span>
+        <span className="play-cell">{(block || l) && !shown && <span className="play-hidden" title="Hidden from players"><Icon name="eye-off" label="Hidden" /></span>}</span>
         <span className="play-cell">
           {tab.pcs.length > 0 && <button className="play-icon-btn play-move" aria-label="Move here" title={`Move ${group} here (Ctrl+Enter)`}
             onClick={e => { e.stopPropagation(); move(r.id) }} onDoubleClick={e => e.stopPropagation()}><Icon name="map-pin" /></button>}
@@ -690,7 +704,9 @@ export function NearbyPanel({ tab }: { tab: PlayTabRecord }) {
       actions={<button className="sb-icon-btn play-history" aria-label="Where they were" aria-haspopup="menu" disabled={!earlier.length}
         title={earlier.length ? 'Where this group was before, newest first' : 'Nowhere earlier'}
         onMouseDown={e => e.stopPropagation()}
-        onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4, items: earlier.map(id => ({ label: label(id), icon: 'map-pin', title: 'Show it in Notes (the map pin there moves them)', onSelect: () => open(id) })) }) }}>
+        onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 4, items: earlier.map(s => s.blockId
+          ? { label: label(s), icon: 'map-pin', title: 'Select it in Nearby when listed (the map pin there moves them)', onSelect: () => select(nearbyId(s)) }
+          : { label: label(s), icon: 'map-pin', title: 'Show it in Notes (the map pin there moves them)', onSelect: () => open(s.placeId) }) }) }}>
         <Icon name="rotate-ccw-clock" /></button>}
       bodyRef={box} onKeyDown={listKeys(ids, view.nearby, open, open, move)}>
       {!rows.length && <div className="play-empty">Nowhere nearby</div>}

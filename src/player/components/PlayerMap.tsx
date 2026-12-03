@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { PlayerInsert, PlayerMap as PlayerMapState, PlayerPin } from '@common/types'
 import { imageMatrix, rotatedSize, toScreen, type MapView, type Size } from '@common/location-map'
-import { playerChips, playerFocus, playerMapView } from '@common/location-areas'
+import { pinPoint, playerChips, playerFocus, playerMapView } from '@common/location-areas'
 import { cellBox, type MapGrid } from '@common/map-grid'
 import { useImage } from '@renderer/hooks/use-image'
 import { MapImage, PcChip, SKETCH_SIZE, useBoxSize, useImageSize } from '@renderer/components/adventure/location-pin'
@@ -38,7 +38,7 @@ export function PlayerMap({ map, stage = [] }: { map: PlayerMapState; stage?: re
   // A new fit (more revealed, the map turned or changed, the stage taking or leaving room) eases there; a resized window jumps.
   const focus = size ? JSON.stringify([map.imageId, rotation, playerFocus(map, size), clearShare]) : ''
   const view = useEasedView(target, focus)
-  const pins = view && size ? map.pins.map(p => ({ pin: p, at: toScreen(p, size, rotation, view) })) : []
+  const pins = view && size ? map.pins.map(p => ({ pin: p, at: toScreen(pinPoint(map, size, p), size, rotation, view) })) : []
   return (
     <div style={{ height: '100cqh', display: 'flex', flexDirection: 'column', alignItems: 'center', padding: PAD, boxSizing: 'border-box', background: '#000', color: 'var(--text)' }}>
       <div ref={box} className="player-map" data-rotation={rotation} style={{ flex: 1, minHeight: 0, width: '100%', position: 'relative', overflow: 'hidden' }}>

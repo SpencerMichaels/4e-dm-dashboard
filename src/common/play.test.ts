@@ -172,8 +172,8 @@ describe('location history', () => {
   it("a group's history merges its PCs', newest first, without where it is and places gone", () => {
     const a = { placeHistory: [{ locationId: 'docks', left: '3' }, { locationId: 'chapel', left: '1' }] }
     const b = { placeHistory: [{ locationId: 'gone', left: '4' }, { locationId: 'inn', left: '2' }, { locationId: 'docks', left: '0' }] }
-    expect(groupHistory([a, b], locations, 'inn')).toEqual(['docks', 'chapel'])
-    expect(groupHistory([a, b], locations, 'hall')).toEqual(['docks', 'inn', 'chapel'])
+    expect(groupHistory([a, b], locations, 'inn')).toEqual([{ placeId: 'docks' }, { placeId: 'chapel' }])
+    expect(groupHistory([a, b], locations, 'hall')).toEqual([{ placeId: 'docks' }, { placeId: 'inn' }, { placeId: 'chapel' }])
   })
 })
 
@@ -404,5 +404,70 @@ describe('revealedByMove', () => {
   })
   it('several PCs reveal each place once', () => {
     expect(revealedByMove(locations, [{ locationId: 'hall' }, { locationId: 'cellar' }, { locationId: 'docks' }], 'town').map(l => l.id)).toEqual(['inn', 'hall', 'cellar', 'docks'])
+  })
+})
+
+// Blocks on a battle map (2026-12-02): the inn's map has a passage block "p" and a hall block "h".
+describe('PCs on a block', () => {
+  const blocked = locations.map(l => l.id === 'inn' ? { ...l, mapBlocks: [{ id: 'p', squares: ['0: 1..3'] }, { id: 'h', squares: ['2: 1'] }] } : l)
+  const onBlock = (id: string, blockId?: string) => ({ ...pc(id, 'inn'), blockId })
+
+  it('groups PCs on a block apart from those in its place and on other blocks; a block that is gone is its place', () => {
+    expect(groupsOf([onBlock('a', 'p'), onBlock('b'), onBlock('c', 'p'), onBlock('d', 'h'), onBlock('e', 'gone')], blocked, 'town')).toEqual([
+      { placeId: 'inn', blockId: 'p', pcs: ['a', 'c'] }, { placeId: 'inn', pcs: ['b', 'e'] }, { placeId: 'inn', blockId: 'h', pcs: ['d'] },
+    ])
+  })
+
+  it('a group stepping onto a block takes its tab along; stepping off clears it; a tab with no PCs never takes a group on a block', () => {
+    const tab: PlayTabRecord = { id: 't', pcs: ['a'], placeId: 'hall' }
+    const r = deriveTabs([{ placeId: 'inn', blockId: 'p', pcs: ['a'] }], [tab], 'town', newId)
+    expect(r.tabs).toEqual([{ id: 't', pcs: ['a'], placeId: 'inn', blockId: 'p' }])
+    const back = deriveTabs([{ placeId: 'cellar', pcs: ['a'] }], r.tabs, 'town', newId)
+    expect(back.tabs).toEqual([{ id: 't', pcs: ['a'], placeId: 'cellar' }])
+    // Split: one stays on the block, one steps into the inn itself, where a tab with no PCs is open.
+    const free: PlayTabRecord = { id: 'f', pcs: [], placeId: 'inn', noPcs: true }
+    const split = deriveTabs([{ placeId: 'inn', blockId: 'p', pcs: ['a'] }, { placeId: 'inn', pcs: ['b'] }], [{ id: 't', pcs: ['a', 'b'], placeId: 'inn', blockId: 'p' }, free], 'town', () => 'n')
+    expect(split.tabs).toEqual([{ id: 't', pcs: ['a'], placeId: 'inn', blockId: 'p' }, { id: 'f', pcs: ['b'], placeId: 'inn' }])
+    expect(sameTabs([{ id: 't', pcs: ['a'], placeId: 'inn' }], [{ id: 't', pcs: ['a'], placeId: 'inn', blockId: 'p' }])).toBe(false)
+  })
+
+  it('names a tab on a block by its place, then "Passage"', () => {
+    expect(tabName({ pcs: ['a'], placeId: 'inn', blockId: 'p' }, [pc('a')], blocked)).toBe('A · Inn (T1) · Passage')
+  })
+
+  it('history keeps blocks apart from their place; a block gone drops out', () => {
+    let h = withVisit(undefined, 'inn', 'inn', '1', 'p', undefined)
+    expect(h).toEqual([{ locationId: 'inn', blockId: 'p', left: '1' }])
+    h = withVisit(h, 'inn', 'hall', '2')
+    expect(h).toEqual([{ locationId: 'inn', left: '2' }, { locationId: 'inn', blockId: 'p', left: '1' }])
+    expect(withVisit(h, 'inn', 'inn', '3', 'p', 'p')).toEqual(h)
+    const pcs = [{ placeHistory: [...h!, { locationId: 'inn', blockId: 'gone', left: '0' }] }]
+    expect(groupHistory(pcs, blocked, { placeId: 'hall' })).toEqual([{ placeId: 'inn' }, { placeId: 'inn', blockId: 'p' }])
+    expect(groupHistory(pcs, blocked, { placeId: 'inn', blockId: 'p' })).toEqual([{ placeId: 'inn' }])
+  })
+
+  it('a move onto a block reveals it, its place and the places holding that, once', () => {
+    const out = revealedByMove(blocked, [{ locationId: 'inn', blockId: 'p' }], 'town')
+    expect(out.map(l => l.id)).toEqual(['inn'])
+    expect((out[0] as { revealed?: boolean }).revealed).toBe(true)
+    expect((out[0] as { mapBlocks?: unknown }).mapBlocks).toEqual([{ id: 'p', squares: ['0: 1..3'], revealed: true }, { id: 'h', squares: ['2: 1'] }])
+    const after = blocked.map(l => l.id === 'inn' ? out[0] : l)
+    expect(revealedByMove(after, [{ locationId: 'inn', blockId: 'p' }], 'town')).toEqual([])
+  })
+
+  it('Nearby lists the exits after Came from, blocks as rows of their own; never where the group stands', () => {
+    const rows = tabNearby({
+      placeId: 'inn', blockId: 'p', locations: blocked, connections: [], notes: [], castNpcs: [],
+      history: [{ placeId: 'hall' }],
+      exits: [{ spot: { placeId: 'hall' } }, { spot: { placeId: 'inn', blockId: 'h' } }, { spot: { placeId: 'cellar' }, secret: true, connection: true }, { spot: { placeId: 'inn', blockId: 'p' } }],
+    })
+    expect(rows.map(r => [r.id, r.kind, r.why[0]])).toEqual([
+      ['hall', 'came-from', 'Came from'],
+      ['block:inn:h', 'exit', 'Exit'],
+      ['cellar', 'exit', 'Secret way'],
+      ['docks', 'map', 'Same map'],
+      ['chapel', 'map', 'Same map'],
+    ])
+    expect(rows[1].block).toEqual({ placeId: 'inn', blockId: 'h' })
   })
 })

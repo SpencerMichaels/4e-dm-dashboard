@@ -196,7 +196,7 @@ export function keepPlayerStates(incoming: readonly PlayTabRecord[], stored: rea
     const { player: _ignored, ...rest } = t
     const own = before.find(s => s.id === t.id)
     const from = own ?? [...before].map(s => ({ s, n: s.pcs.filter(id => t.pcs.includes(id)).length })).filter(x => x.n > 0).sort((a, b) => b.n - a.n)[0]?.s
-    let player = from && (from === own && own.placeId === t.placeId ? from.player : moved(from.player))
+    let player = from && (from === own && own.placeId === t.placeId && (own.blockId ?? '') === (t.blockId ?? '') ? from.player : moved(from.player))
     if (own?.placeId !== t.placeId) {
       for (const gone of before) {
         if (gone.noPcs && gone.placeId === t.placeId && !incoming.some(i => i.id === gone.id)) player = mergePlayer(player, gone.player)

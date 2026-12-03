@@ -142,13 +142,21 @@ export function paintMap(places: readonly Pick<Location, 'id' | 'area'>[], block
   return out
 }
 
-/** The point of a set of squares (0-1 of an image `w` by `h`) at the square nearest their middle: a pin for a block made a place. */
-export function middlePoint(grid: MapGrid, cells: readonly Cell[], w: number, h: number): { x: number; y: number } | null {
+/** The square of a set nearest their middle (the mean of their centres): where a block's PCs stand, its pin when made a place. */
+export function middleCell(grid: MapGrid, cells: readonly Cell[]): Cell | null {
   if (!cells.length) return null
   const centres = cells.map(c => cellCentre(grid, c))
   const mx = centres.reduce((s, p) => s + p.x, 0) / centres.length, my = centres.reduce((s, p) => s + p.y, 0) / centres.length
-  let at = centres[0], near = Infinity
-  for (const p of centres) { const d = (p.x - mx) ** 2 + (p.y - my) ** 2; if (d < near) { near = d; at = p } }
+  let at = 0, near = Infinity
+  centres.forEach((p, i) => { const d = (p.x - mx) ** 2 + (p.y - my) ** 2; if (d < near) { near = d; at = i } })
+  return cells[at]
+}
+
+/** The point of a set of squares (0-1 of an image `w` by `h`) at the square nearest their middle (`middleCell`): a pin for a block made a place. */
+export function middlePoint(grid: MapGrid, cells: readonly Cell[], w: number, h: number): { x: number; y: number } | null {
+  const cell = middleCell(grid, cells)
+  if (!cell) return null
+  const at = cellCentre(grid, cell)
   const r4 = (n: number) => Math.round(n * 10000) / 10000
   return { x: r4(at.x / w), y: r4(at.y / h) }
 }

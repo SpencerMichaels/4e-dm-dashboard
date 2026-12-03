@@ -10,6 +10,7 @@ import { pcPlace, placeLabel, placesIn } from './location-map'
 import { connectionsOf, liveConnections, otherEnd } from './location-connections'
 import { linkedIds, storyOrder, whereOf } from './story-events'
 import { companionsOf } from './npcs'
+import { sameSpot, type Spot } from './map-exits'
 
 /** A tab as saved: its group of PCs (party order), where they are, and what the DM added to it. */
 export interface PlayTabRecord {
@@ -18,6 +19,8 @@ export interface PlayTabRecord {
   pcs: string[]
   /** Where they are: their place, or the adventure's top level for PCs with none. */
   placeId: string
+  /** The block of that place's map they stand on (`PlayerCharacter.blockId`: a passage); none in the place itself. */
+  blockId?: string
   /** Story events pulled into this tab (the quick search), in the order they came. */
   pulled?: string[]
   /** NPCs added to its cast (the quick search). */
@@ -120,31 +123,58 @@ export function withNote(notes: readonly PlayNote[], topIsPreview: boolean, note
 export const withoutArrivedPlace = (notes: readonly PlayNote[], placeId: string): PlayNote[] =>
   notes.filter(n => !(n.kind === 'place' && n.id === placeId))
 
-/** A place a PC left, and when (`PlayerCharacter.placeHistory`, newest first; main records it on every move). */
-export interface PlaceVisit { locationId: string; left: string }
+/**
+ * A place a PC left, and when (`PlayerCharacter.placeHistory`, newest first; main records it on every move); `blockId`
+ * when it stood on a block of that place's map (a passage).
+ */
+export interface PlaceVisit { locationId: string; blockId?: string; left: string }
 
 /** How many places a PC's history keeps. */
 export const HISTORY_LENGTH = 20
 
-type Place = Pick<Location, 'id' | 'parentId' | 'name' | 'key' | 'mapPos'> & Partial<Pick<Location, 'keyPrefix'>>
+type Place = Pick<Location, 'id' | 'parentId' | 'name' | 'key' | 'mapPos'> & Partial<Pick<Location, 'keyPrefix' | 'mapBlocks'>>
+
+/** The block a PC (or NPC) stands on, when that block is still on the map of its place; else none (it is at the place). */
+export function pcBlock(locations: readonly Pick<Location, 'id' | 'mapBlocks'>[], pc: Pick<PlayerCharacter, 'locationId' | 'blockId'>): string | undefined {
+  if (!pc.blockId || !pc.locationId) return undefined
+  return locations.find(l => l.id === pc.locationId)?.mapBlocks?.some(b => b.id === pc.blockId) ? pc.blockId : undefined
+}
 
 /**
- * A PC's history after a move from `from` to `to` (newest first, each place once, at most HISTORY_LENGTH): `from` goes
- * first. Unchanged when it doesn't move or came from nowhere.
+ * PCs (or NPCs) on a block that is no longer on their place's map (deleted, or not found again by Find rooms), each
+ * without it: they are at that place. Main saves them after a map's blocks change and when an adventure opens.
  */
-export function withVisit(history: readonly PlaceVisit[] | undefined, from: string | undefined, to: string | undefined, at: string): PlaceVisit[] | undefined {
-  if (!from || from === to) return history ? [...history] : undefined
-  return [{ locationId: from, left: at }, ...(history ?? []).filter(v => v.locationId !== from)].slice(0, HISTORY_LENGTH)
+export function offGoneBlocks<T extends Pick<PlayerCharacter, 'locationId' | 'blockId'>>(people: readonly T[], locations: readonly Pick<Location, 'id' | 'mapBlocks'>[]): T[] {
+  return people.filter(p => p.blockId && !pcBlock(locations, p)).map(p => { const { blockId: _gone, ...rest } = p; return rest as T })
+}
+
+/** Where a PC stands: its place (if it still exists) and its block (if still on that place's map). */
+export function pcSpot(locations: readonly Place[], pc: Pick<PlayerCharacter, 'locationId' | 'blockId'>): Spot | undefined {
+  const placeId = pcPlace(locations, pc)
+  if (!placeId) return undefined
+  const blockId = pcBlock(locations, pc)
+  return blockId ? { placeId, blockId } : { placeId }
+}
+
+/**
+ * A PC's history after a move from `from` to `to` (newest first, each place or block once, at most HISTORY_LENGTH):
+ * `from` goes first, with the block it stood on (`fromBlock`). Unchanged when it doesn't move or came from nowhere.
+ */
+export function withVisit(history: readonly PlaceVisit[] | undefined, from: string | undefined, to: string | undefined, at: string, fromBlock?: string, toBlock?: string): PlaceVisit[] | undefined {
+  if (!from || (from === to && (fromBlock ?? '') === (toBlock ?? ''))) return history ? [...history] : undefined
+  const same = (v: PlaceVisit) => v.locationId === from && (v.blockId ?? '') === (fromBlock ?? '')
+  return [{ locationId: from, ...(fromBlock && { blockId: fromBlock }), left: at }, ...(history ?? []).filter(v => !same(v))].slice(0, HISTORY_LENGTH)
 }
 
 /**
  * The places to reveal when PCs move (main, on every PC move): each active PC that moved to a place reveals it and every
- * place holding it, up to but not the adventure's root, so the way to them shows on each map. Only places, never a map's
- * blocks; never hides anything. Those already revealed are left out, so a second move changes nothing. Inactive PCs
- * reveal nothing (nor do NPCs, whose moves never come here).
+ * place holding it, up to but not the adventure's root, so the way to them shows on each map; one that moved onto a
+ * block (a passage) reveals that block too (on the map of its place, which it reveals as a place it is in). Never hides
+ * anything. Those already revealed are left out, so a second move changes nothing. Inactive PCs reveal nothing (nor do
+ * NPCs, whose moves never come here).
  */
-export function revealedByMove<L extends Pick<Location, 'id' | 'name' | 'parentId' | 'revealed'>>(
-  locations: readonly L[], moved: readonly Pick<PlayerCharacter, 'active' | 'locationId'>[], rootId: string | undefined,
+export function revealedByMove<L extends Pick<Location, 'id' | 'name' | 'parentId' | 'revealed'> & Partial<Pick<Location, 'mapBlocks'>>>(
+  locations: readonly L[], moved: readonly Pick<PlayerCharacter, 'active' | 'locationId' | 'blockId'>[], rootId: string | undefined,
 ): L[] {
   const out = new Map<string, L>()
   for (const pc of moved) {
@@ -153,31 +183,44 @@ export function revealedByMove<L extends Pick<Location, 'id' | 'name' | 'parentI
     const here = locations.find(l => l.id === pc.locationId)!
     for (const l of [...ancestorsOf(locations, here.id), here]) {
       if (l.id === rootId || !parentOf(locations, l) || l.revealed) continue
-      out.set(l.id, { ...l, revealed: true })
+      out.set(l.id, { ...(out.get(l.id) ?? l), revealed: true })
+    }
+    const holder = out.get(here.id) ?? here
+    if (pc.blockId && holder.mapBlocks?.some(b => b.id === pc.blockId && !b.revealed)) {
+      out.set(here.id, { ...holder, mapBlocks: holder.mapBlocks.map(b => b.id === pc.blockId ? { ...b, revealed: true } : b) })
     }
   }
   return [...out.values()]
 }
 
 /**
- * A group's location history, newest first: the places its PCs left (each once, the latest leaving first), without
- * where they are now and without places that no longer exist. Its first is "Came from".
+ * A group's history, newest first: the places (and blocks) its PCs left (each once, the latest leaving first), without
+ * where they are now and without places (or blocks) that no longer exist. Its first is "Came from".
  */
-export function groupHistory(pcs: readonly Pick<PlayerCharacter, 'placeHistory'>[], locations: readonly { id: string }[], current: string): string[] {
+export function groupHistory(pcs: readonly Pick<PlayerCharacter, 'placeHistory'>[], locations: readonly Pick<Location, 'id' | 'mapBlocks'>[], current: Spot | string): Spot[] {
+  const now: Spot = typeof current === 'string' ? { placeId: current } : current
   const visits = pcs.flatMap(pc => pc.placeHistory ?? []).sort((a, b) => b.left.localeCompare(a.left))
-  const out: string[] = []
-  for (const v of visits) if (v.locationId !== current && !out.includes(v.locationId) && locations.some(l => l.id === v.locationId)) out.push(v.locationId)
+  const out: Spot[] = []
+  for (const v of visits) {
+    const spot: Spot = v.blockId ? { placeId: v.locationId, blockId: v.blockId } : { placeId: v.locationId }
+    const place = locations.find(l => l.id === v.locationId)
+    if (!place || (v.blockId && !place.mapBlocks?.some(b => b.id === v.blockId))) continue
+    if (!sameSpot(spot, now) && !out.some(o => sameSpot(o, spot))) out.push(spot)
+  }
   return out
 }
 
-/** The active PCs grouped by where they are (PCs with no place at `rootId`), in party order of their first PC. */
-export function groupsOf(pcs: readonly Pick<PlayerCharacter, 'id' | 'locationId'>[], locations: readonly Place[], rootId: string): { placeId: string; pcs: string[] }[] {
-  const groups: { placeId: string; pcs: string[] }[] = []
+/** A group: its PCs and where they stand (a place, or a block of that place's map). */
+export interface PcGroup { placeId: string; blockId?: string; pcs: string[] }
+
+/** The active PCs grouped by where they stand (PCs with no place at `rootId`; a block apart from its place), in party order of their first PC. */
+export function groupsOf(pcs: readonly Pick<PlayerCharacter, 'id' | 'locationId' | 'blockId'>[], locations: readonly Place[], rootId: string): PcGroup[] {
+  const groups: PcGroup[] = []
   for (const pc of pcs) {
-    const at = pcPlace(locations, pc) ?? rootId
-    const g = groups.find(x => x.placeId === at)
+    const at = pcSpot(locations, pc) ?? { placeId: rootId }
+    const g = groups.find(x => sameSpot(x, at))
     if (g) g.pcs.push(pc.id)
-    else groups.push({ placeId: at, pcs: [pc.id] })
+    else groups.push({ ...at, pcs: [pc.id] })
   }
   return groups
 }
@@ -196,7 +239,7 @@ export function groupsOf(pcs: readonly Pick<PlayerCharacter, 'id' | 'locationId'
  * none at the top level (not closable; a tab with no PCs there serves), beside the tabs with no PCs. `newId` names new
  * tabs.
  */
-export function deriveTabs(groups: readonly { placeId: string; pcs: string[] }[], previous: readonly PlayTabRecord[], rootId: string, newId: () => string):
+export function deriveTabs(groups: readonly PcGroup[], previous: readonly PlayTabRecord[], rootId: string, newId: () => string):
   { tabs: PlayTabRecord[]; opened: string[]; heirs: Record<string, string>; merged: Record<string, string> } {
   const own = previous.filter(t => !t.noPcs)
   const free = previous.filter(t => t.noPcs)
@@ -208,7 +251,7 @@ export function deriveTabs(groups: readonly { placeId: string; pcs: string[] }[]
   const pairs: { t: number; g: number; at: number; overlap: number }[] = []
   own.forEach((tab, t) => groups.forEach((group, g) => {
     const overlap = group.pcs.filter(id => tab.pcs.includes(id)).length
-    const at = group.placeId === tab.placeId ? 1 : 0
+    const at = sameSpot(group, tab) ? 1 : 0
     // A tab without PCs (none were active) goes to a group at its place.
     if (overlap > 0 || (!tab.pcs.length && at)) pairs.push({ t, g, at, overlap })
   }))
@@ -222,14 +265,15 @@ export function deriveTabs(groups: readonly { placeId: string; pcs: string[] }[]
   const out = new Map<string, PlayTabRecord>()
   own.forEach((tab, t) => {
     const g = groupOf.get(t)
-    if (g !== undefined) out.set(tab.id, { ...tab, pcs: [...groups[g].pcs], placeId: groups[g].placeId })
+    if (g !== undefined) out.set(tab.id, atSpot({ ...tab, pcs: [...groups[g].pcs] }, groups[g]))
   })
   const opened: PlayTabRecord[] = []
   const joined: string[] = []
   groups.forEach((group, g) => {
     if (tabOf.has(g)) return
-    const host = free.find(t => t.placeId === group.placeId && !out.has(t.id))
-    if (!host) { opened.push({ id: newId(), pcs: [...group.pcs], placeId: group.placeId }); return }
+    // A tab with no PCs is at a place, never on a block.
+    const host = !group.blockId && free.find(t => t.placeId === group.placeId && !out.has(t.id))
+    if (!host) { opened.push(atSpot({ id: newId(), pcs: [...group.pcs], placeId: group.placeId }, group)); return }
     const { noPcs: _was, ...rest } = host
     out.set(host.id, { ...rest, pcs: [...group.pcs], placeId: group.placeId })
     joined.push(host.id)
@@ -241,7 +285,7 @@ export function deriveTabs(groups: readonly { placeId: string; pcs: string[] }[]
   const merged: Record<string, string> = {}
   for (const tab of free) {
     if (out.has(tab.id)) continue
-    const into = [...out.values()].find(t => t.placeId === tab.placeId)
+    const into = [...out.values()].find(t => t.placeId === tab.placeId && !t.blockId)
     if (!into) { out.set(tab.id, { ...tab }); continue }
     merged[tab.id] = into.id
     const pulled = union(into.pulled, tab.pulled), cast = union(into.cast, tab.cast)
@@ -271,7 +315,7 @@ export function arrivalEvent<E extends Pick<StoryEvent, 'id' | 'where' | 'done'>
 
 /** The tabs with one on `placeId`: the tab already there, else a new tab with no PCs (`newId`) at the end. */
 export function withPlaceTab(tabs: readonly PlayTabRecord[], placeId: string, newId: () => string): { tabs: PlayTabRecord[]; id: string; created: boolean } {
-  const there = tabs.find(t => t.placeId === placeId)
+  const there = tabs.find(t => t.placeId === placeId && !t.blockId)
   if (there) return { tabs: [...tabs], id: there.id, created: false }
   const tab: PlayTabRecord = { id: newId(), pcs: [], placeId, noPcs: true }
   return { tabs: [...tabs, tab], id: tab.id, created: true }
@@ -282,16 +326,28 @@ export const withoutTab = (tabs: readonly PlayTabRecord[], id: string): PlayTabR
 
 /** Whether two saved tab lists say the same (ids, groups, places, additions, having no PCs). */
 export function sameTabs(a: readonly PlayTabRecord[] | undefined, b: readonly PlayTabRecord[] | undefined): boolean {
-  const norm = (ts: readonly PlayTabRecord[] | undefined) => JSON.stringify((ts ?? []).map(t => [t.id, t.pcs, t.placeId, t.pulled ?? [], t.cast ?? [], !!t.noPcs]))
+  const norm = (ts: readonly PlayTabRecord[] | undefined) => JSON.stringify((ts ?? []).map(t => [t.id, t.pcs, t.placeId, t.blockId ?? null, t.pulled ?? [], t.cast ?? [], !!t.noPcs]))
   return norm(a) === norm(b)
 }
 
-/** A tab's name: its PCs, then its place as a reference ("Brannoc, Vela · Sitting Room (A8)"). */
-export function tabName(tab: Pick<PlayTabRecord, 'pcs' | 'placeId'>, pcs: readonly Pick<PlayerCharacter, 'id' | 'name'>[], locations: readonly Place[]): string {
+/** What a block is called (it has no name: floor no place has, a corridor, a hall no key names). */
+export const BLOCK_NAME = 'Passage'
+
+/**
+ * A tab's name: its PCs, then its place as a reference ("Brannoc, Vela · Sitting Room (A8)"); on a block of a place's
+ * map, the place then "Passage" ("Brannoc · House of Night · Passage").
+ */
+export function tabName(tab: Pick<PlayTabRecord, 'pcs' | 'placeId' | 'blockId'>, pcs: readonly Pick<PlayerCharacter, 'id' | 'name'>[], locations: readonly Place[]): string {
   const names = tab.pcs.map(id => pcs.find(p => p.id === id)?.name || '?')
   const place = locations.find(l => l.id === tab.placeId)
-  const where = place ? placeLabel(place, locations) : 'Nowhere'
+  const where = (place ? placeLabel(place, locations) : 'Nowhere') + (tab.blockId ? ` · ${BLOCK_NAME}` : '')
   return names.length ? `${names.join(', ')} · ${where}` : where
+}
+
+/** A tab at a spot: its place, and its block or none. */
+function atSpot<T extends PlayTabRecord>(tab: T, spot: Spot): T {
+  const { blockId: _was, ...rest } = tab
+  return { ...rest, placeId: spot.placeId, ...(spot.blockId && { blockId: spot.blockId }) } as T
 }
 
 type EventLike = Pick<StoryEvent, 'id' | 'where' | 'partId' | 'number' | 'name' | 'notes' | 'done'>
@@ -435,12 +491,23 @@ export function tabCast(input: {
 }
 
 /** Why a place is in Nearby; the first a place has puts it in its group. */
-export type NearbyKind = 'came-from' | 'connection' | 'inside' | 'linked' | 'npc' | 'map'
+export type NearbyKind = 'came-from' | 'exit' | 'connection' | 'inside' | 'linked' | 'npc' | 'map'
 
-export interface NearbyRow { id: string; kind: NearbyKind; why: string[] }
+/**
+ * A Nearby row: a place (`id` its id), or a block of a place's map (`block`: where it is; `id` "block:<place>:<block>").
+ * A block has no name: it reads "Passage".
+ */
+export interface NearbyRow { id: string; kind: NearbyKind; why: string[]; block?: Required<Spot> }
+
+/** A Nearby row's id for a spot (a place's id, or a block's). */
+export const nearbyId = (s: Spot) => s.blockId ? `block:${s.placeId}:${s.blockId}` : s.placeId
+
+/** Where a Nearby row is. */
+export const nearbySpot = (r: Pick<NearbyRow, 'id' | 'block'>): Spot => r.block ?? { placeId: r.id }
 
 export const NEARBY_GROUPS: { kind: NearbyKind; label: string }[] = [
   { kind: 'came-from', label: 'Came from' },
+  { kind: 'exit', label: 'Exits' },
   { kind: 'connection', label: 'Connected' },
   { kind: 'inside', label: 'Inside' },
   { kind: 'linked', label: 'Linked' },
@@ -449,32 +516,43 @@ export const NEARBY_GROUPS: { kind: NearbyKind; label: string }[] = [
 ]
 
 /**
- * Where a tab's group can go next: first where it came from (its history's newest), then its place's connections, the
+ * Where a tab's group can go next: first where it came from (its history's newest), then the exits of the area it
+ * stands in on a battle map (the rooms and blocks it opens into, @common/map-exits), its place's connections, the
  * places inside it, the places its notes and its events' notes link (saying where: "In this place's notes", "In <event>"),
- * where its cast's NPCs are, and its
- * neighbours on the same map. Each place once (in the group of its first reason, with every reason), never the place
- * itself.
+ * where its cast's NPCs are, and its neighbours on the same map. Each place (or block) once (in the group of its first
+ * reason, with every reason), never where the group stands.
  */
 export function tabNearby(input: {
   placeId: string
+  /** The block of the place's map the group stands on. */
+  blockId?: string
   locations: readonly Place[]
   connections: readonly Connection[]
   /** The group's history, newest first (groupHistory). */
-  history: readonly string[]
+  history: readonly (Spot | string)[]
+  /** The exits of where the group stands (@common/map-exits `exitsOfSpot`). */
+  exits?: readonly { spot: Spot; secret?: boolean; connection?: boolean }[]
   /** The place's notes (no `event`) and its events' notes (`event`: the event's name, for the reason). */
   notes: readonly { text: string; event?: string }[]
   /** The cast's NPCs (name and where they are). */
   castNpcs: readonly Pick<Npc, 'name' | 'locationId'>[]
 }): NearbyRow[] {
   const { placeId, locations } = input
+  const here: Spot = { placeId, ...(input.blockId && { blockId: input.blockId }) }
   const rows: NearbyRow[] = []
-  const add = (id: string | undefined, kind: NearbyKind, why: string) => {
-    if (!id || id === placeId || !locations.some(l => l.id === id)) return
+  const addSpot = (spot: Spot | string | undefined, kind: NearbyKind, why: string) => {
+    if (!spot) return
+    const s: Spot = typeof spot === 'string' ? { placeId: spot } : spot
+    const place = locations.find(l => l.id === s.placeId)
+    if (sameSpot(s, here) || (!s.blockId && s.placeId === placeId) || !place || (s.blockId && !place.mapBlocks?.some(b => b.id === s.blockId))) return
+    const id = nearbyId(s)
     const row = rows.find(r => r.id === id)
     if (row) { if (!row.why.includes(why)) row.why.push(why) }
-    else rows.push({ id, kind, why: [why] })
+    else rows.push({ id, kind, why: [why], ...(s.blockId && { block: { placeId: s.placeId, blockId: s.blockId } }) })
   }
-  add(input.history[0], 'came-from', 'Came from')
+  const add = (id: string | undefined, kind: NearbyKind, why: string) => addSpot(id, kind, why)
+  addSpot(input.history[0], 'came-from', 'Came from')
+  for (const e of input.exits ?? []) addSpot(e.spot, 'exit', e.secret ? 'Secret way' : e.connection ? 'Connected' : 'Exit')
   for (const c of connectionsOf(liveConnections(input.connections, locations), placeId)) {
     add(otherEnd(c, placeId), 'connection', [c.secret ? 'Secret way' : 'Connected', c.label && `via ${c.label}`].filter(Boolean).join(' '))
   }
@@ -492,8 +570,8 @@ export function tabNearby(input: {
     if (by.events.length) add(id, 'linked', `In ${by.events[0]}${by.events.length > 1 ? ` +${by.events.length - 1}` : ''}`)
   }
   for (const n of input.castNpcs) add(n.locationId, 'npc', `${n.name || 'An NPC'} is there`)
-  const here = locations.find(l => l.id === placeId)
-  const parent = here ? parentOf(locations, here) : undefined
+  const herePlace = locations.find(l => l.id === placeId)
+  const parent = herePlace ? parentOf(locations, herePlace) : undefined
   if (parent) for (const l of placesIn(locations, parent)) add(l.id, 'map', 'Same map')
   return rows
 }

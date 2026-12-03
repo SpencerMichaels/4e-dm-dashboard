@@ -4,7 +4,7 @@
 // Player window shows of a map that has any (the rest dark); a place without one shows only its marker where PCs are.
 
 import type { Location, MapBlock, PlayerMap, PlayerPin } from './types'
-import { areaCells, cellBox, hasSquares, latticeOf, regionAt, type MapGrid } from './map-grid'
+import { areaCells, cellBox, cellCentre, hasSquares, latticeOf, regionAt, type MapGrid } from './map-grid'
 import { blockCells, blockKey } from './map-blocks'
 import { fitRect, fitView, playerPlaceKey, toScreen, type ImageRect, type MapView } from './location-map'
 
@@ -30,6 +30,13 @@ export function withPlayerAreas(map: PlayerMap, places: readonly Pick<Location, 
   }
 }
 
+
+/** Where a marker is on the players' map, 0-1 of the image: its point, or the centre of its square on a block (`cell`). */
+export function pinPoint(map: Pick<PlayerMap, 'grid'>, img: { w: number; h: number }, pin: Pick<PlayerPin, 'x' | 'y' | 'cell'>): { x: number; y: number } {
+  if (!pin.cell || !map.grid) return { x: pin.x, y: pin.y }
+  const c = cellCentre(map.grid, pin.cell)
+  return { x: c.x / img.w, y: c.y / img.h }
+}
 /** The fewest squares the Player window shows across its shorter side: a small room is never blown up past this. */
 export const PLAYER_MIN_SQUARES = 8
 /** The margin round the revealed squares the Player window fits, in squares. */
@@ -53,7 +60,8 @@ export function playerFocus(map: Pick<PlayerMap, 'masked' | 'grid' | 'areas' | '
     return pad({ x0: Math.min(...boxes.map(b => b.x0)), y0: Math.min(...boxes.map(b => b.y0)), x1: Math.max(...boxes.map(b => b.x1)), y1: Math.max(...boxes.map(b => b.y1)) }, PLAYER_FIT_MARGIN * square)
   }
   if (map.pins.length) {
-    const xs = map.pins.map(p => p.x * img.w), ys = map.pins.map(p => p.y * img.h)
+    const at = map.pins.map(p => pinPoint(map, img, p))
+    const xs = at.map(p => p.x * img.w), ys = at.map(p => p.y * img.h)
     return pad({ x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) }, PLAYER_MARKER_MARGIN * grid.size)
   }
   return null
@@ -83,7 +91,7 @@ export function playerMapView(map: Pick<PlayerMap, 'masked' | 'grid' | 'areas' |
  * (in the box's pixels); centred there when they don't fit. A map fitted whole keeps its size while people are on stage.
  */
 function markersInside(map: Pick<PlayerMap, 'grid' | 'pins' | 'rotation'>, img: { w: number; h: number }, view: MapView, clear: ImageRect): MapView {
-  const at = map.pins.map(p => ({ p: toScreen(p, img, map.rotation, view), m: playerChips(map, img, view.scale, p).size * 1.5 }))
+  const at = map.pins.map(p => ({ p: toScreen(pinPoint(map, img, p), img, map.rotation, view), m: playerChips(map, img, view.scale, p).size * 1.5 }))
   const lo = (k: 'x' | 'y') => Math.min(...at.map(a => a.p[k] - a.m)), hi = (k: 'x' | 'y') => Math.max(...at.map(a => a.p[k] + a.m))
   const shift = (a: number, b: number, c0: number, c1: number) => b - a > c1 - c0 ? (c0 + c1) / 2 - (a + b) / 2 : a < c0 ? c0 - a : b > c1 ? c1 - b : 0
   return { scale: view.scale, x: view.x + shift(lo('x'), hi('x'), clear.x0, clear.x1), y: view.y + shift(lo('y'), hi('y'), clear.y0, clear.y1) }
@@ -121,7 +129,7 @@ export function chipCluster(n: number): { x: number; y: number }[] {
  * square at that scale, scaling with the map, never under PLAYER_CHIP_MIN_PX) and each chip's centre from the place's
  * point, in screen pixels.
  */
-export function playerChips(map: Pick<PlayerMap, 'grid'>, img: { w: number; h: number }, scale: number, pin: Pick<PlayerPin, 'x' | 'y' | 'pcs'>): { size: number; at: { x: number; y: number }[] } {
-  const size = Math.max(PLAYER_CHIP_MIN_PX, playerChipSquare(map, img, pin) * scale)
+export function playerChips(map: Pick<PlayerMap, 'grid'>, img: { w: number; h: number }, scale: number, pin: Pick<PlayerPin, 'x' | 'y' | 'cell' | 'pcs'>): { size: number; at: { x: number; y: number }[] } {
+  const size = Math.max(PLAYER_CHIP_MIN_PX, playerChipSquare(map, img, pinPoint(map, img, pin)) * scale)
   return { size, at: chipCluster(pin.pcs.length).map(o => ({ x: o.x * size, y: o.y * size })) }
 }

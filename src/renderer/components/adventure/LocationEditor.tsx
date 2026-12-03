@@ -50,6 +50,7 @@ import { applyMeasure, otherCount, type Measure } from '@common/grid-measure'
 import { blockIdOf, isBlockKey, paintedOnMap } from '@common/map-blocks'
 import { type Cell, type MapGrid } from '@common/map-grid'
 import { useStory } from '../../hooks/use-story'
+import { groupsOf } from '@common/play'
 import '../creature/statblock.css'
 import './location-map.css'
 
@@ -105,6 +106,9 @@ function LocationPage({ here, bannerImageId, selectId, rename, n, onSaveHere, on
   const story = useStory()
   const setView = useUiStore(s => s.setView)
   const pcs = useActivePcs()
+  // The groups of active PCs (where they stand: a room or a block of this map shows its exits as arrows, location-exits.tsx).
+  const rootId = useAdventureStore(s => s.adventure?.rootLocationId)
+  const exitGroups = useMemo(() => rootId ? groupsOf(pcs, locations, rootId).map(g => ({ pcs: g.pcs, spot: { placeId: g.placeId, ...(g.blockId && { blockId: g.blockId }) } })) : [], [pcs, locations, rootId])
   const [view, toggleView] = usePlacesView()
   const places = useMemo(() => placesIn(locations, here.id), [locations, here.id])
   const [selectedId, setSelectedId] = useState<string | null>(selectId ?? null)
@@ -191,7 +195,7 @@ function LocationPage({ here, bannerImageId, selectId, rename, n, onSaveHere, on
   const partyHere = () => void movePcs(pcs.map(pc => pc.id), here.id)
   const pickImage = async (field: 'sceneImageId') => { const id = await window.api.image.importDialog(); if (id) onSaveHere({ [field]: id }) }
   const rotate = () => onSetMap({ mapRotation: nextRotation(here.mapRotation) || undefined })
-  const pickMap = async () => { const id = await window.api.image.importDialog(); if (id) onSetMap({ mapImageId: id, mapSketch: undefined, mapGrid: undefined, mapBlocks: undefined }) }
+  const pickMap = async () => { const id = await window.api.image.importDialog(); if (id) onSetMap({ mapImageId: id, mapSketch: undefined, mapGrid: undefined, mapBlocks: undefined, mapOpenings: undefined }) }
   // Rooms on the map image (location-areas.tsx): found from the pins (from scratch), painted or erased, a part added from a click.
   // A paint's undo restores the squares and blocks as they were before it, so anything else that rewrites them (Find
   // rooms, a room part, the grid, Make a place, Hidden) forgets the paints before it: an undo then would
@@ -213,7 +217,7 @@ function LocationPage({ here, bannerImageId, selectId, rename, n, onSaveHere, on
     setReplacing(null)
     forgetPaints()
     if (mapId) void run(async () => {
-      const found = await findRoomsOnMap(mapId, currentPlaces(), here.mapGrid, blocks, saveGrid)
+      const found = await findRoomsOnMap(mapId, currentPlaces(), here.mapGrid, blocks, saveGrid, mapOpenings => onSetMap({ mapOpenings }))
       if (found === null) setNotice('No grid found on this map: set one with Grid….')
       else if (!found) setNotice('No rooms found on this map.')
     })
@@ -475,7 +479,7 @@ function LocationPage({ here, bannerImageId, selectId, rename, n, onSaveHere, on
     ...(!mapOnly ? [partMenuItem(here.location, locations, story, onSaveHere), ...markMenuItems('place', here.location.id, here.location.levelMark, 'pane', () => select(null))] : []),
     ...[
       { label: here.mapImageId ? 'Replace map' : 'Add map', icon: 'image', title: 'A map of this place, seen from above: its places are pins on it', separated: !mapOnly, onSelect: () => void pickMap() },
-      ...(map ? [{ label: 'Remove map', icon: 'image-off', onSelect: () => onSetMap({ mapImageId: undefined, mapSketch: undefined, mapRotation: undefined, mapGrid: undefined, mapBlocks: undefined }) }] : []),
+      ...(map ? [{ label: 'Remove map', icon: 'image-off', onSelect: () => onSetMap({ mapImageId: undefined, mapSketch: undefined, mapRotation: undefined, mapGrid: undefined, mapBlocks: undefined, mapOpenings: undefined }) }] : []),
       ...(map ? [{ label: 'Rotate', icon: 'rotate-cw', title: 'Turn the map a quarter turn clockwise', onSelect: rotate }] : []),
       ...(map ? [{ label: 'Renumber', icon: 'hash', title: 'Number the places on the map in reading order', onSelect: () => setRenumbering(true) }] : []),
     ],
@@ -508,7 +512,8 @@ function LocationPage({ here, bannerImageId, selectId, rename, n, onSaveHere, on
                   onSave={(l, patch) => void saveLocation(latest(l.id) ?? l, patch)} onMoved={moved} onNewAt={newAt} onNewPlace={newPlace}
                   onSetMap={onSetMap} onRotate={rotate} shift={shift} onBack={here.up ? back : undefined}
                   selectedConnectionId={mode.kind === 'connection' ? mode.id : null} onConnect={(a, b) => void connect(a, b)}
-                  onKeyPrefix={keyPrefix => onSaveHere({ keyPrefix })} onReorder={reorder} />
+                  onKeyPrefix={keyPrefix => onSaveHere({ keyPrefix })} onReorder={reorder}
+                  exitGroups={exitGroups} onExit={(g, to) => void movePcs(g.pcs, to.placeId, to.blockId)} />
               </div>
               <div className="location-side" style={{ flex: '0 1 520px', minWidth: 360, overflowY: 'auto', overflowX: 'hidden', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
                 <LocationPane {...paneProps} />

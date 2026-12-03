@@ -70,7 +70,8 @@ const api = {
     import: (files: { name: string; text: string }[], targetId?: string): Promise<{ created: string[]; updated: string[]; errors: string[] }> =>
       ipcRenderer.invoke(CMD.PC_IMPORT, files, targetId),
     /** Moves PCs to a place together (one broadcast); each keeps the place it left in its history. */
-    move: (pcIds: string[], locationId: string) => ipcRenderer.invoke(CMD.PC_MOVE, pcIds, locationId) as Promise<void>,
+    /** Moves PCs to a place together; `blockId`: onto that block of its map (a passage). */
+    move: (pcIds: string[], locationId: string, blockId?: string) => ipcRenderer.invoke(CMD.PC_MOVE, pcIds, locationId, blockId) as Promise<void>,
   },
 
   // NPCs

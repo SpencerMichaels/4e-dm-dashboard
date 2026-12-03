@@ -130,14 +130,15 @@ export function npcsByPart<T extends Pick<Npc, 'id' | 'name'>>(npcs: readonly T[
 // the places it left (`placeHistory`, newest first, @common/play `withVisit`), as for PCs. A companion goes with a PC
 // (`Npc.with`): wherever that PC goes, it goes too.
 
-type Placed = Pick<Npc, 'locationId' | 'placeHistory'>
-type Pc = Pick<PlayerCharacter, 'id' | 'locationId'>
+type Placed = Pick<Npc, 'locationId' | 'blockId' | 'placeHistory'>
+type Pc = Pick<PlayerCharacter, 'id' | 'locationId' | 'blockId'>
 
-/** `npc` at `locationId` (none: no place), with the place it left at the front of its history. */
-function placedAt<T extends Placed>(npc: T, history: Placed, locationId: string | undefined, at: string): T {
+/** `npc` at `locationId` (none: no place) and on `blockId` of its map (none: the place itself), with the place it left at the front of its history. */
+function placedAt<T extends Placed>(npc: T, history: Placed, locationId: string | undefined, at: string, blockId?: string): T {
   const next = { ...npc }
   if (locationId) next.locationId = locationId; else delete next.locationId
-  const visits = withVisit(history.placeHistory, history.locationId, locationId, at)
+  if (locationId && blockId) next.blockId = blockId; else delete next.blockId
+  const visits = withVisit(history.placeHistory, history.locationId, locationId, at, history.blockId, blockId)
   if (visits?.length) next.placeHistory = visits; else delete next.placeHistory
   return next
 }
@@ -157,7 +158,7 @@ export function companionsOf<T extends Pick<Npc, 'name' | 'with' | 'dead'>>(npcs
  * companion moved anywhere but where its PC is leaves the party.
  */
 export function npcsMoved<T extends Placed & Pick<Npc, 'id' | 'with'>>(npcs: readonly T[], ids: readonly string[], locationId: string | undefined, pcs: readonly Pc[], at: string): T[] {
-  return npcs.filter(n => ids.includes(n.id) && n.locationId !== locationId).map(n => {
+  return npcs.filter(n => ids.includes(n.id) && (n.locationId !== locationId || !!n.blockId)).map(n => {
     const next = placedAt(n, n, locationId, at)
     const pc = n.with ? pcs.find(p => p.id === n.with) : undefined
     if (n.with && (!pc || pc.locationId !== locationId)) delete next.with
@@ -167,23 +168,25 @@ export function npcsMoved<T extends Placed & Pick<Npc, 'id' | 'with'>>(npcs: rea
 
 /**
  * An NPC about to be saved, given what is stored: its history is main's (the stored one, with the place it left on a
- * move). Going with a PC (a new `with`) takes it to that PC's place; moved anywhere else while going with one, it
- * leaves the party. A `with` naming no PC is dropped.
+ * move). Going with a PC (a new `with`) takes it to that PC's place (and block); moved anywhere else while going with
+ * one, it leaves the party. A `with` naming no PC is dropped. Moved to another place, it is off any block.
  */
 export function npcSaved<T extends Placed & Pick<Npc, 'with'>>(stored: (Placed & Pick<Npc, 'with'>) | null | undefined, next: T, pcs: readonly Pc[], at: string): T {
   const out = { ...next }
   const pc = out.with ? pcs.find(p => p.id === out.with) : undefined
+  let blockId = out.locationId === stored?.locationId ? out.blockId : undefined
   if (out.with && !pc) delete out.with
   else if (pc && out.with !== stored?.with) {
     if (pc.locationId) out.locationId = pc.locationId; else delete out.locationId
+    blockId = pc.blockId
   } else if (pc && stored && out.locationId !== stored.locationId && out.locationId !== pc.locationId) delete out.with
-  return placedAt(out, stored ?? {}, out.locationId, at)
+  return placedAt(out, stored ?? {}, out.locationId, at, blockId)
 }
 
-/** The companions of PCs that moved (`moved`: each PC where it is now), each going where its PC went, its history kept. */
+/** The companions of PCs that moved (`moved`: each PC where it is now), each going where its PC went (its block too), its history kept. */
 export function companionsFollow<T extends Placed & Pick<Npc, 'with' | 'dead'>>(npcs: readonly T[], moved: readonly Pc[], at: string): T[] {
   return npcs.flatMap(n => {
     const pc = companionPc(n, moved)
-    return pc && n.locationId !== pc.locationId ? [placedAt(n, n, pc.locationId, at)] : []
+    return pc && (n.locationId !== pc.locationId || (n.blockId ?? '') !== (pc.blockId ?? '')) ? [placedAt(n, n, pc.locationId, at, pc.blockId)] : []
   })
 }

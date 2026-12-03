@@ -2,12 +2,18 @@
 
 import { arrivalEvent, type PlayTabRecord } from '@common/play'
 import { ancestorsOf } from '@common/location-tree'
+import { sameSpot } from '@common/map-exits'
 import { movePcs } from '../adventure/location-places'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { usePlayStore } from '../../stores/play-store'
 
-/** Moves a tab's group to a place, together (the tab goes with it: its PCs are where it is). */
-export const moveGroup = (tab: PlayTabRecord, placeId: string) => { if (tab.pcs.length && placeId !== tab.placeId) void movePcs(tab.pcs, placeId) }
+/**
+ * Moves a tab's group to a place, together (the tab goes with it: its PCs are where it is); with `blockId`, onto that
+ * block of the place's map (a passage: an exit on the map, Nearby's Exits). Main reveals where they go.
+ */
+export const moveGroup = (tab: PlayTabRecord, placeId: string, blockId?: string) => {
+  if (tab.pcs.length && !sameSpot(tab, { placeId, blockId })) void movePcs(tab.pcs, placeId, blockId)
+}
 
 /**
  * A tab arrived at a place (its group moved there, or a tab with no PCs opened on it): the one event happening there
@@ -55,7 +61,7 @@ export function openPlace(tabId: string, placeId: string) {
  * Notes keeping what they had, the place's one open event opening), or to the tab already there.
  */
 export function stepPlace(tab: PlayTabRecord, placeId: string) {
-  if (placeId === tab.placeId) return
+  if (placeId === tab.placeId && !tab.blockId) return
   if (tab.pcs.length) { moveGroup(tab, placeId); return }
   const p = usePlayStore.getState()
   const there = p.tabs.find(t => t.id !== tab.id && t.placeId === placeId)

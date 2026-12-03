@@ -63,6 +63,8 @@ export interface PlayerPin {
   id: string
   x: number
   y: number
+  /** On a block of the map (a passage, no point of its own): the square they stand on, of `PlayerMap.grid` (`x`, `y` unused; @common/location-areas `pinPoint`). */
+  cell?: Cell
   /** The PCs there (`inside`: in a place inside it). */
   pcs: { id: string; name: string; color?: string; imageId?: string; inside: boolean }[]
 }

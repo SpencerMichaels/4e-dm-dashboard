@@ -11,7 +11,8 @@
 // squares; the grid itself shows only while painting or adjusting it.
 
 import { useEffect, useMemo, useRef, useState } from 'react'
-import type { Location, MapBlock } from '@common/types'
+import type { Location, MapBlock, MapOpenings } from '@common/types'
+import { encodeOpenings } from '@common/map-exits'
 import { areaCells, cellKey, defaultGrid, encodeSquares, hasSquares, latticeOf, loopsPath, nudgeGrid, paintSquares, scaleGrid, squaresOutline, type Cell, type GridLattice, type MapGrid } from '@common/map-grid'
 import { blockCells, blockKey, mapAreas, mapFromRooms, middlePoint, paintMap, placeFromBlock, seedsOf } from '@common/map-blocks'
 import { findRooms, fitGrid, luminance, type RgbaImage } from '@common/room-areas'
@@ -77,10 +78,11 @@ export interface Blocks { list: MapBlock[]; save: (blocks: MapBlock[]) => void }
  * Find rooms on a map, from scratch (@common/map-blocks `mapFromRooms`): every pinned place gets the squares of its room
  * from its pin and its `mapSeeds` (or loses its area when none is found, or it has no pin), painted and erased areas
  * too, and the floor left becomes the map's blocks, replacing every block there (one found again keeps its Hidden).
- * The map's grid is the one saved, else the one found (then saved by `saveGrid`). The number of rooms and blocks
- * found; null when no grid shows (the DM sets one with Grid…).
+ * The map's grid is the one saved, else the one found (then saved by `saveGrid`); the open sides between its areas
+ * (doorways, doors: @common/map-exits) are saved by `saveOpenings`. The number of rooms and blocks found; null when no
+ * grid shows (the DM sets one with Grid…).
  */
-export async function findRoomsOnMap(mapImageId: string, places: readonly Location[], grid: MapGrid | undefined, blocks: Blocks, saveGrid: (grid: MapGrid) => void): Promise<number | null> {
+export async function findRoomsOnMap(mapImageId: string, places: readonly Location[], grid: MapGrid | undefined, blocks: Blocks, saveGrid: (grid: MapGrid) => void, saveOpenings: (openings: MapOpenings) => void): Promise<number | null> {
   const { img, k } = await mapPixels(mapImageId)
   const res = findRooms(img, { seeds: places.flatMap(seedsOf), unkeyed: true, ...(grid && { grid: scaleGrid(grid, k) }) })
   if (!res.grid) return null
@@ -92,6 +94,7 @@ export async function findRoomsOnMap(mapImageId: string, places: readonly Locati
     saves.push(save(squares ? { ...rest, area: { squares } } : rest))
   }
   if (JSON.stringify(out.blocks) !== JSON.stringify(blocks.list)) blocks.save(out.blocks)
+  saveOpenings(encodeOpenings(res.openings.right, res.openings.down))
   await Promise.all(saves)
   return out.found
 }
