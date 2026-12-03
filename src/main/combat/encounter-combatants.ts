@@ -11,6 +11,8 @@ import type { EncounterContents } from '@common/encounter-name'
 import { adjustMonster, templateAllowed } from '@common/rules/adjust-monster'
 import { challengeLevel, challengeXp, isSkillChallenge } from '@common/rules/rewards'
 import { storyLevels } from '@common/story-levels'
+import { designedPartySize, DEFAULT_PARTY_SIZE } from '@common/story'
+import { plannedEncounterXp } from '@common/rules/encounter-target'
 import { partyLevel } from '@common/rules/party'
 import { getKitEntry, publishedTemplateList, publishedThemeList } from '../compendium/kit'
 import { getActiveAdventure, getActiveAdventureId, listEntities, loadAnnotations } from '../data/adventure-store'
@@ -38,6 +40,8 @@ export interface EncounterSources {
   locationTraps?: TrapRef[]
   /** The adventure's NPCs (rows naming one fight as its creature). */
   npcs?: Npc[]
+  /** The party size the adventure is designed for: an empty encounter with a target level counts its budget for it. */
+  partySize?: number
 }
 
 /** By ref ("adventure:<id>", "library:<id>", or a published name), falling back to the name (older encounters). */
@@ -158,8 +162,16 @@ export function encounterContents(encounter: Encounter, s: EncounterSources): En
   return { creatures, traps, challenges }
 }
 
-/** An encounter's XP: each creature row's adjusted monster's and each of its traps' (its own and its location's), times the row's count, and its skill challenge's. */
+/**
+ * An encounter's XP: each creature row's adjusted monster's and each of its traps' (its own and its location's), times the
+ * row's count, and its skill challenge's. One holding nothing yet with a target level counts the target's budget for the
+ * designed party size (@common/rules/encounter-target).
+ */
 export function encounterXp(encounter: Encounter, s: EncounterSources): number {
+  return plannedEncounterXp(encounter, () => contentsXp(encounter, s), s.partySize ?? DEFAULT_PARTY_SIZE)
+}
+
+function contentsXp(encounter: Encounter, s: EncounterSources): number {
   let xp = 0
   for (const ec of encounter.creatures) xp += (resolveRow(ec, s)?.monster.xp ?? 0) * ec.count
   // A skill challenge standing on its own is no fight: its location's traps don't join it.
@@ -220,6 +232,7 @@ export async function adventureSources(home?: Pick<Encounter, 'locationId' | 'ev
     partyLevel: partyLevel(pcs),
     frameOf: e => levels.encounter(e).level,
     npcs,
+    partySize: designedPartySize(adventure),
   }
 }
 

@@ -21,6 +21,7 @@ import { isActivePc } from '@common/rules/party'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { togglePinned, unpinNote, usePins, usePlayStore, useStage, useTabPlayer, useTabView, type NotesEntry, type PanelId } from '../../stores/play-store'
 import { Icon } from '../shared/Icon'
+import { targetText } from '@common/rules/encounter-target'
 import { PopoutButton } from '../shared/popped-pane'
 import { RecordHeaderContext, RecordHeaderSlotsContext, useRecordHeader, useRecordHeaderSlots } from '../shared/record-header'
 import { ListTabsContext } from './list-tabs'
@@ -420,8 +421,10 @@ function EventEncounter({ eventId }: { eventId: string }) {
   const f = useEncounterFacts({ eventId }, xp, party)
   if (!f) return <span />
   return (
-    <span className="play-encounter" title={`${f.alone ? 'Skill challenge' : 'Encounter'}${f.level != null ? `: level ${f.level}` : ''}${f.difficulty ? `, ${f.difficulty.label}` : ''}${f.encounter.done ? ' (done)' : ''}`}>
-      {f.alone ? <Icon name="mountain" label="Skill challenge" /> : f.difficulty && <span className="play-dot" style={{ background: f.difficulty.color }} />}
+    <span className="play-encounter" title={f.target != null ? `${targetText(f.target)}${f.difficulty ? `, ${f.difficulty.label}` : ''}` : `${f.alone ? 'Skill challenge' : 'Encounter'}${f.level != null ? `: level ${f.level}` : ''}${f.difficulty ? `, ${f.difficulty.label}` : ''}${f.encounter.done ? ' (done)' : ''}`}>
+      {/* A target's (nothing in it yet, @common/rules/encounter-target): a hollow dot, as its pill is. */}
+      {f.alone ? <Icon name="mountain" label="Skill challenge" /> : f.difficulty && <span className={`play-dot${f.target != null ? ' target' : ''}`}
+        style={f.target != null ? { border: `1.5px solid ${f.difficulty.color}`, background: 'transparent', boxSizing: 'border-box' } : { background: f.difficulty.color }} />}
       <span className="play-encounter-level">{f.level ?? ''}</span>
     </span>
   )

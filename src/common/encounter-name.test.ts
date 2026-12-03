@@ -36,5 +36,6 @@ describe('an encounter\'s contents in a line', () => {
   it('ties by name, and says when it is empty', () => {
     expect(contentsLine({ creatures: [c('Zombie', 100), c('Ghoul', 100)], traps: [], challenges: [] })).toBe('Ghoul, Zombie')
     expect(contentsLine({ creatures: [], traps: [], challenges: [] })).toBe('Empty')
+    expect(contentsLine({ creatures: [], traps: [], challenges: [] }, 'Ambush', false, 6)).toBe('Ambush · Target: level 6')
   })
 })

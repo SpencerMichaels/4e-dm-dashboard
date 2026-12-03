@@ -12,6 +12,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { Encounter, Location, Treasure } from '@common/types'
 import { contentsLine, ownName, type EncounterContents } from '@common/encounter-name'
+import { plannedByTarget } from '@common/rules/encounter-target'
 import { isSkillChallenge } from '@common/rules/rewards'
 import { treasureShare } from '@common/rules/treasure'
 import { parseKey, pcPlace, pcsWithin, placeLabel, placesIn } from '@common/location-map'
@@ -396,7 +397,7 @@ function EncounterLine({ encounter: e }: { encounter: Encounter }) {
     void window.api.combat.encounterContents(e.id).then(c => { if (!cancelled) setContents(c) })
     return () => { cancelled = true }
   }, [e.id, e.updatedAt, creatures, traps, challenges, locations])
-  return <>{contents ? contentsLine(contents, ownName(e, locations), e.done) : ownName(e, locations) ?? '…'}</>
+  return <>{contents ? contentsLine(contents, ownName(e, locations), e.done, plannedByTarget(e) ? e.targetLevel : undefined) : ownName(e, locations) ?? '…'}</>
 }
 
 /**

@@ -44,8 +44,9 @@ const SHOWN = 3
  * the creatures left out; then all its traps the same way, then its skill challenges by name. A count before a name
  * ("6× Decrepit Skeleton"; English plurals are not guessed). Its own name leads, "done" ends it:
  * "Skeletal Legion · 6× Decrepit Skeleton, 2× Skeleton, +3 more · Pit · Douse the Braziers · done".
+ * Holding nothing, "Empty", or with a target level (@common/rules/encounter-target) "Target: level 6".
  */
-export function contentsLine(contents: EncounterContents, own?: string, done?: boolean): string {
+export function contentsLine(contents: EncounterContents, own?: string, done?: boolean, target?: number): string {
   const byXp = (a: { name: string; xp: number }, b: { name: string; xp: number }) => b.xp - a.xp || a.name.localeCompare(b.name, 'en', { numeric: true })
   const counted = (g: { name: string; count: number }) => g.count > 1 ? `${g.count}× ${g.name}` : g.name
   const creatures = [...contents.creatures].sort(byXp)
@@ -55,5 +56,5 @@ export function contentsLine(contents: EncounterContents, own?: string, done?: b
     [...contents.traps].sort(byXp).map(counted).join(', '),
     [...contents.challenges].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).join(', '),
   ].filter(Boolean)
-  return [own, parts.length ? parts.join(' · ') : 'Empty', done ? 'done' : ''].filter(Boolean).join(' · ')
+  return [own, parts.length ? parts.join(' · ') : target != null ? `Target: level ${target}` : 'Empty', done ? 'done' : ''].filter(Boolean).join(' · ')
 }

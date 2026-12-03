@@ -1,6 +1,7 @@
 /** Shared constants and utilities for the D&D 4e plugin */
 
 import { XP_BY_LEVEL } from '@kit'
+import { difficultyTier } from '@common/rules/encounter-target'
 
 // Power card header tones: the muted 4e book colors (--card-* in theme.css),
 // with white text. Kept separate from the kit's brighter --power-* tones.
@@ -67,6 +68,8 @@ export interface DifficultyInfo {
   encounterLevel: number
   label: string
   color: string
+  /** A target's difficulty (an empty encounter planned by its target level, @common/rules/encounter-target): drawn hollow. */
+  target?: boolean
 }
 
 // Difficulty zone colors: theme tokens, deep in the light theme and light in the dark one, so a
@@ -79,20 +82,14 @@ export const DIFFICULTY_COLORS = {
   Deadly: 'var(--danger)',
 } as const
 
-// DMG p.56: Easy = 1-2 below, Standard = at level or +1, Hard = +2 to +4
-const DIFFICULTY_TIERS: { maxDelta: number; label: keyof typeof DIFFICULTY_COLORS }[] = [
-  { maxDelta: -3, label: 'Trivial' },
-  { maxDelta: -1, label: 'Easy' },
-  { maxDelta: 1, label: 'Standard' },
-  { maxDelta: 4, label: 'Hard' },
-  { maxDelta: Infinity, label: 'Deadly' },
-]
-
 export function encounterDifficulty(totalXP: number, partySize: number, partyLevel: number): DifficultyInfo {
-  const encLevel = encounterLevel(totalXP, partySize)
-  const delta = encLevel - partyLevel
-  const tier = DIFFICULTY_TIERS.find(t => delta <= t.maxDelta) ?? DIFFICULTY_TIERS[DIFFICULTY_TIERS.length - 1]
-  return { encounterLevel: encLevel, label: tier.label, color: DIFFICULTY_COLORS[tier.label] }
+  return levelDifficulty(encounterLevel(totalXP, partySize), partyLevel)
+}
+
+/** An encounter level's difficulty for a party of `partyLevel` (DMG p. 56: easy 1-2 below, standard at it or +1, hard +2 to +4). */
+export function levelDifficulty(encLevel: number, partyLevel: number): DifficultyInfo {
+  const label = difficultyTier(encLevel, partyLevel)
+  return { encounterLevel: encLevel, label, color: DIFFICULTY_COLORS[label] }
 }
 
 /** Get XP thresholds for difficulty bar zones */

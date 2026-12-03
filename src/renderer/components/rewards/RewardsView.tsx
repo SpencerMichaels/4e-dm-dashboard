@@ -35,6 +35,7 @@ import { useEncounterXp } from './encounter-xp'
 import { QuestEvent } from './Quests'
 import '../creature/statblock.css'
 import { askGrant, askGrantEncounter } from '../treasure/grant'
+import { plannedByTarget, targetText } from '@common/rules/encounter-target'
 import { encounterName, useEncounterHolders } from '../adventure/encounter-name'
 import { placeLabel } from '@common/location-map'
 import { PlaceName } from '../entities/place-ref'
@@ -305,6 +306,8 @@ function EncounterRow({ encounter: e, xp, partySize, who }: { encounter: Encount
         }} />
       <span style={nameCell}>
         <span style={fill}>{name}{isSkillChallenge(e) ? ' (skill challenge)' : ''}</span>
+        {/* Nothing in it yet: counted at its target's budget (@common/rules/encounter-target). */}
+        {plannedByTarget(e) && <span className="level-encounter-target" title={`${targetText(e.targetLevel!)}: counted at its budget until it holds something`} style={{ ...muted, flexShrink: 0 }}>target L{e.targetLevel}</span>}
         <FollowsParty level={frames.encounterLevel(e)} />
       </span>
       <span style={{ ...muted, ...figures }} title={xp != null ? `${num(xp)} XP for the party, ${num(xp / partySize)} each for the ${who}` : undefined}>{xp != null ? num(xp / partySize) : ''}</span>

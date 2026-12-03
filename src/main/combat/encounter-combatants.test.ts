@@ -109,6 +109,17 @@ describe('encounter XP', () => {
     // Standing alone, a challenge doesn't take its location's traps.
     expect(encounterXp({ ...encounter, creatures: [], traps: [], challenges: [{ challengeId: 'bridge' }] }, { ...withChallenges, locationTraps: [{ compendiumId: 'trap40' }] })).toBe(900)
   })
+
+  it('counts an empty encounter with a target level at its budget for the designed party size (DMG p. 57)', () => {
+    const empty = { id: 'e', name: 'E', tags: [], createdAt: '', updatedAt: '', creatures: [], targetLevel: 6 } as Encounter
+    expect(encounterXp(empty, sources)).toBe(5 * 250)
+    expect(encounterXp(empty, { ...sources, partySize: 4 })).toBe(4 * 250)
+    // Its place's traps don't count while it is planned by its target.
+    expect(encounterXp(empty, { ...sources, partySize: 4, locationTraps: [{ compendiumId: 'trap40' }] })).toBe(1000)
+    // Once it holds something, what it holds.
+    expect(encounterXp({ ...empty, traps: [{ trapId: 'pit', count: 1 }] }, sources)).toBe(sources.traps[0].xp)
+    expect(encounterXp({ ...empty, targetLevel: undefined }, sources)).toBe(0)
+  })
 })
 
 describe('NPC rows', () => {

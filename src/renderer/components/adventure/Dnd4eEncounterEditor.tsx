@@ -41,6 +41,7 @@ import { ownName, useEncounterHolders } from './encounter-name'
 import type { Npc } from '@common/types'
 import { companionsOf, encounterRowName, npcCreatureRef } from '@common/npcs'
 import { companionXp, xpFacing } from '@common/rules/companions'
+import { cleanTargetLevel } from '@common/rules/encounter-target'
 import { KnownAsName } from '../shared/known-as'
 import { knownAsTitle } from '@common/known-as'
 import { Menu } from './location-menus'
@@ -251,8 +252,12 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
 
   // Actual encounter level from creatures currently added (less the companions' share)
   const actualEL = partyReady && totalXP > 0 ? encounterLevel(facingXP, partySize!) : undefined
-  // Target EL from difficulty selector
-  const encLevel = partyLevel != null ? partyLevel + targetDelta : undefined
+  // The target encounter level (DMG pp. 56-57): its own `targetLevel` when set (stored, the budget everywhere it is
+  // counted while it holds nothing), else the difficulty picked on the bar (this session only).
+  const targetLevel = cleanTargetLevel(encounter.targetLevel)
+  const encLevel = targetLevel ?? (partyLevel != null ? partyLevel + targetDelta : undefined)
+  // A click on the bar moves a stored target with it.
+  const pickTarget = (delta: number) => { if (targetLevel != null && partyLevel != null) save({ targetLevel: cleanTargetLevel(partyLevel + delta) }); else setTargetDelta(delta) }
 
   const budget = partyReady ? encounterBudget(partySize!, partyLevel!) + offset : undefined
   const difficulty = partyReady ? encounterDifficulty(facingXP, partySize!, partyLevel!) : undefined
@@ -580,17 +585,23 @@ export function Dnd4eEncounterEditor({ encounter, onSave, creatures, onNavigate 
               {companions.map(c => `+ ${c.npc.name || 'Unnamed'} (companion, L${c.level})`).join(' ')}
             </span>}
           </span>
-          {(totalXP > 0 || targetXP != null) && (
-            <span style={{ whiteSpace: 'nowrap' }}>
-              {totalXP.toLocaleString()}{targetXP != null && <span title="The target: the XP for the difficulty picked on the bar"> / {targetXP.toLocaleString()}</span>} XP
-            </span>
-          )}
+          <div className="encounter-xp" style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'baseline', gap: 6 }}>
+            {/* The target encounter level (DMG pp. 56-57), set in place by double click (empty: none, the bar's pick
+                for this session). While the encounter holds nothing, its XP everywhere is this target's budget. */}
+            <InPlaceText className="encounter-target-level" value={targetLevel != null ? String(targetLevel) : ''} label="Target level"
+              prefix="Target level " placeholder="none"
+              title="The encounter level you are building toward (DMG pp. 56-57): the budget, and its XP while it is empty (double click to change; empty: none)"
+              onCommit={text => { const n = cleanTargetLevel(text.trim() ? Number(text) : undefined); if (n !== targetLevel) save({ targetLevel: n }) }} />
+            {(totalXP > 0 || targetXP != null) && <><span aria-hidden="true" style={{ color: 'var(--muted)' }}>·</span><span>
+              {totalXP.toLocaleString()}{targetXP != null && <span className="encounter-target-xp" title={targetLevel != null ? `The target's budget: a level ${targetLevel} encounter for ${partySize} PCs (DMG p. 57)` : 'The target: the XP for the difficulty picked on the bar'}> / {targetXP.toLocaleString()}</span>} XP
+            </span></>}
+          </div>
         </div>
 
         {/* Difficulty bar */}
         {partyReady && difficulty ? (
           <DifficultyBar totalXP={facingXP} partySize={partySize!} partyLevel={partyLevel!}
-            difficulty={difficulty} targetDelta={targetDelta} onSetTarget={setTargetDelta} />
+            difficulty={difficulty} targetDelta={encLevel != null && partyLevel != null ? encLevel - partyLevel : targetDelta} onSetTarget={pickTarget} />
         ) : (
           <div style={{ padding: '8px', color: 'var(--muted)', fontSize: 11, fontStyle: 'italic' }}>
             Set party size and level to see difficulty.

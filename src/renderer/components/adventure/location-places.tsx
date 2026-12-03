@@ -14,7 +14,8 @@ import { useAdventureStore } from '../../stores/adventure-store'
 import { openPlace } from './open-place'
 import { gp, usePlaces } from '../treasure/treasure-data'
 import { useItemFacts } from '../treasure/item-refs'
-import { encounterDifficulty, encounterLevel } from '../creature/dnd4e-utils'
+import { encounterDifficulty, encounterLevel, levelDifficulty } from '../creature/dnd4e-utils'
+import { plannedByTarget } from '@common/rules/encounter-target'
 import { Icon } from '../shared/Icon'
 import { DifficultyPill } from './location-encounters'
 import { NpcChip, PcChip, type PinNpc, type PinPc } from './location-pin'
@@ -35,9 +36,14 @@ export function useEncounterFacts(holder: string | { eventId: string }, xp: Reco
   const size = frames.partySize
   const frame = frames.runLevel(e)
   const alone = isSkillChallenge(e)
+  // Holding nothing yet with a target level (@common/rules/encounter-target): its XP is the target's budget, its level
+  // the target, its difficulty the target's against the level it is fought at, marked as a target (a hollow pill).
+  const target = plannedByTarget(e) ? e.targetLevel! : undefined
   return {
-    encounter: e, alone, level: total > 0 ? encounterLevel(total, size) : undefined,
-    difficulty: !alone && total > 0 && frame != null ? encounterDifficulty(total, size, frame) : undefined,
+    encounter: e, alone, target, level: target ?? (total > 0 ? encounterLevel(total, size) : undefined),
+    difficulty: alone || frame == null ? undefined
+      : target != null ? { ...levelDifficulty(target, frame), target: true }
+      : total > 0 ? encounterDifficulty(total, size, frame) : undefined,
   }
 }
 

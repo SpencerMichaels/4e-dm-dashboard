@@ -20,7 +20,8 @@ import { useTrapMissing } from '../trap/trap-refs'
 import { missingName } from '../shared/missing'
 import { StandaloneChallenge } from './SkillChallenges'
 import { SectionHeader, detachEncounter, useEventEncounter, useLocationEncounter, type LocationDetail } from './location-rows'
-import { encounterDifficulty, encounterLevel } from '../creature/dnd4e-utils'
+import { encounterDifficulty, encounterLevel, levelDifficulty, type DifficultyInfo } from '../creature/dnd4e-utils'
+import { plannedByTarget, targetText } from '@common/rules/encounter-target'
 import { InPlaceText } from '../shared/InPlaceText'
 import { encounterName, ownName, useEncounterHolders } from './encounter-name'
 import { ListHeader, ListRow, PlainNumber, RowCells, RowName, kindCell, mutedCell, totalCell } from './encounter-rows'
@@ -36,9 +37,17 @@ const cap = (s: string) => s ? s[0].toUpperCase() + s.slice(1) : s
  */
 export const StartCombatContext = createContext<((encounter: Encounter) => Promise<void | false>) | null>(null)
 
-/** An encounter's difficulty for the party it's planned for, a pill in the builder's difficulty bar color for it (DMG p. 56). */
-export function DifficultyPill({ difficulty }: { difficulty: { label: string; color: string } }) {
-  return <span className="location-encounter-difficulty" style={{ padding: '0 6px', borderRadius: 999, fontSize: 10, fontWeight: 700, letterSpacing: '0.02em', background: difficulty.color, color: 'var(--on-fill)', fontFamily: 'var(--font-ui)' }}>{difficulty.label}</span>
+/**
+ * An encounter's difficulty for the party it's planned for, a pill in the builder's difficulty bar color for it (DMG p. 56).
+ * A target's (an empty encounter planned by its target level, @common/rules/encounter-target) is hollow, dashed in that
+ * color: what it is meant to be, not what it holds. `title`: its tooltip (a target's says so by default).
+ */
+export function DifficultyPill({ difficulty, title }: { difficulty: { label: string; color: string; target?: boolean; encounterLevel?: number }; title?: string }) {
+  const target = !!difficulty.target
+  return <span className={`location-encounter-difficulty${target ? ' target' : ''}`}
+    title={title ?? (target && difficulty.encounterLevel != null ? targetText(difficulty.encounterLevel) : undefined)}
+    style={{ padding: target ? '0 5px' : '0 6px', borderRadius: 999, fontSize: 10, fontWeight: 700, letterSpacing: '0.02em', fontFamily: 'var(--font-ui)',
+      ...(target ? { border: `1px dashed ${difficulty.color}`, color: difficulty.color } : { background: difficulty.color, color: 'var(--on-fill)' }) }}>{difficulty.label}</span>
 }
 
 /** The adventure's encounters that no location or event has, by name (the Encounters tab's rows). */
@@ -136,7 +145,7 @@ export function EncounterSection({ location, event, editing, collapsed, onToggle
       shown={ownName(e, holders) ?? <span style={{ opacity: 0.6, fontStyle: 'italic' }}>{title}</span>} ghost={title}
       onCommit={name => void window.api.entity.save('encounter', { ...e, name, updatedAt: new Date().toISOString() })} />
   )
-  const header = (title: string, actions?: React.ReactNode, level?: number, difficulty?: { label: string; color: string }) => (
+  const header = (title: string, actions?: React.ReactNode, level?: number, difficulty?: DifficultyInfo) => (
     <SectionHeader title={title} titleNode={named(title)} collapsed={collapsed} onToggle={onToggle}>
       {actions}
       {/* Its encounter level, as the builder's header shows it (the level whose XP per PC is nearest its own). */}
@@ -159,7 +168,9 @@ export function EncounterSection({ location, event, editing, collapsed, onToggle
   }
   const alone = isSkillChallenge(e)
   const total = xp[e.id] ?? 0
-  const difficulty = total > 0 && frame != null ? encounterDifficulty(total, size, frame) : undefined
+  // Holding nothing yet with a target level: the target's level and difficulty (a hollow pill), its budget the XP.
+  const target = plannedByTarget(e) ? e.targetLevel! : undefined
+  const difficulty = frame == null ? undefined : target != null ? { ...levelDifficulty(target, frame), target: true } : total > 0 ? encounterDifficulty(total, size, frame) : undefined
   return (
     <div className="stat-block-4e location-encounter encounter-summary">
       {header(alone ? 'Skill challenge' : 'Encounter', (
@@ -171,7 +182,7 @@ export function EncounterSection({ location, event, editing, collapsed, onToggle
           {editing && !event && <button className="sb-icon-btn" onClick={() => void detachEncounter(location.id)} aria-label="Unlink the encounter"
             title="Unlink the encounter from this location (it stays in the adventure)"><Icon name="unlink" /></button>}
         </span>
-      ), total > 0 ? encounterLevel(total, size) : undefined, difficulty)}
+      ), target ?? (total > 0 ? encounterLevel(total, size) : undefined), difficulty)}
       <div className="sb-subheader" style={{ gap: 8 }}>
         <span>
           <EncounterPlan encounter={e} />

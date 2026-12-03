@@ -3,7 +3,7 @@
 // Part ▸ in a place's menu, a place inside one taking its Part "from" it, Inherit); the Rewards page's rows as Parts
 // (level, Part link) and the pane's encounters, quest and treasure, + Part, a quest and loose treasure going into the Part from its
 // pane on the Story page, the first level and designed party size changed in place; the encounter builder's frame from its Part ("Part 2 · L4 · Part mark · for 4 PCs") with today's PCs beside it; (R4) a Part's plans per level ("shared with Part 2"), a slot of another
-// level's plan flagged in the plan and on Rewards, planned XP per level, and a When event's fight following the party (its chip, rated at the party's level);
+// level's plan flagged in the plan and on Rewards, planned XP per level, and a When event's fight following the party (its chip, rated at the party's level); a target encounter level set in place in the builder, an empty encounter counted at its budget on Rewards and its pill the target's, hollow;
 // (R5) level marks set from a menu, edited by double click and removed on a Part, an event and a place, a conflicting
 // mark's warning, no ≈XP marks, two Parts under way pinned and named on Play, and one Arc's Parts table without headers;
 // (R6) a quest on an event (+ Quest in its pane, at the event's level on Rewards, Done granting its reward)
@@ -341,6 +341,39 @@ app.whenReady().then(async () => {
     await until(() => [...document.querySelectorAll('.sb-subheader span')].some(s => s.textContent.trim() === '100 / 600 XP'), 'the raid rated for level 3')
     await sleep(300)
     await screenshot('out/story-builder-follows-party.png')
+
+    // ── A target encounter level (DMG pp. 56-57): set in place in the builder; while the encounter holds nothing its XP
+    //    is the target's budget on Rewards, and its pill is the target's difficulty, hollow ──
+    await js((p, n) => window.api.entity.save('event', { id: 'watch', partId: p, number: '2', name: 'Watch Patrol', notes: '', createdAt: n, updatedAt: n }), second.id, now)
+    await js(e => window.api.entity.save('encounter', e), { id: 'watch-fight', name: 'Watchmen', tags: [], eventId: 'watch', creatures: [], createdAt: now, updatedAt: now })
+    await js(() => document.activeElement?.blur())
+    wc.sendInputEvent({ type: 'keyDown', keyCode: 'P', modifiers: ['control'] }); wc.sendInputEvent({ type: 'keyUp', keyCode: 'P', modifiers: ['control'] })
+    await until(() => !!document.querySelector('input[placeholder="Type a command or search..."]'), 'the command palette for the watch')
+    await js(() => { const i = document.querySelector('input[placeholder="Type a command or search..."]'); i.focus(); document.execCommand('insertText', false, 'Watchmen') })
+    await until(() => [...document.querySelectorAll('[role="option"]')].some(o => o.textContent.endsWith('WatchmenEncounter')), 'the watch in the command palette')
+    await js(() => [...document.querySelectorAll('[role="option"]')].find(o => o.textContent.endsWith('WatchmenEncounter')).click())
+    await until(() => document.querySelector('.encounter-name')?.textContent === 'Watchmen' && document.querySelector('.encounter-target-level')?.textContent === 'Target level none', "the watch's builder, no target")
+    await mouse('.encounter-target-level', 'dblclick')
+    await until(() => document.activeElement?.getAttribute('aria-label') === 'Target level', 'the target level being typed')
+    await typeInPlace('6')
+    for (let i = 0; i < 50 && (await js(() => window.api.entity.get('encounter', 'watch-fight')))?.targetLevel !== 6; i++) await sleep(100)
+    if ((await js(() => window.api.entity.get('encounter', 'watch-fight')))?.targetLevel !== 6) fail('The target level was not saved')
+    // A level 6 encounter for the 4 PCs it is designed for: 4 x 250 XP.
+    await until(() => document.querySelector('.encounter-target-level')?.textContent === 'Target level 6' && document.querySelector('.encounter-target-xp')?.textContent === ' / 1,000', 'the target\'s budget in the builder')
+    await sleep(300)
+    await screenshot('out/story-builder-target.png')
+    // Rewards counts it at its budget at level 4 (its event's Part's), marked as a target.
+    await nav('Rewards')
+    await until(() => !!document.querySelector('.rewards-level-row[data-level="4"]'), 'Rewards for the target')
+    await js(() => document.querySelector('.rewards-level-row[data-level="4"]').click())
+    await until(() => { const r = document.querySelector('.rewards-level .level-encounter-row[data-id="watch-fight"]'); return !!r && r.querySelector('.level-encounter-target')?.textContent === 'target L6' && r.children[2].textContent === '250' }, 'the empty encounter counted at its target on Rewards')
+    await until(() => /^Planned \d+ XP per PC \(encounters \d+, quests 44\)/.test(document.querySelector('.rewards-level-row[data-level="4"] .rewards-xp')?.title ?? '') && Number(/encounters (\d+)/.exec(document.querySelector('.rewards-level-row[data-level="4"] .rewards-xp').title)[1]) >= 250, "the target's XP in level 4's plan")
+    // Its event's pane: the encounter's level is the target, its pill the target's difficulty (6 at level 4: Hard), hollow.
+    await js(() => document.querySelector('.rewards-level .level-encounter-row[data-id="watch-fight"] .level-encounter-event').click())
+    await until(() => { const p = document.querySelector('.location-encounter .location-encounter-difficulty'); return p?.classList.contains('target') && p.textContent === 'Hard' && p.title === 'Target: level 6 encounter (DMG p. 56)' && /Level 6/.test(document.querySelector('.location-encounter .location-encounter-level')?.textContent ?? '') }, "the watch's target pill")
+    await sleep(300)
+    await screenshot('out/story-event-target.png')
+    await js(() => Promise.all([window.api.entity.delete('encounter', 'watch-fight'), window.api.entity.delete('event', 'watch')]))
     await js(() => Promise.all([window.api.entity.delete('treasure', 'inn-purse'), window.api.entity.delete('encounter', 'raid-fight'), window.api.entity.delete('event', 'raid'),
       window.api.entity.get('location', 'town').then(l => { delete l.levelMark; return window.api.entity.save('location', l) })]))
 

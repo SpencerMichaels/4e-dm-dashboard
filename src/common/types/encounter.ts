@@ -70,6 +70,11 @@ export interface Encounter {
   /** The party has overcome it (set when its combat ends; the DM can change it). */
   done?: boolean
   backgroundImageId?: string  // encounter-specific background for player display
+  /**
+   * The encounter level the DM is building toward (DMG pp. 56-57, "Step-by-Step Encounters"): the builder's budget. While
+   * the encounter holds nothing yet, its XP everywhere it is counted is that budget (@common/rules/encounter-target).
+   */
+  targetLevel?: number
   /** The DMG encounter template it's built to (DMG pp. 58-59), by name: a guide for picking its monsters. */
   template?: string
   tags: string[]
