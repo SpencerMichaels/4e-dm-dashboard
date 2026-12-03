@@ -4,6 +4,8 @@ For an agent building the skills that convert a published adventure (a PDF) into
 
 Written 2026-12-02 from the work on *The Midnight Mirror* (TMM), the one conversion done so far, which was done by hand-run scripts rather than a skill.
 
+**Status (2026-12-02, later):** built. The MCP server has adventure tools (`docs/AUTHORING.md`, "Adventure tools"), `tools/convert/` has `convert:pdf`, `convert:build` and `convert:audit`, and `skills/convert-adventure/` describes the flow. The DM's decisions: the skill builds a base (transcription, direct-equivalent numbers, 4e placeholders such as empty encounters with a target level and custom item placeholders), the DM approves a plan before anything is built, the private extraction lives beside the PDF (`~/Downloads/<book>/`), and conversions are tried in a temporary userData before the DM's own. The open items below are partly answered by that.
+
 ## The goal
 
 The DM points a conversion skill at a PDF. An AI agent reads it and builds the adventure in the running app through the app's MCP server, so every record goes through the app's own save path while the DM watches and corrects. The result should let the DM run the game without the printed book.

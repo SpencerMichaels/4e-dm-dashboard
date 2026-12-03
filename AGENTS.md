@@ -143,6 +143,7 @@ Current planned implementation work is maintained in `TODO.md`. Historical compl
 | `tools/content/validate/` | Shape, clause-span and DMG math-band validators (`npm run content:validate`) |
 | `tools/content/agent/` | Agent cleaning harness: tiered sampler, brief template (`prompt.md`), rules-file and batch brief writer with `--chunk` slices, quote-to-span resolution, apply / `--check` / apply-all, `patch-defenses-if.ts`, `patch-companions.ts` |
 | `~/Projects/4e-content` | Private content repo (WotC-derived, never publish): one kit-schema JSON file per entry, with provenance |
+| `skills/convert-adventure/`, `tools/convert/` | Converting a published adventure (a PDF, Pathfinder 1e first) into a 4e adventure: the skill (a base build: the book's text and structure, numbers with direct 4e equivalents, 4e placeholders; a plan the DM approves first) and its tools: `convert:pdf` (text in reading order, art, maps with their printed keys' positions, into a private folder beside the PDF), `convert:build` (content.json into the open adventure through the MCP adventure tools, repeatable), `convert:audit` (every paragraph of the book against the adventure) |
 
 ## Known Issues / Next Steps
 
