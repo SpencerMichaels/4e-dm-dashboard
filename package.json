@@ -11,6 +11,7 @@
   "private": true,
   "main": "./out/main/index.js",
   "scripts": {
+    "convert:build": "tsx --tsconfig tsconfig.node.json tools/convert/build.ts",
     "convert:pdf": "tsx --tsconfig tsconfig.node.json tools/convert/pdf-extract.ts",
     "authoring": "tsx --tsconfig tsconfig.node.json tools/authoring/cli.ts",
     "test:authoring:ui": "FOUR_E_HIDDEN_WINDOWS=1 electron tools/authoring/smoke-electron.cjs --ozone-platform=wayland --no-sandbox",
