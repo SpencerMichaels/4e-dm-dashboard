@@ -6,9 +6,13 @@ import { agentHome, AuthoringService } from '../authoring/service'
 import { startBridge } from '../authoring/bridge'
 import { mcpSetupCommand, type McpServer } from '../authoring/connection'
 import { getDmWindow, broadcastToDm } from '../windows'
+import * as store from '../data/adventure-store'
 import { getActiveAdventureId } from '../data/adventure-store'
+import { adventureCall, isAdventureMethod, type AdventureDeps } from '../authoring/adventure-tools'
+import { generateId } from '../../common/utils/id'
 import { getAppSettings } from '../data/app-settings-store'
-import { broadcastEntityUpdate, broadcastLibraryUpdate } from './adventure-handlers'
+import { broadcastEntityUpdate, broadcastLibraryUpdate, createAdventure, deleteRecord, openAdventure, saveRecord, updateAdventure } from './adventure-handlers'
+import { arcDelete, partAdd, partDelete, partMove } from './story-handlers'
 import { invalidateCreatureIndex } from './compendium-handlers'
 import { CMD, SYNC } from '../../common/ipc-channels'
 import { entityTypeForKind, isLibrary, recordTypeFor } from '../../common/adventure-records'
@@ -22,6 +26,26 @@ export let authoringEntryMoved: (from: string, to: string, entityId: string) => 
 export let authoringAdventureOpened: (adventureId: string) => void = () => {}
 /** An adventure was deleted: its working copies are archived. */
 export let authoringAdventureDeleted: (adventureId: string) => Promise<void> = async () => {}
+/** The agent's adventure tools act on the open adventure through main's own commands (authoring/adventure-tools.ts). */
+const adventureDeps: AdventureDeps = {
+  active: () => store.getActiveAdventure(),
+  list: type => store.listEntities(type),
+  get: (type, id) => store.getEntity(type, id),
+  save: (type, record) => saveRecord(type, record as { id: string }),
+  remove: (type, id) => deleteRecord(type, id),
+  update: patch => updateAdventure(patch),
+  create: createAdventure,
+  open: openAdventure,
+  importImage: path => {
+    const id = getActiveAdventureId()
+    if (!id) throw new Error('No adventure is open')
+    return store.importImage(id, path)
+  },
+  partAdd, partMove, partDelete, arcDelete,
+  newId: generateId,
+  now: () => new Date().toISOString(),
+}
+
 /** Opens or closes the local agent connection (set once the service starts). */
 export let setAgentConnection: (on: boolean) => Promise<void> = async () => {}
 
@@ -51,7 +75,9 @@ export async function registerAuthoringHandlers() {
   // The local agent connection: a socket and connection.json, only while the setting is on (off by default).
   let bridge: Awaited<ReturnType<typeof startBridge>> | null = null
   setAgentConnection = async on => {
-    if (on && !bridge) bridge = await startBridge(connectionFile, async (method, args: any) => method === 'open_review' ? open(args?.id) : service.call(method, withAdventure(method, args), 'agent'))
+    if (on && !bridge) bridge = await startBridge(connectionFile, async (method, args: any) => method === 'open_review' ? open(args?.id)
+      : isAdventureMethod(method) ? adventureCall(adventureDeps, method, args ?? {})
+        : service.call(method, withAdventure(method, args), 'agent'))
     else if (!on && bridge) { const b = bridge; bridge = null; await b.close() }
   }
   await setAgentConnection(getAppSettings().agentConnection)

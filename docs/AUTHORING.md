@@ -89,6 +89,18 @@ For named nodes use paths such as `/content/powers/@POWER_ID/attacks/0/hit/text`
 
 Power clauses may use `quote` rather than `at`; code resolves spans. An unparsed clause can be `{"text":"exact words from the owning line"}`. The existing validator checks shape and span plausibility; the agent and DM still review semantic fidelity.
 
+## Adventure tools
+
+Besides compendium entries, the agent reads and writes the records of the adventure open in the dashboard (2026-12-02, for the `convert-adventure` skill; `src/main/authoring/adventure-tools.ts`). Every write goes through main's own save, delete and story commands (`saveRecord`, `deleteRecord`, `updateAdventure`, `partAdd` and the rest, the same functions the dashboard's IPC handlers call), so the DM sees each record land and main's rules apply as for the DM's own edits: a place saved without a parent goes into the root, an NPC's history stays main's, a deleted place's places, PCs and NPCs move up.
+
+- `adventure`, `adventure_create`, `adventure_open`, `adventure_update` (name, description, bannerImageId, startLevel, partySize). Creating or opening an adventure switches the dashboard to it.
+- `records`, `save_records`, `delete_records` for the types `location`, `event`, `event-link`, `connection`, `arc`, `part`, `npc`, `encounter`, `treasure`, `quest` and `level`. Compendium kinds (creatures, items, traps, diseases, templates, themes, skill challenges) stay with `create_draft`. A save merges onto the stored record (null removes a field; `replace: true` replaces it whole, keeping what main keeps), creates a record that has no id or a new one (an agent may choose readable ids, so a plan can refer to records it saves later), fills what the dashboard starts a new record with (a place's description and tags, an event's next number in its Part, an encounter's empty rows), checks every record in the call before saving any (a name, one treasure holder, an encounter in a place or an event, valid levels and map points), and returns references to records that don't exist as warnings rather than refusing them.
+- `import_image` copies a local image file into the adventure's assets and returns its id.
+- `part_add`, `part_move`, `part_delete`, `arc_delete`: the story commands that renumber or clear what names a Part or Arc. A new Arc is an ordinary `save_records`.
+- `check_adventure` lists records missing what they need, references and note links (`[Name](kind:id)`) to nothing, a record linking itself, and a place with more than one encounter.
+
+Find rooms and Grid… run in the dashboard on the map's pixels; the agent leaves them to the DM.
+
 ## Storage and limits
 
 - `<userData>/authoring/drafts/<id>/current.json`: current envelope; `history/` contains immutable event snapshots, and `sync.json` records the last write into each entry (its content hash and the content, the merge base for outside changes), a new entry's adventure-side fields, or why the latest version was not written. Working copies of deleted entries move to `<userData>/authoring/archive/`. Review/comment events do not change the content revision.

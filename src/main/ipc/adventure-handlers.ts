@@ -71,22 +71,151 @@ async function revealWhereMoved(moved: readonly PlayerCharacter[]): Promise<void
   if (reveal.length) broadcastEntityUpdate('location')
 }
 
-export function registerAdventureHandlers(): void {
-  ipcMain.handle(CMD.ADVENTURE_CREATE, async (_e, name: string) => {
-    const adventure = await store.createAdventure(name)
-    broadcastAdventureState()
-    return adventure
-  })
+/** Main's save of a record (ENTITY_SAVE, and the agent's save_records): one record's saves one at a time, in order. */
+export function saveRecord(entityType: EntityType, entity: { id: string }, home?: Home): Promise<{ id: string }> {
+  return inTurn(`${home ?? ''}:${entityType}:${entity.id}`, () => saveRecordNow(entityType, entity, home))
+}
 
-  ipcMain.handle(CMD.ADVENTURE_OPEN, async (_e, adventureId: string) => {
-    const adventure = await store.openAdventure(adventureId)
-    // PCs and NPCs on a block that is gone (deleted, or not found again) are at its place.
-    await dropGoneBlocks()
-    authoringAdventureOpened(adventureId)
-    broadcastAdventureState()
-    void adventureOpened()
-    return adventure
-  })
+async function saveRecordNow(entityType: EntityType, entity: { id: string }, home?: Home): Promise<{ id: string }> {
+  if (isLibrary(home)) {
+    if (!isRecordType(entityType)) throw new Error(`The Library holds no ${entityType}`)
+    await library.saveLibraryRecord(entityType, entity)
+    if (entityType === 'creature') invalidateCreatureIndex()
+    authoringEntryChanged(LIBRARY, entity.id)
+    await broadcastLibraryUpdate(entityType)
+    return entity
+  }
+  if (entityType === 'location') entity = await store.placeInTree(entity as Location)
+  // A map's blocks before (PCs on a block that goes are at its place then).
+  const blocksBefore = entityType === 'location' ? JSON.stringify((await store.getEntity<Location>('location', entity.id))?.mapBlocks?.map(b => b.id) ?? []) : null
+  // A PC's history is main's: the stored one, with the place it left on a move.
+  const before = entityType === 'player-character' ? await store.getEntity<PlayerCharacter>('player-character', entity.id) : null
+  if (entityType === 'player-character') entity = await withHistory(entity as PlayerCharacter)
+  // An NPC's history is main's too, and a companion goes where its PC is.
+  if (entityType === 'npc') entity = await npcWithHistory(entity as Npc)
+  await store.saveEntity(entityType, entity)
+  // A PC moved (to another place, or onto or off a block): its companions go with it.
+  const pcNow = entity as PlayerCharacter
+  if (entityType === 'player-character' && (before?.locationId !== pcNow.locationId || (before?.blockId ?? '') !== (pcNow.blockId ?? ''))) {
+    if (before) await followPcs([pcNow])
+    // and, active, it sees where it is now.
+    await revealWhereMoved([pcNow])
+  }
+  if (blocksBefore !== null && blocksBefore !== JSON.stringify((entity as Location).mapBlocks?.map(b => b.id) ?? [])) await dropGoneBlocks()
+  const adventureId = store.getActiveAdventureId()
+  if (adventureId && isRecordType(entityType)) authoringEntryChanged(adventureId, entity.id)
+  if (entityType === 'creature') invalidateCreatureIndex()
+  broadcastEntityUpdate(entityType)
+  if (entityType === 'location' || entityType === 'player-character' || entityType === 'event') void refreshScene()
+  // Its known-as name or reveal: every combatant and the Player window's portrait follow at once.
+  if (entityType === 'npc') await npcChanged(entity as Npc)
+  return entity
+}
+
+/** Main's delete of a record (ENTITY_DELETE, and the agent's delete_records), with what goes or moves with it. */
+export async function deleteRecord(entityType: EntityType, entityId: string, home?: Home): Promise<void> {
+  if (isLibrary(home)) {
+    if (!isRecordType(entityType)) throw new Error(`The Library holds no ${entityType}`)
+    await library.deleteLibraryRecord(entityType, entityId)
+    if (entityType === 'creature') invalidateCreatureIndex()
+    authoringEntryDeleted(LIBRARY, entityId)
+    await broadcastLibraryUpdate(entityType)
+    return
+  }
+  // The adventure's root (its top level) is never deleted. The places inside a deleted location move up into its parent.
+  if (entityType === 'location' && entityId === (await store.getActiveAdventure())?.rootLocationId) throw new Error('The top level can\'t be deleted')
+  if (entityType === 'location') {
+    const locations = await store.listEntities('location') as Location[]
+    for (const l of reparentOnDelete(locations, entityId)) await store.saveEntity('location', { ...l, updatedAt: new Date().toISOString() })
+    // The PCs there move out to the place holding it.
+    const gone = locations.find(l => l.id === entityId)
+    const up = gone ? parentOf(locations, gone) : undefined
+    const pcs = (await store.listEntities('player-character') as PlayerCharacter[]).filter(pc => pc.locationId === entityId)
+    for (const pc of pcs) await store.saveEntity('player-character', { ...pc, locationId: up, updatedAt: new Date().toISOString() })
+    if (pcs.length) broadcastEntityUpdate('player-character')
+    // So do the NPCs who are usually there.
+    const npcs = npcsMovedOnDelete(await store.listEntities('npc') as Npc[], entityId, up)
+    for (const n of npcs) await store.saveEntity('npc', { ...n, updatedAt: new Date().toISOString() })
+    if (npcs.length) broadcastEntityUpdate('npc')
+    // The events happening there happen in the place holding it (or Where loses it).
+    const moved = whereOnDelete(await store.listEntities('event') as StoryEvent[], entityId, up)
+    for (const e of moved) await store.saveEntity('event', { ...e, updatedAt: new Date().toISOString() })
+    if (moved.length) broadcastEntityUpdate('event')
+    // Its connections go with it.
+    const connections = connectionsOf(await store.listEntities('connection') as Connection[], entityId)
+    for (const c of connections) await store.deleteEntity('connection', c.id)
+    if (connections.length) broadcastEntityUpdate('connection')
+  }
+  // A story event: its links go with it; its encounter, treasure and quests stay, in no event, keeping its Part.
+  if (entityType === 'event') {
+    const ev = await store.getEntity('event', entityId) as StoryEvent | null
+    const links = linksOfEvent(await store.listEntities('event-link') as EventLink[], entityId)
+    for (const l of links) await store.deleteEntity('event-link', l.id)
+    if (links.length) broadcastEntityUpdate('event-link')
+    for (const type of ['encounter', 'treasure', 'quest'] as const) {
+      const held = (await store.listEntities(type) as (Encounter | Treasure | Quest)[]).filter(x => x.eventId === entityId)
+      for (const x of held) await store.saveEntity(type, unlinkFromEvent(x, ev?.partId))
+      if (held.length) broadcastEntityUpdate(type)
+    }
+  }
+  // What an NPC carried stays where it was: at its place (or held by no one, keeping its Part).
+  if (entityType === 'npc') {
+    const npc = await store.getEntity('npc', entityId) as Npc | null
+    const left = npc ? carriedOnNpcDelete(await store.listEntities('treasure') as Treasure[], npc) : []
+    for (const t of left) await store.saveEntity('treasure', { ...t, updatedAt: new Date().toISOString() })
+    if (left.length) broadcastEntityUpdate('treasure')
+  }
+  await store.deleteEntity(entityType, entityId)
+  const adventure = store.getActiveAdventureId()
+  // An NPC's own creature goes with it (the NPCs page's confirm says so).
+  if (entityType === 'npc') {
+    const own = ownCreaturesOf(entityId, await store.listEntities('creature') as AdventureRecord<unknown>[])
+    for (const id of own) {
+      await store.deleteEntity('creature', id)
+      if (adventure) authoringEntryDeleted(adventure, id)
+    }
+    if (own.length) { invalidateCreatureIndex(); broadcastEntityUpdate('creature') }
+  }
+  if (adventure && isRecordType(entityType)) authoringEntryDeleted(adventure, entityId)
+  if (entityType === 'creature') invalidateCreatureIndex()
+  broadcastEntityUpdate(entityType)
+  if (entityType === 'location' || entityType === 'event') void refreshScene()
+}
+
+/** A new adventure, opened (the dashboard shows it). */
+export async function createAdventure(name: string): Promise<Adventure> {
+  const adventure = await store.createAdventure(name)
+  broadcastAdventureState()
+  return adventure
+}
+
+/** Opens an adventure (its migrations run), and the dashboard shows it. */
+export async function openAdventure(adventureId: string): Promise<Adventure | null> {
+  const adventure = await store.openAdventure(adventureId)
+  // PCs and NPCs on a block that is gone (deleted, or not found again) are at its place.
+  await dropGoneBlocks()
+  authoringAdventureOpened(adventureId)
+  broadcastAdventureState()
+  void adventureOpened()
+  return adventure
+}
+
+/** Changes adventure.json (ADVENTURE_UPDATE, and the agent's adventure_update). */
+export async function updateAdventure(patch: Partial<Adventure>): Promise<Adventure | null> {
+  // The dashboard's tabs come with the Player window state main keeps for them (@common/play-player); a patch of
+  // `play` changes only what it names (its tabs, or its pins), keeping the rest.
+  const updated = await store.updateAdventure(meta => patch.play ? {
+    ...patch,
+    play: { ...meta.play, ...patch.play, tabs: patch.play.tabs ? keepPlayerStates(patch.play.tabs, meta.play?.tabs) : meta.play?.tabs ?? [] },
+  } : patch)
+  broadcastAdventureState()
+  void refreshScene()
+  return updated
+}
+
+export function registerAdventureHandlers(): void {
+  ipcMain.handle(CMD.ADVENTURE_CREATE, (_e, name: string) => createAdventure(name))
+  ipcMain.handle(CMD.ADVENTURE_OPEN, (_e, adventureId: string) => openAdventure(adventureId))
 
   ipcMain.handle(CMD.ADVENTURE_DELETE, async (_e, adventureId: string) => {
     await store.deleteAdventure(adventureId)
@@ -98,128 +227,14 @@ export function registerAdventureHandlers(): void {
     return store.listAdventures()
   })
 
-  ipcMain.handle(CMD.ADVENTURE_UPDATE, async (_e, patch: Partial<Adventure>) => {
-    // The dashboard's tabs come with the Player window state main keeps for them (@common/play-player); a patch of
-    // `play` changes only what it names (its tabs, or its pins), keeping the rest.
-    const updated = await store.updateAdventure(meta => patch.play ? {
-      ...patch,
-      play: { ...meta.play, ...patch.play, tabs: patch.play.tabs ? keepPlayerStates(patch.play.tabs, meta.play?.tabs) : meta.play?.tabs ?? [] },
-    } : patch)
-    broadcastAdventureState()
-    void refreshScene()
-    return updated
-  })
+  ipcMain.handle(CMD.ADVENTURE_UPDATE, (_e, patch: Partial<Adventure>) => updateAdventure(patch))
 
   // `home`: LIBRARY for a Library entry; otherwise the open adventure.
   // Saves of one record run one at a time, in the order they came: a save reads what is stored before it writes (a
   // PC's history, a map's blocks), so two in flight (Find rooms saving a map's blocks, then its openings) must never
   // finish out of order and put back the older one.
-  ipcMain.handle(CMD.ENTITY_SAVE, (_e, entityType: EntityType, entity: { id: string }, home?: Home) => inTurn(`${home ?? ''}:${entityType}:${entity.id}`, () => saveRecord(entityType, entity, home)))
-  const saveRecord = async (entityType: EntityType, entity: { id: string }, home?: Home) => {
-    if (isLibrary(home)) {
-      if (!isRecordType(entityType)) throw new Error(`The Library holds no ${entityType}`)
-      await library.saveLibraryRecord(entityType, entity)
-      if (entityType === 'creature') invalidateCreatureIndex()
-      authoringEntryChanged(LIBRARY, entity.id)
-      await broadcastLibraryUpdate(entityType)
-      return entity
-    }
-    if (entityType === 'location') entity = await store.placeInTree(entity as Location)
-    // A map's blocks before (PCs on a block that goes are at its place then).
-    const blocksBefore = entityType === 'location' ? JSON.stringify((await store.getEntity<Location>('location', entity.id))?.mapBlocks?.map(b => b.id) ?? []) : null
-    // A PC's history is main's: the stored one, with the place it left on a move.
-    const before = entityType === 'player-character' ? await store.getEntity<PlayerCharacter>('player-character', entity.id) : null
-    if (entityType === 'player-character') entity = await withHistory(entity as PlayerCharacter)
-    // An NPC's history is main's too, and a companion goes where its PC is.
-    if (entityType === 'npc') entity = await npcWithHistory(entity as Npc)
-    await store.saveEntity(entityType, entity)
-    // A PC moved (to another place, or onto or off a block): its companions go with it.
-    const pcNow = entity as PlayerCharacter
-    if (entityType === 'player-character' && (before?.locationId !== pcNow.locationId || (before?.blockId ?? '') !== (pcNow.blockId ?? ''))) {
-      if (before) await followPcs([pcNow])
-      // and, active, it sees where it is now.
-      await revealWhereMoved([pcNow])
-    }
-    if (blocksBefore !== null && blocksBefore !== JSON.stringify((entity as Location).mapBlocks?.map(b => b.id) ?? [])) await dropGoneBlocks()
-    const adventureId = store.getActiveAdventureId()
-    if (adventureId && isRecordType(entityType)) authoringEntryChanged(adventureId, entity.id)
-    if (entityType === 'creature') invalidateCreatureIndex()
-    broadcastEntityUpdate(entityType)
-    if (entityType === 'location' || entityType === 'player-character' || entityType === 'event') void refreshScene()
-    // Its known-as name or reveal: every combatant and the Player window's portrait follow at once.
-    if (entityType === 'npc') await npcChanged(entity as Npc)
-    return entity
-  }
-
-  ipcMain.handle(CMD.ENTITY_DELETE, async (_e, entityType: EntityType, entityId: string, home?: Home) => {
-    if (isLibrary(home)) {
-      if (!isRecordType(entityType)) throw new Error(`The Library holds no ${entityType}`)
-      await library.deleteLibraryRecord(entityType, entityId)
-      if (entityType === 'creature') invalidateCreatureIndex()
-      authoringEntryDeleted(LIBRARY, entityId)
-      await broadcastLibraryUpdate(entityType)
-      return
-    }
-    // The adventure's root (its top level) is never deleted. The places inside a deleted location move up into its parent.
-    if (entityType === 'location' && entityId === (await store.getActiveAdventure())?.rootLocationId) throw new Error('The top level can\'t be deleted')
-    if (entityType === 'location') {
-      const locations = await store.listEntities('location') as Location[]
-      for (const l of reparentOnDelete(locations, entityId)) await store.saveEntity('location', { ...l, updatedAt: new Date().toISOString() })
-      // The PCs there move out to the place holding it.
-      const gone = locations.find(l => l.id === entityId)
-      const up = gone ? parentOf(locations, gone) : undefined
-      const pcs = (await store.listEntities('player-character') as PlayerCharacter[]).filter(pc => pc.locationId === entityId)
-      for (const pc of pcs) await store.saveEntity('player-character', { ...pc, locationId: up, updatedAt: new Date().toISOString() })
-      if (pcs.length) broadcastEntityUpdate('player-character')
-      // So do the NPCs who are usually there.
-      const npcs = npcsMovedOnDelete(await store.listEntities('npc') as Npc[], entityId, up)
-      for (const n of npcs) await store.saveEntity('npc', { ...n, updatedAt: new Date().toISOString() })
-      if (npcs.length) broadcastEntityUpdate('npc')
-      // The events happening there happen in the place holding it (or Where loses it).
-      const moved = whereOnDelete(await store.listEntities('event') as StoryEvent[], entityId, up)
-      for (const e of moved) await store.saveEntity('event', { ...e, updatedAt: new Date().toISOString() })
-      if (moved.length) broadcastEntityUpdate('event')
-      // Its connections go with it.
-      const connections = connectionsOf(await store.listEntities('connection') as Connection[], entityId)
-      for (const c of connections) await store.deleteEntity('connection', c.id)
-      if (connections.length) broadcastEntityUpdate('connection')
-    }
-    // A story event: its links go with it; its encounter, treasure and quests stay, in no event, keeping its Part.
-    if (entityType === 'event') {
-      const ev = await store.getEntity('event', entityId) as StoryEvent | null
-      const links = linksOfEvent(await store.listEntities('event-link') as EventLink[], entityId)
-      for (const l of links) await store.deleteEntity('event-link', l.id)
-      if (links.length) broadcastEntityUpdate('event-link')
-      for (const type of ['encounter', 'treasure', 'quest'] as const) {
-        const held = (await store.listEntities(type) as (Encounter | Treasure | Quest)[]).filter(x => x.eventId === entityId)
-        for (const x of held) await store.saveEntity(type, unlinkFromEvent(x, ev?.partId))
-        if (held.length) broadcastEntityUpdate(type)
-      }
-    }
-    // What an NPC carried stays where it was: at its place (or held by no one, keeping its Part).
-    if (entityType === 'npc') {
-      const npc = await store.getEntity('npc', entityId) as Npc | null
-      const left = npc ? carriedOnNpcDelete(await store.listEntities('treasure') as Treasure[], npc) : []
-      for (const t of left) await store.saveEntity('treasure', { ...t, updatedAt: new Date().toISOString() })
-      if (left.length) broadcastEntityUpdate('treasure')
-    }
-    await store.deleteEntity(entityType, entityId)
-    const adventure = store.getActiveAdventureId()
-    // An NPC's own creature goes with it (the NPCs page's confirm says so).
-    if (entityType === 'npc') {
-      const own = ownCreaturesOf(entityId, await store.listEntities('creature') as AdventureRecord<unknown>[])
-      for (const id of own) {
-        await store.deleteEntity('creature', id)
-        if (adventure) authoringEntryDeleted(adventure, id)
-      }
-      if (own.length) { invalidateCreatureIndex(); broadcastEntityUpdate('creature') }
-    }
-    if (adventure && isRecordType(entityType)) authoringEntryDeleted(adventure, entityId)
-    if (entityType === 'creature') invalidateCreatureIndex()
-    broadcastEntityUpdate(entityType)
-    if (entityType === 'location' || entityType === 'event') void refreshScene()
-  })
-
+  ipcMain.handle(CMD.ENTITY_SAVE, (_e, entityType: EntityType, entity: { id: string }, home?: Home) => saveRecord(entityType, entity, home))
+  ipcMain.handle(CMD.ENTITY_DELETE, (_e, entityType: EntityType, entityId: string, home?: Home) => deleteRecord(entityType, entityId, home))
   ipcMain.handle(CMD.LIBRARY_STATE, async () => {
     await library.ensureLibrary()
     return library.libraryState()

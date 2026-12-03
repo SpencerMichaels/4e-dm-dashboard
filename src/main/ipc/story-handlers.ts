@@ -23,38 +23,53 @@ function serialized<T>(fn: () => Promise<T>): Promise<T> {
 
 const listStory = () => Promise.all([store.listEntities<Arc>('arc'), store.listEntities<Part>('part')])
 
+/** A new Part in `arcId` (none: the last Arc, or no Arc when there is none) at `index` among its Parts (none: last). */
+export const partAdd = (arcId?: string | null, index?: number | null): Promise<Part> => serialized(async () => {
+  const [arcs, parts] = await listStory()
+  const lastArc = [...arcs].sort((a, b) => a.order - b.order).at(-1)?.id
+  const r = insertPart(parts, arcs, (order, arc) => ({ id: generateId(), ...(arc && { arcId: arc }), name: '', order, createdAt: now(), updatedAt: now() }),
+    arcId === null ? undefined : arcId ?? lastArc, index ?? undefined)
+  await store.saveEntity('part', r.part)
+  for (const p of r.changed) await store.saveEntity('part', { ...p, updatedAt: now() })
+  void broadcastEntityUpdate('part')
+  return r.part
+})
+
+/** Moves a Part into `arcId` (null: no Arc) at `index` among that Arc's Parts. */
+export const partMove = (partId: string, index: number, arcId: string | null): Promise<void> => serialized(async () => {
+  const [arcs, parts] = await listStory()
+  for (const p of movePart(parts, arcs, partId, index, arcId ?? undefined)) await store.saveEntity('part', { ...p, updatedAt: now() })
+  void broadcastEntityUpdate('part')
+})
+
+/** Deletes a Part: its events, and the places, encounters, quests and treasure that named it, are left in no Part. */
+export const partDelete = (partId: string): Promise<void> => serialized(async () => {
+  const types = ['event', 'location', 'encounter', 'quest', 'treasure'] as const
+  const touched = await Promise.all(types.map(async type => {
+    const list = (await store.listEntities<StoryEvent | Location | Encounter | Quest | Treasure>(type)).filter(x => x.partId === partId)
+    for (const x of list) { const { partId: _, ...rest } = x; await store.saveEntity(type, { ...rest, updatedAt: now() }) }
+    return list.length ? type : null
+  }))
+  await store.deleteEntity('part', partId)
+  for (const type of touched) if (type) void broadcastEntityUpdate(type)
+  void broadcastEntityUpdate('part')
+})
+
+/** Deletes an Arc: its Parts stay, in no Arc. */
+export const arcDelete = (arcId: string): Promise<void> => serialized(async () => {
+  const parts = await store.listEntities<Part>('part')
+  const left = partsLeftByArc(parts, arcId)
+  for (const p of left) await store.saveEntity('part', { ...p, updatedAt: now() })
+  await store.deleteEntity('arc', arcId)
+  if (left.length) void broadcastEntityUpdate('part')
+  void broadcastEntityUpdate('arc')
+})
+
 export function registerStoryHandlers(): void {
-  /** A new Part in `arcId` (none: the last Arc, or no Arc when there is none) at `index` among its Parts (none: last). */
-  ipcMain.handle(CMD.STORY_PART_ADD, (_e, arcId?: string | null, index?: number | null) => serialized(async () => {
-    const [arcs, parts] = await listStory()
-    const lastArc = [...arcs].sort((a, b) => a.order - b.order).at(-1)?.id
-    const r = insertPart(parts, arcs, (order, arc) => ({ id: generateId(), ...(arc && { arcId: arc }), name: '', order, createdAt: now(), updatedAt: now() }),
-      arcId === null ? undefined : arcId ?? lastArc, index ?? undefined)
-    await store.saveEntity('part', r.part)
-    for (const p of r.changed) await store.saveEntity('part', { ...p, updatedAt: now() })
-    void broadcastEntityUpdate('part')
-    return r.part
-  }))
-
-  /** Moves a Part into `arcId` (null: no Arc) at `index` among that Arc's Parts. */
-  ipcMain.handle(CMD.STORY_PART_MOVE, (_e, partId: string, index: number, arcId: string | null) => serialized(async () => {
-    const [arcs, parts] = await listStory()
-    for (const p of movePart(parts, arcs, partId, index, arcId ?? undefined)) await store.saveEntity('part', { ...p, updatedAt: now() })
-    void broadcastEntityUpdate('part')
-  }))
-
-  /** Deletes a Part: its events, and the places, encounters, quests and treasure that named it, are left in no Part. */
-  ipcMain.handle(CMD.STORY_PART_DELETE, (_e, partId: string) => serialized(async () => {
-    const types = ['event', 'location', 'encounter', 'quest', 'treasure'] as const
-    const touched = await Promise.all(types.map(async type => {
-      const list = (await store.listEntities<StoryEvent | Location | Encounter | Quest | Treasure>(type)).filter(x => x.partId === partId)
-      for (const x of list) { const { partId: _, ...rest } = x; await store.saveEntity(type, { ...rest, updatedAt: now() }) }
-      return list.length ? type : null
-    }))
-    await store.deleteEntity('part', partId)
-    for (const type of touched) if (type) void broadcastEntityUpdate(type)
-    void broadcastEntityUpdate('part')
-  }))
+  ipcMain.handle(CMD.STORY_PART_ADD, (_e, arcId?: string | null, index?: number | null) => partAdd(arcId, index))
+  ipcMain.handle(CMD.STORY_PART_MOVE, (_e, partId: string, index: number, arcId: string | null) => partMove(partId, index, arcId))
+  ipcMain.handle(CMD.STORY_PART_DELETE, (_e, partId: string) => partDelete(partId))
+  ipcMain.handle(CMD.STORY_ARC_DELETE, (_e, arcId: string) => arcDelete(arcId))
 
   ipcMain.handle(CMD.STORY_ARC_ADD, async (_e, name?: string) => {
     const arcs = await store.listEntities<Arc>('arc')
@@ -63,14 +78,4 @@ export function registerStoryHandlers(): void {
     void broadcastEntityUpdate('arc')
     return arc
   })
-
-  /** Deletes an Arc: its Parts stay, in no Arc. */
-  ipcMain.handle(CMD.STORY_ARC_DELETE, (_e, arcId: string) => serialized(async () => {
-    const parts = await store.listEntities<Part>('part')
-    const left = partsLeftByArc(parts, arcId)
-    for (const p of left) await store.saveEntity('part', { ...p, updatedAt: now() })
-    await store.deleteEntity('arc', arcId)
-    if (left.length) void broadcastEntityUpdate('part')
-    void broadcastEntityUpdate('arc')
-  }))
 }
