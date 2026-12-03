@@ -20,7 +20,7 @@
         "table": "Table 12-4: Character Wealth by Level",
         "url": "https://aonprd.com/Rules.aspx?ID=254"
       },
-      "note": "Per PC, at the start of the level; a standard-fantasy game (low fantasy about half, high fantasy double). Assumes some treasure is consumed and some sold at half.",
+      "note": "Per PC, at the start of the level (\"the amount of treasure each PC is expected to have at a specific level\"); a standard-fantasy game (low fantasy about half, high fantasy double). Assumes some treasure is consumed and some sold at half.",
       "gpByLevel": {
         "2": 1000,
         "3": 3000,
@@ -42,6 +42,16 @@
         "19": 685000,
         "20": 880000
       }
+    },
+    "treasurePerLevel": {
+      "rule": "PF1's per-level treasure standard: the treasure placed should bring the PCs to the next level's wealth by the time they reach it; a GM may even hand out the difference at each level-up (GameMastery Guide pg. 105, paraphrased). So the treasure of level L is Table 12-4's growth from L to L + 1, per PC.",
+      "source": {
+        "book": "GameMastery Guide",
+        "page": 105,
+        "section": "Treasure",
+        "url": "https://aonprd.com/Rules.aspx?ID=670"
+      },
+      "note": "No PF1 book prints this difference as its own table; it is the printed Table 12-4 read per level (derived.pfTreasurePerLevel). Level 1 counts from nothing (starting gold, CRB ch. 6, is left out); level 20 has no next level."
     },
     "treasurePerEncounter": {
       "source": {
@@ -159,8 +169,18 @@
       },
       "notes": [
         "For the whole party, by average party level and XP track. Easy encounters: treasure of APL -1; challenging, hard, epic: APL +1, +2, +3. Encounters against NPCs typically award three times as much (their gear); low fantasy half, high fantasy double.",
-        "AoN prints fast-track 6,000 gp at APL 8 and 72,000 gp at APL 18; Paizo's legacy PRD (legacy.aonprd.com) and d20pfsrd print 5,000 and 62,000. AoN is canonical here; the slow and medium columns agree in all three."
+        "AoN prints fast-track 6,000 gp at APL 8 and 72,000 gp at APL 18 here; the Bestiary's Table 1-7 on AoN, Paizo's legacy PRD and d20pfsrd print 5,000 and 62,000. The slow and medium columns agree everywhere (except one misprint in Table 1-7, below)."
       ]
+    },
+    "gpByCr": {
+      "source": {
+        "book": "Bestiary",
+        "page": 293,
+        "table": "Table 1-7: XP and GP Values by CR",
+        "section": "Monster Creation, Step 9: Treasure",
+        "url": "https://aonprd.com/Rules.aspx?ID=2461"
+      },
+      "note": "A creature's treasure by its CR, slow / medium / fast: the same numbers as Table 12-5 read by CR, extended to CR 25. AoN prints medium 14,000 gp at CR 18 (Table 12-5: 41,000; a misprint). Not repeated here: read Table 12-5 for CR 1-20."
     },
     "npcGear": {
       "source": {
@@ -193,13 +213,102 @@
         "20": 159000
       }
     },
-    "advancement": "XP tracks: pf1-encounters.json pf.advancement (Table 3-1)."
+    "advancement": "XP tracks: pf1-encounters.json pf.advancement (Table 3-1).",
+    "searched": {
+      "note": "Searched on aonprd.com and d20pfsrd.com, 2026-12-02.",
+      "found": [
+        "Core Rulebook pg. 399 Tables 12-4 and 12-5; GameMastery Guide pg. 105 (treasure should match Table 12-4 at each level); Bestiary pg. 293 Table 1-7 (treasure by CR); Core Rulebook pg. 453 Table 14-9 (NPC gear); Ultimate Campaign pg. 173 (crafting may exceed Table 12-4 by about 25-50%, https://aonprd.com/Rules.aspx?ID=1432)."
+      ],
+      "notInPf1": [
+        "A \"Treasure by Level\" table (total value, permanent items and consumables by item level, party currency) is Pathfinder 2e: GM Core pg. 59, https://2e.aonprd.com/Rules.aspx?ID=2656. Not PF1; not used here."
+      ]
+    }
   },
   "derived": {
-    "pfLevelTreasure": {
-      "formula": "Encounters at CR = APL to gain level L = (XP to reach L + 1 - XP to reach L) x party size / total XP of CR L (Tables 3-1 and 12-2, Exact XP method, CRB pg. 399); level treasure = that x Table 12-5[L]. Computed for a party of four (PF's guidelines assume four or five PCs, CRB pg. 397). For another party size scale it by size / 4 (more PCs need more encounters for the same XP each).",
-      "uncertain": "A model, not a printed table: Paizo never states a per-level treasure total. Cross-check: Table 12-4's growth over the level x 4 PCs is lower (it nets out consumption and half-price sales; at level 4: (10,500 - 6,000) x 4 = 18,000 against 23,000 here).",
-      "note": "The three tracks give nearly the same treasure per level (slower tracks have more, poorer encounters), so the track hardly changes a share.",
+    "pfTreasurePerLevel": {
+      "formula": "Table 12-4: wealth at L + 1 - wealth at L, per PC; x the module's party size (PF modules usually state four).",
+      "byLevel": {
+        "1": {
+          "perPc": 1000,
+          "partyOf4": 4000
+        },
+        "2": {
+          "perPc": 2000,
+          "partyOf4": 8000
+        },
+        "3": {
+          "perPc": 3000,
+          "partyOf4": 12000
+        },
+        "4": {
+          "perPc": 4500,
+          "partyOf4": 18000
+        },
+        "5": {
+          "perPc": 5500,
+          "partyOf4": 22000
+        },
+        "6": {
+          "perPc": 7500,
+          "partyOf4": 30000
+        },
+        "7": {
+          "perPc": 9500,
+          "partyOf4": 38000
+        },
+        "8": {
+          "perPc": 13000,
+          "partyOf4": 52000
+        },
+        "9": {
+          "perPc": 16000,
+          "partyOf4": 64000
+        },
+        "10": {
+          "perPc": 20000,
+          "partyOf4": 80000
+        },
+        "11": {
+          "perPc": 26000,
+          "partyOf4": 104000
+        },
+        "12": {
+          "perPc": 32000,
+          "partyOf4": 128000
+        },
+        "13": {
+          "perPc": 45000,
+          "partyOf4": 180000
+        },
+        "14": {
+          "perPc": 55000,
+          "partyOf4": 220000
+        },
+        "15": {
+          "perPc": 75000,
+          "partyOf4": 300000
+        },
+        "16": {
+          "perPc": 95000,
+          "partyOf4": 380000
+        },
+        "17": {
+          "perPc": 120000,
+          "partyOf4": 480000
+        },
+        "18": {
+          "perPc": 155000,
+          "partyOf4": 620000
+        },
+        "19": {
+          "perPc": 195000,
+          "partyOf4": 780000
+        }
+      }
+    },
+    "pfTreasureByEncounters": {
+      "formula": "Cross-check only. Encounters at CR = APL to gain level L = (XP to reach L + 1 - XP to reach L) x party size / total XP of CR L (Tables 3-1 and 12-2, Exact XP, CRB pg. 399), times Table 12-5[L]; a party of four. About 20 encounters a level on the medium track.",
+      "note": "Higher than the wealth growth (level 4: 23,000 against 18,000 for four PCs): Table 12-4 nets out consumables used and items sold at half. The three tracks give nearly the same total.",
       "byLevel": {
         "1": {
           "slow": {
@@ -470,7 +579,7 @@
       }
     },
     "dnd4eLevelTreasure": {
-      "formula": "Ten parcels per party level for five characters: four magic items of level +4, +3, +2, +1 at their market value (PHB p. 223, RC p. 278) plus six monetary parcels adding up to the level's Total Monetary Treasure (DMG pp. 126-129; parties of other sizes add or drop parcels, DMG p. 125).",
+      "formula": "Ten parcels per party level for five characters: four magic items of level +4, +3, +2, +1 at their market value (PHB p. 223, RC p. 278) plus six monetary parcels adding up to the level's Total Monetary Treasure (DMG pp. 126-129). Other party sizes add or drop item parcels (DMG p. 125; the app's dmgSlots): four PCs drop parcel 3 (an item of level + 2).",
       "app": "src/common/rules/treasure.ts (dmgSlots, DMG_MONEY_PARCELS, DMG_MONEY_TOTAL), src/common/rules/items.ts MAGIC_ITEM_VALUE",
       "byLevel": {
         "1": {
@@ -1088,21 +1197,21 @@
     "currency": "10 sp = 1 gp (RC p. 263), 1 pp = 100 gp (RC p. 295), 1 astral diamond = 10,000 gp (RC p. 296)."
   },
   "mapping": {
-    "method": "A PF amount as a share of PF's expected treasure for that level (derived.pfLevelTreasure) becomes the same share of 4e's treasure for that level (derived.dnd4eLevelTreasure), in parcels (the DM's method).",
+    "method": "A PF amount as a share of PF's treasure for that level (derived.pfTreasurePerLevel) becomes the same share of 4e's treasure for that level (derived.dnd4eLevelTreasure), in parcels (the DM's method).",
     "steps": [
-      "L = party level where the treasure is found; track = the module's XP track (stated in its credits; medium if not).",
-      "share = PF gp value / derived.pfLevelTreasure.byLevel[L][track].treasure. Value coins, gems and art at face value; magic items at their PF price.",
-      "4e value = share x the 4e level total for the adventure's designed party size: derived.dnd4eLevelTreasure.byLevel[L].totalValueGp is for five; for another size drop or add the item parcels DMG p. 125 names (the app's dmgSlots), e.g. four PCs lose parcel 3 (an item of level + 2). Parcels = share x the number of parcels for that size (10 for five).",
+      "L = the party level where the treasure is found (PF level N is 4e level N).",
+      "PF level treasure = derived.pfTreasurePerLevel.byLevel[L].perPc x the module's party size. share = PF gp value / that. Value coins, gems and art at face value; magic items at their PF price.",
+      "4e level treasure = derived.dnd4eLevelTreasure.byLevel[L].totalValueGp for five PCs; for another designed party size drop or add the item parcels DMG p. 125 names (four PCs: less the item of level L + 2). 4e value = share x that; parcels = share x the number of parcels for that size (10 for five, 9 for four).",
       "Realize it: under about one parcel and spendable (coins, gems, art): a money amount of about the 4e value, rounded to the nearest money parcel of level L (moneyParcelsGp) or folded into one. One parcel or more: that many parcels of level L, the largest as magic items (parcels 1-4) when the hoard has any magic, the rest money; a coin hoard larger than one money parcel keeps its money parcels and the excess becomes a magic item parcel (4e puts most of a level's value in items).",
       "Fill the app's treasure plan slots (a Part's Treasure: the level's DMG parcels) instead of loose treasure where a parcel fits. Never record the PF amount."
     ],
     "workedExample": {
-      "input": "1,000 gp of coins found at APL 4, medium track, a PF party of four; the 4e adventure designed for five",
-      "pfLevelTreasure": 23000,
-      "share": 0.0435,
-      "dnd4eValue": 456,
-      "parcels": 0.43,
-      "result": "about 456 gp: the level 4 money parcel of 470 gp (parcel 5)"
+      "input": "1,000 gp of coins found at level 4, a PF party of 4; the 4e adventure designed for five",
+      "pfLevelTreasure": "(10,500 - 6,000) x 4 = 18,000 gp",
+      "share": 0.0556,
+      "dnd4eValue": 582,
+      "parcels": 0.56,
+      "result": "about 582 gp: about half a parcel; a level 4 money parcel (470 gp, parcel 5) with a little more"
     },
     "npcEncounters": "PF NPC encounters carry three times the treasure (their gear). Their gear is mostly not treasure in 4e: convert what the module lists as treasure (or what the PCs would keep and use) by the method; mundane and masterwork gear and items the converted monster does not use become nothing or flavour."
   }

@@ -598,13 +598,16 @@
     },
     "steps": [
       "APL: the PF party level where the encounter happens (pf.apl, party size adjustment included). The PF CR: the module's printed encounter CR, else from its creatures' XP (Table 12-2; NPCs by pf.npcCr).",
-      "d = CR - APL; d4e = tierMap; target 4e encounter level = 4e party level (levelCorrespondence in pf1-dc.json) + d4e.",
+      "d = CR - APL; d4e = tierMap; target 4e encounter level = APL + d4e (PF level N is 4e level N).",
       "Budget = XP_BY_LEVEL[target] x the adventure's designed party size (DMG p. 57).",
       "Split the budget among the PF creatures by their share of the PF encounter's XP (each creature's Table 12-2 XP / the total). A PF trap or haunt in the encounter takes its share the same way and becomes a 4e trap or hazard.",
       "For each share, pick a rank and level whose XP is close (dnd4e.xpByLevel x rankMultiplier), keeping levels inside DMG p. 56's window for individual threats (party level -4 .. +5): a share of about a standard monster = standard; about 2 = elite; about 4-5 = solo (a lone PF boss); a quarter or less = minion (crowds of low-CR creatures). Prefer raising rank over pushing the level outside the window.",
       "Find or build each 4e monster at that level and rank (monsters.md). The encounter's 4e XP is what the app computes; treasure is placed separately (pf1-treasure.json)."
     ],
-    "doNot": "Do not convert by XP share of a level: PF medium advancement takes about 20 CR = APL encounters per level (encounters per level in pf1-treasure.json, from Tables 3-1 and 12-2), 4e eight to ten (DMG p. 121), so XP shares understate 4e encounters by about half.",
+    "openQuestion": {
+      "loneCreature": "A single PF creature whose share is the whole budget (the rank rule makes it a solo even in an easy encounter): the DM has not decided. Options and trade-offs in encounters.md."
+    },
+    "doNot": "Do not convert by XP share of a level: PF medium advancement takes about 20 CR = APL encounters per level (pf1-treasure.json derived.pfTreasureByEncounters, from Tables 3-1 and 12-2), 4e eight to ten (DMG p. 121), so XP shares understate 4e encounters by about half.",
     "workedExample": {
       "input": "A PF CR 6 encounter for APL 4: a CR 5 leader (1,600 XP) and two CR 1 guards (400 XP each), 2,400 XP; a 4e party of five at level 4",
       "tier": "CR - APL = +2: PF hard -> 4e +3",

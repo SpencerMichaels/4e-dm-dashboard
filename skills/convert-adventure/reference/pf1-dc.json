@@ -137,6 +137,54 @@
           54
         ]
       }
+    },
+    "influenceDcsByApl": {
+      "note": "Ultimate Intrigue's individual influence system: a base DC by APL for influence and discovery checks, relatively easy for the party as a group; add 5 for a typical DC, 10 for a difficult one; raise further for skills where many PCs have very high bonuses (Diplomacy, Perception) (paraphrased). PF1's one table of a level-based DC with fixed adjustments on top.",
+      "source": {
+        "book": "Ultimate Intrigue",
+        "page": 102,
+        "section": "Individual Influence: Discovery and Influence Check DCs",
+        "url": "https://aonprd.com/Rules.aspx?ID=1695"
+      },
+      "adjustments": {
+        "base": 0,
+        "typical": 5,
+        "difficult": 10
+      },
+      "baseByApl": {
+        "1": 11,
+        "2": 13,
+        "3": 14,
+        "4": 15,
+        "5": 16,
+        "6": 18,
+        "7": 19,
+        "8": 20,
+        "9": 22,
+        "10": 24,
+        "11": 26,
+        "12": 27,
+        "13": 28,
+        "14": 30,
+        "15": 31,
+        "16": 33,
+        "17": 34,
+        "18": 36,
+        "19": 38,
+        "20": 40
+      }
+    },
+    "searched": {
+      "note": "What PF1 has and lacks for setting DCs, searched on aonprd.com (rules index and search) and d20pfsrd.com, 2026-12-02.",
+      "found": [
+        "Ultimate Intrigue pg. 171, Table 4-1 Freeform Check DCs by Level (easy / medium / hard per level): above; the medium column runs about 5-6 over easy, hard about 10-22 over easy.",
+        "Ultimate Intrigue pg. 102, influence check DCs: base DC by APL, +5 typical, +10 difficult: above.",
+        "Fixed DCs per skill use (CRB ch. 4 skill entries; e.g. Pathfinder Unchained pg. 61's Perception DCs with modifiers such as +5 through a closed door, https://aonprd.com/Rules.aspx?ID=1783), and trap DCs (CRB pg. 417: mechanical traps base 20, magic traps 25 + spell level, https://aonprd.com/Rules.aspx?ID=276). These are fixed numbers, not level-relative: convert them by their position in the freeform table at the party level like any DC."
+      ],
+      "notInPf1": [
+        "A generic difficulty ladder (3.5's \"very easy 0 ... nearly impossible 40\"): the CRB's Skill Checks (pg. 86, https://aonprd.com/Rules.aspx?ID=338) has none.",
+        "A DCs-by-level table with a ladder of adjustments (incredibly easy -10, very easy -5, easy -2, hard +2, very hard +5, incredibly hard +10) is Pathfinder 2e: GM Core pg. 52, \"Difficulty Classes\", https://2e.aonprd.com/Rules.aspx?ID=2627. Not PF1; not used here."
+      ]
     }
   },
   "dnd4e": {
@@ -316,14 +364,13 @@
     }
   },
   "levelCorrespondence": {
-    "rule": "A PF level L becomes 4e level L (the same number), the DM's choice for The Midnight Mirror (PF 4th-level module run as 4e levels 4-5).",
-    "uncertain": "A DM decision, not a rule: PF spans levels 1-20, 4e 1-30. Ask the DM if an adventure is high level."
+    "rule": "PF level N is 4e level N, always (the DM, 2026-12-02). A PF APL is the 4e party level of the same number; every table here is read at that one level on both sides."
   },
   "mapping": {
     "method": "Find where the PF DC falls among PF's own tiers for the intended party level, then take the 4e DC at the same relative position (the DM's method).",
     "steps": [
       "L = the party level where the check happens (PF APL from the adventure's stated level and its Parts; the same L in 4e, see levelCorrespondence).",
-      "Row PF = pf.freeformCheckDcsByLevel.byLevel[L] = [e, m, h]. Position t: t = (DC - e) / (m - e) if DC <= m, else 1 + (DC - m) / (h - m). t = 0 is easy, 1 medium, 2 hard; below 0 or above 2 extrapolates with the nearest segment's width.",
+      "Row PF = pf.freeformCheckDcsByLevel.byLevel[L] = [e, m, h]. Position t: t = (DC - e) / (m - e) if DC <= m, else 1 + (DC - m) / (h - m). t = 0 is easy, 1 medium, 2 hard; below 0 or above 2 extrapolates with the nearest segment's width. For an influence or discovery check of Ultimate Intrigue's influence system, the PF row is instead [base, base + 5, base + 10] from pf.influenceDcsByApl.",
       "Row 4e = dnd4e.dcByLevel.byLevel[L] = [E, M, H]. 4e DC = E + t (M - E) if t <= 1, else M + (t - 1)(H - M). Round to the nearest whole number.",
       "Express it as a tier where it lands within 1 of one (easy, moderate, hard), else as the nearest tier with an adjustment (\"hard +2\"). A tier scales with the note's level; that is the point of DC objects (a proposal: DCs as inline objects in notes).",
       "t < -1 (far below PF easy): trivial at this level. Either drop the check or keep a fixed low DC. t > 3: a deliberate wall (a vault's lock); keep it a fixed DC (hard + adjustment) and note nothing about PF."

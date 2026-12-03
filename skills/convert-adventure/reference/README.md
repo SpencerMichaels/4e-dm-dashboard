@@ -4,9 +4,9 @@ Tables for converting Pathfinder 1e adventures to D&D 4e, for the `convert-adven
 
 | File | Contents |
 |------|----------|
-| `pf1-dc.json` | PF1 freeform check DCs by level (the only level-relative PF DC table), 4e DC by Level, the mapping, a PF-to-4e skill table |
+| `pf1-dc.json` | PF1 DC tables (Ultimate Intrigue: freeform check DCs by level; influence DCs by APL with +5 and +10), what PF1 lacks, 4e DC by Level, the mapping, a PF-to-4e skill table |
 | `pf1-encounters.json` | PF1 encounter design (CR vs APL), XP by CR, advancement, NPC CR, story awards; 4e encounter levels, XP by level and rank, budgets, quests; the mapping |
-| `pf1-treasure.json` | PF1 wealth by level, treasure per encounter, NPC gear; derived treasure per level in both games; 4e parcels and item values; the mapping |
+| `pf1-treasure.json` | PF1 wealth by level and treasure per level (GameMastery Guide: Table 12-4 is the per-level target), treasure per encounter and by CR, NPC gear; derived treasure per level in both games; 4e parcels and item values; the mapping |
 | `pf1-items.md` | Choosing a 4e item for a PF one: levels by value, thematic matches, custom items |
 | `pf1-monsters.md` | Monsters, NPCs, traps and hazards: level, rank and role from the encounter mapping; finding or building the 4e creature |
 
