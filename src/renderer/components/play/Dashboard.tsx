@@ -24,7 +24,7 @@ import { companionsOf } from '@common/npcs'
 import { Icon } from '../shared/Icon'
 import { tabName } from '@common/play'
 import { sideOf, type StageSide, type StageWho } from '@common/play-player'
-import { NotesPanel, PlacePanel, PlayerPanel, handledHere, stepFocusedPlace } from './panels'
+import { NotesPanel, PlacePanel, PlayerPanel, handledHere, stepFocusedPlace, toggleFit } from './panels'
 import { ListsPanel, cycleList, showList } from './lists'
 import { ViewOnlyContext } from '../shared/view-only'
 import '../creature/statblock.css'
@@ -65,6 +65,8 @@ export function Dashboard() {
     // Pinned notes: Alt+1-9 shows the nth in Notes (by the physical key: Alt, a real modifier; digits alone are the stage's).
     ...Array.from({ length: 9 }, (_, i) => ({ key: String(i + 1), code: `Digit${i + 1}`, alt: true, handler: () => showPin(i) })),
     { key: 'x', handler: clearStage },
+    // How the Player window's map is framed: around the party, or all (while it shows the map).
+    { key: 'f', handler: toggleFocusedFit },
     { key: 'z', ctrl: true, handler: () => void undoLast() },
   ])
   // Esc steps back in Notes. Its own listener: the app's Esc (closing the command palette) marks every Esc handled, and
@@ -154,7 +156,7 @@ function toggleFold() {
 async function undoLast() {
   const entry = usePlayStore.getState().popUndo()
   if (!entry) return
-  undoing.push(entry.kind === 'done' ? `done:${entry.eventId}` : entry.kind === 'reveal' ? `reveal:${entry.npcId}` : `stage:${entry.tabId}`)
+  undoing.push(entry.kind === 'done' ? `done:${entry.eventId}` : entry.kind === 'reveal' ? `reveal:${entry.npcId}` : `${entry.kind}:${entry.tabId}`)
   const s = useAdventureStore.getState()
   const at = new Date().toISOString()
   if (entry.kind === 'done') {
@@ -163,6 +165,9 @@ async function undoLast() {
   } else if (entry.kind === 'reveal') {
     const n = s.npcs.find(x => x.id === entry.npcId)
     if (n) await window.api.entity.save('npc', { ...n, nameRevealed: entry.was || undefined, updatedAt: at })
+  } else if (entry.kind === 'fit') {
+    if (s.adventure?.play?.tabs.some(t => t.id === entry.tabId)) await window.api.play.player({ kind: 'fit', fit: entry.party ? 'party' : 'all' }, entry.tabId)
+    else undid(`fit:${entry.tabId}`)
   } else if (s.adventure?.play?.tabs.some(t => t.id === entry.tabId)) {
     await window.api.play.player({ kind: 'set-stage', stage: entry.stage, speaking: entry.speaking, sides: entry.sides }, entry.tabId)
   } else undid(`stage:${entry.tabId}`)
@@ -173,7 +178,7 @@ const undoing: string[] = []
 const undid = (key: string) => { const i = undoing.indexOf(key); if (i < 0) return false; undoing.splice(i, 1); return true }
 
 type StageNow = { stage: StageWho[]; speaking?: StageWho; sides?: Record<StageWho, StageSide> }
-type Seen = { id: string | null; done: Map<string, boolean>; revealed: Map<string, boolean>; stages: Map<string, StageNow> }
+type Seen = { id: string | null; done: Map<string, boolean>; revealed: Map<string, boolean>; stages: Map<string, StageNow>; fits: Map<string, boolean> }
 const stageText = (x: StageNow | undefined) => JSON.stringify([x?.stage ?? [], x?.speaking ?? null, (x?.stage ?? []).map(w => sideOf(x, w))])
 
 /**
@@ -189,6 +194,7 @@ function usePlayUndo() {
       return {
         id: s.adventureId, done: new Map(s.events.map(e => [e.id, !!e.done])), revealed: new Map(s.npcs.map(n => [n.id, !!n.nameRevealed])),
         stages: new Map((s.adventure?.play?.tabs ?? []).map(t => [t.id, { stage: t.player?.stage ?? [], speaking: t.player?.speaking, sides: t.player?.sides }])),
+        fits: new Map((s.adventure?.play?.tabs ?? []).map(t => [t.id, t.player?.fit === 'party'])),
       }
     }
     seen.current = snapshot()
@@ -200,6 +206,7 @@ function usePlayUndo() {
       const play = usePlayStore.getState()
       for (const [id, done] of now.done) if (before.done.has(id) && before.done.get(id) !== done && !undid(`done:${id}`)) play.pushUndo({ kind: 'done', eventId: id, was: !done })
       for (const [id, revealed] of now.revealed) if (before.revealed.has(id) && before.revealed.get(id) !== revealed && !undid(`reveal:${id}`)) play.pushUndo({ kind: 'reveal', npcId: id, was: !revealed })
+      for (const [id, party] of now.fits) if (before.fits.has(id) && before.fits.get(id) !== party && !undid(`fit:${id}`)) play.pushUndo({ kind: 'fit', tabId: id, party: !party })
       for (const [id, stage] of now.stages) {
         const was = before.stages.get(id)
         if (was && stageText(was) !== stageText(stage) && !undid(`stage:${id}`)) play.pushUndo({ kind: 'stage', tabId: id, stage: was.stage, ...(was.speaking ? { speaking: was.speaking } : {}), ...(was.sides ? { sides: was.sides } : {}) })
@@ -240,4 +247,11 @@ function showPin(i: number) {
   const tab = p.tabs.find(t => t.id === p.focused) ?? p.tabs[0]
   const pin = pinsNow()[i]
   if (tab && pin) p.openNotes(tab.id, pin)
+}
+
+/** Frames the focused tab's map on the Player window around its group, or all of it (`f`; while it shows the map). */
+function toggleFocusedFit() {
+  const { tab } = focusedStage()
+  const player = tab ? useAdventureStore.getState().adventure?.play?.tabs.find(t => t.id === tab.id)?.player : undefined
+  if (tab && player?.view === 'map') toggleFit(tab.id, player.fit !== 'party')
 }

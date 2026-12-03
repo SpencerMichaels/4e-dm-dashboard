@@ -1491,7 +1491,7 @@ app.whenReady().then(async () => {
     await until(() => !document.querySelector('.play-place .play-place-next'), 'no next at the mill (H4), the last key')
     // Place's one order (2026-12-01): name, pop-out, its page, the Map window, the map on the Player window, the eye, then
     // the steps in fixed slots: at the last key the next one's slot stays (unseen), so the previous keeps the left half.
-    { const order = await titleOrder('.play-place .sb-header'); if (order !== 'name,pane-popout,play-place-page,play-map-open,play-place-show-map,play-place-hidden,play-place-prev,play-place-next-slot') fail('Place\'s title bar is not in its order: ' + order) }
+    { const order = await titleOrder('.play-place .sb-header'); if (order !== 'name,pane-popout,play-place-page,play-map-open,play-place-show-map,play-place-fit,play-place-hidden,play-place-prev,play-place-next-slot') fail('Place\'s title bar is not in its order: ' + order) }
     const halves = () => js(() => { const s = document.querySelector('.play-place .play-place-steps').getBoundingClientRect(), p = document.querySelector('.play-place .play-place-prev')?.getBoundingClientRect(), n = document.querySelector('.play-place .play-place-next')?.getBoundingClientRect(), mid = s.left + s.width / 2
       return { prevLeftHalf: !p || p.right <= mid + 1, nextRightHalf: !n || n.left >= mid - 1, slot: !!document.querySelector(p ? '.play-place .play-place-next-slot' : '.play-place .play-place-prev-slot') || (!!p && !!n) } })
     { const h = await halves(); if (!h.prevLeftHalf || !h.slot) fail('At the last key the previous place moved into the next one\'s slot: ' + JSON.stringify(h)) }

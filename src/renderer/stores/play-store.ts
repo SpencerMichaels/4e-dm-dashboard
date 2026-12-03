@@ -36,10 +36,12 @@ export interface TabView {
   preview?: boolean
 }
 
-/** What Ctrl+Z on Play puts back: a Done toggle, a reveal or a stage change made there. */
+/** What Ctrl+Z on Play puts back: a Done toggle, a reveal, a stage change or a map's framing made there. */
 export type UndoEntry = { kind: 'done'; eventId: string; was: boolean } | { kind: 'reveal'; npcId: string; was: boolean }
   /** A tab's stage as it was (who, in order, their sides, and who was speaking). */
   | { kind: 'stage'; tabId: string; stage: StageWho[]; speaking?: StageWho; sides?: Record<StageWho, StageSide> }
+  /** How a tab's map was framed (around the party or all). */
+  | { kind: 'fit'; tabId: string; party: boolean }
 
 /**
  * The play dashboard's state in the DM window (components/play/): the tabs derived from where the PCs are

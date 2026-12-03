@@ -56,7 +56,12 @@ export interface PlayerMap {
   grid?: MapGrid
   /** The revealed areas' squares (@common/map-grid `Cell`); never a hidden one's. Keyed opaquely (a place's `playerPlaceKey`, a block's `blockKey`). */
   areas?: { id: string; cells: Cell[] }[]
+  /** Framed around the party (`TabPlayer.fit`): the group's PCs, and the squares of its area and those it opens into (@common/location-areas `partyFit`). */
+  fit?: PlayerFit
 }
+
+/** What a map framed around the party fits: the group's PCs (their markers, with no area), and its area's and its neighbours' squares. */
+export interface PlayerFit { pcs: string[]; cells?: Cell[] }
 
 /** A place's point on the players' map: no name, key, face or record id (`id` is opaque: `playerPlaceKey`). */
 export interface PlayerPin {

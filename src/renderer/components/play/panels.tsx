@@ -237,7 +237,9 @@ function PlaceBody({ stored, tab, fold }: { stored: Location; tab: PlayTabRecord
   const holder = [mapHolder(locations, place.id)].find(h => { const l = h && locations.find(x => x.id === h.holderId); return !!(l?.mapImageId || l?.mapSketch) })
   // What this tab shows players (@common/play-player: always its place's art, or its map; an event's banner until it moves).
   const events = useAdventureStore(s => s.events)
-  const shows = playerShows(useTabPlayer(tab.id), tab.placeId, locations, events)
+  const tabPlayer = useTabPlayer(tab.id)
+  const shows = playerShows(tabPlayer, tab.placeId, locations, events)
+  const aroundParty = tabPlayer?.fit === 'party'
   const showsMap = !!holder && shows.map === holder.holderId
   // Shown to players or hidden (moving active PCs here reveals it, main's `revealedByMove`): state, so Play may change it. Not the top level, which has no pin.
   const isRoot = useAdventureStore(s => s.adventure?.rootLocationId) === place.id || !place.parentId
@@ -252,6 +254,11 @@ function PlaceBody({ stored, tab, fold }: { stored: Location; tab: PlayTabRecord
         <button className="sb-icon-btn play-place-show-map" aria-label="Map on Player window" aria-pressed={showsMap} disabled={!holder}
           title={!holder ? 'No map' : showsMap ? 'Map on Player window (click: art)' : 'Map on Player window'}
           onClick={() => { if (holder) void window.api.play.player({ kind: 'view', view: showsMap ? 'banner' : 'map' }, tab.id) }}><Icon name="monitor-play" /></button>
+        {/* How the map is framed (2026-12-02): around the party, or all; only while the map shows (else its slot, unseen). */}
+        {showsMap
+          ? <button className="sb-icon-btn play-place-fit" aria-label="Around the party" aria-pressed={aroundParty} title={aroundParty ? 'Around the party (click: all)' : 'Around the party'}
+              onClick={() => toggleFit(tab.id, !aroundParty)}><Icon name="locate" /></button>
+          : <span className="sb-icon-btn play-place-fit-slot" aria-hidden="true" style={{ visibility: 'hidden' }}><Icon name="locate" /></span>}
         {/* Its icon the state (eye: shown, eye-off: hidden), no pressed tint: one reveal pattern. */}
         {!isRoot && <button className="sb-icon-btn play-place-hidden" aria-label={hiddenTitle} title={hiddenTitle}
           onClick={() => save({ revealed: place.revealed ? undefined : true })}><Icon name={place.revealed ? 'eye' : 'eye-off'} /></button>}
@@ -1183,3 +1190,8 @@ export function useTabMap(tab: PlayTabRecord | undefined) {
   return tab ? mapHolder(locations, tab.placeId) : undefined
 }
 
+
+/** Frames the Player window's map around the tab's group, or all of it (`f` on Play, Place's toggle). */
+export function toggleFit(tabId: string, party: boolean) {
+  void window.api.play.player({ kind: 'fit', fit: party ? 'party' : 'all' }, tabId)
+}

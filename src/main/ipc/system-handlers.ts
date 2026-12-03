@@ -7,7 +7,7 @@ import { encounterRowName } from '@common/npcs'
 import { adventureSources, resolveRow, rowKnownAs } from '../combat/encounter-combatants'
 import { broadcastToAll, getDmWindow, getPlayerWindow, createPlayerWindow } from '../windows'
 import * as store from '../data/adventure-store'
-import type { Encounter, Location, Npc, PlayerCharacter, SceneState, StoryEvent } from '@common/types'
+import type { Connection, Encounter, Location, Npc, PlayerCharacter, SceneState, StoryEvent } from '@common/types'
 import { broadcastAdventureState } from './adventure-handlers'
 
 // What the Player window shows (@common/play-player): the focused dashboard tab's state, or the fight while a combat
@@ -102,11 +102,12 @@ async function storyScene(): Promise<SceneState> {
   const tab = tabs?.length ? focusedTab(tabs, focusedId) : undefined
   // No state is the default: the group's place's banner (a tab with no place shows nothing).
   const player = tabs?.length ? tab?.player : loosePlayer
-  const [locations, pcs, npcs, events] = await Promise.all([
+  const [locations, pcs, npcs, events, connections] = await Promise.all([
     store.listEntities<Location>('location'), store.listEntities<PlayerCharacter>('player-character'), store.listEntities<Npc>('npc'),
     player?.event ? store.listEntities<StoryEvent>('event') : Promise.resolve([] as StoryEvent[]),
+    player?.fit ? store.listEntities<Connection>('connection') : Promise.resolve([] as Connection[]),
   ])
-  return sceneOfTab(player, { locations, pcs, npcs, events, stageArt: await stageArt(player?.stage ?? [], npcs) }, tab?.placeId)
+  return sceneOfTab(player, { locations, pcs, npcs, events, connections, stageArt: await stageArt(player?.stage ?? [], npcs) }, tab?.placeId, tab && { pcs: tab.pcs, blockId: tab.blockId })
 }
 
 /**

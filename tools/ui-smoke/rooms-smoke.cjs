@@ -311,6 +311,21 @@ app.whenReady().then(async () => {
     await shot(player, 'out/rooms-player-exit-block.png')
     await nav('Play')
     await until(() => /Ash Crypt · Passage/.test(document.querySelector('.play-dashboard .play-tab-name')?.textContent ?? ''), 'the tab named by the crypt and "Passage"')
+    // ── The map framed around the party (Place's locate toggle, f; 2026-12-02): the corridor Vela stands in and the
+    // revealed areas it opens into (the guard room; the hall is hidden); all again shows everything revealed; Ctrl+Z ──
+    const sq = l => decode(l.squares ?? l.area?.squares)
+    const corridorNow = blockAt(square(4, 7), await blocksNow())
+    await until(() => document.querySelector('.play-dashboard .play-place-fit')?.getAttribute('aria-pressed') === 'false', 'the framing toggle, all')
+    await js(() => document.querySelector('.play-dashboard .play-place-fit').click())
+    await until(() => document.querySelector('.play-dashboard .play-place-fit').getAttribute('aria-pressed') === 'true', 'framed around the party')
+    await playerFits([...sq(corridorNow), ...sq(await get('r1'))], 'the corridor and the guard room (around the party)')
+    await shot(player, 'out/rooms-player-around-party.png')
+    await js(() => { document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', bubbles: true, cancelable: true })) })
+    await until(() => document.querySelector('.play-dashboard .play-place-fit').getAttribute('aria-pressed') === 'false', 'f: all again')
+    await playerFits([...sq(corridorNow), ...sq(await get('r1')), ...sq(blockAt(square(13, 9), await blocksNow()))], 'everything revealed (all)')
+    await js(() => { document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true, cancelable: true })) })
+    await until(() => document.querySelector('.play-dashboard .play-place-fit').getAttribute('aria-pressed') === 'true', 'Ctrl+Z: around the party again')
+    await js(() => window.api.play.player({ kind: 'fit', fit: 'all' }))
     // Nearby: Came from the guard room, then Exits: the hall's block ("Passage", selected by a click, nothing in Notes).
     await until(() => { document.querySelector('.play-dashboard .play-list-tab[data-list="nearby"]')?.click(); return !!document.querySelector('.play-dashboard .play-nearby-exit') }, 'Nearby\'s Exits')
     const nearby = await js(() => [...document.querySelectorAll('.play-dashboard .play-nearby-row')].map(r => `${r.className.match(/play-nearby-(came-from|exit|connection|inside|linked|npc|map)/)[1]}:${r.querySelector('.play-nearby-name').textContent}`).join('|'))

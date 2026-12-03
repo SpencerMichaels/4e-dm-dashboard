@@ -8,10 +8,10 @@
 // stage, facing the middle: `stageLayout`), each entering already facing the way it walks and turning (`insertFacing`)
 // only when its resting way changes. Pure, shared by main and both renderers.
 
-import type { Facing, Location, Npc, PlayerCharacter, PlayerInsert, SceneState, StoryEvent } from './types'
+import type { Connection, Facing, Location, Npc, PlayerCharacter, PlayerInsert, SceneState, StoryEvent } from './types'
 import { mapHolder, type PlayTabRecord } from './play'
 import { placesIn, playerMap } from './location-map'
-import { withPlayerAreas } from './location-areas'
+import { partyFit, withPlayerAreas } from './location-areas'
 import { playerName, type KnownAs } from './known-as'
 
 /**
@@ -30,6 +30,11 @@ export type StageWho = string
 export interface TabPlayer {
   /** How the place shows: its banner ("banner", the default when missing) or the map holding it ("map", Show map). */
   view?: PlayerView
+  /**
+   * How a map is framed (2026-12-02): missing, all (a masked map fits everything revealed, an unmasked one the whole
+   * image); "party", around the group: its room or block and the areas it opens into (@common/location-areas `playerFocus`).
+   */
+  fit?: 'party'
   /**
    * A story event whose banner is shown instead of the place's (Show on Player window in its pane), one-shot: until the
    * group moves, or Show map, or another event. Players get only its image.
@@ -99,6 +104,8 @@ export type PlayerAction =
   | { kind: 'view'; view: PlayerView }
   /** A story event's banner, one-shot: until the group moves (then its new place's art again), Show map or another event. */
   | { kind: 'event'; eventId: string }
+  /** How the map is framed: everything revealed ("all"), or around the group ("party"). */
+  | { kind: 'fit'; fit: 'all' | 'party' }
   /**
    * With a `side`: on stage there, at that side's edge (moved there from the other side; already there, nothing). Without:
    * on stage on the side with fewer people (a tie: the right), or off it when there.
@@ -138,6 +145,9 @@ export function applyPlayerAction(state: TabPlayer | undefined, action: PlayerAc
       break
     case 'event':
       s.view = 'banner'; s.event = action.eventId
+      break
+    case 'fit':
+      s.fit = action.fit === 'party' ? 'party' : undefined
       break
     case 'stage': {
       const i = stage.indexOf(action.who)
@@ -489,6 +499,8 @@ export interface SceneWorld {
   locations: readonly Location[]
   pcs: readonly PlayerCharacter[]
   npcs: readonly Npc[]
+  /** The connections (a map framed around the party: a way to a room is an exit too). */
+  connections?: readonly Connection[]
   /** The story's events (an event shown: its banner). */
   events?: readonly Pick<StoryEvent, 'id' | 'bannerImageId'>[]
   /** An insert's art main resolved (an encounter creature's; an NPC's with its creature's art). */
@@ -512,7 +524,7 @@ function artIn(world: SceneWorld) {
  * may give away what is there, or be the DM's alone), or a story event's banner (its image alone), or a map (only what players may see: `playerMap`, `withPlayerAreas`), else nothing; the stage over either, each insert named as
  * players know it (never the real name before the reveal).
  */
-export function sceneOfTab(player: TabPlayer | undefined, world: SceneWorld, placeId?: string): SceneState {
+export function sceneOfTab(player: TabPlayer | undefined, world: SceneWorld, placeId?: string, group?: { pcs: readonly string[]; blockId?: string }): SceneState {
   const scene: SceneState = { mode: 'story' }
   const shows = playerShows(player, placeId, world.locations, world.events ?? [])
   // An event's banner: its image alone (never its name, notes or id).
@@ -525,6 +537,10 @@ export function sceneOfTab(player: TabPlayer | undefined, world: SceneWorld, pla
     scene.mapOf = { locationId: mapOf.id }
     // A map whose places or blocks have areas shows only the revealed ones' squares (@common/location-areas).
     scene.map = withPlayerAreas(playerMap(world.locations, world.pcs, mapOf), placesIn(world.locations, mapOf.id), mapOf.mapImageId ? mapOf.mapGrid : undefined, mapOf.mapBlocks ?? [])
+    // Framed around the party (2026-12-02): its area and the areas it opens into, else its markers.
+    if (player?.fit === 'party' && placeId && group?.pcs.length) {
+      scene.map.fit = partyFit(mapOf, placesIn(world.locations, mapOf.id), world.connections ?? [], { placeId, ...(group.blockId && { blockId: group.blockId }) }, group.pcs, !!scene.map.masked)
+    }
   }
   const stage = player?.stage?.length ? playerInserts(player.stage, player.speaking, artIn(world), player.sides) : []
   if (stage.length) scene.stage = stage

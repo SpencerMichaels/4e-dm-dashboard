@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { partyFit, playerFocus } from './location-areas'
+import { applyPlayerAction } from './play-player'
 import { blockRegion, encodeOpenings, exitMarkers, exitsOfSpot, placeRegion, regionAdjacency, regionAreas, sameSpot, spotRegion } from './map-exits'
 import { encodeSquares, type Cell } from './map-grid'
 import type { Location, MapBlock } from './types'
@@ -88,5 +90,34 @@ describe('spots', () => {
   it('a spot\'s exits lead to spots: a block on the holder\'s map, a place', () => {
     expect(exitsOfSpot(locations, [], { placeId: 'R' })!.exits.map(e => e.spot)).toEqual([{ placeId: 'map', blockId: 'p' }])
     expect(exitsOfSpot(locations, [], { placeId: 'map', blockId: 'p' })!.exits.map(e => e.spot)).toEqual([{ placeId: 'R' }, { placeId: 'S' }])
+  })
+})
+
+describe('framed around the party (partyFit, playerFocus)', () => {
+  const img = { w: 1000, h: 800 }
+  it('the group\'s area and those it opens into; on a masked map only the revealed ones', () => {
+    const fit = partyFit(map, [R, S, T], [], { placeId: 'R' }, ['a'], false)
+    expect(new Set(fit.cells!.map(c => `${c[0]},${c[1]}`)).size).toBe(16 + 8)
+    // Masked: P is hidden, so only R itself.
+    expect(partyFit(map, [R, S, T], [], { placeId: 'R' }, ['a'], true).cells).toHaveLength(16)
+    const shownP = { ...map, mapBlocks: [{ ...P, revealed: true }] }
+    expect(partyFit(shownP, [R, S, T], [], { placeId: 'R' }, ['a'], true).cells).toHaveLength(24)
+    // From the block: R and S (both open into it).
+    expect(partyFit(map, [R, S, T], [], { placeId: 'map', blockId: 'p' }, ['a'], false).cells).toHaveLength(8 + 16 + 16)
+    // Its bounds with a square's margin.
+    const focus = playerFocus({ masked: true, grid, areas: [], pins: [], fit }, img)
+    expect(focus).toEqual({ x0: -10, y0: -10, x1: 70, y1: 50 })
+  })
+  it('with no area, the group\'s markers with six squares\' margin (no grid: an eighth of the shorter side); none: as for all', () => {
+    const fit = partyFit(map, [R, S, T], [], { placeId: 'U' }, ['a'], false)
+    expect(fit).toEqual({ pcs: ['a'] })
+    const pins = [{ id: 'x', x: 0.5, y: 0.5, pcs: [{ id: 'a', name: 'A', inside: false }] }, { id: 'y', x: 0.1, y: 0.1, pcs: [{ id: 'b', name: 'B', inside: false }] }]
+    expect(playerFocus({ grid, pins, fit }, img)).toEqual({ x0: 440, y0: 340, x1: 560, y1: 460 })
+    expect(playerFocus({ pins, fit }, img)).toEqual({ x0: 400, y0: 300, x1: 600, y1: 500 })
+    expect(playerFocus({ pins: [], fit }, img)).toBeNull()
+  })
+  it('a fit action sets it, and "all" clears it', () => {
+    expect(applyPlayerAction(undefined, { kind: 'fit', fit: 'party' })).toEqual({ fit: 'party' })
+    expect(applyPlayerAction({ fit: 'party', view: 'map' }, { kind: 'fit', fit: 'all' })).toEqual({ view: 'map' })
   })
 })
