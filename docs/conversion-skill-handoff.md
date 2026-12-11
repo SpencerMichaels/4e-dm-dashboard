@@ -176,3 +176,5 @@ These are the gaps a skill must cover; details in `audit.md`.
 - TMM's automated item picks (data pass 5, 2026-12-03) are being revised with the DM on this basis.
 - **Check the source.** Never invent facts about the book: TMM has no level-up before Part Two; it is level 4 throughout, the party reaching 5th at the end.
 - **Locks** use the PHB lock table (p. 189), not the relative method.
+- Treasure can change shape too (one item may become several, several one), like encounters.
+- **Source reference sidecar** (the DM's choice, 2026-12-11, design pending): what an encounter, treasure drop, skill challenge or NPC was in the original adventure is kept in a disposable sidecar beside the adventure (`adventures/<id>/_source/`). It is not part of the content, and the app shows it as a reference panel while the DM builds that record. Deleting it breaks nothing. This is the one sanctioned exception to "no notion of conversion". The conversion skill should write it; its format is to be designed with the app side.
