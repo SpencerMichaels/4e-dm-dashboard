@@ -4,6 +4,7 @@ import type { Adventure, AdventureRecord, Connection, Encounter, EntityType, Eve
 import { linksOfEvent, unlinkFromEvent, whereOnDelete } from '@common/story-events'
 import { companionsFollow, npcSaved, npcsMoved, npcsMovedOnDelete, ownCreaturesOf } from '@common/npcs'
 import { parentOf, reparentOnDelete } from '@common/location-tree'
+import { pcArrival } from '@common/location-map'
 import { connectionsOf } from '@common/location-connections'
 import { carriedOnNpcDelete } from '@common/treasure-holders'
 import { applySnapshots, type ImportedFile, type ImportResult } from '@common/character/character-import'
@@ -261,11 +262,19 @@ export function registerAdventureHandlers(): void {
   // PCs moved together (a group on the dashboard, Move PCs, an exit on the map): saved, then broadcast once, so the
   // tabs derived from where they are (@common/play) never see half of them moved. `blockId`: onto that block of the
   // place's map (a passage); none, into the place itself.
-  ipcMain.handle(CMD.PC_MOVE, async (_e, pcIds: string[], locationId: string, blockId?: string) => {
+  // Moved to a place holding a map with rooms (not onto a block of it), a PC arrives in its first room by key, and one
+  // already on that map stays where it is (@common/location-map `pcArrival`).
+  ipcMain.handle(CMD.PC_MOVE, async (_e, pcIds: string[], target: string, blockId?: string) => {
     const pcs = await store.listEntities('player-character') as PlayerCharacter[]
+    const locations = blockId ? [] : await store.listEntities('location') as Location[]
     const at = new Date().toISOString()
-    const moved = pcs.filter(pc => pcIds.includes(pc.id) && (pc.locationId !== locationId || (pc.blockId ?? '') !== (blockId ?? '')))
-    const saved = moved.map(pc => {
+    const moved = pcs.flatMap(pc => {
+      if (!pcIds.includes(pc.id)) return []
+      const locationId = blockId ? target : pcArrival(locations, pc.locationId, target)
+      if (!locationId || (pc.locationId === locationId && (pc.blockId ?? '') === (blockId ?? ''))) return []
+      return [{ pc, locationId }]
+    })
+    const saved = moved.map(({ pc, locationId }) => {
       const { blockId: _was, ...rest } = pc
       return { ...rest, locationId, ...(blockId && { blockId }), placeHistory: withVisit(pc.placeHistory, pc.locationId, locationId, at, pc.blockId, blockId), updatedAt: at }
     })

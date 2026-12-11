@@ -295,13 +295,28 @@ app.whenReady().then(async () => {
     if (!openings || !openings.right.length || !openings.down.length) fail('Find rooms recorded no openings: ' + JSON.stringify(openings))
     // Where the PCs are is play (2026-12-11): the Locations page draws no PC chips or exits; Play's Map window does.
     if (await js(() => !!document.querySelector('.location-page .map-exit, .location-page .party-chip[data-pc], .location-holder-chips'))) fail('The Locations page shows where the PCs are (chips or exits)')
-    // Vela at the crypt itself (in none of its rooms): the Map window shows her chip in its bottom left corner, "Not in a
-    // room", never on a room's pin, and no exits; dragged onto the guard room's floor (away from its pin) she is in it.
+    // Moving PCs to a map with rooms (2026-12-11, the DM): one already on it (Vela in the guard room) stays where she
+    // is; one coming from off it lands in its first room by key (the guard room, K1), not the crypt itself.
+    const historyBefore = JSON.stringify((await js(() => window.api.entity.get('player-character', 'vela'))).placeHistory ?? [])
+    if ((await js(() => window.api.entity.get('player-character', 'vela'))).locationId !== 'r1') fail('Vela is not in the guard room before the move')
     await js(() => window.api.pc.move(['vela'], 'crypt'))
-    await waitFor(async () => (await js(() => window.api.entity.get('player-character', 'vela'))).locationId === 'crypt', 'Vela at the crypt itself')
+    await sleep(300)
+    const stayed = await js(() => window.api.entity.get('player-character', 'vela'))
+    if (stayed.locationId !== 'r1' || JSON.stringify(stayed.placeHistory ?? []) !== historyBefore) fail('Vela, already on the crypt\'s map, was moved: ' + JSON.stringify(stayed))
+    const outside = (await get('crypt')).parentId
+    await js(id => window.api.pc.move(['vela'], id), outside)
+    await waitFor(async () => (await js(() => window.api.entity.get('player-character', 'vela'))).locationId === outside, 'Vela off the crypt\'s map')
+    await js(() => window.api.pc.move(['vela'], 'crypt'))
+    await waitFor(async () => { const v = await js(() => window.api.entity.get('player-character', 'vela')); return v.locationId === 'r1' && v.placeHistory?.[0]?.locationId === outside }, 'Vela moved to the crypt landing in its first room, the guard room')
     await nav('Play')
     await until(() => !!document.querySelector('.play-dashboard .play-place'), 'Play\'s dashboard')
     const mapWin = await popped(() => js(() => { document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true, cancelable: true })) }))
+    await puntil(mapWin, () => !document.querySelector('.location-holder-chips') && !!document.querySelector('.location-map .map-pin[data-id="r1"] .party-chip[data-pc="vela"]') && document.querySelectorAll('.location-map .map-exit').length > 0, 'Vela arrived in the guard room, its exit arrows shown')
+    // Vela at the crypt itself (in none of its rooms: an older file, or a save naming the place): the Map window shows
+    // her chip in its bottom left corner, "Not in a room", never on a room's pin, and no exits; dragged onto the guard
+    // room's floor (away from its pin) she is in it.
+    await js(p => window.api.entity.save('player-character', p), { ...(await js(() => window.api.entity.get('player-character', 'vela'))), locationId: 'crypt' })
+    await waitFor(async () => (await js(() => window.api.entity.get('player-character', 'vela'))).locationId === 'crypt', 'Vela at the crypt itself')
     await puntil(mapWin, () => document.querySelector('.location-holder-chips .party-chip[data-pc="vela"]') && document.querySelectorAll('.location-map .map-area').length >= 7, 'Vela\'s chip in the Map window\'s corner')
     const holderNow = await wjs(mapWin, () => ({ text: document.querySelector('.location-holder-chips')?.textContent, onPins: document.querySelectorAll('.location-map .map-pin .party-chip[data-pc]').length, exits: document.querySelectorAll('.location-map .map-exit').length }))
     if (!holderNow.text?.endsWith('Not in a room') || holderNow.onPins || holderNow.exits) fail('A PC at the map\'s own place is not shown apart, in no room: ' + JSON.stringify(holderNow))

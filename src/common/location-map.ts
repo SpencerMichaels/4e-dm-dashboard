@@ -7,6 +7,7 @@
 
 import type { Location, Npc, PlayerCharacter, PlayerMap, PlayerPin } from './types'
 import { blockCells, middleCell } from './map-blocks'
+import { hasSquares } from './map-grid'
 import { ancestorsOf, byName, childrenOf, parentOf } from './location-tree'
 import { isActivePc } from './rules/party'
 
@@ -39,6 +40,37 @@ export function keyNeighbours<T extends Place>(locations: readonly T[], id: stri
   const seq = childrenOf(locations, parent).filter(l => l.key).sort(byKey)
   const i = seq.findIndex(l => l.id === id)
   return { keyed: true, prev: seq[i - 1], next: seq[i + 1] }
+}
+
+/**
+ * Where PCs moved to `placeId` arrive (the DM, 2026-12-11: "moving PCs to a map should move them to whichever room is
+ * number 1", so no one stands on a battle map in none of its rooms): when the place holds a map with rooms (places
+ * directly in it with squares, `area`), its first room by key (`byKey`: 1, 2, 3, 3a, ..., then unkeyed rooms by name),
+ * and again while that room holds a map with rooms of its own; else the place itself (an overview map of pins alone,
+ * a room, a place without a map). Stops at a loop in bad data.
+ */
+export function arrivalRoom<T extends Place & Pick<Location, 'area'>>(locations: readonly T[], placeId: string): string {
+  const seen = new Set<string>()
+  let at = placeId
+  while (!seen.has(at)) {
+    seen.add(at)
+    const first = childrenOf(locations, at).filter(hasSquares).sort(byKey)[0]
+    if (!first) break
+    at = first.id
+  }
+  return at
+}
+
+/**
+ * Where a PC now at `from` goes when moved to `placeId` (main's PC_MOVE): `arrivalRoom`, but a PC already on that map
+ * (at the place holding it or anywhere inside it) stays where it is (the DM, 2026-12-11), so undefined. A place
+ * without rooms is moved to as asked.
+ */
+export function pcArrival<T extends Place & Pick<Location, 'area'>>(locations: readonly T[], from: string | undefined, placeId: string): string | undefined {
+  const room = arrivalRoom(locations, placeId)
+  if (room === placeId) return placeId
+  const onMap = !!from && (from === placeId || ancestorsOf(locations, from).some(l => l.id === placeId))
+  return onMap ? undefined : room
 }
 
 /** A key as shown: the map's letter and the place's number ("C3"); empty without a key. */

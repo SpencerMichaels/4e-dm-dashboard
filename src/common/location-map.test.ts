@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Location, Npc, PlayerCharacter } from './types'
 import {
-  duplicateKeys, fightBackground, keyNeighbours, placeKey, placeLabel, fitView, keyLabel, keysAfterDrop, nextKey, nextKeyPrefix, nextRotation, parseKey, partyLocation, partyPlaces, npcsOnPin, npcsWithin, pcsWithin, placesIn, playerMap, playerPlaceKey, readingOrder,
+  arrivalRoom, duplicateKeys, fightBackground, keyNeighbours, pcArrival, placeKey, placeLabel, fitView, keyLabel, keysAfterDrop, nextKey, nextKeyPrefix, nextRotation, parseKey, partyLocation, partyPlaces, npcsOnPin, npcsWithin, pcsWithin, placesIn, playerMap, playerPlaceKey, readingOrder,
   renumberChanges, rotatePoint, rotatedSize, toImage, toScreen, unrotatePoint, zoomAt,
 } from './location-map'
 
@@ -299,5 +299,60 @@ describe('keyNeighbours', () => {
   it('keeps places inside a place to their own map', () => {
     expect(ids('a8a')).toEqual([true, undefined, 'a8b'])
     expect(ids('manor')).toEqual([true, undefined, undefined])
+  })
+})
+
+describe('arrivalRoom and pcArrival', () => {
+  const room = (row: number) => ({ squares: [`${row}: 1..3`] })
+  const map = [
+    loc('root', 'World', { mapImageId: 'world.png' }),
+    loc('town', 'Town', { parentId: 'root', keyPrefix: 'T', mapImageId: 'town.png' }),
+    loc('inn', 'Inn', { parentId: 'town', key: '1', mapPos: { x: 0.5, y: 0.5 } }),
+    loc('house', 'House of Night', { parentId: 'town', key: '2', keyPrefix: 'G', mapImageId: 'house.png' }),
+    loc('g10', 'Gallery', { parentId: 'house', key: '10', area: room(1) }),
+    loc('g3a', 'Larder', { parentId: 'house', key: '3a', area: room(2) }),
+    loc('g3', 'Kitchen', { parentId: 'house', key: '3', area: room(3) }),
+    // Keyed but erased (no squares): no room.
+    loc('g1', 'Porch', { parentId: 'house', key: '1', area: { squares: [], manual: true } }),
+    loc('hall', 'Hallway', { parentId: 'house', area: room(4) }),
+    loc('g12', 'Mirror', { parentId: 'house', key: '12', keyPrefix: 'M', mapImageId: 'mirror.png' }),
+    // A room holding a battle map of its own.
+    loc('crypt', 'Crypt', { parentId: 'root', key: '3', keyPrefix: 'K', mapImageId: 'crypt.png' }),
+    loc('k1', 'Stair', { parentId: 'crypt', key: '1', keyPrefix: 'S', mapImageId: 'stair.png', area: room(1) }),
+    loc('s2', 'Landing', { parentId: 'k1', key: '2', area: room(1) }),
+    loc('s1b', 'Ledge', { parentId: 'k1', key: '1b', area: room(2) }),
+    // Unkeyed rooms only: the first by name.
+    loc('cellar', 'Cellar', { parentId: 'root', mapImageId: 'cellar.png' }),
+    loc('vault', 'Vault', { parentId: 'cellar', area: room(1) }),
+    loc('bins', 'Bins', { parentId: 'cellar', area: room(2) }),
+  ]
+
+  it('lands in the first room by key, keyed rooms before unkeyed, places without squares skipped', () => {
+    expect(arrivalRoom(map, 'house')).toBe('g3')
+    expect(arrivalRoom(map, 'cellar')).toBe('bins')
+  })
+
+  it('descends while the room holds a map with rooms', () => {
+    expect(arrivalRoom(map, 'crypt')).toBe('s1b')
+  })
+
+  it('leaves a map without rooms, a room and a place without a map as they are', () => {
+    expect(arrivalRoom(map, 'town')).toBe('town')
+    expect(arrivalRoom(map, 'g12')).toBe('g12')
+    expect(arrivalRoom(map, 'g10')).toBe('g10')
+    expect(arrivalRoom(map, 'nowhere')).toBe('nowhere')
+  })
+
+  it('moves a PC from off the map to its first room, and leaves one already on it', () => {
+    expect(pcArrival(map, 'inn', 'house')).toBe('g3')
+    expect(pcArrival(map, undefined, 'house')).toBe('g3')
+    // Already on the map: in a room, at the holder itself, or in a place inside one of its places.
+    expect(pcArrival(map, 'g10', 'house')).toBeUndefined()
+    expect(pcArrival(map, 'house', 'house')).toBeUndefined()
+    expect(pcArrival(map, 'g12', 'house')).toBeUndefined()
+    expect(pcArrival(map, 's2', 'crypt')).toBeUndefined()
+    // A place without rooms is moved to as asked, from inside it too.
+    expect(pcArrival(map, 'inn', 'town')).toBe('town')
+    expect(pcArrival(map, 'g10', 'g3')).toBe('g3')
   })
 })
