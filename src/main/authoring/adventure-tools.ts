@@ -15,7 +15,7 @@ export const ADVENTURE_TYPES = ['location', 'event', 'event-link', 'connection',
 export type AdventureType = typeof ADVENTURE_TYPES[number]
 
 /** Fields naming another record, by the type they name. */
-const REFS: Record<AdventureType, [field: string, type: AdventureType | 'pc', many?: boolean][]> = {
+export const REFS: Record<AdventureType, [field: string, type: AdventureType | 'pc', many?: boolean][]> = {
   location: [['parentId', 'location'], ['partId', 'part']],
   event: [['partId', 'part'], ['where', 'location', true]],
   'event-link': [['a', 'event'], ['b', 'event']],
@@ -30,7 +30,7 @@ const REFS: Record<AdventureType, [field: string, type: AdventureType | 'pc', ma
 }
 
 /** Fields holding notes (Markdown with entity links, `[Name](kind:id)`). */
-const NOTES: Record<AdventureType, string[]> = {
+export const NOTES: Record<AdventureType, string[]> = {
   location: ['description'], event: ['notes'], 'event-link': [], connection: ['note'], arc: ['notes'], part: ['notes'],
   npc: ['background', 'developments', 'tactics'], encounter: ['description'], treasure: [], quest: ['notes'], level: [],
 }

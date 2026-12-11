@@ -12,6 +12,7 @@
   "main": "./out/main/index.js",
   "scripts": {
     "convert:audit": "tsx --tsconfig tsconfig.node.json tools/convert/audit.ts",
+    "convert:check": "tsx --tsconfig tsconfig.node.json tools/convert/check.ts",
     "convert:build": "tsx --tsconfig tsconfig.node.json tools/convert/build.ts",
     "convert:pdf": "tsx --tsconfig tsconfig.node.json tools/convert/pdf-extract.ts",
     "authoring": "tsx --tsconfig tsconfig.node.json tools/authoring/cli.ts",

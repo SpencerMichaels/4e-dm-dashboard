@@ -9,6 +9,8 @@
 //   npm run --silent convert:pdf -- text <book.pdf> [outDir]     -> text.md, hyphens.txt (needs roles.json)
 //   npm run --silent convert:pdf -- images <book.pdf> [outDir]   -> img/*.png, images.json (soft masks composited)
 //   npm run --silent convert:pdf -- render <book.pdf> [outDir] --pages 2,3 [--dpi 200]  -> pages/page-NNN.png
+//   npm run --silent convert:pdf -- contact <book.pdf> [outDir]  -> contact-N.png: the images (after images), 20 a sheet,
+//     numbered in contact.txt, to review them in one look
 //   npm run --silent convert:pdf -- map <book.pdf> [outDir] --page 2 --name town [--crop l,t,r,b] [--dpi 200]
 //     -> maps/town.png (that part of the page, l,t,r,b as fractions of it) and maps/town.labels.json: every text printed on
 //        it (its keys) with its centre as x, y in 0-1 of the map: a place's mapPos.
@@ -134,17 +136,25 @@ export function unhyphenate(md: string): { md: string; decisions: string[] } {
   return { md: out, decisions: [...decisions].sort() }
 }
 
-/** Lines of one role into paragraphs: a gap, an indent or a role change starts one; line-end hyphens marked. */
+/**
+ * Lines of one role into paragraphs; line-end hyphens marked. A paragraph starts at a role change, a gap, a new column, a
+ * line after one that ends a sentence well short of the next line (the last line of justified text), or a first-line indent
+ * (a line further in than both the line before and the line after it). Text wrapped round art, on either side, stays one
+ * paragraph: its lines move their edges together.
+ */
 export function paragraphs(lines: Line[], _hyphens: string[]): { role: Role; text: string }[] {
   const out: { role: Role; text: string; last: Line }[] = []
-  const colLeft = new Map<number, number>()
-  for (const l of lines) { const c = Math.round(l.left / 40); colLeft.set(c, Math.min(colLeft.get(c) ?? Infinity, l.left)) }
-  for (const l of lines) {
+  const sameColumn = (a: Line, b: Line) => Math.abs(a.right - b.right) < 120 || Math.abs(a.left - b.left) < 120
+  for (const [i, l] of lines.entries()) {
     const p = out.at(-1)
+    const prev = lines[i - 1], next = lines[i + 1]
     const gap = p ? l.top - p.last.top : 0
-    const indented = l.left - (colLeft.get(Math.round(l.left / 40)) ?? l.left) > 4
+    // Short: a sentence's end well before the next line's end in its column (art on the right shortens both alike, and
+    // where the art ends, the line before it rarely ends a sentence).
+    const short = !!prev && sameColumn(l, prev) && prev.right < l.right - 15 && /[.!?:”"')\]]\**$/.test(prev.text.trim())
+    const indented = !!prev && l.left - prev.left > 5 && l.left - prev.left < 30 && !!next && next.role === l.role && Math.abs(next.left - prev.left) <= 3
     const stat = l.role === 'stat'
-    const fresh = !p || p.role !== l.role || stat || gap > p.last.height * 1.7 || gap < -5 || indented
+    const fresh = !p || p.role !== l.role || stat || gap > p.last.height * 1.7 || gap < -5 || short || indented
     if (fresh) { out.push({ role: l.role, text: l.text, last: l }); continue }
     const m = /([A-Za-z]+)-$/.exec(p.text)
     // A line-end hyphen: marked, and decided once the whole book is read (`unhyphenate`).
@@ -232,6 +242,31 @@ export function composite(image: Buffer, mask: Buffer): Buffer {
   return writeRgbaPng(img.width, img.height, out)
 }
 
+/**
+ * Images as one sheet: a grid of `cols` columns of `cell` pixel squares, each image scaled to fit (nearest pixel) on a
+ * checkerboard so transparency shows, on a mid grey.
+ */
+export function contactSheet(images: Buffer[], cols = 5, cell = 220): Buffer {
+  const rows = Math.max(1, Math.ceil(images.length / cols)), pad = 8, W = cols * (cell + pad) + pad, H = rows * (cell + pad) + pad
+  const out = Buffer.alloc(W * H * 4)
+  for (let i = 0; i < W * H; i++) { out[i * 4] = out[i * 4 + 1] = out[i * 4 + 2] = 96; out[i * 4 + 3] = 255 }
+  images.forEach((buf, k) => {
+    const img = readPng(buf), s = Math.min(cell / img.width, cell / img.height, 1)
+    const w = Math.max(1, Math.round(img.width * s)), h = Math.max(1, Math.round(img.height * s))
+    const ox = pad + (k % cols) * (cell + pad) + Math.floor((cell - w) / 2), oy = pad + Math.floor(k / cols) * (cell + pad) + Math.floor((cell - h) / 2)
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const sp = (Math.min(img.height - 1, Math.floor(y / s)) * img.width + Math.min(img.width - 1, Math.floor(x / s))) * img.channels
+      const gray = img.channels < 3
+      const [r, g, b] = gray ? [img.data[sp], img.data[sp], img.data[sp]] : [img.data[sp], img.data[sp + 1], img.data[sp + 2]]
+      const a = img.channels === 4 ? img.data[sp + 3] / 255 : img.channels === 2 ? img.data[sp + 1] / 255 : 1
+      const bg = ((x >> 3) + (y >> 3)) % 2 ? 200 : 240
+      const o = ((oy + y) * W + ox + x) * 4
+      out[o] = Math.round(r * a + bg * (1 - a)); out[o + 1] = Math.round(g * a + bg * (1 - a)); out[o + 2] = Math.round(b * a + bg * (1 - a))
+    }
+  })
+  return writeRgbaPng(W, H, out)
+}
+
 /** The text printed on a part of a page (fractions l, t, r, b of it), each run's centre as 0-1 of that part. */
 export function mapLabels(page: Page, crop: [number, number, number, number]): { text: string; style: string; x: number; y: number }[] {
   const [l, t, r, b] = crop
@@ -253,8 +288,8 @@ function main() {
   const opt = (name: string) => { const i = args.indexOf(name); return i >= 0 ? args.splice(i, 2)[1] : undefined }
   const pagesOpt = opt('--pages'), dpi = opt('--dpi') ?? '200', pageOpt = opt('--page'), nameOpt = opt('--name'), cropOpt = opt('--crop')
   const [command, pdfArg, outArg] = args
-  if (!command || !pdfArg || !['styles', 'text', 'images', 'render', 'map'].includes(command)) {
-    console.error('convert:pdf <styles|text|images|render|map> <book.pdf> [outDir] [--pages 2,3] [--page 2 --name town --crop l,t,r,b] [--dpi 200]')
+  if (!command || !pdfArg || !['styles', 'text', 'images', 'contact', 'render', 'map'].includes(command)) {
+    console.error('convert:pdf <styles|text|images|contact|render|map> <book.pdf> [outDir] [--pages 2,3] [--page 2 --name town --crop l,t,r,b] [--dpi 200]')
     process.exit(2)
   }
   const pdf = resolve(pdfArg)
@@ -309,6 +344,18 @@ function main() {
     rmSync(raw, { recursive: true, force: true })
     writeFileSync(join(out, 'images.json'), JSON.stringify(manifest, null, 1))
     console.log(`${manifest.length} images in ${dir} (images.json); maps with printed labels: render their pages`)
+  } else if (command === 'contact') {
+    const manifestPath = join(out, 'images.json')
+    if (!existsSync(manifestPath)) throw new Error('Run images first')
+    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { file: string; page: number; width: number; height: number; alpha: boolean }[]
+    const lines: string[] = []
+    for (let s = 0; s * 20 < manifest.length; s++) {
+      const part = manifest.slice(s * 20, s * 20 + 20)
+      writeFileSync(join(out, `contact-${s + 1}.png`), contactSheet(part.map(m => readFileSync(join(out, m.file)))))
+      part.forEach((m, k) => lines.push(`contact-${s + 1}.png #${k + 1} (row ${Math.floor(k / 5) + 1}, column ${k % 5 + 1}): ${m.file}, page ${m.page}, ${m.width}x${m.height}${m.alpha ? ', transparent' : ''}`))
+    }
+    writeFileSync(join(out, 'contact.txt'), lines.join('\n') + '\n')
+    console.log(`${Math.ceil(manifest.length / 20)} contact sheets, numbered in contact.txt`)
   } else if (command === 'map') {
     if (!pageOpt || !nameOpt || !/^[\w-]+$/.test(nameOpt)) throw new Error('map needs --page N and --name (letters, digits, - and _)')
     const page = pages().find(p => p.number === +pageOpt)

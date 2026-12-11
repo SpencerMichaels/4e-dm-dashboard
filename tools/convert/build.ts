@@ -17,6 +17,8 @@ type Rec = Record<string, any>
 export interface Content {
   adventure?: Rec; root?: Rec; arcs?: Rec[]; parts?: Rec[]; locations?: Rec[]; connections?: Rec[]; npcs?: Rec[]
   events?: Rec[]; eventLinks?: Rec[]; encounters?: Rec[]; quests?: Rec[]; items?: Rec[]; treasure?: Rec[]
+  /** Skill challenges (kit SkillChallenge content with an id), made as adventure entries; encounters name them in rows. */
+  challenges?: Rec[]
 }
 interface State { adventureId: string; ids: Record<string, string>; images: Record<string, { id: string; stamp: string }> }
 
@@ -36,6 +38,7 @@ export function outgoing(r: Rec, ids: Record<string, string>, images: Record<str
     if (REF_FIELDS.includes(k)) out[k] = Array.isArray(v) ? v.map(map) : typeof v === 'string' ? map(v) : v
     else if (NOTE_FIELDS.includes(k) && typeof v === 'string') out[k] = v.replace(/\]\(([a-z-]+):([^)\s]+)\)/g, (_, kind, id) => `](${kind}:${map(id)})`)
     else if (k === 'item' && v && typeof v === 'object' && v.itemId) out[k] = { ...v, itemId: map(v.itemId) }
+    else if (k === 'challenges' && Array.isArray(v)) out[k] = v.map(row => row?.challengeId ? { ...row, challengeId: map(row.challengeId) } : row)
     else out[k] = v
   }
   return out
@@ -127,19 +130,36 @@ async function main() {
   await batch('location', [...root, ...places])
   await batch('event-link', content.eventLinks)
   await batch('connection', content.connections)
-  await batch('encounter', content.encounters)
+  await batch('encounter', content.encounters?.map(({ challenges, ...e }) => challenges?.some((r: Rec) => r.challengeId && !state.ids[r.challengeId]) ? e : { ...e, challenges }))
   await batch('quest', content.quests)
 
-  // Custom items (placeholders): made once each through a working copy, as the DM's New does.
-  for (const item of content.items ?? []) {
-    if (state.ids[item.id]) continue
-    if (item.compendiumId) continue
-    const scaffold = await call('scaffold', { kind: 'item', name: item.name, level: item.level })
-    const draft = await call('create_draft', { kind: 'item', content: { ...scaffold, ...(item.flavor && { flavor: item.flavor }), ...(item.description && { description: itemDescription(item.description) }) }, intent: item._intent ?? `${item.name}: an item from the book, mechanics to come` })
+  // Compendium entries of the adventure (custom items, skill challenges): made through a working copy, as the DM's New
+  // does; on a rebuild, their working copy takes the fields content.json sets.
+  const entry = async (kind: string, rec: Rec, fields: Rec) => {
+    if (state.ids[rec.id]) {
+      const draft = await call('edit_entry', { adventureId, kind, entityId: state.ids[rec.id] }).catch(() => null)
+      if (draft) {
+        const changes = Object.entries(fields).filter(([k, v]) => JSON.stringify(draft.content[k]) !== JSON.stringify(v)).map(([k, v]) => ({ path: `/content/${k}`, value: v }))
+        if (changes.length) await call('patch_draft', { id: draft.id, revision: draft.revision, changes })
+        return
+      }
+    }
+    const scaffold = await call('scaffold', { kind, name: rec.name, level: rec.level ?? 1 })
+    const draft = await call('create_draft', { kind, content: { ...scaffold, ...fields }, intent: rec._intent ?? `${rec.name}, from the book` })
     const id = draft.destinations?.[0]?.entityId ?? (await call('list_drafts') as Rec[]).find(d => d.id === draft.id)?.destinations?.[0]?.entityId
-    if (!id) throw new Error(`No entry for item ${item.name}`)
-    state.ids[item.id] = id; save()
+    if (!id) throw new Error(`No entry for ${kind} ${rec.name}`)
+    state.ids[rec.id] = id; save()
   }
+  for (const item of content.items ?? []) {
+    if (item.compendiumId) continue
+    await entry('item', item, { name: item.name, ...(item.flavor && { flavor: item.flavor }), ...(item.description && { description: itemDescription(item.description) }) })
+  }
+  for (const ch of content.challenges ?? []) {
+    const { id: _i, ...fields } = Object.fromEntries(Object.entries(ch).filter(([k]) => !k.startsWith('_')))
+    await entry('challenge', ch, { secondarySkills: [], ...fields })
+  }
+  // Encounters again: their skill challenge rows name entries that exist only now.
+  if (content.challenges?.length) await batch('encounter', content.encounters?.filter(e => e.challenges?.length))
   await batch('treasure', content.treasure)
 
   const { problems } = await call('check_adventure')

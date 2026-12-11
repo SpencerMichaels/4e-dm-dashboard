@@ -38,6 +38,23 @@ describe('pdf-extract', () => {
     expect(unassigned).toEqual([])
   })
 
+  it('keeps text wrapped round art one paragraph, and ends one at a short last line', () => {
+    const wrap = `<pdf2xml><page number="1" position="absolute" top="0" left="0" height="800" width="600">
+<fontspec id="0" size="13" family="ABCDEF+BookSerif" color="#000000"/>
+<text top="100" left="320" width="240" height="15" font="0">The mill stands at the end of the lane</text>
+<text top="115" left="380" width="180" height="15" font="0">where the reeds grow tall and the</text>
+<text top="130" left="370" width="190" height="15" font="0">water runs slow beside its wheel.</text>
+<text top="145" left="350" width="110" height="15" font="0">Nobody lives there.</text>
+<text top="160" left="320" width="240" height="15" font="0">The miller left years ago, they say.</text>
+<text top="175" left="320" width="150" height="15" font="0">Art on the right shortens</text>
+<text top="190" left="320" width="150" height="15" font="0">these lines, and the next,</text>
+<text top="205" left="320" width="240" height="15" font="0">until the art ends here and the</text>
+<text top="220" left="320" width="60" height="15" font="0">line ends.</text>
+</page></pdf2xml>`
+    const { md } = bookText(parseXml(wrap), { '13|BookSerif|#000000': 'body' })
+    expect(md).toContain('The mill stands at the end of the lane where the reeds grow tall and the water runs slow beside its wheel. Nobody lives there.\n\nThe miller left years ago, they say. Art on the right shortens these lines, and the next, until the art ends here and the line ends.')
+  })
+
   it('gives the labels printed on a part of a page as 0-1 of that part', () => {
     const page = parseXml(xml)[0]
     // The right half of the page: the read-aloud line (centre 440, 137.5 of 600 by 800) and the folio.
