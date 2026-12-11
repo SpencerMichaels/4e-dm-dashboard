@@ -27,7 +27,7 @@ One object; each list holds records as `save_records` takes them, with **readabl
 
 ## Structure
 
-- **One Arc** for the adventure, its `endLevel` the level the party reaches by its end (the book's advancement). **Parts** as the book's parts, in order; the first Part's `levelMark` is the starting level only if it differs from `adventure.startLevel`; later level-ups are level marks where the book says the party levels (an event's or place's `levelMark`, or a Part's).
+- **One Arc** for the adventure, its `endLevel` the level the party reaches by its end (the book's advancement). **Parts** as the book's parts, in order. `adventure.startLevel` is the book's level and `partySize` the book's party. A level mark only where the book itself says the party levels mid-adventure (an event's or place's `levelMark`, or a Part's), never because converted XP adds up sooner.
 - A one-Part book is a one-shot: the app hides the Parts table (AGENTS.md, "The Story page").
 
 ## Places
@@ -49,6 +49,13 @@ One object; each list holds records as `save_records` takes them, with **readabl
 - **Lore, rumour and knowledge tables** live with their subject (the town's lore in the town's description), not as events.
 - **Adventure background, summary and conclusion** go in the adventure's description; a Part's intro in the Part's notes. Sidebars go on the record they are about (a disease on the disease, an artifact on its item, a planar trait on the plane); a world-setting sidebar ("Where on Golarion?") in the adventure's description.
 - **No leading heading** repeating the record's own name or key.
+- **A paragraph about both a person and a scene** (an NPC described where the party meets them) goes in both: the event's notes and the NPC's background (the DM, Feast of Ravenmoor).
+- **Creatures' tactics** go to the NPC's `tactics` when the creature is an NPC; otherwise to the encounter's `description`, without PF numbers.
+- **GM-only lore** (what really happened, the cult's secrets) goes on the record it is about: an NPC's background, the place, or the adventure's description for the whole plot.
+- **Two printed introductions of one area** (a section intro and the keyed entry): the keyed place takes both, in reading order.
+- **Subareas named in the text but not printed on the map** ("K8a") are places without `mapPos`, inside the keyed place.
+- **No link kind for a Part**: refer to a Part by its name in plain text.
+- **Rules in text** are converted (`mechanics.md`), and **money in text** too, plot sums included (`treasure.md`).
 - **Stat blocks never go in text.** Leave them out (the monster pass reads them from `text.md`). The narrative "Creatures:" paragraphs stay. Drop PF stat parentheticals from text too ("(LN female human expert 2)", "(CR 3)", "XP 800"): they are PF stat lines.
 - **Notes can't show tables or images**: a table becomes a Markdown list; tell the DM in the report.
 
@@ -60,8 +67,8 @@ One object; each list holds records as `save_records` takes them, with **readabl
 
 ## NPCs
 
-One record each (`npcs`): `name`; `locationId` (where it is when the adventure starts); `attitude` toward the party at the start (helpful, friendly, indifferent, unfriendly, hostile: PF2e's five, since 4e has none); `knownAs` when the party meets it under another name; `_portrait` (and `_token`) from the book's art; `background` (the book's introducing text); `tactics` (the book's tactics and morale prose, without numbers); `dead: true` for a body or a corpse the party finds; no `creature` (the monster pass). A conditional attitude ("friendly once the trial is won") stays in prose. Link every NPC from the events it appears in, or it lands in "Not in the story yet".
+One record each (`npcs`): `name`; `locationId` (where it is when the adventure starts); `attitude` toward the party at the start (helpful, friendly, indifferent, unfriendly, hostile: PF2e's five, since 4e has none); `knownAs` when the party meets it under another name; `_portrait` (and `_token`) from the book's art; `background` (the book's introducing text); `tactics` (the book's tactics and morale prose, without numbers); `dead: true` for a body or a corpse the party finds; no `creature` (the monster pass). An NPC whose art gives away a secret (a villain's true form) gets the art of its public face as `_portrait`. A conditional attitude ("friendly once the trial is won") stays in prose. Link every NPC from the events it appears in, or it lands in "Not in the story yet".
 
 ## Art
 
-- Maps on places (`_map`). Art of a scene on its **event** (`_banner`: the event's banner can show on the Player window); art of a place on the place (`_scene`) only when it shows the place itself. NPC portraits on NPCs. The cover on the adventure (`_banner`) if the DM wants it.
+- Maps on places (`_map`). A drawing printed on a map image but not part of the map (an elevation of the house beside its floor plan) is cropped out of the map; use it as the place's `_scene` if it shows the place. Art of a scene on its **event** (`_banner`: the event's banner can show on the Player window); art of a place on the place (`_scene`) only when it shows the place itself. NPC portraits on NPCs. The cover on the adventure (`_banner`) if the DM wants it.

@@ -11,9 +11,17 @@ Convert each combat encounter. Data and procedure: `reference/pf1-encounters.jso
 5. Roleplaying encounters with XP and story awards: quests on their event (`eventId`, kind by `mapping.storyAwards`). A scene the book runs as a series of checks may suit a skill challenge: propose it in `plan.md`; building one is a later pass.
 6. Check the app's difficulty pill agrees with the intended tier (the target's, hollow and dashed while empty).
 
-Uncertain: the tier map past PF's table (CR - APL <= -2 or >= +4); ask the DM.
+Uncertain: the tier map past PF's table (CR - APL <= -2 or >= +4); ask the DM. A creature the book says does no harm unless provoked (a pet, a nuisance) gets no encounter: its scene stays in the event.
 
-## Open question: a lone creature in an easy encounter
+## Skill challenges (in the base build)
+
+A scene the book runs as a series of checks (a contest, a negotiation, a chase, a search against time) becomes a skill challenge (kit `SkillChallenge`, RC pp. 157-159): `content.json` `challenges` holds each (`id`, `name`, `level`: the scene's, `complexity` 1-5 by how many checks the book expects, `setup`, `primarySkills` and `secondarySkills`, each `{ skill, dc: "easy" | "moderate" | "hard", text }` from the book's checks by `dcs.md`, `success`, `failure`, `special`, `flavor`), and its event's encounter holds it as a row: `{ "id": "enc-pig", "eventId": "ev-pig", "name": "", "challenges": [{ "challengeId": "sc-pig" }] }` (with `targetLevel` too when the scene also has a fight). The book's prose stays in the event; the challenge's texts are short, in the book's terms. The build makes them as adventure entries.
+
+## A lone creature (decided per encounter, the DM, 2026-12-11)
+
+The DM decides each encounter's creatures in the monster pass, from options you propose; named bosses lean toward solos. An encounter may change its number and kinds of creatures heavily while keeping its theme. The options and their trade-offs, for that pass:
+
+### The options
 
 A single PF creature takes the whole budget, so the share rule makes it a solo even when the encounter is easy (a CR 3 golem alone against APL 4 becomes a solo of level 2). The DM has not decided. Ask, per encounter or once for the adventure:
 
