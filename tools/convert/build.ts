@@ -125,9 +125,11 @@ async function main() {
   const places = parentsFirst(content.locations ?? [])
   const root: Rec[] = content.root ? [{ ...content.root, id: 'root' }] : []
   await batch('location', [...root, ...places].map(({ description: _d, ...p }) => p), true)
-  await batch('npc', content.npcs)
+  // NPCs a first time without their notes too (they may link events), then whole with the places.
+  await batch('npc', content.npcs?.map(({ background: _b, developments: _d, tactics: _t, ...n }) => n), true)
   await batch('event', content.events)
   await batch('location', [...root, ...places])
+  await batch('npc', content.npcs)
   await batch('event-link', content.eventLinks)
   await batch('connection', content.connections)
   await batch('encounter', content.encounters?.map(({ challenges, ...e }) => challenges?.some((r: Rec) => r.challengeId && !state.ids[r.challengeId]) ? e : { ...e, challenges }))

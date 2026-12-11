@@ -30,7 +30,7 @@ describe('convert:audit', () => {
       { page: '7', kind: 'readaloud', text: 'The wheel creaks in the brown water.' },
       { page: '7', kind: 'body', text: 'The miller keeps a ledger under the floorboards of the loft.' },
       { page: '7', kind: 'stat', text: 'Bog Rat CR 1\nXP 400' },
-      { page: '7', kind: 'sidebar', text: 'Mill Lore' },
+      { page: '7', kind: 'heading', text: 'Mill Lore' },
       { page: '7', kind: 'sidebar', text: 'Nobody grinds flour here after dark.' },
     ])
   })

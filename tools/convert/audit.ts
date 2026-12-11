@@ -23,7 +23,8 @@ export function paragraphsOf(md: string): Para[] {
     if (fence) {
       if (line === '```' || line === ':::') { flush(); fence = null }
       else if (fence === 'stat') buf.push(line)
-      else if (line.trim()) out.push({ page, kind: fence, text: line.replace(/^\*\*(.*)\*\*$/, '$1') })
+      // A sidebar's title (a bold line alone) is a heading.
+      else if (line.trim()) out.push({ page, kind: /^\*\*.*\*\*$/.test(line.trim()) ? 'heading' : fence, text: line.replace(/^\*\*(.*)\*\*$/, '$1') })
       continue
     }
     if (line === '```stat') { fence = 'stat'; continue }
@@ -101,8 +102,9 @@ async function main() {
   const count = (k: string) => { counts[k] = (counts[k] ?? 0) + 1 }
   const excerpt = (s: string) => plain(s).split(' ').slice(0, 8).join(' ') + (plain(s).split(' ').length > 8 ? ' ...' : '')
   for (const p of paragraphsOf(readFileSync(join(dir, 'text.md'), 'utf8'))) {
-    const skip = omitted.find(o => plain(p.text).startsWith(plain(o.starts)) && (!o.page || o.page === p.page))
-    if (p.kind === 'heading') continue
+    const skip = omitted.find(o => plain(p.text).startsWith(plain(o.starts)))
+    // Headings, sidebar titles and the name labels under portraits are not text to place.
+    if (p.kind === 'heading' || p.kind === 'caption' && p.text.split(' ').length <= 6) continue
     if (skip) { count('left out'); rows.push(`| ${p.page} | ${p.kind} | left out: ${skip.why} | | ${excerpt(p.text)} |`); continue }
     if (p.kind === 'stat') {
       const o = overlap(p.text, hay)
