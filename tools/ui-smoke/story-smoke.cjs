@@ -1088,8 +1088,8 @@ app.whenReady().then(async () => {
       const cx = r.left + r.width / 2, cy = r.top + r.height / 2
       const sx = r.left + +g.dataset.x + p.x * s, sy = r.top + +g.dataset.y + p.y * s
       g.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 1, buttons: 4, clientX: cx, clientY: cy }))
-      window.dispatchEvent(new PointerEvent('pointermove', { clientX: cx + 10, clientY: cy }))
-      window.dispatchEvent(new PointerEvent('pointermove', { clientX: cx + (cx - sx), clientY: cy + (cy - sy) }))
+      window.dispatchEvent(new PointerEvent('pointermove', { buttons: 4, clientX: cx + 10, clientY: cy }))
+      window.dispatchEvent(new PointerEvent('pointermove', { buttons: 4, clientX: cx + (cx - sx), clientY: cy + (cy - sy) }))
       window.dispatchEvent(new PointerEvent('pointerup', { button: 1 }))
     }, farEmpty)
     await sleep(200)

@@ -19,6 +19,8 @@ import type { ThemePreference } from '@kit/theme'
 // DM preload — full API: commands + sync
 
 const api = {
+  /** FOUR_E_DEBUG_POINTER=1 in the environment: canvases log the pointer events they get (shared/pointer-debug.ts). */
+  debugPointer: process.env.FOUR_E_DEBUG_POINTER === '1',
   authoring: {
     call: (method: string, args: Record<string, unknown> = {}): Promise<any> => ipcRenderer.invoke(CMD.AUTHORING_CALL, method, args),
     onChange: (callback: (event: { draft?: import('../common/authoring/types').Draft; open?: string }) => void) => {

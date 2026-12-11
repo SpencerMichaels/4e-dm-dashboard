@@ -1,7 +1,7 @@
 // The zoom and pan of a map's box (the Location page's map, the Story page's storyline graph): it opens fitted (and is
 // fitted again when `fitKey` changes), the wheel (or a pinch, Ctrl+wheel) zooms around the pointer, a middle-button
-// drag pans (anywhere on it, inside its tools too; a touchpad's three-finger drag sends one under libinput), so a plain
-// left drag is free for moving things (shared/pointer-drag.ts) and one on empty space does nothing; right clicks open
+// drag pans (anywhere on it, inside its tools too; under libinput a three-finger TAP then a one-finger drag is a middle drag,
+// while its three-finger drag (all three moving) is a LEFT drag), so a plain left drag is free for moving things (shared/pointer-drag.ts) and one on empty space does nothing; right clicks open
 // menus on release, so a right drag from an object can connect it; + - and 0 zoom and fit
 // while it has focus, and the corner icons (MapTools) do the same. The view is not saved. The map fits
 // its whole image; the storyline graph passes its own fit (its cards, at most actual size) and zoom range (`MapViewOptions`).
@@ -11,6 +11,7 @@ import { fitView, zoomAt, type MapView, type Size } from '@common/location-map'
 import { Icon } from '../shared/Icon'
 import { useBoxSize } from './location-pin'
 import { DRAG_SLACK, MENU_SLACK } from '../shared/pointer-drag'
+import { debugPointer } from '../shared/pointer-debug'
 
 export type Pos = { x: number; y: number }
 
@@ -91,33 +92,85 @@ export function useMapView(box: React.RefObject<HTMLDivElement | null>, size: Si
     return () => { win.removeEventListener('pointerup', up, true); for (const [t, type, f, capture] of listen) t.removeEventListener(type, f, capture) }
   }, [])
   const [panning, setPanning] = useState(false)
-  // A middle-button drag (a touchpad's three-finger drag) pans the map, from anywhere on it, inside its tools too; a
-  // left drag never does. Meant for the capture phase, so nothing on the map (a pin, a card, painting) takes the press.
-  const startPan = (e: React.PointerEvent) => {
-    if (!shown || e.button !== 1) return
-    e.preventDefault()
-    e.stopPropagation()
-    const start = { x: e.clientX, y: e.clientY, view: shown }
-    // The map's own window (a popped-out map's, or the DM window's).
-    const win = (e.currentTarget as HTMLElement).ownerDocument.defaultView ?? window
+  const shownRef = useRef(shown)
+  shownRef.current = shown
+  // The pan in progress (its end), so a press heard twice (pointer and mouse events) starts one.
+  const pan = useRef<(() => void) | null>(null)
+  const lastMiddleDown = useRef(0)
+  /**
+   * Pans from (x, y) while the middle button is held: the element captures the pointer (so its moves and release come
+   * to it wherever the pointer goes, in or out of the window), the moves and the release are heard on its own window
+   * (a popped-out map's, or the DM window's), and it ends on the release, a cancel, a lost capture, a move with the
+   * middle button no longer down (a release heard nowhere) or the window losing focus. `mouse`: from mouse events (a
+   * press that came without a pointerdown).
+   */
+  const beginPan = (el: HTMLElement, x: number, y: number, pointerId: number | null, mouse = false) => {
+    const view = shownRef.current
+    if (!view || pan.current) return
+    const win = el.ownerDocument.defaultView ?? window
+    const start = { x, y, view }
     panned.current = false
     setPanning(true)
-    const move = (ev: PointerEvent) => {
+    let captured = false
+    if (pointerId !== null) try { el.setPointerCapture(pointerId); captured = true } catch { /* a pointer the browser doesn't know (a synthesized one) */ }
+    const move = (ev: PointerEvent | MouseEvent) => {
+      if (!(ev.buttons & 4)) { end(); return }
       const dx = ev.clientX - start.x, dy = ev.clientY - start.y
       if (!panned.current && Math.hypot(dx, dy) < DRAG_SLACK) return
       panned.current = true
       setView({ ...start.view, x: start.view.x + dx, y: start.view.y + dy })
     }
-    const up = (ev: PointerEvent) => {
-      if (ev.button !== e.button) return
-      win.removeEventListener('pointermove', move)
-      win.removeEventListener('pointerup', up)
+    const up = (ev: PointerEvent | MouseEvent) => { if (ev.button === 1 || !(ev.buttons & 4)) end() }
+    const [moveType, upType] = mouse ? ['mousemove', 'mouseup'] : ['pointermove', 'pointerup']
+    const end = () => {
+      if (pan.current !== end) return
+      pan.current = null
+      win.removeEventListener(moveType, move as EventListener, true)
+      win.removeEventListener(upType, up as EventListener, true)
+      win.removeEventListener('pointercancel', end, true)
+      win.removeEventListener('blur', end)
+      el.removeEventListener('lostpointercapture', end)
+      if (captured && pointerId !== null) try { el.releasePointerCapture(pointerId) } catch { /* gone already */ }
       setPanning(false)
       // A click it ends in (if any) comes before this.
       setTimeout(() => { panned.current = false })
     }
-    win.addEventListener('pointermove', move)
-    win.addEventListener('pointerup', up)
+    pan.current = end
+    win.addEventListener(moveType, move as EventListener, true)
+    win.addEventListener(upType, up as EventListener, true)
+    win.addEventListener('pointercancel', end, true)
+    win.addEventListener('blur', end)
+    if (captured) el.addEventListener('lostpointercapture', end)
+  }
+  // A middle drag that comes another way than a pointerdown on the map: pressed while another button is down (a
+  // chorded press is a pointermove with `button` 1, never a pointerdown), or as mouse events alone.
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const chord = (e: PointerEvent) => { if (e.button === 1 && (e.buttons & 4) && !pan.current) beginPan(el, e.clientX, e.clientY, e.pointerId) }
+    const mouse = (e: MouseEvent) => {
+      if (e.button !== 1 || pan.current || performance.now() - lastMiddleDown.current < 500) return
+      e.preventDefault()
+      beginPan(el, e.clientX, e.clientY, null, true)
+    }
+    el.addEventListener('pointermove', chord, true)
+    el.addEventListener('mousedown', mouse, true)
+    return () => { el.removeEventListener('pointermove', chord, true); el.removeEventListener('mousedown', mouse, true); pan.current?.() }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  // The pointer diagnostic (shared/pointer-debug.ts), when on.
+  useEffect(() => {
+    const el = box.current
+    return el ? debugPointer(el, el.className.split(' ')[0] || 'map', () => `panning=${!!pan.current}`) : undefined
+  }, [])
+  // A middle-button drag pans the map, from anywhere on it, inside its tools too; a left drag never does. Meant for the
+  // capture phase, so nothing on the map (a pin, a card, painting) takes the press.
+  const startPan = (e: React.PointerEvent) => {
+    if (!shown || e.button !== 1) return
+    e.preventDefault()
+    e.stopPropagation()
+    lastMiddleDown.current = performance.now()
+    beginPan(e.currentTarget as HTMLElement, e.clientX, e.clientY, e.pointerId)
   }
   /** After a pan, a click it ends in (if any) does nothing on the map (for the capture phase). */
   const onClickCapture = (e: React.MouseEvent) => { if (panned.current) { panned.current = false; e.stopPropagation(); e.preventDefault() } }

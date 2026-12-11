@@ -1,6 +1,6 @@
 // A Part's storyline as a graph (docs/story-and-npcs-plan.md, step 7), the Story page's box in graph mode: an unbounded
 // canvas (2026-11-20) with the Location map's view (use-map-view.tsx: the wheel zooms around the pointer, a middle-button
-// drag (a touchpad's three-finger drag) pans as far as the DM likes, the corner icons and + - 0 zoom and fit) and its blank sketch's grid, which
+// drag (a touchpad's three-finger tap then drag) pans as far as the DM likes, the corner icons and + - 0 zoom and fit) and its blank sketch's grid, which
 // fills the whole box at any pan and zoom (a background sized and placed by the view, no sheet and no edges). Its events
 // are cards at `StoryEvent.pos`, in canvas units, any real numbers (@common/story-graph: those without one stand in a
 // grid near the origin until moved). Unlike the map's pins, everything on it is part of the picture: cards are 150

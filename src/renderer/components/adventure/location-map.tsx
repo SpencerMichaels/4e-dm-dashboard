@@ -1,7 +1,7 @@
 // The location page's left column: the places directly in this one, as pins on its map or as a table (one choice for
 // every location, remembered in this window), in one box filling the column under the banner either way, so switching
 // moves nothing and the page never scrolls. The map zooms (wheel or pinch, around the pointer; + - and 0 to fit while
-// it has focus; the icons in its bottom right corner) and pans (a middle-button drag, a touchpad's three-finger drag),
+// it has focus; the icons in its bottom right corner) and pans (a middle-button drag, a touchpad's three-finger tap then drag),
 // opening fitted; it turns in quarter turns (stored, `mapRotation`). The pointer grammar (shared/pointer-drag.ts): click
 // selects (the right pane shows it), double click (or Enter) opens its page, right click opens its menu
 // (location-menus.tsx) on release; a left drag on a pin moves it (past a few pixels of slack, so a click stays a click),

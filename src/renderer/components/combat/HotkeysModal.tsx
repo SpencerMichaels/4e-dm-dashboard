@@ -58,7 +58,7 @@ export const GLOBAL_HOTKEYS: HotkeySection[] = [
 const VIEW_KEYS = [
   { key: '+ / - / 0', desc: 'Zoom in / out / fit' },
   { key: 'Wheel / pinch', desc: 'Zoom' },
-  { key: 'Middle drag', desc: 'Pan (a touchpad\'s three-finger drag)' },
+  { key: 'Middle drag', desc: 'Pan (touchpad: three-finger tap, then drag)' },
 ]
 
 export const PLAY_HOTKEYS: HotkeySection[] = [

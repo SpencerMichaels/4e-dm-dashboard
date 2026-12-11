@@ -1,5 +1,5 @@
 // The pointer grammar's drags (2026-12-02, the DM's: "Modifiers VERY sparingly"): on the canvases (the Location map,
-// the storyline graph) the wheel zooms and a middle drag (a touchpad's three-finger drag) pans, so a plain left drag on
+// the storyline graph) the wheel zooms and a middle drag (a touchpad's three-finger tap then drag) pans, so a plain left drag on
 // an object is free to move it, and a right drag from one object onto another connects them. A press becomes a drag
 // only past a few pixels of slack, so a click stays a click; the click a drag ends in is swallowed (the drop says what
 // is selected). Everything runs on the pressed element's own window (a popped-out map's, or the DM window's).

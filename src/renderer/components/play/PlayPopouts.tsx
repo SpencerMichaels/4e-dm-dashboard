@@ -4,7 +4,7 @@
 // note popped out (the Notes panel's pop-out icon) has a window of its own that stays on it, any number of them,
 // arranged by the DM's window manager; each closes with its window, with the adventure, or when its thing is deleted.
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Location } from '@common/types'
 import { placesIn } from '@common/location-map'
 import { tabName } from '@common/play'
@@ -68,7 +68,7 @@ const saveLocation = (l: Location, patch: Partial<Location>) => window.api.entit
 
 /**
  * The map showing the focused tab's place, as the Location page draws it (pins, connections, rooms): its own map when it
- * has one, else the one holding it, with it selected. For viewing (Play): zoom, fit and pan (a middle drag, a touchpad's three-finger drag; a left drag does nothing),
+ * has one, else the one holding it, with it selected. For viewing (Play): zoom, fit and pan (a middle drag, a touchpad's three-finger tap then drag; a left drag does nothing),
  * no Rotate, pin moves or other edits (its detail is the Location page's). Click selects, double click opens a place in
  * the tab's Notes for reference, a right click moves PCs there (Move this group here, Move PCs ▸); PC chips drag onto
  * pins, rows and rooms (where PCs are is play: only here, never on the Locations page), and those at the map's own
@@ -82,7 +82,7 @@ function MapWindow({ onClosed }: { onClosed: () => void }) {
   const holder = useAdventureStore(s => held ? s.locations.find(l => l.id === held.holderId) : undefined)
   return (
     <PoppedPane popKey="play-map" title={holder ? `Map · ${holder.name}` : 'Map'} className="play-window play-map-window" width={900} height={680} onClosed={onClosed}>
-      {holder && tab && <MapBody key={`${holder.id}:${held?.selectId ?? ''}`} holder={holder} selectId={held?.selectId} tabId={tab.id} />}
+      {holder && tab && <MapBody key={holder.id} holder={holder} selectId={held?.selectId} tabId={tab.id} />}
     </PoppedPane>
   )
 }
@@ -94,6 +94,16 @@ function MapBody({ holder, selectId, tabId }: { holder: Location; selectId?: str
   const [selected, setSelected] = useState<string | null>(selectId ?? null)
   const [selectedBlock, setSelectedBlock] = useState<string | null>(tab?.blockId && tab.placeId === holder.id ? tab.blockId : null)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  // The group moving within this map selects where it went, the map staying mounted, so the DM's zoom and pan stay
+  // (2026-12-11: keyed on the group's place too, every exit's click fitted the map again).
+  const spot = `${selectId ?? ''}:${tab?.placeId === holder.id ? tab?.blockId ?? '' : ''}`
+  const lastSpot = useRef(spot)
+  useEffect(() => {
+    if (spot === lastSpot.current) return
+    lastSpot.current = spot
+    setSelected(selectId ?? null)
+    setSelectedBlock(tab?.blockId && tab.placeId === holder.id ? tab.blockId : null)
+  }, [spot])
   const places = placesIn(locations, holder.id)
   const here: Here = {
     id: holder.id, name: holder.name, location: holder, mapImageId: holder.mapImageId, mapSketch: holder.mapSketch, mapRotation: holder.mapRotation,

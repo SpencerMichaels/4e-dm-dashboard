@@ -337,10 +337,35 @@ app.whenReady().then(async () => {
     if (await exitsTo() !== want(['block:' + corridors[0].id, 'block:' + corridors[2].id])) fail('The guard room\'s exits are not its two corridors: ' + await exitsTo())
     if (await wjs(mapWin, () => document.querySelector('.location-map .map-exit').title) !== 'Passage') fail('An exit\'s tooltip is not its destination')
     await Promise.race([pshot(mapWin, 'out/rooms-exits.png'), sleep(3000)])
+    // A move within the map keeps both maps mounted (2026-12-11, the DM: an exit's click reloaded the Player window's
+    // map, losing its framing): the Player window's map stays the same element, its view never jumping to a default
+    // (watched every frame), and the Map window keeps the DM's own zoom and pan.
+    await pjs(() => {
+      window.__mapNode = document.querySelector('.player-map'); window.__imgNode = document.querySelector('.player-map img')
+      const rect = () => { const l = document.querySelector('.player-map .location-map-layer'); if (!l) return null; const r = l.getBoundingClientRect(); return [r.left, r.top, r.width] }
+      window.__frames = [rect()]
+      const step = () => { window.__frames.push(rect()); if (window.__frames.length < 600) requestAnimationFrame(step) }
+      requestAnimationFrame(step)
+    })
+    await wjs(mapWin, () => { document.querySelector('.location-map').dispatchEvent(new WheelEvent('wheel', { deltaY: -300, bubbles: true, cancelable: true, clientX: 200, clientY: 200 })) })
+    await sleep(200)
+    const dmLayer = () => wjs(mapWin, () => { window.__dmMap ??= document.querySelector('.location-map'); const r = document.querySelector('.location-map .location-map-layer').getBoundingClientRect(); return { same: window.__dmMap === document.querySelector('.location-map'), at: [r.left, r.top, r.width].map(Math.round).join() } })
+    const dmBefore = await dmLayer()
     await wjs(mapWin, id => document.querySelector(`.location-map .map-exit[data-to="block:${id}"]`).click(), corridors[2].id)
     await waitFor(async () => { const v = await js(() => window.api.entity.get('player-character', 'vela')); return v.locationId === 'crypt' && v.blockId === corridors[2].id }, 'Vela on the corridor\'s block')
     await waitFor(async () => blockAt(square(4, 7), await blocksNow())?.revealed === true, 'the corridor block revealed by her stepping onto it')
     await puntil(mapWin, id => !!document.querySelector(`.location-map .map-block-chips[data-block="${id}"] .party-chip[data-pc="vela"]`) && !document.querySelector('.location-holder-chips'), 'Vela\'s chip on the block', corridors[2].id)
+    const dmAfter = await dmLayer()
+    if (!dmAfter.same || dmAfter.at !== dmBefore.at) fail(`The Map window's view was reset by a move within the map: ${JSON.stringify(dmBefore)} -> ${JSON.stringify(dmAfter)}`)
+    await sleep(1200)
+    const kept = await pjs(() => {
+      const frames = window.__frames
+      // A jump: a frame's scale more than 15% off its neighbour's (easing moves a few percent a frame at most).
+      const jumps = frames.slice(1).filter((f, i) => !f || !frames[i] || Math.abs(f[2] / frames[i][2] - 1) > 0.15 || Math.abs(f[0] - frames[i][0]) > 80)
+      return { node: window.__mapNode === document.querySelector('.player-map') && window.__imgNode === document.querySelector('.player-map img'), jumps: jumps.length, frames: frames.length, first: frames[0], last: frames.at(-1) }
+    })
+    console.log('player map across an exit move:', JSON.stringify(kept))
+    if (!kept.node || kept.jumps) fail('An exit move reloaded or jumped the Player window\'s map: ' + JSON.stringify(kept))
     // From the corridor: back into the guard room, on into the hall (its door bar).
     await puntil(mapWin, (a, b) => [...document.querySelectorAll('.location-map .map-exit')].map(x => x.dataset.to).sort().join() === [a, b].sort().join(), 'the corridor\'s exits: the guard room and the hall', 'place:r1', 'block:' + hall.id)
     await waitFor(async () => (await pjs(() => [...document.querySelectorAll('.player-map-mask .player-map-area')].map(g => g.dataset.id))).includes('block:' + corridors[2].id), 'the corridor on the Player window')
