@@ -13,7 +13,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Location, MapBlock, MapOpenings } from '@common/types'
 import { encodeOpenings } from '@common/map-exits'
-import { areaCells, cellKey, defaultGrid, encodeSquares, hasSquares, latticeOf, loopsPath, nudgeGrid, paintSquares, scaleGrid, squaresOutline, type Cell, type GridLattice, type MapGrid } from '@common/map-grid'
+import { areaCells, cellBox, cellKey, decodeSquares, defaultGrid, encodeSquares, hasSquares, latticeOf, loopsPath, nudgeGrid, paintSquares, scaleGrid, squaresOutline, type Cell, type GridLattice, type MapGrid } from '@common/map-grid'
 import { blockCells, blockKey, mapAreas, mapFromRooms, middlePoint, paintMap, placeFromBlock, seedsOf } from '@common/map-blocks'
 import { findRooms, fitGrid, luminance, type RgbaImage } from '@common/room-areas'
 import { printedKeySize } from '@common/pin-size'
@@ -295,6 +295,37 @@ export function SeedMarks({ place, frame }: { place: Location | undefined; frame
     <svg className="location-seeds" aria-hidden style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }}>
       <g transform={frame.matrix}>
         {seeds.map((s, i) => <circle key={i} className="location-seed" cx={s.x * frame.w} cy={s.y * frame.h} r={Math.max(frame.w, frame.h) / 300} vectorEffect="non-scaling-stroke" />)}
+      </g>
+    </svg>
+  )
+}
+
+/**
+ * The openings Find rooms recorded between the map's areas (`Location.mapOpenings`: doorways, doors; @common/map-exits),
+ * in the rooms view only: a short bar in the accent along the middle of each open side, so the DM sees which doors it
+ * found.
+ */
+export function OpeningMarks({ openings, grid, frame }: { openings: MapOpenings | undefined; grid: MapGrid; frame: ImageFrame }) {
+  const d = useMemo(() => {
+    if (!openings) return ''
+    let out = ''
+    const n = (v: number) => v.toFixed(1)
+    for (const c of decodeSquares(openings.right)) {
+      const b = cellBox(grid, c), m = (b.y1 - b.y0) / 4
+      out += `M${n(b.x1)} ${n(b.y0 + m)}V${n(b.y1 - m)}`
+    }
+    for (const c of decodeSquares(openings.down)) {
+      const b = cellBox(grid, c), m = (b.x1 - b.x0) / 4
+      out += `M${n(b.x0 + m)} ${n(b.y1)}H${n(b.x1 - m)}`
+    }
+    return out
+  }, [openings, grid])
+  if (!d) return null
+  return (
+    <svg className="location-openings" aria-hidden style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }}>
+      <g transform={frame.matrix}>
+        <path d={d} vectorEffect="non-scaling-stroke" style={{ fill: 'none', stroke: 'var(--pin-ink, #1d1a16)', strokeWidth: 7, strokeLinecap: 'round' }} />
+        <path className="map-opening" d={d} vectorEffect="non-scaling-stroke" style={{ fill: 'none', stroke: 'var(--accent)', strokeWidth: 4, strokeLinecap: 'round' }} />
       </g>
     </svg>
   )

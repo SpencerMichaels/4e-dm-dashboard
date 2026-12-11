@@ -4,15 +4,16 @@
 // Nearby "Exits").
 //
 // Two areas are adjacent where they open into each other: the sides between their squares that Find rooms found open
-// (a doorway, a door bar; `Location.mapOpenings` on the place holding the map, @common/room-areas `openings`). A map
-// Find rooms has not run on since (none recorded), or a pair either of which was painted since (`manual`), falls back
-// to any side the two share. A connection between two places with areas on the map is an exit too (a secret one is
+// (a doorway, a door bar; `Location.mapOpenings` on the place holding the map, @common/room-areas `openings`). Only a
+// map with none recorded (Find rooms has not run on it since) falls back to any side two areas share; on a map with
+// openings, a pair with none has no exit, painted or not (2026-12-11, the DM: arrows "point through every edge shared
+// between 2 areas"; a doorway stays where it is when the squares round it are painted). A connection between two places with areas on the map is an exit too (a secret one is
 // marked, DM side only; one-way only its way), when no opening joins them already.
 //
 // A group stands in a place (`PlayerCharacter.locationId`) or on a block of the map of that place (`blockId`): a
 // `Spot`. Pure, shared by main and the renderer.
 
-import type { Connection, Location, MapBlock, MapOpenings } from './types'
+import type { Connection, Location, MapOpenings } from './types'
 import { areaCells, cellCentre, cellKey, decodeSquares, encodeSquares, latticeOf, type Cell, type MapGrid } from './map-grid'
 import { blockCells, middleCell } from './map-blocks'
 
@@ -38,7 +39,7 @@ export interface Exit {
   to: RegionKey
   /** The open sides between them (none for a connection with no opening). */
   sides: ExitSide[]
-  /** Found from shared sides alone (no openings recorded for the pair): one arrow is enough. */
+  /** Found from shared sides alone (no openings recorded on the map): one arrow is enough. */
   loose?: boolean
   /** A connection's way, with no opening between them; `secret` when the connection is. */
   connection?: true
@@ -63,17 +64,13 @@ export function regionAreas(map: Pick<Location, 'mapBlocks'>, places: readonly A
 
 /**
  * Which areas of a map open into which (each area's exits, in the order of the areas: places, then blocks). Recorded
- * openings decide when the map has them, unless either area was painted since; else any shared side. Then the
+ * openings decide when the map has them; else (none recorded) any shared side. Then the
  * connections between two places with areas, where no opening joins them (both ways, one-way only from `a`).
  */
 export function regionAdjacency(map: MapHolder, places: readonly Area[], connections: readonly Pick<Connection, 'a' | 'b' | 'oneWay' | 'secret'>[] = []): Map<RegionKey, Exit[]> {
   const areas = regionAreas(map, places)
   const owner = new Map<string, RegionKey>()
   for (const [key, cells] of areas) for (const c of cells) if (!owner.has(cellKey(c))) owner.set(cellKey(c), key)
-  const painted = new Set<RegionKey>([
-    ...places.filter(p => p.area?.manual).map(p => placeRegion(p.id)),
-    ...(map.mapBlocks ?? []).filter((b: MapBlock) => b.manual).map(b => blockRegion(b.id)),
-  ])
   const recorded = map.mapOpenings ? new Set([
     ...decodeSquares(map.mapOpenings.right).map(c => `${cellKey(c)}>`),
     ...decodeSquares(map.mapOpenings.down).map(c => `${cellKey(c)}v`),
@@ -91,7 +88,7 @@ export function regionAdjacency(map: MapHolder, places: readonly Area[], connect
       const n: Cell = [c[0] + dc, c[1] + dr, c[2]]
       const other = owner.get(cellKey(n))
       if (!other || other === key || owner.get(cellKey(c)) !== key) continue
-      const loose = !recorded || painted.has(key) || painted.has(other)
+      const loose = !recorded
       if (!loose && !recorded!.has(`${cellKey(c)}${mark}`)) continue
       add(key, other, { from: c, to: n }, loose)
       add(other, key, { from: n, to: c }, loose)

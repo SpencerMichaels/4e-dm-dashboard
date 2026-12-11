@@ -43,7 +43,7 @@ import type { Placement } from '@common/label-placement'
 import { MapTools, useMapView, type Pos } from './use-map-view'
 import { EncounterCell, PlaceChips, chipDragged, chipNodes, dropChip, pinNpcs, pinPcs, useActivePcs, useEncounterFacts, useUnfoundWorth, worthText } from './location-places'
 import { ConnectedTo, ConnectionActionsContext, ConnectionLayer } from './location-connections'
-import { AreaLayer, GridLines, MeasureLayer, SeedMarks, blockText, paintPreview, usePrintedKeySize, type MeasureState } from './location-areas'
+import { AreaLayer, GridLines, MeasureLayer, OpeningMarks, SeedMarks, blockText, paintPreview, usePrintedKeySize, type MeasureState } from './location-areas'
 import { useViewOnly } from '../shared/view-only'
 import { BlockChips, ExitLayer, type ExitGroup } from './location-exits'
 import { DRAG_SLACK, MENU_SLACK, followPress, pressIgnored, windowOf } from '../shared/pointer-drag'
@@ -457,6 +457,7 @@ function PlaceMap(props: PlacesProps) {
         onSelect={onSelect} onOpen={onOpen} onMenu={onMenu} />}
       {frame && grid && props.gridShown && <GridLines grid={grid} frame={frame} region={props.gridShown.region} />}
       {frame && painting && <SeedMarks place={selectedPlace} frame={frame} />}
+      {frame && painting && grid && <OpeningMarks openings={here.location.mapOpenings} grid={grid} frame={frame} />}
       {frame && measure && measureCorner && <MeasureLayer measure={measure} frame={frame} corner={measureCorner} />}
       {measuring && <div className="grid-measure-drag" style={{ left: measuring.x0, top: measuring.y0, width: measuring.x1 - measuring.x0, height: measuring.y1 - measuring.y0 }} />}
       {shown && size && <ConnectionLayer parentId={here.id} selectedId={props.selectedConnectionId} panned={panned} img={size} taken={labels.taken} radiusOf={radiusOf}

@@ -368,6 +368,12 @@ app.whenReady().then(async () => {
     // ── Paint squares (the brush): every room and block filled in a colour, touching ones never alike ──
     await js(() => document.querySelector('.location-paint').click())
     await until(() => document.querySelector('.location-map').classList.contains('painting') && !!document.querySelector('.location-map .location-grid') && document.querySelectorAll('.location-map .map-area[data-color]').length === 7, 'painting: the grid and the areas in colours')
+    // The openings Find rooms recorded show as door marks in the rooms view (2026-12-11), one bar per open side.
+    const sides = await js(() => (document.querySelector('.location-map .map-opening')?.getAttribute('d')?.match(/M/g) ?? []).length)
+    const recorded = (await get('crypt')).mapOpenings
+    // Squares in rows as stored ("4: 3..9, 12"): one side each.
+    const count = rows => rows.reduce((n, row) => n + row.split(':')[1].split(',').reduce((m, r) => { const [a, b = a] = r.trim().split('..').map(Number); return m + b - a + 1 }, 0), 0)
+    if (!sides || sides !== count(recorded.right) + count(recorded.down)) fail(`The rooms view shows ${sides} door marks, not the openings recorded: ${JSON.stringify(recorded)}`)
     const fills = await js(() => Object.fromEntries([...document.querySelectorAll('.location-map .map-area')].map(el => [el.dataset.id ?? 'block:' + el.dataset.block, getComputedStyle(el).fill])))
     const keyOf = b => 'block:' + b.id
     const touching = [['r1', keyOf(corridors[0])], ['r2', keyOf(corridors[0])], ['r2', keyOf(corridors[1])], ['r3', keyOf(corridors[1])], ['r1', keyOf(corridors[2])], [keyOf(hall), keyOf(corridors[2])]]
@@ -457,7 +463,7 @@ app.whenReady().then(async () => {
     await shot(win, 'out/rooms-new-block.png')
     // Esc leaves the view: no colours, no grid; the Player window still shows the guard room and the corridor block alone.
     await js(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
-    await until(() => !document.querySelector('.location-map').classList.contains('painting') && !document.querySelector('.location-map .location-grid') && !document.querySelector('.location-map .map-area[data-color]'), 'painting ended')
+    await until(() => !document.querySelector('.location-map').classList.contains('painting') && !document.querySelector('.location-map .location-grid') && !document.querySelector('.location-map .map-area[data-color]') && !document.querySelector('.location-map .map-opening'), 'painting ended')
     if (await pjs(() => [...document.querySelectorAll('.player-map-mask .player-map-area')].map(g => g.dataset.id).sort().join()) !== ['block:' + corridors[1].id, playerPlaceKey('r1')].sort().join()) fail('Painting a hidden room showed it to players')
     painted = (await blocksNow()).find(b => b.id === painted.id)
 

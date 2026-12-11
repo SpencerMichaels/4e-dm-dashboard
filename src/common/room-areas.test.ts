@@ -843,3 +843,68 @@ describe('findRooms: openings between areas', () => {
     expect(right.filter(k => k.startsWith('0:19,'))).toEqual([])
   })
 })
+
+// The DM's House of Night (2026-12-11): its walls a thin dark line only a little off the grey floor's colour, so a group's
+// floor colour taken from a pin on a darker floor made them floor, and the room inside the hallway ring took the hallway;
+// which pin came first decided it (the places listed by key or by file). And Find rooms recorded open sides through every
+// wall a break in its line let the floor cross, and round a room's rounded corners.
+describe('findRooms: a room ringed by a hallway, its walls faint lines', () => {
+  const W = 400, H = 400
+  const GREY = 140, DARK = 122
+  function faintWalls() {
+    const data = new Uint8ClampedArray(W * H * 4)
+    const set = ([x, y, w, h]: Rect, [r, g, b]: [number, number, number]) => {
+      for (let j = y; j < y + h; j++) for (let i = x; i < x + w; i++) { const o = 4 * (j * W + i); data[o] = r; data[o + 1] = g; data[o + 2] = b; data[o + 3] = 255 }
+    }
+    const grey = (v: number): [number, number, number] => [v, v, v]
+    const LINE: [number, number, number] = [72, 58, 52] // a dark brown line: only a little further from the floor than the floor's own shades
+    set([0, 0, W, H], grey(20)) // rock
+    set([40, 40, 320, 320], grey(GREY)) // the building: the hallway round R
+    set([280, 40, 80, 60], grey(DARK)) // D, in its north-east corner, a darker floor
+    // The grid, thin darker lines on the floors.
+    for (let y = 40; y < 360; y++) for (let x = 40; x < 360; x++) if (x % 20 === 0 || y % 20 === 0) set([x, y, 1, 1], grey(data[4 * (y * W + x)] - 22))
+    const box = (x0: number, y0: number, x1: number, y1: number) => {
+      set([x0 - 1, y0 - 1, x1 - x0 + 3, 3], LINE); set([x0 - 1, y1 - 1, x1 - x0 + 3, 3], LINE)
+      set([x0 - 1, y0 - 1, 3, y1 - y0 + 3], LINE); set([x1 - 1, y0 - 1, 3, y1 - y0 + 3], LINE)
+    }
+    box(120, 100, 240, 300) // R: columns 6-11, rows 5-14
+    box(40, 40, 100, 80) // E: columns 2-4, rows 2-3
+    box(40, 300, 100, 360) // F: columns 2-4, rows 15-17
+    set([279, 39, 3, 63], LINE); set([279, 99, 83, 3], LINE) // D's walls
+    const bar = (r: Rect) => set(r, grey(250))
+    bar([239, 201, 3, 18]) // R's east door (row 10)
+    bar([161, 299, 18, 3]) // R's south door (column 8)
+    bar([61, 79, 18, 3]) // E's door, F's, D's
+    bar([61, 299, 18, 3])
+    bar([301, 99, 18, 3])
+    return { data, width: W, height: H }
+  }
+  const room = new Set(block(6, 5, 11, 14))
+  const seeds = { R: frac(150, 150, W, H), E: frac(70, 60, W, H), F: frac(70, 330, W, H), D: frac(320, 70, W, H) }
+  const run = (order: (keyof typeof seeds)[]) => findRooms(faintWalls(), { seeds: order.map(id => ({ id, ...seeds[id] })), unkeyed: true, grid: { size: 20, x: 0, y: 0 } })
+
+  it('the room keeps to its walls whichever pin comes first; the hallway is a block', () => {
+    const results = [run(['D', 'R', 'E', 'F']), run(['R', 'E', 'F', 'D']), run(['F', 'E', 'D', 'R'])]
+    for (const res of results) {
+      expect([...keys(res.rooms.get('R'))].sort()).toEqual([...room].sort())
+      expect(res.unkeyed).toHaveLength(1)
+      for (const k of keys(res.unkeyed[0].cells)) expect(room.has(k)).toBe(false)
+    }
+    const same = (res: RoomResult) => JSON.stringify({ rooms: [...res.rooms].sort(), unkeyed: res.unkeyed, openings: res.openings })
+    expect(same(results[1])).toBe(same(results[0]))
+    expect(same(results[2])).toBe(same(results[0]))
+  })
+
+  it('records the doors as openings, and no side through a wall', () => {
+    const res = run(['D', 'R', 'E', 'F'])
+    const right = res.openings.right.map(cellKey), down = res.openings.down.map(cellKey)
+    // Round R: its east door from its column 11 into the hallway, its south door from its row 14; nothing else.
+    expect(right.filter(k => /^0:(5|11),(5|6|7|8|9|10|11|12|13|14)$/.test(k))).toEqual(['0:11,10'])
+    expect(down.filter(k => /^0:(6|7|8|9|10|11),(4|14)$/.test(k))).toEqual(['0:8,14'])
+    // E, F and D: their doors alone.
+    expect(down).toContain('0:3,3')
+    expect(down).toContain('0:3,14')
+    expect(down).toContain('0:15,4')
+    expect(right.length + down.length).toBe(5)
+  })
+})

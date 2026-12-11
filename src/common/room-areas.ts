@@ -125,7 +125,10 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
   }
   for (const cell of opts.fixed ?? []) pixelsOf(cell, i => { owner[i] = FIXED })
 
-  const seeds = opts.seeds.map((sd, k) => ({ ...sd, k, px: Math.min(W - 1, Math.max(0, Math.floor(sd.x * W))), py: Math.min(H - 1, Math.max(0, Math.floor(sd.y * H))) }))
+  // The seeds in an order of their own (by place, then point), so what is found never depends on the order the places
+  // came in (the DM's House of Night came out differently listed by key or by file: its floor's colour was the first
+  // pin's, 2026-12-11).
+  const seeds = [...opts.seeds].sort((p, q) => (p.id < q.id ? -1 : p.id > q.id ? 1 : 0) || p.x - q.x || p.y - q.y).map((sd, k) => ({ ...sd, k, px: Math.min(W - 1, Math.max(0, Math.floor(sd.x * W))), py: Math.min(H - 1, Math.max(0, Math.floor(sd.y * H))) }))
   // Each seed's floor colour (the colour most of the floor around its pin has: not its label's, not a grid line's),
   // and the seeds grouped by it. A group's walls are whatever is not near its floor's colour.
   const candidates = seeds.map(sd => floorColors(px, W, H, sd.px, sd.py, Math.max(2, Math.round(g * 1.5)), ruled))
@@ -145,12 +148,19 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
   })
   type Group = { color: Color; members: number[]; ruled: boolean }
   const groups: Group[] = []
-  for (const sd of seeds) {
+  // The floor colour most pins share leads its group, the lightest of those: the floor in full light, its darker
+  // shades the walls' side of it (never merely the first pin's: a pin on a darker floor made the House of Night's faint
+  // wall lines floor, and its dining room took the hallway round it, 2026-12-11).
+  const near = (c: Color, o: Color) => colorDistance(o, c) < FLOOR_TOLERANCE / 2 && colorDistance(c, o) < FLOOR_TOLERANCE / 2
+  const shared = floorOf.map(c => floorOf.filter(o => near(c, o)).length)
+  const leading = seeds.slice().sort((p, q) => shared[q.k] - shared[p.k] || floorOf[q.k].l - floorOf[p.k].l || p.k - q.k)
+  for (const sd of leading) {
     const c = floorOf[sd.k]
-    const near = groups.find(gr => colorDistance(gr.color, c) < FLOOR_TOLERANCE / 2)
-    if (near) near.members.push(sd.k)
+    const into = groups.find(gr => colorDistance(gr.color, c) < FLOOR_TOLERANCE / 2)
+    if (into) into.members.push(sd.k)
     else groups.push({ color: c, members: [sd.k], ruled: false })
   }
+  for (const gr of groups) gr.members.sort((p, q) => p - q)
   // A group keeps to the grid when its pins are on it (a map may draw a cave or a yard without one).
   const onGrid = (sd: { px: number; py: number }) => {
     if (!ruled) return false
@@ -907,8 +917,11 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
 
   /**
    * The open sides between squares of two areas (rooms and passages found here): the floor crosses the side, from a
-   * little inside one square to a little inside the other, over a quarter of a square or more of its length, through a
-   * doorway or a door bar (a door opens), never a wall. Each side once: from a square to the one right of it or below it.
+   * square's own area's floor into the other's (within the two squares: a door may stand back from the side), over a
+   * quarter of a square or more of its length, through a doorway or a door bar (a door opens), never a wall. The other
+   * area's floor that never reaches the square's own is no opening (a hallway's floor round a room's rounded corner,
+   * past the wall's curve inside the room's square: the House of Night's G9 and G11, 2026-12-11). Each side once: from
+   * a square to the one right of it or below it.
    */
   function openings(): { right: Cell[]; down: Cell[] } {
     const mg = mapGrid!
@@ -916,32 +929,46 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
     let n = 0
     for (const cells of rooms.values()) { if (cells) { for (const c of cells) areaOf.set(cellKey(c), n); n++ } }
     for (const u of unkeyed) { for (const c of u.cells) areaOf.set(cellKey(c), n); n++ }
-    const doorways = doorBars(px, W, H, g, true, onLine)
-    // A pixel is open: a room's or a passage's floor, a door, or floor no one has by the walls of a floor beside it.
+    // Every door bar, on a grid line or not (a door may stand back from the side: the House of Night's G15).
+    const doorways = doorBars(px, W, H, g, true)
+    // Each region's area: the one most of its pixels' squares are.
+    const votes = new Map<number, Map<number, number>>()
+    for (const [key, a] of areaOf) pixelsOf(cellOfKey(key), i => {
+      const o = owner[i]
+      if (o < 0) return
+      const v = votes.get(o) ?? new Map<number, number>()
+      v.set(a, (v.get(a) ?? 0) + 1)
+      votes.set(o, v)
+    })
+    const areaOfRegion = new Int32Array(Math.max(1, regions)).fill(-1)
+    for (const [o, v] of votes) { let most = 0; for (const [a, k] of v) if (k > most) { most = k; areaOfRegion[o] = a } }
     const box = (cell: Cell) => {
       const b = cellBox(mg, cell)
       return { x0: Math.max(0, Math.ceil(b.x0 * sx - 0.5)), x1: Math.min(W - 1, Math.ceil(b.x1 * sx - 0.5) - 1), y0: Math.max(0, Math.ceil(b.y0 * sy - 0.5)), y1: Math.min(H - 1, Math.ceil(b.y1 * sy - 0.5) - 1) }
     }
-    const depth = Math.max(1, Math.round(0.15 * g))
-    const openSide = (p: Cell, q: Cell) => {
+    const openSide = (p: Cell, q: Cell, a: number, b: number) => {
       const A = box(p), B = box(q)
       // The floors of the regions in the two squares: unowned floor counts by their walls.
       const groupsHere = new Set<number>()
       for (const bx of [A, B]) for (let y = bx.y0; y <= bx.y1; y++) for (let x = bx.x0; x <= bx.x1; x++) { const o = owner[y * W + x]; if (o >= 0) groupsHere.add(groupOf[o]) }
+      // Open: a door, any area's floor, or floor no one has by the walls of a floor beside it.
       const open = (i: number) => doorways[i] === 1 || owner[i] >= 0 || (owner[i] === -1 && [...groupsHere].some(gi => !walls[gi].wall[i]))
+      // A line across the side: from it into each square, open all the way until that square's own area's floor
+      // (within the square; a door may stand back from the side, the other area's floor reaching it), never past a wall.
+      const reaches = (i0: number, step: number, n: number, own: number) => {
+        for (let t = 0, i = i0; t < n; t++, i += step) {
+          if (i < 0 || i >= N || !open(i)) return false
+          if (doorways[i] !== 1 && owner[i] >= 0 && areaOfRegion[owner[i]] === own) return true
+        }
+        return false
+      }
       let count = 0
       if (p[1] === q[1]) {
-        for (let y = Math.max(A.y0, B.y0); y <= Math.min(A.y1, B.y1); y++) {
-          let ok = true
-          for (let x = A.x1 - depth + 1; x <= B.x0 + depth - 1 && ok; x++) ok = x >= 0 && x < W && open(y * W + x)
-          if (ok) count++
-        }
+        for (let y = Math.max(A.y0, B.y0); y <= Math.min(A.y1, B.y1); y++)
+          if (reaches(y * W + A.x1, -1, A.x1 - A.x0 + 1, a) && reaches(y * W + B.x0, 1, B.x1 - B.x0 + 1, b)) count++
       } else {
-        for (let x = Math.max(A.x0, B.x0); x <= Math.min(A.x1, B.x1); x++) {
-          let ok = true
-          for (let y = A.y1 - depth + 1; y <= B.y0 + depth - 1 && ok; y++) ok = y >= 0 && y < H && open(y * W + x)
-          if (ok) count++
-        }
+        for (let x = Math.max(A.x0, B.x0); x <= Math.min(A.x1, B.x1); x++)
+          if (reaches(A.y1 * W + x, -W, A.y1 - A.y0 + 1, a) && reaches(B.y0 * W + x, W, B.y1 - B.y0 + 1, b)) count++
       }
       return count >= 0.25 * g
     }
@@ -951,7 +978,7 @@ export function findRooms(img: RgbaImage, opts: RoomOptions): RoomResult {
       for (const [q, out] of [[[c[0] + 1, c[1], c[2]] as Cell, right], [[c[0], c[1] + 1, c[2]] as Cell, down]] as const) {
         const b = areaOf.get(cellKey(q))
         if (b === undefined || b === a) continue
-        if (openSide(c, q)) out.push(c)
+        if (openSide(c, q, a, b)) out.push(c)
       }
     }
     return { right, down }

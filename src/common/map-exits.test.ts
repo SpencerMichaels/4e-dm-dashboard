@@ -34,16 +34,30 @@ describe('regionAdjacency', () => {
     expect(rp.loose).toBeUndefined()
   })
 
-  it('falls back to any shared side on a map without openings, and for an area painted since', () => {
+  it('falls back to any shared side only on a map without openings; never for an area painted since', () => {
     const bare = { ...map, mapOpenings: undefined }
     const adj = regionAdjacency(bare, [R, S, T])
     expect(adj.get(placeRegion('R'))!.map(e => e.to).sort()).toEqual([placeRegion('T'), blockRegion('p')].sort())
     expect(adj.get(placeRegion('R'))!.every(e => e.loose)).toBe(true)
-    // T painted since: its sides with R count again; R and P keep their recorded openings.
+    // T and the block painted since: still no exit through the wall T shares with R; R and P keep their openings.
     const painted = { ...T, area: { ...T.area!, manual: true } }
-    const adj2 = regionAdjacency(map, [R, S, painted])
-    expect(adj2.get(placeRegion('T'))!.map(e => e.to)).toEqual([placeRegion('R')])
-    expect(adj2.get(placeRegion('R'))!.find(e => e.to === blockRegion('p'))!.loose).toBeUndefined()
+    const adj2 = regionAdjacency({ ...map, mapBlocks: [{ ...P, manual: true }] }, [R, S, painted])
+    expect(adj2.get(placeRegion('T'))).toEqual([])
+    expect(adj2.get(placeRegion('R'))!.map(e => e.to)).toEqual([blockRegion('p')])
+    expect(adj2.get(placeRegion('R'))![0].loose).toBeUndefined()
+  })
+
+  it('two rooms sharing a long wall with one door in it: one exit, one arrow (the DM\'s House of Night G20, 2026-12-11)', () => {
+    // A (columns 0-3) and B (columns 4-7), rows 0-5: the wall between them six squares long, its door at row 2.
+    const A = loc('A', { parentId: 'm', area: { squares: encodeSquares(rect(0, 0, 3, 5)) } })
+    const B = loc('B', { parentId: 'm', area: { squares: encodeSquares(rect(4, 0, 7, 5)) } })
+    const m = loc('m', { mapGrid: grid, mapOpenings: encodeOpenings([[3, 2, 0]], []) })
+    const adj = regionAdjacency(m, [A, B])
+    const areas = regionAreas(m, [A, B])
+    expect(adj.get(placeRegion('A'))!.map(e => e.to)).toEqual([placeRegion('B')])
+    expect(adj.get(placeRegion('A'))![0].sides).toEqual([{ from: [3, 2, 0], to: [4, 2, 0] }])
+    expect(exitMarkers(grid, adj.get(placeRegion('A'))![0], areas, placeRegion('A'))).toHaveLength(1)
+    expect(exitMarkers(grid, adj.get(placeRegion('B'))![0], areas, placeRegion('B'))).toHaveLength(1)
   })
 
   it('a connection between two places with areas is an exit where no opening joins them; secret marked, one-way its way', () => {
