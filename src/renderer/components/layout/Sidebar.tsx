@@ -3,7 +3,7 @@ import { THEME_PREFERENCE_LABELS } from '@kit/theme'
 import { useUiStore, type ViewMode } from '../../stores/ui-store'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useCombatStore } from '../../stores/combat-store'
-import { locationsStart, storyPart } from '@common/story-events'
+import { storyPart } from '@common/story-events'
 import { storyOf } from '@common/story'
 import { placeView } from '../adventure/open-place'
 import { Icon } from '../shared/Icon'
@@ -16,15 +16,15 @@ interface NavItem {
 }
 
 /**
- * Where an entry opens: Locations at the party's place, else the first place a frontier event links, else the root
- * (locationsStart), on the page holding it with it selected when it is a room (placeView: never a room's page); Story
+ * Where an entry opens: Locations at the page last shown (the UI store's lastLocations, while it exists), else the
+ * root (the Locations page is for reference and editing: never where the party is, which is Play's); Story
  * on the Part where the story is (storyPart), else the Parts table.
  */
 function entryView(view: ViewMode): ViewMode {
   const s = useAdventureStore.getState()
   if (view.type === 'location') {
-    const start = locationsStart(s.locations, s.playerCharacters, s.events, s.eventLinks, s.parts, s.arcs)
-    return start ? placeView(start) : view
+    const last = s.adventure ? useUiStore.getState().lastLocations[s.adventure.id] : undefined
+    return last && s.locations.some(l => l.id === last) ? placeView(last) : view
   }
   if (view.type === 'story') {
     const now = storyPart(storyOf(s.adventure, s.parts, { arcs: s.arcs, events: s.events, locations: s.locations }), s.events, s.eventLinks)
@@ -40,7 +40,7 @@ const navSections: { title: string; adventure?: true; items: NavItem[] }[] = [
     adventure: true,
     items: [
       { icon: '🎲', label: 'Play', view: { type: 'play' } },
-      // Where the party is, else where the story is, else the adventure's root (entryView).
+      // The page last shown, else the adventure's root (entryView).
       { icon: '📍', label: 'Locations', view: { type: 'location' } },
       // The Part where the story is, else the Parts table (entryView).
       { icon: '📜', label: 'Story', view: { type: 'story' } },

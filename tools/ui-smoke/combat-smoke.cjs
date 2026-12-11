@@ -193,9 +193,9 @@ app.whenReady().then(async () => {
     await pageName('Combat smoke')
     await until(() => !!document.querySelector('.location-table .location-row[data-id="vault"]'), 'the top level\'s table')
     // The top level is the adventure's root, a place like any other (named after the adventure to start with): its own
-    // description in the pane, The party is here, no back arrow, and a Sketch layout.
+    // description in the pane, no back arrow, and a Sketch layout; no The party is here (where the PCs are is Play's).
     if (await js(() => document.querySelector('.location-here .location-description-empty')?.textContent) !== 'No description') throw new Error('The top level has no description of its own')
-    if (!await js(() => !!document.querySelector('.location-banner .location-party-here'))) throw new Error('The top level has no The party is here')
+    if (await js(() => !!document.querySelector('.location-banner .location-party-here'))) throw new Error('The top level still has The party is here')
     if (await js(() => !!document.querySelector('.location-map-up'))) throw new Error('The top level has a back arrow')
     if (await js(() => document.querySelectorAll('.location-page .location-path-link').length)) throw new Error('The top level shows a path')
     await js(() => document.querySelector('.location-map-sketch').click())
@@ -414,7 +414,10 @@ app.whenReady().then(async () => {
     // A click on a link opens what it links to.
     await js(() => [...document.querySelectorAll('.location-notes .entity-link')].find(a => a.dataset.entityKind === 'encounter').click())
     await until(() => document.querySelector('.encounter-name')?.textContent === 'Smoke Vault' && !!document.querySelector('.encounter-frame'), 'the linked encounter, opened from the description')
+    // Locations opens at the page shown last (the vault's: never where the party is): up to the top level.
     await toLocations()
+    await pageName('Smoke Vault')
+    await js(() => document.querySelector('.location-map-up').click())
     await pageName('Combat smoke')
     // The Treasure column: what the vault's treasure not yet found is worth, as the Rewards page counts it (the level 4
     // Lantern at level 4 is currency at its 840 gp, with the idol's 250 gp).
@@ -439,6 +442,10 @@ app.whenReady().then(async () => {
     // A sketch gives it a page of its own (a room, with no map and nothing inside, has none).
     await js(l => window.api.entity.save('location', l), { id: 'bridge', name: 'Smoke Bridge', description: '', tags: [], createdAt: now, updatedAt: now, partId, sceneImageId: bridgeImage, mapSketch: true })
     await toLocations()
+    // It opens at the page shown last (the vault's): up to the top level.
+    await pageName('Smoke Vault')
+    await js(() => document.querySelector('.location-map-up').click())
+    await pageName('Combat smoke')
     await until(() => !!document.querySelector('.location-table .location-row[data-id="bridge"]'), 'the second location')
     await dbl('.location-table .location-row[data-id="bridge"]')
     await until(() => !!document.querySelector('.location-page .location-add-encounter') && !document.querySelector('.location-page .location-encounter .sb-header'), 'no encounter section, only + Encounter')

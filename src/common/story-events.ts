@@ -5,13 +5,13 @@
 // story is: the frontier, the events not done whose incoming events are all done, or that have a When (a trigger needs
 // no incoming link); the current Part holds the first frontier event without a When. Shared by main and the renderer.
 
-import type { EventLink, Location, PlayerCharacter, StoryEvent } from './types'
+import type { EventLink, StoryEvent } from './types'
 import { orderedParts, type PartInfo, type Story } from './story'
 
 /** Parts and Arcs as story order reads them (reading order: Arc order, then Part order). */
 type PartOrder = { id: string; order: number; arcId?: string }
 type ArcOrder = { id: string; order: number }
-import { isWithin, partyLocation } from './location-map'
+import { isWithin } from './location-map'
 import { byNumber } from './story-levels'
 
 /** Storyline order within a Part: by number ("2" < "2a" < "10"), then by name. */
@@ -168,28 +168,3 @@ export const canLinkEvents = (links: readonly Pick<EventLink, 'a' | 'b'>[], a: s
 /** A new "leads to" link from `a` to `b`. */
 export const newEventLink = (id: string, a: string, b: string, at: string): EventLink => ({ id, a, b, createdAt: at, updatedAt: at })
 
-// ─── Where the story is, on the Locations page ───
-
-/**
- * The first place a frontier event happens at (its first `where` place that still exists): the frontier events without
- * a When first, in story order (they say where the story is), then those with one. Undefined when none has one. Links
- * in notes are mentions and never count.
- */
-export function frontierPlace(events: readonly StoryEvent[], links: readonly Pick<EventLink, 'a' | 'b'>[], parts: readonly PartOrder[],
-  locations: readonly { id: string }[], arcs: readonly ArcOrder[] = []): string | undefined {
-  const known = new Set(locations.map(l => l.id))
-  const ahead = frontier(events, links)
-  const ordered = [...storyOrder(ahead.filter(e => !e.when?.trim()), parts, arcs), ...storyOrder(ahead.filter(e => !!e.when?.trim()), parts, arcs)]
-  for (const e of ordered) for (const id of whereOf(e)) if (known.has(id)) return id
-  return undefined
-}
-
-/**
- * Where the sidebar's Locations opens: the party's place (`partyLocation`), else the first place a frontier event
- * happens at (`frontierPlace`), else undefined: the adventure's root (its top level). A room among them opens on the
- * page holding it, selected (`pageFor` in location-tree.ts, the renderer's placeView).
- */
-export function locationsStart(locations: readonly Location[], pcs: readonly PlayerCharacter[], events: readonly StoryEvent[],
-  links: readonly Pick<EventLink, 'a' | 'b'>[], parts: readonly PartOrder[], arcs: readonly ArcOrder[] = []): string | undefined {
-  return partyLocation(locations, pcs) ?? frontierPlace(events, links, parts, locations, arcs)
-}

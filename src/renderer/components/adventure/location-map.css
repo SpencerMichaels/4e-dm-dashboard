@@ -140,12 +140,6 @@
 .location-description.editing { background: color-mix(in srgb, var(--accent) 6%, transparent); }
 
 
-
-/* Where the party is, at the banner's right. */
-.location-party-mark { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; font: 400 12px var(--font-ui); background: rgb(0 0 0 / 35%);
-  color: var(--on-dark); padding: 3px 8px 3px 6px; border-radius: 999px; text-shadow: none; flex-shrink: 0; }
-.stat-block-4e .sb-header .location-party-mark { background: color-mix(in srgb, currentColor 15%, transparent); color: inherit; }
-
 /* A place's summary (a pin or row selected): its banner, its description, then facts. */
 .location-summary .location-summary-art { height: 90px; background: center / cover no-repeat; }
 .location-summary .location-summary-prose { padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--sb-separator); font-family: var(--font-sheet, Georgia, serif); }
@@ -298,3 +292,10 @@
 /* PCs and NPCs on a block (no pin): their chips at its middle square. */
 .map-block-chips { display: flex; gap: 2px; pointer-events: auto; }
 .place-chips-more { margin-left: 3px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+
+/* Play's Map window: who stands at the map's own place, in none of its rooms (HolderChips), in the box's bottom left
+   corner (MapTools are at the bottom right), so no chip reads as being in a room. */
+.location-holder-chips { position: absolute; left: 8px; bottom: 8px; z-index: 3; display: inline-flex; align-items: center; gap: 6px;
+  max-width: calc(100% - 64px); padding: 3px 8px 3px 2px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px;
+  font: 400 12px var(--font-ui); color: var(--muted); white-space: nowrap; }
+.location-holder-chips-text { overflow: hidden; text-overflow: ellipsis; }

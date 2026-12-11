@@ -134,6 +134,9 @@ app.whenReady().then(async () => {
     await until(() => document.querySelector('.location-summary .location-fact-part .location-fact-text')?.textContent === 'Part 1 · L1 · start' && !document.querySelector('.location-summary .level-warning'), "the chapel's Part line")
     // The town's menu: Part ▸ Part 1; then the chapel inherits it ("from Harrowmere") once it clears its own.
     await nav('Locations')
+    // It opens at the page shown last (the town's): its back arrow goes up to the top level.
+    await until(() => !!document.querySelector('.location-table .location-row[data-id="chapel"]') && !!document.querySelector('.location-map-up'), 'the town\'s page again')
+    await js(() => document.querySelector('.location-map-up').click())
     await until(() => !!document.querySelector('.location-table .location-row[data-id="town"]'), 'the top level again')
     await js(() => { const r = document.querySelector('.location-table .location-row[data-id="town"]'), b = r.getBoundingClientRect(); r.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: b.left + 20, clientY: b.top + 5 })) })
     await until(() => !!document.querySelector('.location-menu .location-menu-part'), "the town's menu with Part")
@@ -475,7 +478,10 @@ app.whenReady().then(async () => {
     await screenshot('out/story-event.png')
     // The harbor's own pane: Events here, a link to it.
     await nav('Locations')
-    await until(() => document.querySelector('.location-banner .location-name')?.textContent === 'Saltreach Harbor', 'the harbor (where the party is)')
+    // It opens at the top level (no page shown yet in this adventure; never where the party is): the harbor from its row.
+    await until(() => !!document.querySelector('.location-table .location-row[data-id="harbor"]'), 'the top level')
+    await mouse('.location-table .location-row[data-id="harbor"]', 'dblclick')
+    await until(() => document.querySelector('.location-banner .location-name')?.textContent === 'Saltreach Harbor', 'the harbor')
     await until(() => document.querySelector('.location-here-facts .location-fact-events')?.textContent === 'The Wreckers Strike', 'Events here on the harbor')
     if (await js(() => !!document.querySelector('.location-events, .location-add-event, .location-row[data-id="wreckers"]'))) fail('The Location page still shows the event')
     await sleep(300)
@@ -862,14 +868,14 @@ app.whenReady().then(async () => {
     await sleep(200)
     await screenshot('out/story-npcs-by-part.png')
 
-    // ── The storyline graph (step 7) and where the story is: the sidebar's Locations falls back to the place a frontier
-    // event links; Play names the current Part; Story opens on it; the graph's cards, a labelled link, the
+    // ── The storyline graph (step 7) and where the story is: the sidebar's Locations opens at the page last shown (never
+    // where the party or the story is: 2026-12-11); Play names the current Part; Story opens on it; the graph's cards, a labelled link, the
     // ≈ XP pill, a plain drag moving a card (Ctrl+Z puts it back; a tiny one a click), a new
     // event by double click, a right drag (a right click: the menu on release) and the link handle connecting two cards, a stub to another Part going there ──
-    // No PC has a place: Locations opens at the Old Chapel, where the nave (on the frontier) happens: a room, so on the
-    // abbey's page with it selected.
+    // Locations opens at the page shown last in this adventure (the abbey, from the chapel's link), nothing selected: it
+    // is for reference and editing, never where the party or the story is (2026-12-11).
     await nav('Locations')
-    await until(() => document.querySelector('.location-banner .location-name')?.textContent === 'Saltmarsh Abbey' && document.querySelector('.location-summary .location-summary-name')?.textContent === 'Old Chapel', 'Locations at the frontier event\'s place')
+    await until(() => document.querySelector('.location-banner .location-name')?.textContent === 'Saltmarsh Abbey' && !document.querySelector('.location-summary'), 'Locations at the page shown last')
     // The Party window (Play's dashboard): the current Part in its "where" line, a link to it.
     // Two Parts are under way (the nave in Part 1, the ossuary, with nothing before it, in Part 2): it names both, each a link.
     { const w = await partyWindow()

@@ -1,15 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import type { EventLink, Location, Part, PlayerCharacter, StoryEvent } from './types'
+import type { EventLink, Part, StoryEvent } from './types'
 import { STUB, contentBounds, eventPositions, fitBounds, graphBounds, gridPos, inRect, rectExit, reversedLink, storylineLinks, stubText } from './story-graph'
-import { frontierPlace, locationsStart } from './story-events'
 import { trimCurve, trimCurveOutside } from './location-connections'
 
 const ev = (id: string, partId: string | undefined, number: string, more: Partial<StoryEvent> = {}): StoryEvent =>
   ({ id, partId, number, name: id, notes: '', createdAt: '', updatedAt: '', ...more })
 const link = (a: string, b: string, more: Partial<EventLink> = {}): EventLink => ({ id: `${a}-${b}`, a, b, createdAt: '', updatedAt: '', ...more })
 const part = (id: string, order: number): Part => ({ id, arcId: 'arc', name: '', order, createdAt: '', updatedAt: '' })
-const place = (id: string, more: Partial<Location> = {}): Location => ({ id, name: id, description: '', tags: [], createdAt: '', updatedAt: '', ...more } as Location)
-const pc = (id: string, locationId?: string): PlayerCharacter => ({ id, name: id, playerName: '', active: true, locationId, createdAt: '', updatedAt: '' } as PlayerCharacter)
 
 describe('laying out events without a position', () => {
   it('puts them in a grid near the origin, three across, in canvas units, by their place in the storyline', () => {
@@ -70,31 +67,6 @@ describe('card edges', () => {
   })
 })
 
-describe('where the Locations page opens', () => {
-  const parts = [part('p1', 0), part('p2', 1)]
-  const locations = [place('town'), place('chapel', { parentId: 'town' }), place('road')]
-  const events = [
-    ev('door', 'p1', '1', { done: true, where: ['chapel'] }),
-    ev('nave', 'p1', '2', { where: ['gone', 'chapel'], notes: '[Road](location:road)' }),
-    ev('fair', 'p1', '3', { when: 'market day', where: ['road'] }),
-  ]
-  const links = [link('door', 'nave')]
-
-  it('opens where the party is', () => {
-    expect(locationsStart(locations, [pc('ash', 'road')], events, links, parts)).toBe('road')
-  })
-
-  it('else at the first place a frontier event happens at (one without a When first), skipping places that are gone; never a mention', () => {
-    expect(locationsStart(locations, [pc('ash')], events, links, parts)).toBe('chapel')
-    expect(frontierPlace([events[0], { ...events[1], done: true }, events[2]], links, parts, locations)).toBe('road')
-    // A link in the notes is a mention: it never says where.
-    expect(frontierPlace([{ ...events[1], where: undefined }], [], parts, locations)).toBeUndefined()
-  })
-
-  it('else at the top level', () => {
-    expect(locationsStart(locations, [], events.map(e => ({ ...e, done: true })), links, parts)).toBeUndefined()
-  })
-})
 
 describe('fitting the graph to its cards', () => {
   const half = { w: 75, h: 20 }

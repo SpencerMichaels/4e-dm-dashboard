@@ -174,14 +174,18 @@ export async function moveNpcs(npcIds: string[], locationId: string | null) {
   await window.api.npc.move(npcIds, locationId)
 }
 
-/** A dragged chip (a PC's or an NPC's) lands in a place: it moves there. */
-export function dropChip(locationId: string) {
+/**
+ * A dragged chip (a PC's or an NPC's) lands in a place: it moves there (a PC onto `blockId`, a block of that place's
+ * map, too). Null: dropped where no place is, nothing moves.
+ */
+export function dropChip(locationId: string | null, blockId?: string) {
   const pcId = draggedPc.id, npcId = draggedNpc.id
   draggedPc.id = null
   draggedNpc.id = null
+  if (!locationId) return
   const s = useAdventureStore.getState()
   const pc = pcId && s.playerCharacters.find(p => p.id === pcId)
-  if (pc && (pc.locationId !== locationId || pc.blockId)) void movePcs([pc.id], locationId)
+  if (pc && (pc.locationId !== locationId || (pc.blockId ?? undefined) !== blockId)) void movePcs([pc.id], locationId, blockId)
   const npc = npcId && s.npcs.find(n => n.id === npcId)
   if (npc && (npc.locationId !== locationId || npc.blockId)) void moveNpcs([npc.id], locationId)
 }

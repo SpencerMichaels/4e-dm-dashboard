@@ -1,7 +1,7 @@
 // A location's page, one level of the adventure's places at a time (location-tree.ts, location-map.ts): the place to
 // read and run at the table. The adventure's top level is its root, a place like any other (`Adventure.rootLocationId`:
 // the setting, with its own name, description and map), shown when no location is named. A banner (its image, the
-// path of places holding it, its name; icons after the name: map or table, The party is here, ⋯; what players see is
+// path of places holding it, its name; icons after the name: map or table, ⋯; what players see is
 // the dashboard's, @common/play-player), then at the left the places in it, as pins on its map or as a table
 // (location-map.tsx), and at the right one location at a time (location-pane.tsx): this one, or the place selected.
 // Only a container (a map, or places inside it; the root) has a page: a room opened is selected on its container's
@@ -13,8 +13,8 @@
 // Connections between places (location-connections.tsx) are drawn on the map, made by a right drag from a pin to another, a
 // selected pin's link handle or Connect to…,
 // and shown in the pane when selected.
-// Where things go: the banner's icons are frequent actions on this location (show on Player window, the party is
-// here); its ⋯ holds occasional changes to it (banner, map image, renumber, rotate); the map's corner tools are about
+// Where things go: the banner's icons are frequent actions on this location (map or table); its ⋯ holds occasional
+// changes to it (banner, map image, renumber, rotate); the map's corner tools are about
 // the map in front of you: the view (zoom, fit, rotate) and the rooms view.
 // Rooms on a battle map (location-areas.tsx), squares of the map's grid, all in the rooms view (the brush in the map's
 // corner tools, on a map with an image, or Paint squares in a place's or block's menu): Find rooms and Grid… above the
@@ -28,7 +28,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Location, MapBlock } from '@common/types'
 import { hasPage, pageFor, parentOf } from '@common/location-tree'
 import { addMapImage, newPlaceInside, openPlace, sketchLayout } from './open-place'
-import { keysAfterDrop, nextKey, nextKeyPrefix, nextRotation, partyPlaces, placesIn, readingOrder, renumberChanges, keyLabel } from '@common/location-map'
+import { keysAfterDrop, nextKey, nextKeyPrefix, nextRotation, placesIn, readingOrder, renumberChanges, keyLabel } from '@common/location-map'
 import { useAdventureStore } from '../../stores/adventure-store'
 import { useUiStore } from '../../stores/ui-store'
 import { useImage } from '../../hooks/use-image'
@@ -39,7 +39,7 @@ import { Modal } from '../shared/Modal'
 import { ConfirmDialog } from '../shared/ConfirmDialog'
 import { deleteTreasure, useLiveRecord } from '../treasure/treasure-data'
 import { trapKey } from './EncounterTraps'
-import { LocationPath, moveNpcsItems, movePcs, useActivePcs } from './location-places'
+import { LocationPath, moveNpcsItems } from './location-places'
 import { PlacesBox, hasMap, usePlacesView, type Here, type MapPatch, type Pos } from './location-map'
 import { LocationPane, type PaneMode } from './location-pane'
 import { Menu, type MenuItem } from './location-menus'
@@ -51,7 +51,6 @@ import { applyMeasure, otherCount, type Measure } from '@common/grid-measure'
 import { blockIdOf, isBlockKey, paintedOnMap } from '@common/map-blocks'
 import { type Cell, type MapGrid } from '@common/map-grid'
 import { useStory } from '../../hooks/use-story'
-import { groupsOf } from '@common/play'
 import '../creature/statblock.css'
 import './location-map.css'
 
@@ -106,10 +105,6 @@ function LocationPage({ here, bannerImageId, selectId, rename, n, onSaveHere, on
   const locations = useAdventureStore(s => s.locations)
   const story = useStory()
   const setView = useUiStore(s => s.setView)
-  const pcs = useActivePcs()
-  // The groups of active PCs (where they stand: a room or a block of this map shows its exits as arrows, location-exits.tsx).
-  const rootId = useAdventureStore(s => s.adventure?.rootLocationId)
-  const exitGroups = useMemo(() => rootId ? groupsOf(pcs, locations, rootId).map(g => ({ pcs: g.pcs, spot: { placeId: g.placeId, ...(g.blockId && { blockId: g.blockId }) } })) : [], [pcs, locations, rootId])
   const [view, toggleView] = usePlacesView()
   const places = useMemo(() => placesIn(locations, here.id), [locations, here.id])
   const [selectedId, setSelectedId] = useState<string | null>(selectId ?? null)
@@ -192,7 +187,6 @@ function LocationPage({ here, bannerImageId, selectId, rename, n, onSaveHere, on
     undo.current.push({ keys: changes.map(c => ({ id: c.place.id, key: c.from })) })
     for (const c of changes) void saveLocation(latest(c.place.id) ?? c.place, { key: c.to })
   }
-  const partyHere = () => void movePcs(pcs.map(pc => pc.id), here.id)
   const pickImage = async (field: 'sceneImageId') => { const id = await window.api.image.importDialog(); if (id) onSaveHere({ [field]: id }) }
   const rotate = () => onSetMap({ mapRotation: nextRotation(here.mapRotation) || undefined })
   const pickMap = async () => { const id = await window.api.image.importDialog(); if (id) onSetMap({ mapImageId: id, mapSketch: undefined, mapGrid: undefined, mapBlocks: undefined, mapOpenings: undefined }) }
@@ -413,21 +407,12 @@ function LocationPage({ here, bannerImageId, selectId, rename, n, onSaveHere, on
   const placeMenu = (id: string): MenuItem[] => {
     const l = latest(id)
     if (!l) return []
-    const away = pcs.filter(pc => pc.locationId !== id)
-    const where = (pc: typeof pcs[number]) => locations.find(x => x.id === pc.locationId)?.name
     // A room has no page: in its place, the three ways to make it a container (each opening the page it then has).
     const container = hasPage(locations, l)
     return [
       ...(container ? [{ label: `Open ${l.name || 'it'}`, icon: 'arrow-right', hint: 'Enter', onSelect: () => open(id) } as MenuItem] : []),
       ...(!container ? leafItems(l) : []),
-      ...(away.length ? [{
-        label: 'Move PCs', icon: 'users', title: 'Double click: all PCs', onDoubleClick: () => void movePcs(pcs.map(pc => pc.id), id),
-        submenu: [
-          { label: 'All PCs', icon: 'users', onSelect: () => void movePcs(pcs.map(pc => pc.id), id) },
-          ...away.map((pc, i): MenuItem => ({ label: pc.name || '?', dot: pc.color ?? 'var(--muted)', hint: where(pc) ? `in ${where(pc)}` : undefined, separated: i === 0, onSelect: () => void movePcs([pc.id], id) })),
-        ],
-      } as MenuItem] : []),
-      // Beside Move PCs: each NPC not there, with where they are.
+      // Each NPC not there, with where they are (where the PCs are is Play's: its Map window moves them).
       ...moveNpcsItems(id, useAdventureStore.getState().npcs, locations),
       // Visible or hidden to players is the eye's (Player window sends are the monitor's): a checked item.
       ...([{ label: 'Hidden', icon: 'eye-off', checked: !l.revealed, title: 'Hidden from players (a hidden place shows on the Player window\'s map while PCs are there)', separated: true, onSelect: () => void saveLocation(l, { revealed: l.revealed ? undefined : true }) } as MenuItem]),
@@ -492,7 +477,7 @@ function LocationPage({ here, bannerImageId, selectId, rename, n, onSaveHere, on
     <ConnectionActionsContext.Provider value={connectionActions}>
     <div className="location-page" style={{ height: '100%', padding: 'var(--space-6) var(--space-6) 0', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <LocationBanner here={here} imageId={bannerImageId} onRename={name => onSaveHere({ name })} table={table} onToggleView={() => { setPainting(false); setGridEdit(null); toggleView() }}
-        onPartyHere={partyHere} onMenu={(x, y) => setMenu({ kind: 'page', x, y })} />
+        onMenu={(x, y) => setMenu({ kind: 'page', x, y })} />
       <div className="location-body" style={{ flex: 1, minHeight: 0, display: 'flex', gap: 'var(--space-3)', paddingTop: 'var(--space-3)', paddingBottom: 'var(--space-6)' }}>
         <>
               <div className="location-main" style={{ flex: '1 1 420px', minWidth: 0, display: 'flex', flexDirection: 'column' }}>
@@ -507,8 +492,7 @@ function LocationPage({ here, bannerImageId, selectId, rename, n, onSaveHere, on
                   onSave={(l, patch) => void saveLocation(latest(l.id) ?? l, patch)} onMoved={moved} onNewAt={newAt} onNewPlace={newPlace}
                   onSetMap={onSetMap} onRotate={rotate} onBack={here.up ? back : undefined}
                   selectedConnectionId={mode.kind === 'connection' ? mode.id : null} onConnect={(a, b) => void connect(a, b)} onConnectTo={connectFrom}
-                  onKeyPrefix={keyPrefix => onSaveHere({ keyPrefix })} onReorder={reorder}
-                  exitGroups={exitGroups} onExit={(g, to) => void movePcs(g.pcs, to.placeId, to.blockId)} />
+                  onKeyPrefix={keyPrefix => onSaveHere({ keyPrefix })} onReorder={reorder} />
               </div>
               <div className="location-side" style={{ flex: '0 1 520px', minWidth: 360, overflowY: 'auto', overflowX: 'hidden', display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
                 <LocationPane {...paneProps} />
@@ -564,31 +548,18 @@ function RenumberDialog({ places, prefix, onClose }: { places: Location[]; prefi
 
 const BANNER_HEIGHT = 180
 
-/** Where the party is: here, in one place, or split (and where), with each PC's place in the tooltip. */
-function PartyMark({ here }: { here: Here }) {
-  const locations = useAdventureStore(s => s.locations)
-  const pcs = useActivePcs()
-  const at = partyPlaces(locations, pcs)
-  if (!at.length) return null
-  const name = (id: string) => locations.find(l => l.id === id)?.name ?? '?'
-  const text = at.length === 1 ? (at[0] === here.id ? 'The party is here' : `Party: ${name(at[0])}`) : `Party split: ${at.map(name).join(', ')}`
-  const title = pcs.map(pc => `${pc.name || '?'}: ${pc.locationId && locations.some(l => l.id === pc.locationId) ? name(pc.locationId) : 'nowhere'}`).join('\n')
-  return <span className="location-party-mark" title={title}><Icon name="map-pin" />{text}</span>
-}
-
 /**
  * The banner: its image (also the Player window's background) about 180px tall with the path and the name over a dark
  * gradient at its foot, or a plain name bar without one. Double click the name to rename. Icons, same size, right after
- * the name: map or table (with a map), The party is here, ⋯ (images, the map,
- * Renumber; also on a right click). Where the party is, at the right. Nothing under it scrolls, so it keeps its height.
+ * the name: map or table (with a map), ⋯ (images, the map,
+ * Renumber; also on a right click). No party state: where the PCs are is Play's. Nothing under it scrolls, so it keeps its height.
  */
-function LocationBanner({ here, imageId, onRename, table, onToggleView, onPartyHere, onMenu }: {
+function LocationBanner({ here, imageId, onRename, table, onToggleView, onMenu }: {
   here: Here
   imageId?: string
   onRename: (name: string) => void
   table: boolean
   onToggleView: () => void
-  onPartyHere: () => void
   onMenu: (x: number, y: number) => void
 }) {
   const url = useImage(imageId)
@@ -600,8 +571,6 @@ function LocationBanner({ here, imageId, onRename, table, onToggleView, onPartyH
     <span className="sb-header-actions location-banner-icons" style={url ? { margin: 0, flexShrink: 0, fontFamily: 'var(--font-ui)', textShadow: 'none', filter: 'drop-shadow(0 1px 2px var(--overlay))' } : undefined}>
       {map && <button className="sb-icon-btn location-view-toggle" onClick={onToggleView} aria-label={table ? 'Show the map' : 'Show as a table'}
         title={table ? 'Show the map' : 'Show the places as a table'}><Icon name={table ? 'map' : 'table'} /></button>}
-      <button className="sb-icon-btn location-party-here" onClick={onPartyHere} aria-label="The party is here"
-        title={`The party is here: move every active PC to ${location.name}`}><Icon name="users" /></button>
       <button className="sb-icon-btn location-more" aria-label="More" aria-haspopup="menu" title="Images, the map, keys"
         onMouseDown={e => e.stopPropagation()} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); onMenu(r.left, r.bottom + 4) }}><Icon name="ellipsis" /></button>
     </span>
@@ -609,7 +578,7 @@ function LocationBanner({ here, imageId, onRename, table, onToggleView, onPartyH
   const contextMenu = (e: React.MouseEvent) => { if ((e.target as HTMLElement).closest('a, button, [contenteditable]')) return; e.preventDefault(); onMenu(e.clientX, e.clientY) }
   if (!url) return (
     <div className="stat-block-4e location-banner" style={{ flexShrink: 0 }} onContextMenu={contextMenu}>
-      <div className="sb-header" style={{ gap: 6 }}><LocationPath location={location} style={{ opacity: 0.75 }} />{name}{icons}<PartyMark here={here} /></div>
+      <div className="sb-header" style={{ gap: 6 }}><LocationPath location={location} style={{ opacity: 0.75 }} />{name}{icons}</div>
     </div>
   )
   const bleed = 'var(--space-6)'
@@ -618,7 +587,7 @@ function LocationBanner({ here, imageId, onRename, table, onToggleView, onPartyH
       <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, transparent 40%, var(--overlay))', pointerEvents: 'none' }} />
       <div style={{ position: 'absolute', left: 12, right: 12, bottom: 8, display: 'flex', alignItems: 'flex-start', color: 'var(--on-dark)', fontFamily: 'var(--font-display)', fontSize: 'var(--font-size-2xl)', fontWeight: 600, textShadow: '0 1px 3px var(--overlay)', whiteSpace: 'nowrap', overflow: 'hidden', flexDirection: 'column', justifyContent: 'flex-end' }}>
         <LocationPath location={location} style={{ flexWrap: 'nowrap' }} />
-        <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, width: '100%' }}>{name}{icons}<PartyMark here={here} /></span>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, width: '100%' }}>{name}{icons}</span>
       </div>
     </div>
   )

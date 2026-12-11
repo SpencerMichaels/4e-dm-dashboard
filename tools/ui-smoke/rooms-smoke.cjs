@@ -78,8 +78,8 @@ app.whenReady().then(async () => {
       const draw = new Function(`return (${src})`)()
       return window.api.image.saveData(await draw(...args), 'png')
     }, dungeon.drawDungeon.toString(), SQUARE, W, H, ROOMS, CORRIDORS, DOORS)
-    // The crypt holds the map; the three numbered rooms are pinned on their numbers. The party is in the crypt, so
-    // Locations opens it.
+    // The crypt holds the map; the three numbered rooms are pinned on their numbers. The party is in the crypt itself
+    // (in none of its rooms); Locations opens at the top level (never where the party is), the crypt from its row.
     await js(ls => Promise.all(ls.map(l => window.api.entity.save('location', l))), [
       loc('crypt', 'Ash Crypt', { mapImageId: mapId, keyPrefix: 'K', mapPos: { x: 0.5, y: 0.5 }, revealed: true }),
       loc('r1', 'Guard Room', { parentId: 'crypt', key: '1', mapPos: centre('r1') }),
@@ -89,8 +89,11 @@ app.whenReady().then(async () => {
     await js(p => window.api.entity.save('player-character', p), { id: 'vela', name: 'Vela', playerName: '', color: '#2e6a8a', active: true, locationId: 'crypt', createdAt: now, updatedAt: now })
     await sleep(500)
     await nav('Locations')
+    await until(() => !!document.querySelector('.location-table .location-row[data-id="crypt"]'), 'the top level')
+    await js(() => document.querySelector('.location-table .location-row[data-id="crypt"]').dispatchEvent(new MouseEvent('dblclick', { bubbles: true })))
     await until(() => document.querySelector('.location-banner .location-name')?.textContent === 'Ash Crypt' && !!document.querySelector('.location-map .location-map-image'), 'the crypt\'s page and map')
     await until(() => document.querySelectorAll('.location-map .map-pin').length === 3, 'the three pins')
+    if (await js(() => !!document.querySelector('.location-page .party-chip[data-pc], .location-holder-chips, .map-exit'))) fail('The Locations page shows where the PCs are')
     if (await js(() => !!document.querySelector('.location-map .map-area'))) fail('Areas before Find rooms')
 
     // Squares as stored ("4: 3..9, 12") and the square under an image point (0-1), on the crypt's grid.
@@ -290,24 +293,47 @@ app.whenReady().then(async () => {
     // the tab is named by the crypt then "Passage" ──
     const openings = (await get('crypt')).mapOpenings
     if (!openings || !openings.right.length || !openings.down.length) fail('Find rooms recorded no openings: ' + JSON.stringify(openings))
-    await until(() => document.querySelectorAll('.location-map .map-exit').length > 0, 'the guard room\'s exit arrows')
-    const exitsTo = () => js(() => [...document.querySelectorAll('.location-map .map-exit')].map(b => b.dataset.to).sort().join())
+    // Where the PCs are is play (2026-12-11): the Locations page draws no PC chips or exits; Play's Map window does.
+    if (await js(() => !!document.querySelector('.location-page .map-exit, .location-page .party-chip[data-pc], .location-holder-chips'))) fail('The Locations page shows where the PCs are (chips or exits)')
+    // Vela at the crypt itself (in none of its rooms): the Map window shows her chip in its bottom left corner, "Not in a
+    // room", never on a room's pin, and no exits; dragged onto the guard room's floor (away from its pin) she is in it.
+    await js(() => window.api.pc.move(['vela'], 'crypt'))
+    await waitFor(async () => (await js(() => window.api.entity.get('player-character', 'vela'))).locationId === 'crypt', 'Vela at the crypt itself')
+    await nav('Play')
+    await until(() => !!document.querySelector('.play-dashboard .play-place'), 'Play\'s dashboard')
+    const mapWin = await popped(() => js(() => { document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true, cancelable: true })) }))
+    await puntil(mapWin, () => document.querySelector('.location-holder-chips .party-chip[data-pc="vela"]') && document.querySelectorAll('.location-map .map-area').length >= 7, 'Vela\'s chip in the Map window\'s corner')
+    const holderNow = await wjs(mapWin, () => ({ text: document.querySelector('.location-holder-chips')?.textContent, onPins: document.querySelectorAll('.location-map .map-pin .party-chip[data-pc]').length, exits: document.querySelectorAll('.location-map .map-exit').length }))
+    if (!holderNow.text?.endsWith('Not in a room') || holderNow.onPins || holderNow.exits) fail('A PC at the map\'s own place is not shown apart, in no room: ' + JSON.stringify(holderNow))
+    await Promise.race([pshot(mapWin, 'out/rooms-map-window-not-in-a-room.png'), sleep(3000)])
+    await wjs(mapWin, p => {
+      const layer = document.querySelector('.location-map .location-map-layer').getBoundingClientRect(), x = layer.left + p.x * layer.width, y = layer.top + p.y * layer.height
+      const chip = document.querySelector('.location-holder-chips .party-chip[data-pc="vela"]'), target = document.elementFromPoint(x, y)
+      const dt = new DataTransfer()
+      chip.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }))
+      target.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: y }))
+      target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: y }))
+    }, corner('r1'))
+    await waitFor(async () => { const v = await js(() => window.api.entity.get('player-character', 'vela')); return v.locationId === 'r1' && !v.blockId }, 'Vela dragged onto the guard room\'s floor')
+    await puntil(mapWin, () => !document.querySelector('.location-holder-chips') && !!document.querySelector('.location-map .map-pin[data-id="r1"] .party-chip[data-pc="vela"]'), 'Vela\'s chip on the guard room')
+    await puntil(mapWin, () => document.querySelectorAll('.location-map .map-exit').length > 0, 'the guard room\'s exit arrows')
+    const exitsTo = () => wjs(mapWin, () => [...document.querySelectorAll('.location-map .map-exit')].map(b => b.dataset.to).sort().join())
     const want = ids => ids.sort().join()
     if (await exitsTo() !== want(['block:' + corridors[0].id, 'block:' + corridors[2].id])) fail('The guard room\'s exits are not its two corridors: ' + await exitsTo())
-    if (await js(() => document.querySelector('.location-map .map-exit').title) !== 'Passage') fail('An exit\'s tooltip is not its destination')
-    await shot(win, 'out/rooms-exits.png')
-    await js(id => document.querySelector(`.location-map .map-exit[data-to="block:${id}"]`).click(), corridors[2].id)
+    if (await wjs(mapWin, () => document.querySelector('.location-map .map-exit').title) !== 'Passage') fail('An exit\'s tooltip is not its destination')
+    await Promise.race([pshot(mapWin, 'out/rooms-exits.png'), sleep(3000)])
+    await wjs(mapWin, id => document.querySelector(`.location-map .map-exit[data-to="block:${id}"]`).click(), corridors[2].id)
     await waitFor(async () => { const v = await js(() => window.api.entity.get('player-character', 'vela')); return v.locationId === 'crypt' && v.blockId === corridors[2].id }, 'Vela on the corridor\'s block')
     await waitFor(async () => blockAt(square(4, 7), await blocksNow())?.revealed === true, 'the corridor block revealed by her stepping onto it')
-    await until(id => !!document.querySelector(`.location-map .map-block-chips[data-block="${id}"] .party-chip[data-pc="vela"]`), 'Vela\'s chip on the block', corridors[2].id)
+    await puntil(mapWin, id => !!document.querySelector(`.location-map .map-block-chips[data-block="${id}"] .party-chip[data-pc="vela"]`) && !document.querySelector('.location-holder-chips'), 'Vela\'s chip on the block', corridors[2].id)
     // From the corridor: back into the guard room, on into the hall (its door bar).
-    await until((a, b) => [...document.querySelectorAll('.location-map .map-exit')].map(x => x.dataset.to).sort().join() === [a, b].sort().join(), 'the corridor\'s exits: the guard room and the hall', 'place:r1', 'block:' + hall.id)
+    await puntil(mapWin, (a, b) => [...document.querySelectorAll('.location-map .map-exit')].map(x => x.dataset.to).sort().join() === [a, b].sort().join(), 'the corridor\'s exits: the guard room and the hall', 'place:r1', 'block:' + hall.id)
     await waitFor(async () => (await pjs(() => [...document.querySelectorAll('.player-map-mask .player-map-area')].map(g => g.dataset.id))).includes('block:' + corridors[2].id), 'the corridor on the Player window')
     await waitFor(async () => !!(await pjs(() => document.querySelector('.player-map .player-marker .party-chip[data-pc="vela"]'))), 'Vela\'s token on the Player window\'s map')
     // On the block's middle square: inside the corridor's squares.
     const velaAt = await pjs(() => { const c = document.querySelector('.player-map .player-marker .party-chip[data-pc="vela"]').getBoundingClientRect(), l = document.querySelector('.player-map .location-map-layer').getBoundingClientRect(); return { x: (c.left + c.width / 2 - l.left) / l.width, y: (c.top + c.height / 2 - l.top) / l.height } })
     if (!decode(corridors[2].squares).includes(cellOf(velaAt))) fail('Vela\'s token is not on the corridor: ' + JSON.stringify(velaAt))
-    await shot(win, 'out/rooms-exits-block.png')
+    await Promise.race([pshot(mapWin, 'out/rooms-exits-block.png'), sleep(3000)])
     await shot(player, 'out/rooms-player-exit-block.png')
     await nav('Play')
     await until(() => /Ash Crypt · Passage/.test(document.querySelector('.play-dashboard .play-tab-name')?.textContent ?? ''), 'the tab named by the crypt and "Passage"')
@@ -339,10 +365,9 @@ app.whenReady().then(async () => {
     await js(() => document.querySelector('.play-dashboard .play-nearby-exit.play-nearby-block .play-move').click())
     await waitFor(async () => (await js(() => window.api.entity.get('player-character', 'vela'))).blockId === hall.id, 'Vela moved onto the hall\'s block by its map pin')
     await waitFor(async () => blockAt(centre('hall'), await blocksNow())?.revealed === true, 'the hall revealed')
-    // The Map window: a right click on a block shows or hides it from players (state: Play may), and moves the group.
-    const mapWin = await popped(() => js(() => { document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true, cancelable: true })) }))
+    // The Map window (open since the exits): a right click on a block shows or hides it from players (state: Play may), and moves the group.
     await puntil(mapWin, id => !!document.querySelector(`.location-map .map-area[data-block="${id}"]`) && document.querySelectorAll('.location-map .map-exit').length > 0, 'the Map window with the hall\'s exits', hall.id)
-    await pshot(mapWin, 'out/rooms-map-window-exits.png')
+    await Promise.race([pshot(mapWin, 'out/rooms-map-window-exits.png'), sleep(3000)])
     const blockMenu = async id => {
       await wjs(mapWin, id => { const el = document.querySelector(`.location-map .map-area[data-block="${id}"]`), r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })) }, id)
       await puntil(mapWin, () => !!document.querySelector('.location-menu'), 'the block\'s menu on the Map window')
@@ -584,12 +609,12 @@ app.whenReady().then(async () => {
 
 
     // ── Pins on a map image (2026-12-02): a ring over the printed key (no face), its label the name alone, the chips
-    // under the label in rows as wide as it (at least three a row; PCs first, then NPCs); ring and chips sized with the
+    // under the label in rows as wide as it (at least three a row; NPCs only: PCs are Play's); ring and chips sized with the
     // map (a grid square here; a chip 0.6 of it), the label screen-sized ──
     await js(() => window.api.entity.get('location', 'r2').then(l => window.api.entity.save('location', { ...l, name: 'Ossuary of the Nameless Dead', updatedAt: new Date().toISOString() })))
     await js(ns => Promise.all(ns.map(n => window.api.entity.save('npc', n))), [
       ...['Ashen Monk', 'Bone Warden', 'Cinder Nun', 'Dust Reeve', 'Ember Hound', 'Faded Squire', 'Grey Sexton'].map((name, i) => ({ id: `o${i}`, name, locationId: 'r2', createdAt: now, updatedAt: now })),
-      ...['Hollow Priest', 'Iron Acolyte', 'Jade Keeper'].map((name, i) => ({ id: `s${i}`, name, locationId: 'r3', createdAt: now, updatedAt: now })),
+      ...['Hollow Priest', 'Iron Acolyte', 'Jade Keeper', 'Kiln Warden', 'Lamp Sister'].map((name, i) => ({ id: `s${i}`, name, locationId: 'r3', createdAt: now, updatedAt: now })),
     ])
     await js(ps => Promise.all(ps.map(p => window.api.entity.save('player-character', p))), [
       { id: 'vela', name: 'Vela', playerName: '', color: '#2e6a8a', active: true, locationId: 'r3', createdAt: now, updatedAt: now },
@@ -611,11 +636,12 @@ app.whenReady().then(async () => {
     if (Math.abs(oss.marker - g.size * scale0) > 1.5) fail(`A ring is not a grid square across: ${oss.marker} for ${g.size * scale0}`)
     if (Math.abs(oss.chip - 0.6 * g.size * scale0) > 1.5) fail(`A chip is not 0.6 of a square: ${oss.chip}`)
     if (oss.chipTop < oss.labelBottom - 0.5 || oss.blockW > oss.labelW + 1) fail('The ossuary\'s seven chips are not under its label, as wide as it at most: ' + JSON.stringify(oss))
-    if (shrine.order !== 'pc,pc,npc,npc,npc' || shrine.chipTop < shrine.labelBottom - 0.5 || shrine.rows < 2) fail('The shrine\'s chips are not PCs then NPCs under its label: ' + JSON.stringify(shrine))
+    // The PCs there (Vela, Brannoc) are Play's: no PC chips on the Locations page, only the five NPCs'.
+    if (shrine.order !== 'npc,npc,npc,npc,npc' || shrine.chipTop < shrine.labelBottom - 0.5 || shrine.rows < 2) fail('The shrine\'s chips are not its NPCs alone under its label: ' + JSON.stringify(shrine))
     await shot(win, 'out/rooms-pin-chips.png')
     const crop = async (id, path) => shot(win, path, await js(id => { const p = document.querySelector(`.location-map .map-pin[data-id="${id}"]`), rs = [...p.querySelectorAll('*')].map(e => e.getBoundingClientRect()).filter(r => r.width); const x0 = Math.min(...rs.map(r => r.left)) - 20, y0 = Math.min(...rs.map(r => r.top)) - 20; return { x: Math.round(x0), y: Math.round(y0), width: Math.round(Math.max(...rs.map(r => r.right)) - x0 + 20), height: Math.round(Math.max(...rs.map(r => r.bottom)) - y0 + 20) } }, id))
     await crop('r2', 'out/rooms-pin-long-name-7-npcs.png')
-    await crop('r3', 'out/rooms-pin-short-name-2-pcs-3-npcs.png')
+    await crop('r3', 'out/rooms-pin-short-name-5-npcs.png')
     // Zoomed in twice as far: the ring twice as wide, the label's text the same size.
     await js(() => document.querySelector('.location-map-tool[aria-label="Zoom in"]').click())
     await until(s => +document.querySelector('.location-map').dataset.scale > s * 1.05, 'zoomed in', scale0)

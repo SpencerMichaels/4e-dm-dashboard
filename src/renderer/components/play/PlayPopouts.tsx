@@ -70,7 +70,9 @@ const saveLocation = (l: Location, patch: Partial<Location>) => window.api.entit
  * The map showing the focused tab's place, as the Location page draws it (pins, connections, rooms): its own map when it
  * has one, else the one holding it, with it selected. For viewing (Play): zoom, fit and pan (a middle drag, a touchpad's three-finger drag; a left drag does nothing),
  * no Rotate, pin moves or other edits (its detail is the Location page's). Click selects, double click opens a place in
- * the tab's Notes for reference, a right click moves PCs there; PC chips drag onto pins (where PCs are is play). The
+ * the tab's Notes for reference, a right click moves PCs there (Move this group here, Move PCs ▸); PC chips drag onto
+ * pins, rows and rooms (where PCs are is play: only here, never on the Locations page), and those at the map's own
+ * place, in none of its rooms, stand in its bottom left corner ("Not in a room"). The
  * tab's group, standing in a room or on a block of the map, has an arrow at each exit (location-exits.tsx): a click
  * moves it there. A right click on a room or a block shows or hides it from players (state, so Play may: 2026-12-02).
  */
@@ -114,7 +116,7 @@ function MapBody({ holder, selectId, tabId }: { holder: Location; selectId?: str
   return (
     <div className="play-map-body">
       <div className="stat-block-4e play-map-title"><div className="sb-header"><span className="sb-name">{holder.name || 'Unnamed location'}</span></div></div>
-      <PlacesBox compact here={here} places={places} view={hasMap(holder) ? 'map' : 'table'}
+      <PlacesBox compact party here={here} places={places} view={hasMap(holder) ? 'map' : 'table'}
         selectedId={selected} onSelect={select} onOpen={open}
         onMenu={(id, x, y) => {
           const place = useAdventureStore.getState().locations.find(l => l.id === id)

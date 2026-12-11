@@ -83,13 +83,13 @@ export function ExitLayer({ holder, places, grid, frame, groups, onMove }: {
   )
 }
 
-/** The active PCs' and the NPCs' chips on each block of this map, at its middle square (a block has no pin). */
-export function BlockChips({ holder, blocks, grid, frame }: { holder: Location; blocks: readonly MapBlock[]; grid: MapGrid; frame: Frame }) {
+/** The NPCs' (and on Play the active PCs') chips on each block of this map, at its middle square (a block has no pin). */
+export function BlockChips({ holder, blocks, grid, frame, party }: { holder: Location; blocks: readonly MapBlock[]; grid: MapGrid; frame: Frame; /** The PCs too (Play's Map window; never the Locations page). */ party: boolean }) {
   const pcs = useAdventureStore(s => s.playerCharacters)
   const npcs = useAdventureStore(s => s.npcs)
   const { size, rotation, view } = frame
   return <>{blocks.flatMap(b => {
-    const here = pcs.filter(p => isActivePc(p) && p.locationId === holder.id && p.blockId === b.id)
+    const here = party ? pcs.filter(p => isActivePc(p) && p.locationId === holder.id && p.blockId === b.id) : []
     const them = npcs.filter(n => n.locationId === holder.id && n.blockId === b.id).sort(byName)
     const cell = here.length || them.length ? middleCell(grid, blockCells(b)) : null
     if (!cell) return []

@@ -404,7 +404,7 @@ function EncounterLine({ encounter: e }: { encounter: Encounter }) {
  * A selected place at a glance, its own page for anything more. Its header: key and name (edited in place),
  * the open icon, Hidden as an eye toggle (places), and its encounter's level and difficulty at the right. Then its
  * banner and description, and one line per fact it has, each led by an icon: its encounter, treasure not yet found,
- * the PCs there, the NPCs whose place it is, the story events happening in it (their Where), its connections, the places inside it (and its map). Nothing is said of what it hasn't.
+ * the PCs there (on Play only), the NPCs whose place it is, the story events happening in it (their Where), its connections, the places inside it (and its map). Nothing is said of what it hasn't.
  */
 function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd, actions }: Pick<PaneProps, 'here' | 'onOpen' | 'renamingId' | 'onRenameEnd'> & { place: Location; /** More icons after its own (the dashboard's move here). */ actions?: React.ReactNode }) {
   // Edits go on the latest version at once (a broadcast older than the last edit is ignored), so typing never jumps back.
@@ -468,7 +468,8 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd, ac
         <PartLine location={place} onSave={save} />
         {enc && <Fact kind="encounter" icon="swords" label="Encounter"><EncounterLine encounter={enc.encounter} /></Fact>}
         {treasure && <Fact kind="treasure" icon="coins" label="Treasure not yet found">{treasure}</Fact>}
-        {there.length > 0 && <Fact kind="pcs" icon="users" label="PCs">
+        {/* Where the PCs are is play: on Play only (the Locations page is for reference and editing). */}
+        {viewOnly && there.length > 0 && <Fact kind="pcs" icon="users" label="PCs">
           {pcGroups(locations, there, place.id).map(g => (
             <span key={g.at} className="location-fact-pcs-group" style={{ display: 'inline-flex', alignItems: 'center', marginRight: 8 }}>
               <span className="party-chips-inline">

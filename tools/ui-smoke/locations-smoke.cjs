@@ -1,6 +1,6 @@
 // Locations as places on maps, end to end: the adventure's top level (its map, the top-level places as pins), a town's
 // page with its map and pins placed from `mapPos`, the table in the same box, selection and the right pane, opening a
-// place, the back arrow, a plain drag moving a pin (a tiny one a click), panning (middle drag; never a left drag, Ctrl+drag or Space+drag), Move PCs from a pin's menu, NPCs on pins (chips after the PCs', dragged to move, Move NPCs ▸, history; the Player window showing those at the PCs' place by their known-as names, never a hidden one), hidden pins and what the Player window
+// place, the back arrow, a plain drag moving a pin (a tiny one a click), panning (middle drag; never a left drag, Ctrl+drag or Space+drag), no party state on the page (PC chips, the party line, The party is here: Play's), the sidebar's Locations opening at the page last shown, Play's Map window moving PCs (Move PCs ▸, a chip dragged), NPCs on pins (chips, dragged to move, Move NPCs ▸, history; the Player window showing those at the PCs' place by their known-as names, never a hidden one), hidden pins and what the Player window
 // shows, keys edited in place with the duplicate warning, Renumber, the + pickers in the pane, and connections (a right
 // drag, the link handle, lines and stubs, labels, Secret and One-way, Connect to…, Connected to, none on the Player window), the map's key letter, "Events here"
 // (the story events whose notes link a place, a link each to the Story page), and table rows dragged to renumber. Windows are hidden and
@@ -121,12 +121,32 @@ app.whenReady().then(async () => {
     // Types into the field being edited in place (all of it selected), then Enter.
     const typeInPlace = text => js(t => { const el = document.activeElement; document.execCommand('insertText', false, t); el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) }, text)
 
-    // ── Locations opens on the page holding where the party is: both PCs are in the Nave, a room (no map, nothing
-    // inside: no page of its own), so the chapel's page (its map a sketch) with the Nave selected ──
+    // ── Locations is for reference and editing (2026-12-11): it opens at the top level the first time (never where the
+    // party is: both PCs are in the Nave), and shows no party state: no PC chips, party line or The party is here ──
+    await nav('Locations')
+    await onPage('Drowned Bell')
+    await until(p => !!document.querySelector(p), 'the town\'s pin', pin('town'))
+    const noParty = () => js(() => [document.querySelectorAll('.location-page .party-chip:not(.npc-chip)').length, !!document.querySelector('.location-party-mark, .location-party-here, .location-fact-pcs, .map-exit, .location-holder-chips')].join())
+    if (await noParty() !== '0,false') fail('The Locations page shows where the PCs are: ' + await noParty())
+    // The town's page, then the chapel's: the Nave, a room (no map, nothing inside: no page of its own), is selected on
+    // the chapel's page (its map a sketch).
+    await mouse(pin('town'), 'dblclick')
+    await onPage('Harrowmere')
+    await until(p => !!document.querySelector(p), 'the chapel\'s pin', pin('chapel'))
+    await mouse(pin('chapel'), 'dblclick')
+    await onPage('Old Chapel')
+    await until(p => !!document.querySelector(p), 'the Nave\'s pin', pin('nave'))
+    await mouse(pin('nave'), 'click')
+    await until(() => !!document.querySelector('.location-map .location-map-layer.sketch') && document.querySelector('.location-map .map-pin.selected')?.dataset.id === 'nave' && document.querySelector('.location-summary .location-summary-name')?.textContent === 'Nave', 'the Nave selected on the chapel\'s sketch')
+    if (await noParty() !== '0,false') fail('The chapel\'s page shows where the PCs are: ' + await noParty())
+    if (await js(() => [...document.querySelectorAll('.location-summary .location-fact')].some(f => f.classList.contains('location-fact-pcs')))) fail('The Nave\'s summary has a PCs line')
+    // The sidebar's Locations comes back to the page last shown (the chapel's), from another page.
+    await nav('Story')
+    await until(() => !!document.querySelector('.story-page .story-bar'), 'the Story page')
     await nav('Locations')
     await onPage('Old Chapel')
-    await until(() => !!document.querySelector('.location-map .location-map-layer.sketch') && document.querySelector('.location-map .map-pin.selected')?.dataset.id === 'nave' && document.querySelector('.location-summary .location-summary-name')?.textContent === 'Nave', 'the Nave selected on the chapel\'s sketch')
-    if (await js(() => document.querySelector('.location-party-mark')?.textContent) !== 'Party: Nave') fail('The banner does not say the party is in the Nave')
+    await mouse(pin('nave'), 'click')
+    await until(() => document.querySelector('.location-summary .location-summary-name')?.textContent === 'Nave', 'the Nave selected again')
     // A room's summary has no open icon, but the three ways to give it a page; double click on its pin keeps it selected.
     if (await js(() => !!document.querySelector('.location-summary .location-summary-open'))) fail('A room\'s summary has an open icon')
     if (await js(() => [...document.querySelectorAll('.location-summary-adds button')].map(b => b.textContent).join()) !== '+ Map image,Sketch layout,+ Place inside') fail('A room\'s summary lacks its + buttons: ' + await js(() => [...document.querySelectorAll('.location-summary-adds button')].map(b => b.textContent).join()))
@@ -147,7 +167,7 @@ app.whenReady().then(async () => {
     // with the top-level places as pins, placed from mapPos; one not placed waits in the tray; its own description ──
     await until(() => !!document.querySelector('.location-map .location-map-image') && document.querySelectorAll('.location-map .map-pin').length === 2, 'the root\'s map and its pins')
     if (await js(() => !!document.querySelector('.location-map-up'))) fail('The top level has a back arrow')
-    if (await js(() => !document.querySelector('.location-banner .location-party-here'))) fail('The top level has no The party is here')
+    if (await js(() => !!document.querySelector('.location-banner .location-party-here'))) fail('The top level still has The party is here')
     // What players see is the dashboard's (its tab's place's art, or its map; an event's art): no Player window icons here.
     if (await js(() => !!document.querySelector('.location-show, .location-show-map'))) fail('The Location page still sends a place to the Player window')
     if (await js(() => document.querySelectorAll('.location-banner .location-path-link').length)) fail('The top level shows a path')
@@ -183,9 +203,7 @@ app.whenReady().then(async () => {
     // The places not on the map wait in a strip along the box's top, right of the back arrow's corner.
     const strip = await js(() => { const t = document.querySelector('.location-map-strip .location-tray'), m = document.querySelector('.location-map').getBoundingClientRect(); return t && { text: t.textContent, top: t.getBoundingClientRect().top - m.top } })
     if (!strip?.text.includes('Sunken Abbey') || strip.top > 12) fail('The unplaced place is not in the strip at the top of the map: ' + JSON.stringify(strip))
-    if (await js(() => document.querySelector('.location-party-mark')?.textContent) !== 'Party: Nave') fail('The banner does not say where the party is')
-    // The town's pin shows the PCs inside it (dashed: in a place inside it).
-    if (await js(s => [...document.querySelectorAll(s + ' .party-chip.inside')].map(c => c.dataset.pc).join(), pin('town')) !== 'brannoc,ilsa') fail('The town\'s pin does not show the PCs inside it')
+    if (await noParty() !== '0,false') fail('The top level shows where the PCs are: ' + await noParty())
     // Click selects: the right pane shows it; Esc deselects, as does a click on the map's background.
     await js(() => document.querySelector('.location-map .map-pin[data-id="fen"]').click())
     // A place with almost nothing (no encounter, treasure, PCs, connections or places): no fact lines, no level.
@@ -198,7 +216,7 @@ app.whenReady().then(async () => {
     await until(() => !document.querySelector('.location-summary') && !!document.querySelector('.location-here .location-notes'), 'nothing selected: the root\'s own pane')
     await js(() => document.querySelector('.location-map .map-pin[data-id="town"]').click())
     await until(() => document.querySelector('.location-summary .location-summary-name')?.textContent === 'Harrowmere', 'the town in the right pane')
-    // Its facts, a line each led by an icon: the PCs inside it as chips (in the Nave), its places (it has a map); no
+    // Its facts, a line each led by an icon: its places (it has a map); no PCs line (where they are is Play's), no
     // encounter, treasure or connections, so no lines for them; the story event there (Events here). Hidden is the eye in its header.
     const townFacts = await js(() => ({
       kinds: [...document.querySelectorAll('.location-summary .location-fact')].map(l => l.className.replace('location-fact location-fact-', '')).join(),
@@ -206,7 +224,7 @@ app.whenReady().then(async () => {
       inside: document.querySelector('.location-fact-inside')?.textContent, map: !!document.querySelector('.location-fact-inside .location-fact-map'),
       hidden: document.querySelector('.location-summary .location-summary-hidden')?.getAttribute('aria-label'),
     }))
-    if (townFacts.kinds !== 'part,pcs,events,inside' || townFacts.pcs !== 'BIin Nave (C1)' || townFacts.chips !== 'brannoc,ilsa' || townFacts.inside !== '4 places' || !townFacts.map || townFacts.hidden !== 'Shown to players')
+    if (townFacts.kinds !== 'part,events,inside' || townFacts.pcs !== undefined || townFacts.chips !== '' || townFacts.inside !== '4 places' || !townFacts.map || townFacts.hidden !== 'Shown to players')
       fail('The town\'s summary is wrong: ' + JSON.stringify(townFacts))
     // The eye hides it (shown while the PCs are there), and shows it again.
     await js(() => document.querySelector('.location-summary .location-summary-hidden').click())
@@ -251,7 +269,8 @@ app.whenReady().then(async () => {
     // its difficulty (the column's header says what the number is: labels don't go in table cells).
     for (let i = 0; i < 50 && !/T3\|Old Chapel · 2 inside\|\d+/.test(await tableRows()); i++) await sleep(100)
     const rows = await tableRows()
-    if (!rows.includes('T1|Market Square|–|120 gp|') || !/T3\|Old Chapel · 2 inside\|\d+[A-Za-z]+\|–\|BI/.test(rows)) fail('The table rows are wrong:\n' + rows)
+    // Who: no PC chips (where the PCs are is Play's), NPCs only.
+    if (!rows.includes('T1|Market Square|–|120 gp|') || !/T3\|Old Chapel · 2 inside\|\d+[A-Za-z]+\|–\|\|–/m.test(rows)) fail('The table rows are wrong:\n' + rows)
     await sleep(300)
     await screenshot('out/locations-town-table.png')
     // Double click a key to edit it: typed as shown, the map's letter stripped; a key used twice is flagged. The map's
@@ -875,18 +894,56 @@ app.whenReady().then(async () => {
     // The party is in the Nave: the map holding it is the chapel's.
     // The chapel's map is a sketch: the revealed Nave's marker (the party there) and no other (the vestry is hidden).
     await untilPlayer('nave:BI', 'the chapel\'s map, holding the party\'s place')
-    // ── Right click a pin: Move PCs ▸ one PC; moving there reveals the hidden inn (and the inn shows to players with Brannoc there) ──
+    // ── Where the PCs are is play (2026-12-11): moved from Play's Map window, never the Locations page. It shows the map
+    // holding the focused tab's place (the chapel's sketch, the Nave selected) with the PCs' chips on their pins; a right
+    // click: Move PCs ▸ one PC (Ilsa into the Vestry, a tab of her own); her chip dragged back onto the Nave ──
+    const mw = popoutHelpers(BrowserWindow, sleep)
+    await nav('Play')
+    await until(() => !!document.querySelector('.play-dashboard .play-place'), 'Play\'s dashboard')
+    await js(() => document.activeElement?.blur())
+    const mapWin = await mw.popped(() => key('m'))
+    await mw.puntil(mapWin, () => document.querySelector('.play-map-title .sb-name')?.textContent === 'Old Chapel' && ['brannoc', 'ilsa'].every(id => !!document.querySelector(`.map-pin[data-id="nave"] .party-chip[data-pc="${id}"]`)), 'the Map window: the chapel\'s sketch, the PCs\' chips on the Nave')
+    const mapMenu = async id => {
+      await mw.pjs(mapWin, id => { const el = document.querySelector(`.location-map .map-pin[data-id="${id}"]`), r = el.getBoundingClientRect(); el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 })) }, id)
+      await mw.puntil(mapWin, () => !!document.querySelector('.location-menu'), 'the pin\'s menu on the Map window')
+      return mw.pjs(mapWin, () => [...document.querySelectorAll('.location-menu > button, .location-menu > .location-menu-sub > button')].map(b => b.textContent).join('|'))
+    }
+    const vestryItems = await mapMenu('vestry')
+    if (!/^Open\|Move this group here\|Shown to players\|Move PCs/.test(vestryItems)) fail('The Map window\'s pin menu has no Move PCs: ' + vestryItems)
+    await mw.pjs(mapWin, () => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Move PCs').click())
+    await mw.puntil(mapWin, () => document.querySelectorAll('.location-menu .location-menu-sub .record-menu button').length === 3, 'the Move PCs submenu')
+    const moveItems = await mw.pjs(mapWin, () => [...document.querySelectorAll('.location-menu-sub .record-menu button')].map(b => b.textContent).join('|'))
+    if (moveItems !== 'All PCs|Brannocin Nave (C1)|Ilsain Nave (C1)') fail('The Map window\'s Move PCs submenu is wrong: ' + moveItems)
+    await mw.pshot(mapWin, 'out/locations-map-window-move-pcs.png')
+    await mw.pjs(mapWin, () => [...document.querySelectorAll('.location-menu-sub .record-menu button')].find(b => b.textContent.startsWith('Ilsa')).click())
+    await until(() => window.api.entity.get('player-character', 'ilsa').then(p => p.locationId === 'vestry'), 'Ilsa moved into the Vestry from the Map window')
+    // Her tab (opened by the move, focused): the Map window follows it, her chip on the Vestry.
+    await mw.puntil(mapWin, () => !!document.querySelector('.map-pin[data-id="vestry"] .party-chip[data-pc="ilsa"]'), 'Ilsa\'s chip on the Vestry')
+    await mw.pjs(mapWin, (from, to) => {
+      const chip = document.querySelector(from), target = document.querySelector(to)
+      const dt = new DataTransfer()
+      chip.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }))
+      target.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }))
+      target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }))
+    }, '.map-pin[data-id="vestry"] .party-chip[data-pc="ilsa"]', '.map-pin[data-id="nave"]')
+    await until(() => window.api.entity.get('player-character', 'ilsa').then(p => p.locationId === 'nave'), 'Ilsa\'s chip dragged back onto the Nave')
+    await mw.puntil(mapWin, () => ['brannoc', 'ilsa'].every(id => !!document.querySelector(`.map-pin[data-id="nave"] .party-chip[data-pc="${id}"]`)), 'both chips on the Nave again')
+    mapWin.close()
+    // As it was: the Vestry (revealed by Ilsa's move) hidden again.
+    await js(() => window.api.entity.get('location', 'vestry').then(l => window.api.entity.save('location', { ...l, revealed: undefined, updatedAt: new Date().toISOString() })))
+    await untilPlayer('nave:BI', 'the party in the Nave again')
+    await nav('Locations')
+    await onPage('Harrowmere')
+    // ── A pin's menu on the Locations page: no Move PCs (moving Brannoc to the hidden inn, from Play's side, reveals it,
+    // and the inn shows to players with Brannoc there) ──
     await mouse(pin('inn'), 'contextmenu')
     await until(() => !!document.querySelector('.location-menu'), 'the pin\'s menu')
     const items = await js(() => [...document.querySelectorAll('.location-menu > button, .location-menu > .location-menu-sub > button')].map(b => b.textContent).join('|'))
     // The inn is a room: no Open, but the three ways to give it a page.
-    if (items !== 'Add map image…|Sketch layout|New place inside|Move PCs|Hidden|Connect to…|Part|Level from here…|Move pin|Remove from map|DeleteDel') fail('The pin\'s menu is wrong: ' + items)
-    await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Move PCs').click())
-    await until(() => document.querySelectorAll('.location-menu .location-menu-sub .record-menu button').length === 3, 'the Move PCs submenu')
-    if (await js(() => [...document.querySelectorAll('.location-menu-sub .record-menu button')].map(b => b.textContent).join('|')) !== 'All PCs|Brannocin Nave|Ilsain Nave') fail('The Move PCs submenu is wrong')
-    await sleep(200)
-    await screenshot('out/locations-move-pcs.png')
-    await js(() => [...document.querySelectorAll('.location-menu-sub .record-menu button')].find(b => b.textContent.startsWith('Brannoc')).click())
+    if (items !== 'Add map image…|Sketch layout|New place inside|Hidden|Connect to…|Part|Level from here…|Move pin|Remove from map|DeleteDel') fail('The pin\'s menu is wrong: ' + items)
+    await key('Escape')
+    await until(() => !document.querySelector('.location-menu'), 'the menu closed')
+    await js(() => window.api.pc.move(['brannoc'], 'inn'))
     await until(() => window.api.entity.get('player-character', 'brannoc').then(p => p.locationId === 'inn'), 'Brannoc moved to the inn')
     // Brannoc's tab (focused, opened by the move) shows the map holding the inn: the town's, an image. Markers only where
     // PCs are: the chapel (Ilsa inside it) and the inn while Brannoc is there; the revealed market, empty, has none.
@@ -904,15 +961,14 @@ app.whenReady().then(async () => {
     const turned = (chapel, inn) => { const m = document.querySelector('.player-map'), p = id => document.querySelector(`.player-map .player-marker[data-id="${id}"]`).getBoundingClientRect(); return m.dataset.rotation === '90' && p(chapel).top > p(inn).top + 20 && !!m.querySelector('.location-map-layer img') }
     if (await player.webContents.executeJavaScript(`(${turned})(${JSON.stringify(playerPlaceKey('chapel'))}, ${JSON.stringify(playerPlaceKey('inn'))})`) !== true) fail("The Player window's map is not turned as the DM's")
     if (await pjs(() => !!document.querySelector('.player-map .map-pin-key, .player-map .map-pin-badge, .player-map .map-pin-hidden'))) fail('The Player window shows keys, badges or hidden marks')
-    if (await js(() => document.querySelector('.location-party-mark')?.textContent) !== 'Party split: Tidewatch Inn, Nave') fail('The banner does not say the party is split: ' + await js(() => document.querySelector('.location-party-mark')?.textContent))
+    // The DM's map still shows no party state with the party split.
+    if (await noParty() !== '0,false') fail('The town\'s page shows where the PCs are: ' + await noParty())
     // An active PC moved there reveals it (main's revealedByMove): it is no longer faded on the DM's map.
     await until(() => window.api.entity.get('location', 'inn').then(l => l.revealed === true), 'the inn revealed by Brannoc moving there')
     await until(s => !document.querySelector(s).classList.contains('hidden-pin'), 'the inn no longer faded', pin('inn'))
     await shot(player, 'out/locations-player-map.png')
-    // Double click on Move PCs moves them all.
-    await mouse(pin('market'), 'contextmenu')
-    await until(() => !!document.querySelector('.location-menu'), 'the market\'s menu')
-    await mouse('.location-menu [aria-haspopup="menu"]', 'dblclick')
+    // Every PC to the market (as Play's Move PCs ▸ All PCs does).
+    await js(() => window.api.pc.move(['brannoc', 'ilsa'], 'market'))
     await until(() => Promise.all(['brannoc', 'ilsa'].map(id => window.api.entity.get('player-character', id))).then(ps => ps.every(p => p.locationId === 'market')), 'all PCs moved to the market')
     // On an image a revealed place with no PCs has no marker (the image says the rest): the inn, revealed, has none.
     await untilPlayer('market:BI', 'the PCs at the market, no marker for the empty inn')
@@ -923,21 +979,14 @@ app.whenReady().then(async () => {
     await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Hidden').click())
     await until(() => window.api.entity.get('location', 'inn').then(l => !l.revealed), 'the inn hidden')
     await until(s => document.querySelector(s).classList.contains('hidden-pin'), 'the inn faded as hidden', pin('inn'))
-    // The party's PC chips drag onto a pin: onto the hidden inn, which the move reveals; then on to the chapel.
-    const dragChip = (from, to) => js((from, to) => {
-      const chip = document.querySelector(from), target = document.querySelector(to)
-      const dt = new DataTransfer()
-      chip.dispatchEvent(new DragEvent('dragstart', { bubbles: true, dataTransfer: dt }))
-      target.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt }))
-      target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }))
-    }, from, to)
-    await dragChip(pin('market') + ' .party-chip[data-pc="ilsa"]', pin('inn'))
-    await until(() => window.api.entity.get('player-character', 'ilsa').then(p => p.locationId === 'inn'), 'Ilsa dragged to the inn')
-    await until(() => window.api.entity.get('location', 'inn').then(l => l.revealed === true), 'the hidden inn revealed by Ilsa\'s chip dropped on it')
-    await until(s => !document.querySelector(s).classList.contains('hidden-pin') && !!document.querySelector(s + ' .party-chip[data-pc="ilsa"]'), 'the inn no longer faded, Ilsa\'s chip on it', pin('inn'))
-    await dragChip(pin('inn') + ' .party-chip[data-pc="ilsa"]', pin('chapel'))
-    await until(() => window.api.entity.get('player-character', 'ilsa').then(p => p.locationId === 'chapel'), 'Ilsa dragged to the chapel')
-    // ── NPCs on the map (2026-12-01): chips after the PCs' on the pin of where they are now (round tokens like the PCs',
+    // Ilsa to the hidden inn, which the move reveals; then on to the chapel.
+    await js(() => window.api.pc.move(['ilsa'], 'inn'))
+    await until(() => window.api.entity.get('player-character', 'ilsa').then(p => p.locationId === 'inn'), 'Ilsa moved to the inn')
+    await until(() => window.api.entity.get('location', 'inn').then(l => l.revealed === true), 'the hidden inn revealed by Ilsa moving there')
+    await until(s => !document.querySelector(s).classList.contains('hidden-pin'), 'the inn no longer faded', pin('inn'))
+    await js(() => window.api.pc.move(['ilsa'], 'chapel'))
+    await until(() => window.api.entity.get('player-character', 'ilsa').then(p => p.locationId === 'chapel'), 'Ilsa moved to the chapel')
+    // ── NPCs on the map (2026-12-01): chips on the pin of where they are now (round tokens like the PCs' on Play's map,
     // a thin neutral ring; dashed in a place inside it; dead greyed), dragged onto a pin or moved by Move NPCs ▸, each
     // move kept in their history; never on the Player window's map (players meet them on the stage) ──
     await js(ns => Promise.all(ns.map(n => window.api.entity.save('npc', n))), [
@@ -945,16 +994,14 @@ app.whenReady().then(async () => {
       { id: 'lurker', name: 'Sefton Vane', locationId: 'market', createdAt: now, updatedAt: now },
       { id: 'ghost', name: 'Old Tobin', locationId: 'nave', dead: true, createdAt: now, updatedAt: now },
     ])
-    await until(s => [...document.querySelectorAll(s + ' .map-pin-chips .party-chip')].map(c => c.dataset.pc ?? 'npc:' + c.dataset.npc).join() === 'brannoc,npc:maud,npc:lurker', 'the market\'s chips: Brannoc, then Maud and Sefton', pin('market'))
-    // Both round; an NPC's ring thin and neutral, a PC's broad (thin too when small).
+    await until(s => [...document.querySelectorAll(s + ' .map-pin-chips .party-chip')].map(c => c.dataset.pc ?? 'npc:' + c.dataset.npc).join() === 'npc:maud,npc:lurker', 'the market\'s chips: Maud and Sefton (Brannoc, there too, is Play\'s)', pin('market'))
+    // Round; an NPC's ring thin and neutral.
     const chipLooks = await js((m, c) => {
       const look = el => { const cs = getComputedStyle(el); return cs.borderRadius + ' ' + cs.borderTopWidth }
-      const b = document.querySelector(m + ' .party-chip[data-pc="brannoc"]')
-      return { maud: look(document.querySelector(m + ' .npc-chip[data-npc="maud"]')), brannoc: look(b), small: b.getBoundingClientRect().width < 14,
+      return { maud: look(document.querySelector(m + ' .npc-chip[data-npc="maud"]')),
         ghost: document.querySelector(c + ' .npc-chip[data-npc="ghost"]')?.className }
     }, pin('market'), pin('chapel'))
-    // Chips are sized with the map (2026-12-02): a small PC chip\'s ring is thin too.
-    if (chipLooks.maud !== '50% 1px' || chipLooks.brannoc !== (chipLooks.small ? '50% 1px' : '50% 2px') || !/inside/.test(chipLooks.ghost ?? '') || !/dead/.test(chipLooks.ghost ?? ''))
+    if (chipLooks.maud !== '50% 1px' || !/inside/.test(chipLooks.ghost ?? '') || !/dead/.test(chipLooks.ghost ?? ''))
       fail('The NPC chips\' looks: ' + JSON.stringify(chipLooks))
     await sleep(200)
     await screenshot('out/locations-npc-chips.png')
@@ -991,11 +1038,11 @@ app.whenReady().then(async () => {
     }, pin('market') + ' .npc-chip[data-npc="maud"]', pin('chapel'))
     await until(() => window.api.entity.get('npc', 'maud').then(n => n.locationId === 'chapel' && n.placeHistory?.[0]?.locationId === 'market'), 'Maud dragged to the chapel, the market in her history')
     await playerPcsOnly('Maud with Ilsa at the chapel')
-    // Move NPCs ▸ beside Move PCs on a pin's menu: each NPC not there with where it is; she moves to the inn.
+    // Move NPCs ▸ on a pin's menu (no Move PCs: that is Play's): each NPC not there with where it is; she moves to the inn.
     await mouse(pin('inn'), 'contextmenu')
     await until(() => !!document.querySelector('.location-menu'), 'the inn\'s menu')
     const withNpcs = await js(() => [...document.querySelectorAll('.location-menu > button, .location-menu > .location-menu-sub > button')].map(b => b.textContent).join('|'))
-    if (!withNpcs.includes('Move PCs|Move NPCs|Hidden')) fail('Move NPCs is not beside Move PCs: ' + withNpcs)
+    if (!withNpcs.includes('New place inside|Move NPCs|Hidden') || withNpcs.includes('Move PCs')) fail('The pin\'s menu should have Move NPCs and no Move PCs: ' + withNpcs)
     await js(() => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Move NPCs').click())
     await until(() => document.querySelectorAll('.location-menu .location-menu-sub .record-menu button').length === 2, 'the Move NPCs submenu')
     const npcItems = await js(() => [...document.querySelectorAll('.location-menu-sub .record-menu button')].map(b => b.textContent).join('|'))
@@ -1010,19 +1057,19 @@ app.whenReady().then(async () => {
     await js(() => Promise.all(['maud', 'lurker', 'ghost'].map(id => window.api.entity.delete('npc', id))))
     await until(() => !document.querySelector('.location-map .npc-chip'), 'the NPCs gone')
     // ── A selected place's summary with everything: the chapel's encounter (its level and difficulty in the header),
-    // treasure, the PC there, a connection; then put back ──
+    // treasure, a connection (no PCs line: Play's); then put back ──
     await js(t => window.api.entity.save('treasure', t), { id: 'chapel-cup', money: { text: 'a silver cup', gp: 75 }, locationId: 'chapel', createdAt: now, updatedAt: now })
     await js(c => window.api.entity.save('connection', c), { id: 'chapel-lane', a: 'chapel', b: 'market', label: 'Lane', createdAt: now, updatedAt: now })
     await js(() => document.querySelector('.location-map .map-pin[data-id="chapel"]').click())
     // The encounter's line fills in from main (its contents): wait for its creatures too.
-    await until(() => ['encounter', 'treasure', 'pcs', 'connected', 'inside'].every(k => document.querySelector('.location-summary .location-fact-' + k)) && document.querySelector('.location-summary .location-fact-encounter .location-fact-text')?.textContent.includes('×'), 'every fact of the chapel')
+    await until(() => ['encounter', 'treasure', 'connected', 'inside'].every(k => document.querySelector('.location-summary .location-fact-' + k)) && document.querySelector('.location-summary .location-fact-encounter .location-fact-text')?.textContent.includes('×'), 'every fact of the chapel')
     const chapelFacts = await js(() => ({
       lines: [...document.querySelectorAll('.location-summary .location-fact')].map(l => `${l.querySelector('.location-fact-icon svg').getAttribute('aria-label')}: ${l.querySelector('.location-fact-text').textContent}`).join(' | '),
       level: document.querySelector('.location-summary .sb-header .location-encounter-level')?.textContent,
       chips: [...document.querySelectorAll('.location-summary .location-fact-pcs .party-chip')].map(c => c.dataset.pc).join(),
       partTitle: document.querySelector('.location-summary .location-part-text')?.title,
     }))
-    if (chapelFacts.lines !== 'Part: Part 1 · L4 · start | Encounter: Chapel · 2× Gutter Knifer | Treasure not yet found: 75 gp | PCs: I | Connected to: Market Square (T2) via Lane | Inside: 2 places' || !/^Level \d+\w+$/.test(chapelFacts.level ?? '') || chapelFacts.chips !== 'ilsa' || chapelFacts.partTitle !== 'Part 1, as Harrowmere')
+    if (chapelFacts.lines !== 'Part: Part 1 · L4 · start | Encounter: Chapel · 2× Gutter Knifer | Treasure not yet found: 75 gp | Connected to: Market Square (T2) via Lane | Inside: 2 places' || !/^Level \d+\w+$/.test(chapelFacts.level ?? '') || chapelFacts.chips !== '' || chapelFacts.partTitle !== 'Part 1, as Harrowmere')
       fail('The chapel\'s summary is wrong: ' + JSON.stringify(chapelFacts))
     await sleep(200)
     await screenshot('out/locations-summary-full.png')
@@ -1056,6 +1103,9 @@ app.whenReady().then(async () => {
     await until(() => window.api.entity.get('encounter', 'chapel-fight').then(e => e.name === 'Gutter Ambush') && document.querySelector('.encounter-name')?.textContent === 'Gutter Ambush', 'named in the builder')
     await js(e => window.api.entity.save('encounter', { ...e, updatedAt: new Date().toISOString() }), original)
     await nav('Locations')
+    // The page shown last (the chapel's): up to the town, the chapel selected.
+    await onPage('Old Chapel')
+    await js(() => document.querySelector('.location-map-up').click())
     await onPage('Harrowmere')
     await js(() => Promise.all([window.api.entity.delete('treasure', 'chapel-cup'), window.api.entity.delete('connection', 'chapel-lane')]))
     await until(() => !document.querySelector('.location-summary .location-fact-connected'), 'the chapel\'s extras gone')
@@ -1116,10 +1166,11 @@ app.whenReady().then(async () => {
     await js(() => document.querySelector('.location-here .notes-prose').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })))
     await until(() => window.api.entity.get('location', 'town').then(l => l.description === 'A fishing town on a drowned coast.') && document.querySelector('.location-here .notes-prose')?.getAttribute('contenteditable') === 'false', 'the description put back')
 
-    // The party is here: every active PC moves to this place.
-    await js(() => document.querySelector('.location-party-here').click())
+    // No The party is here: moving the party is Play's (here through main, as its Move PCs ▸ All PCs does).
+    if (await js(() => !!document.querySelector('.location-party-here'))) fail('The Location page still has The party is here')
+    await js(() => window.api.pc.move(['brannoc', 'ilsa'], 'town'))
     await until(() => Promise.all(['brannoc', 'ilsa'].map(id => window.api.entity.get('player-character', id))).then(ps => ps.every(p => p.locationId === 'town')), 'the party moved to the town')
-    await until(() => document.querySelector('.location-party-mark')?.textContent === 'The party is here', 'the banner saying the party is here')
+    if (await noParty() !== '0,false') fail('The town\'s page shows where the PCs are: ' + await noParty())
     await sleep(300)
     await screenshot('out/locations-town-after.png')
 
@@ -1146,8 +1197,10 @@ app.whenReady().then(async () => {
     // The Nave is a room: its link opens the chapel's page with it selected.
     await onPage('Old Chapel')
     await until(() => document.querySelector('.location-summary .location-summary-name')?.textContent === 'Nave' && document.querySelector('.location-map .map-pin.selected')?.dataset.id === 'nave', 'the Nave selected on the chapel\'s map')
-    // A split party: Locations opens the closest place holding both (the town holds the chapel's nave).
+    // Locations opens at the page last shown (the chapel's, from the Nave's link), not where the party is; up to the town.
     await nav('Locations')
+    await onPage('Old Chapel')
+    await js(() => document.querySelector('.location-map-up').click())
     await onPage('Harrowmere')
 
     // ── + Place inside on a room: it gets a page (opened), the new place's name typed in its row there ──
@@ -1192,8 +1245,6 @@ app.whenReady().then(async () => {
       ...dockNames.map((name, i) => loc(`dock${i}`, name, { parentId: 'docks', key: String(18 + i), revealed: true, mapPos: { x: 0.4 + (i % 4) * 0.06, y: 0.42 + Math.floor(i / 4) * 0.06 } })),
     ])
     await nav('Locations')
-    await onPage('Harrowmere')
-    await js(() => document.querySelector('.location-map-up').click())
     await onPage('Drowned Bell')
     await until(p => !!document.querySelector(p), 'the docks\' pin', pin('docks'))
     await mouse(pin('docks'), 'dblclick')

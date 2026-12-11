@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { useAuthoringStore } from './authoring-store'
+import { useAdventureStore } from './adventure-store'
 import type { EntityType } from '@common/types'
 import type { RecordType } from '@common/adventure-records'
 import { DEFAULT_THEME_PREFERENCE, nextThemePreference, type ResolvedTheme, type ThemePreference } from '@kit/theme'
@@ -32,6 +33,12 @@ export const playView = (view: ViewMode | { type: 'home' }): ViewMode => view.ty
 
 export interface UiState {
   view: ViewMode
+  /**
+   * The Locations page last shown in each adventure (by its id: the page's `locationId`, null for the root), where the
+   * sidebar's Locations opens again: the page is for reference and editing, so it comes back where the DM left it, never
+   * where the party is (Play's). Session state.
+   */
+  lastLocations: Record<string, string | null>
   /** The AI agent connection setting (mirrored from main): comment markers and agent tools only while on. */
   agentConnection: boolean
   setAgentConnection: (on: boolean) => void
@@ -66,6 +73,7 @@ const storeSidebar = (collapsed: boolean) => { try { localStorage.setItem(SIDEBA
 
 export const useUiStore = create<UiState>()((set, get) => ({
   view: { type: 'play' },
+  lastLocations: {},
   agentConnection: false,
   setAgentConnection: (on) => { void window.api.settings.setAgentConnection(on) },
   themePreference: DEFAULT_THEME_PREFERENCE,
@@ -77,7 +85,8 @@ export const useUiStore = create<UiState>()((set, get) => ({
   setView: (next, options) => {
     const view = playView(next)
     if (!options?.keepEdits && JSON.stringify(view) !== JSON.stringify(get().view) && useAuthoringStore.getState().pendingFields.length && !window.confirm('Discard unapplied edits and leave this view?')) return
-    set({ view })
+    const adventureId = useAdventureStore.getState().adventure?.id
+    set(view.type === 'location' && adventureId ? { view, lastLocations: { ...get().lastLocations, [adventureId]: view.locationId ?? null } } : { view })
   },
   setThemePreference: (preference) => {
     window.api.settings.setTheme(preference)

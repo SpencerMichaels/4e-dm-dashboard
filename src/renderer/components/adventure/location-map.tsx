@@ -7,7 +7,9 @@
 // (location-menus.tsx) on release; a left drag on a pin moves it (past a few pixels of slack, so a click stays a click),
 // as does Move pin in its menu; a left drag on the empty map does nothing; Ctrl+Z puts the last move back; double click
 // on the map's background makes a place there, its name typed at once; places not on the map wait in a strip along the
-// box's top, drawn as their pins, to be dragged on. PC chips drag onto a pin or a row to move that PC there. Pins'
+// box's top, drawn as their pins, to be dragged on. NPC chips drag onto a pin, a row or a room to move that NPC there;
+// where the PCs are is play, so their chips (dragged the same way), the PCs standing at the map's own place (not in a
+// room: `HolderChips`, in the box's bottom left corner) and the exits' arrows show only on Play's Map window (`party`). Pins'
 // markers are sized with the map, their positions image coordinates (@common/location-map: toScreen, toImage).
 // Connections (location-connections.tsx) are lines between pins, under them, and stubs to places off the map; a right
 // drag from a pin to another connects them, as does a drag from a selected pin's link handle (released anywhere else,
@@ -48,6 +50,7 @@ import { useViewOnly } from '../shared/view-only'
 import { BlockChips, ExitLayer, type ExitGroup } from './location-exits'
 import { DRAG_SLACK, MENU_SLACK, followPress, pressIgnored, windowOf } from '../shared/pointer-drag'
 import type { Spot } from '@common/map-exits'
+import { byName } from '@common/npcs'
 
 export type { Pos }
 
@@ -145,6 +148,9 @@ export interface PlacesProps {
   onReorder?: (from: number, to: number) => void
   /** A new letter for this map's keys. */
   onKeyPrefix: (letter: string) => void
+  /** Where the PCs are (Play's Map window: play state, never the Locations page's): their chips on pins, rows and
+   * blocks, dragged to move them, and those at this map's own place in its corner. */
+  party?: boolean
   /** Shown away from its page (the dashboard's Map window): no + Place, key letter or map buttons. */
   compact?: boolean
   /** The groups whose exits show as arrows (those standing in a room or on a block of this map; location-exits.tsx). */
@@ -191,6 +197,33 @@ export function PlacesBox(props: PlacesProps) {
         <button className="btn btn-sm location-new-place" onClick={props.onNewPlace}
           title={map ? 'A new place in this one (or double click the map where it is)' : 'A new place in this one'}>+ Place</button>
       </span>}
+      {props.party && <HolderChips here={here} blocksShown={!showTable && !!here.mapGrid} />}
+    </div>
+  )
+}
+
+/**
+ * Who stands at the map's own place itself, in none of its rooms or places (the PCs at the House of Night, not in a
+ * room of its map): their chips in the box's bottom left corner, "Not in a room", so they never read as being in the
+ * room a pin of theirs would be near. Draggable onto a pin, a row or a room like any chip. Those on one of its blocks
+ * are drawn on the block instead (BlockChips), when the map shows its blocks.
+ */
+function HolderChips({ here, blocksShown }: { here: Here; blocksShown: boolean }) {
+  const pcs = useActivePcs()
+  const npcs = useAdventureStore(s => s.npcs)
+  const blocks = new Set((here.mapBlocks ?? []).map(b => b.id))
+  const onBlock = (blockId: string | undefined) => blocksShown && !!blockId && blocks.has(blockId)
+  const theirs = pcs.filter(pc => pc.locationId === here.id && !onBlock(pc.blockId))
+    .map(pc => ({ id: pc.id, name: pc.name || '?', color: pc.color, imageId: pc.tokenImageId, inside: false }))
+  const them = npcs.filter(n => n.locationId === here.id && !onBlock(n.blockId)).sort(byName)
+    .map(n => ({ id: n.id, name: n.name || '?', imageId: n.tokenImageId, inside: false, dead: n.dead }))
+  if (!theirs.length && !them.length) return null
+  const names = [...theirs, ...them].map(c => c.name).join(', ')
+  return (
+    <div className="location-holder-chips" onDoubleClick={e => e.stopPropagation()}
+      title={`${names}: at ${here.name || 'this place'} itself, in no room or place on its map (drag a chip onto one, or right click one: Move PCs)`}>
+      <span className="party-chips-inline"><PlaceChips pcs={theirs} npcs={them} draggable max={6} /></span>
+      <span className="location-holder-chips-text">Not in a room</span>
     </div>
   )
 }
@@ -284,7 +317,7 @@ function PlaceMap(props: PlacesProps) {
   const pins = shown && size ? places.filter(p => p.mapPos).map(p => {
     const pos = moving?.id === p.id ? moving.pos : p.mapPos!
     const s = pinScreenSizes(markerImageSize(sizing, size, pos), shown.scale)
-    return { place: p, at: toScreen(pos, size, rotation, shown), r: s.marker / 2, chip: s.chip, pcs: pinPcs(locations, pcs, p.id), npcs: pinNpcs(locations, npcs, p.id) }
+    return { place: p, at: toScreen(pos, size, rotation, shown), r: s.marker / 2, chip: s.chip, pcs: props.party ? pinPcs(locations, pcs, p.id) : [], npcs: pinNpcs(locations, npcs, p.id) }
   }) : []
   const labels = usePinLabels(() => box.current, pins.map(({ place: p, at, r, chip, pcs: ps, npcs: ns }) => ({ id: p.id, at, r, name: p.name, key: ringed ? undefined : p.key, chips: { pcs: ps.length, npcs: ns.length, chip }, pinned: props.renamingId === p.id })))
   const radiusOf = (id: string) => pins.find(p => p.place.id === id)?.r
@@ -439,10 +472,19 @@ function PlaceMap(props: PlacesProps) {
       }}
       onKeyDown={mapView.onKeyDown}
       onContextMenu={e => { e.preventDefault(); if (!painting) onMapMenu(e.clientX, e.clientY) }}
-      onDragOver={e => { if (trayDrag.id) { e.preventDefault(); setDragOver(true) } }}
+      onDragOver={e => { if (trayDrag.id) { e.preventDefault(); setDragOver(true) } else if (chipDragged() && grid) e.preventDefault() }}
       onDragLeave={() => setDragOver(false)}
       onDrop={e => {
         setDragOver(false)
+        // A chip dropped on a room (or a block) of a battle map, away from its pin: it moves there, as onto its pin.
+        if (chipDragged()) {
+          e.preventDefault()
+          const owner = grid && shown && size ? ownerOf(areasNow, cellAt(grid, imagePx(e.clientX, e.clientY))) : null
+          if (owner && isBlockKey(owner)) dropChip(here.id, blockIdOf(owner))
+          else if (owner) dropChip(owner)
+          else dropChip(null)
+          return
+        }
         const p = trayDrag.id && places.find(x => x.id === trayDrag.id)
         trayDrag.id = null
         const at = imageAt(e.clientX, e.clientY)
@@ -474,7 +516,7 @@ function PlaceMap(props: PlacesProps) {
           onDoubleClick={e => { e.stopPropagation(); onOpen(p.id) }}
           onContextMenu={e => { e.preventDefault(); e.stopPropagation(); if (!linking) onMenu(p.id, e.clientX, e.clientY) }} />
       })}
-      {frame && grid && shown && size && <BlockChips holder={here.location} blocks={props.blocks} grid={grid} frame={{ size, rotation, view: shown }} />}
+      {frame && grid && shown && size && <BlockChips holder={here.location} blocks={props.blocks} grid={grid} frame={{ size, rotation, view: shown }} party={!!props.party} />}
       {frame && grid && shown && size && props.exitGroups && props.onExit && !painting && !placing && !seeding && !measure?.on && !linking && (
         <ExitLayer holder={here.location} places={places} grid={grid} frame={{ size, rotation, view: shown }} groups={props.exitGroups} onMove={props.onExit} />
       )}
@@ -568,8 +610,8 @@ function Pin({ place, at, r, ring, chip, chipLayout, prefix, dup, selected, pcs,
   )
 }
 
-/** The places as a table: key, name, encounter (level and difficulty), treasure not yet found, the PCs (and NPCs) there, the places connected to it. */
-function PlacesTable({ here, places, selectedId, onSelect, onOpen, onMenu, renamingId, onRenameEnd, onSave, onReorder }: PlacesProps) {
+/** The places as a table: key, name, encounter (level and difficulty), treasure not yet found, the NPCs (and on Play the PCs) there, the places connected to it. */
+function PlacesTable({ here, places, selectedId, onSelect, onOpen, onMenu, renamingId, onRenameEnd, onSave, onReorder, party: withPcs }: PlacesProps) {
   // Rows drag by the grip before their key (clicks, double clicks and the menu stay the row's).
   const drag = useDragReorder(places.length, onReorder)
   const xp = useEncounterXp()
@@ -582,13 +624,13 @@ function PlacesTable({ here, places, selectedId, onSelect, onOpen, onMenu, renam
   const [dropOn, setDropOn] = useState<string | null>(null)
   return (
     <div className="location-table" role="grid" aria-label="Places">
-      <div className="sb-columns" role="row"><span>Key</span><span>Name</span><span title="Its encounter's level and difficulty">Encounter (level)</span><span title="Not yet found">Treasure</span><span title="The PCs and NPCs there">Who</span><span>Connected</span></div>
+      <div className="sb-columns" role="row"><span>Key</span><span>Name</span><span title="Its encounter's level and difficulty">Encounter (level)</span><span title="Not yet found">Treasure</span><span title={withPcs ? 'The PCs and NPCs there' : 'The NPCs there'}>Who</span><span>Connected</span></div>
       {places.length === 0
         ? <div className="location-empty">No places</div>
         : <div className="striped-rows">
             {places.map((p, i) => {
               const inside = locations.filter(l => l.parentId === p.id).length
-              const here_ = pinPcs(locations, pcs, p.id)
+              const here_ = withPcs ? pinPcs(locations, pcs, p.id) : []
               const npcsHere = pinNpcs(locations, npcs, p.id)
               return (
                 <div key={p.id} {...drag?.row(i)} role="row" tabIndex={0} data-id={p.id} aria-selected={selectedId === p.id}
