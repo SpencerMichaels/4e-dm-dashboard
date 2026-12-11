@@ -40,7 +40,7 @@ import { DragGrip, useDragReorder } from '../shared/drag-reorder'
 import { Icon } from '../shared/Icon'
 import { WarningIcon } from './level-warnings'
 import { MapImage, MapPin, SKETCH_SIZE, useImageSize, usePinLabels, type ChipLayout } from './location-pin'
-import { markerImageSize, pinScreenSizes } from '@common/pin-size'
+import { KEY_RING, MARKER_MIN_PX, markerImageSize, pinScreenSizes } from '@common/pin-size'
 import type { Placement } from '@common/label-placement'
 import { MapTools, useMapView, type Pos } from './use-map-view'
 import { EncounterCell, PlaceChips, chipDragged, chipNodes, dropChip, pinNpcs, pinPcs, useActivePcs, useEncounterFacts, useUnfoundWorth, worthText } from './location-places'
@@ -295,12 +295,16 @@ function PlaceMap(props: PlacesProps) {
   }
   // A left drag on a pin moves it: the marker's centre (the place's point) follows the pointer, in the map's own window;
   // released, it is saved once and selected (Ctrl+Z puts it back).
+  // On a map image the pin is grabbed by its label (or the key): the point keeps its offset from the pointer (no jump).
   const startMove = (e: React.PointerEvent, place: Location) => {
     if (!place.mapPos || !shown || !size || pressIgnored(e)) return
     let last: Pos | null = null
+    const press = local(e.clientX, e.clientY), point = toScreen(place.mapPos, size, rotation, shown)
+    const grab = ringed ? { x: point.x - press.x, y: point.y - press.y } : { x: 0, y: 0 }
     followPress(e, {
       onMove: ev => {
-        const at = toImage(local(ev.clientX, ev.clientY), size, rotation, shown)
+        const p = local(ev.clientX, ev.clientY)
+        const at = toImage({ x: p.x + grab.x, y: p.y + grab.y }, size, rotation, shown)
         last = { x: round(clamp(at.x)), y: round(clamp(at.y)) }
         setMoving({ id: place.id, pos: last })
       },
@@ -310,16 +314,22 @@ function PlaceMap(props: PlacesProps) {
   }
   // The pins on the screen, and where their labels go (clear of each other and of every marker; usePinLabels).
   // Markers and chips are sized with the map (@common/pin-size: a grid square, the printed keys' size, a share of a
-  // sketch), labels at screen size. On a map image a pin is a ring over its printed key, its label its name alone.
+  // sketch), labels at screen size. On a map image (2026-12-11) nothing is drawn over the printed key: its name label
+  // sits just under it (r: half the printed key's size, measured round the pins, else the marker's size over KEY_RING,
+  // the key the ring was drawn round), the label the handle; connections end at that radius, short of the key.
   const ringed = !!here.mapImageId
-  const keySize = usePrintedKeySize(here.mapImageId, useMemo(() => places.flatMap(p => p.mapPos ? [p.mapPos] : []), [places]), ringed && !grid)
+  const keySize = usePrintedKeySize(here.mapImageId, useMemo(() => places.flatMap(p => p.mapPos ? [p.mapPos] : []), [places]), ringed)
   const sizing = { grid: ringed ? grid : undefined, keySize, sketch: !ringed }
   const pins = shown && size ? places.filter(p => p.mapPos).map(p => {
     const pos = moving?.id === p.id ? moving.pos : p.mapPos!
-    const s = pinScreenSizes(markerImageSize(sizing, size, pos), shown.scale)
-    return { place: p, at: toScreen(pos, size, rotation, shown), r: s.marker / 2, chip: s.chip, pcs: props.party ? pinPcs(locations, pcs, p.id) : [], npcs: pinNpcs(locations, npcs, p.id) }
+    const marker = markerImageSize(sizing, size, pos)
+    const s = pinScreenSizes(marker, shown.scale)
+    const r = ringed ? Math.max(MARKER_MIN_PX / 2, (keySize ?? marker / KEY_RING) * shown.scale / 2) : s.marker / 2
+    return { place: p, at: toScreen(pos, size, rotation, shown), r, chip: s.chip, pcs: props.party ? pinPcs(locations, pcs, p.id) : [], npcs: pinNpcs(locations, npcs, p.id) }
   }) : []
-  const labels = usePinLabels(() => box.current, pins.map(({ place: p, at, r, chip, pcs: ps, npcs: ns }) => ({ id: p.id, at, r, name: p.name, key: ringed ? undefined : p.key, chips: { pcs: ps.length, npcs: ns.length, chip }, pinned: props.renamingId === p.id })))
+  // A printed pin named nothing has no label (its key is printed on the map) unless it has no key either, or is being named.
+  const unlabelled = (p: Location) => ringed && !p.name.trim() && !!p.key && props.renamingId !== p.id
+  const labels = usePinLabels(() => box.current, pins.map(({ place: p, at, r, chip, pcs: ps, npcs: ns }) => ({ id: p.id, at, r, name: p.name, key: ringed ? undefined : p.key, printed: ringed, chips: { pcs: ps.length, npcs: ns.length, chip }, pinned: props.renamingId === p.id })))
   const radiusOf = (id: string) => pins.find(p => p.place.id === id)?.r
   const actions = useContext(ConnectionActionsContext)
   // Painting squares: a stroke's squares (shown as they will be) until the button is released, then saved at once. A
@@ -507,7 +517,7 @@ function PlaceMap(props: PlacesProps) {
         project={pos => toScreen(pos, size, rotation, shown)} unproject={at => toImage(at, size, rotation, shown)}
         draft={linking && { from: linking.from, to: linking.to }} onSelect={id => actions.select(id)} onMenu={actions.menu} onFollow={actions.follow} />}
       {pins.map(({ place: p, at, r, chip, pcs: ps, npcs: ns }) => {
-        return <Pin key={p.id} place={p} at={at} r={r} ring={ringed} chip={chip} chipLayout={labels.chips.get(p.id) ?? null} labelAt={labels.placed.get(p.id)} prefix={here.keyPrefix} dup={isDuplicateKey(dups, p.key)} selected={selectedId === p.id}
+        return <Pin key={p.id} place={p} at={at} r={r} printed={ringed} noLabel={unlabelled(p)} chip={chip} chipLayout={labels.chips.get(p.id) ?? null} labelAt={labels.placed.get(p.id)} prefix={here.keyPrefix} dup={isDuplicateKey(dups, p.key)} selected={selectedId === p.id}
           pcs={ps} npcs={ns} renaming={props.renamingId === p.id} onRenameEnd={props.onRenameEnd} onSave={onSave} linkTarget={linking?.over === p.id}
           handle={!viewOnly && selectedId === p.id && !placing && !seeding && !painting && !linking && !moving}
           onHandleDown={e => startLink(e, p)} onHandleClick={() => props.onConnectTo?.(p.id)}
@@ -559,15 +569,17 @@ function KeyText({ place, prefix, dup, letterOnly }: { place: Location; prefix: 
   return <>{dup && <WarningIcon icon="triangle-exclamation-point" text={`Two places on this map are ${label}: give one of them another key`} />}{letterOnly ? prefix : label}</>
 }
 
-function Pin({ place, at, r, ring, chip, chipLayout, prefix, dup, selected, pcs, npcs, renaming, onRenameEnd, onSave, linkTarget, labelAt, handle, onHandleDown, onHandleClick, ...handlers }: {
+function Pin({ place, at, r, printed, noLabel, chip, chipLayout, prefix, dup, selected, pcs, npcs, renaming, onRenameEnd, onSave, linkTarget, labelAt, handle, onHandleDown, onHandleClick, ...handlers }: {
   place: Location
   /** Where its label goes (usePinLabels). */
   labelAt: Placement | undefined
-  /** Its marker's centre (the place's point) in the map's box, in pixels, and its radius on the screen. */
+  /** Its marker's centre (the place's point) in the map's box, in pixels, and its radius on the screen (on a map image half its printed key). */
   at: Pos
   r: number
-  /** On a map image: a ring over its printed key, its label its name alone. */
-  ring: boolean
+  /** On a map image (2026-12-11): nothing over its printed key, its label its name alone, the label the handle. */
+  printed: boolean
+  /** No label (a printed pin named nothing: its printed key shows it), only the hit box over the key. */
+  noLabel: boolean
   /** Its chips' size on the screen (null: a count) and their layout. */
   chip: number | null
   chipLayout: ChipLayout | null
@@ -592,20 +604,23 @@ function Pin({ place, at, r, ring, chip, chipLayout, prefix, dup, selected, pcs,
   const [dropping, setDropping] = useState(false)
   const label = keyLabel(place.key, prefix)
   const name = place.name || 'Unnamed location'
-  // A reference, "Sitting Room (A8)": a ringed pin's tooltip (its label is its name alone).
+  // A reference, "Sitting Room (A8)": a printed pin's tooltip (its label is its name alone).
   const ref = label ? `${name} (${label})` : name
+  // The link handle: at a printed pin's label's right end (the label is the pin), else at the marker's rim, top right.
+  const shownLabel = printed && !noLabel && labelAt && labelAt.form !== 'none' ? labelAt.rect : null
+  const handleAt = shownLabel ? { x: shownLabel.x + shownLabel.w - at.x + 11, y: shownLabel.y + shownLabel.h / 2 - at.y } : { x: (r + 11) * Math.SQRT1_2, y: -(r + 11) * Math.SQRT1_2 }
   return (
-    <MapPin id={place.id} name={name} x={at.x} y={at.y} r={r} ring={ring} faceImageId={place.sceneImageId ?? place.mapImageId}
+    <MapPin id={place.id} name={name} x={at.x} y={at.y} r={r} printed={printed} noLabel={noLabel} className={printed && !place.name.trim() ? 'unnamed' : undefined} faceImageId={place.sceneImageId ?? place.mapImageId}
       faceText={label || (place.name.trim()[0] ?? '?').toUpperCase()} hidden={!place.revealed} selected={selected} droptarget={dropping || linkTarget}
       tabIndex={0} role="button" aria-label={`${label ? label + ' ' : ''}${place.name}`} title={!place.revealed ? 'Hidden from players' : undefined}
-      keyText={label && !ring ? <KeyText place={place} prefix={prefix} dup={dup} /> : undefined} fullText={ring ? ref : `${label ? label + ' ' : ''}${name}`} labelAt={labelAt}
-      label={renaming ? <InPlaceText value={place.name} autoEdit label="Name" onCommit={name => { if (name) onSave(place, { name }) }} onEditEnd={onRenameEnd} /> : ring && dup ? <><WarningIcon icon="triangle-exclamation-point" text={`Two places on this map are ${label}: give one of them another key`} />{name}</> : undefined}
-      badge={enc?.difficulty ? { color: enc.difficulty.color, title: `Encounter: level ${enc.level}, ${enc.difficulty.label}` } : enc ? { color: 'var(--muted)', title: enc.alone ? 'Skill challenge' : 'Encounter' } : undefined}
+      keyText={label && !printed ? <KeyText place={place} prefix={prefix} dup={dup} /> : undefined} fullText={printed ? ref : `${label ? label + ' ' : ''}${name}`} labelAt={labelAt}
+      label={renaming ? <InPlaceText value={place.name} autoEdit label="Name" onCommit={name => { if (name) onSave(place, { name }) }} onEditEnd={onRenameEnd} /> : printed && dup ? <><WarningIcon icon="triangle-exclamation-point" text={`Two places on this map are ${label}: give one of them another key`} />{name}</> : undefined}
+      badge={enc?.difficulty ? { color: enc.difficulty.color, title: `Encounter: level ${enc.level}, ${enc.difficulty.label}`, hollow: 'target' in enc.difficulty && !!enc.difficulty.target } : enc ? { color: 'var(--muted)', title: enc.alone ? 'Skill challenge' : 'Encounter' } : undefined}
       chips={chipNodes(pcs, npcs, chip, true)} chipLayout={chipLayout} chipNames={[...pcs, ...npcs].map(c => c.name).join(', ')}
       onDragOver={e => { if (chipDragged()) { e.preventDefault(); setDropping(true) } }}
       onDragLeave={() => setDropping(false)}
       onDrop={e => { setDropping(false); if (chipDragged()) { e.preventDefault(); e.stopPropagation(); dropChip(place.id) } }}
-      extra={handle && <LinkHandle at={{ x: (r + 11) * Math.SQRT1_2, y: -(r + 11) * Math.SQRT1_2 }} onPointerDown={onHandleDown} onClick={onHandleClick} />}
+      extra={handle && <LinkHandle at={handleAt} onPointerDown={onHandleDown} onClick={onHandleClick} />}
       {...handlers} />
   )
 }
@@ -682,14 +697,15 @@ export function LinkHandle({ at, onPointerDown, onClick, style }: { at: Pos; onP
 const TRAY_R = 13
 
 /**
- * A place not on the map, in the tray along the box's top: drawn as its pin would be on this map (a ring with its key
- * on a map image, its face on a sketch), its name under it; a plain drag puts it on the map (HTML drag and drop: the
- * map's drop). Click selects it, double click opens it, right click opens its menu.
+ * A place not on the map, in the tray along the box's top: drawn as its pin would be on this map (on a map image its
+ * label alone, its key before its name as no key is printed under it; on a sketch its face, its name under it); a plain
+ * drag puts it on the map (HTML drag and drop: the map's drop). Click selects it, double click opens it, right click
+ * opens its menu.
  */
 function TrayPin({ place: p, here, viewOnly, selected, onSelect, onOpen, onMenu }: { place: Location; here: Here; viewOnly: boolean; selected: boolean; onSelect: (id: string) => void; onOpen: (id: string) => void; onMenu: (id: string, x: number, y: number) => void }) {
   const label = keyLabel(p.key, here.keyPrefix)
   const name = p.name || 'Unnamed location'
-  const ring = !!here.mapImageId
+  const printed = !!here.mapImageId
   const tip = `${label ? `${name} (${label})` : name}${viewOnly ? '' : ': drag onto the map'}`
   return (
     <span className="location-tray-place" draggable={!viewOnly} data-id={p.id} title={tip}
@@ -697,9 +713,9 @@ function TrayPin({ place: p, here, viewOnly, selected, onSelect, onOpen, onMenu 
       onDragEnd={() => { trayDrag.id = null }}
       onClick={() => onSelect(p.id)} onDoubleClick={() => onOpen(p.id)}
       onContextMenu={e => { e.preventDefault(); onMenu(p.id, e.clientX, e.clientY) }}>
-      <MapPin id={p.id} name={name} x={0} y={0} r={TRAY_R} ring={ring} ringText={label} faceImageId={p.sceneImageId ?? p.mapImageId}
+      <MapPin id={p.id} name={name} x={0} y={0} r={TRAY_R} printed={printed} hit={false} faceImageId={p.sceneImageId ?? p.mapImageId}
         faceText={label || (p.name.trim()[0] ?? '?').toUpperCase()} hidden={!p.revealed} selected={selected}
-        keyText={label && !ring ? label : undefined} fullText={tip} />
+        keyText={label || undefined} fullText={tip} />
     </span>
   )
 }

@@ -244,13 +244,42 @@ app.whenReady().then(async () => {
     // ── The town: pins with keys, the hidden inn faded, the chapel's encounter badge; the table in the same box ──
     await until(() => document.querySelectorAll('.location-map .map-pin').length === 3, 'the town\'s pins')
     const marks = await js(() => [...document.querySelectorAll('.location-map .map-pin')].map(p => `${p.querySelector('.map-pin-label').textContent}${p.classList.contains('hidden-pin') ? ' hidden' : ''}${p.querySelector('.map-pin-hidden') ? ' eye-off' : ''}${p.querySelector('.map-pin-badge') ? ' badge' : ''}`).join('; '))
-    // On a map image (2026-12-02) a pin is a ring over its printed key, no face; its label its name alone, the key in its tooltip.
+    // On a map image (2026-12-11) nothing is drawn over the printed key (no ring, no face: an invisible hit box); the
+    // pin is its name label, just under the point, centred on it, the key in its tooltip; the hidden mark and the
+    // difficulty dot sit in the label, before the name.
     if (marks !== 'Market Square; Tidewatch Inn hidden eye-off; Old Chapel badge') fail('The town\'s pins are wrong: ' + marks)
-    if (await js(() => [...document.querySelectorAll('.location-map .map-pin')].some(p => !p.classList.contains('ring') || p.querySelector('.map-pin-face, .map-pin-key')))) fail('A pin on a map image has a face or a key')
-    if (await js(() => document.querySelector('.location-map .map-pin[data-id="market"]').title) !== 'Market Square (T1)') fail('A ringed pin\'s tooltip is not its reference: ' + await js(() => document.querySelector('.location-map .map-pin[data-id="market"]').title))
-    // The tray draws each place as its pin would be on this map (a ring on a map image, its key in it), its name under it.
-    { const t = await js(() => { const p = document.querySelector('.location-map-strip .location-tray .location-tray-place[data-id="gallows"] .map-pin'); return p && { ring: p.classList.contains('ring'), key: p.querySelector('.map-pin-ring-key')?.textContent, name: p.querySelector('.map-pin-name')?.textContent } })
-      if (JSON.stringify(t) !== JSON.stringify({ ring: true, key: 'T4', name: 'Gallows Hill' })) fail('The unplaced place is not in the strip as its pin with its key: ' + JSON.stringify(t)) }
+    if (await js(() => [...document.querySelectorAll('.location-map .map-pin')].some(p => !p.classList.contains('printed') || p.querySelector('.map-pin-marker, .map-pin-face, .map-pin-key') || !p.querySelector('.map-pin-hit')))) fail('A pin on a map image draws a marker, a face or a key')
+    if (await js(() => [...document.querySelectorAll('.location-map .map-pin')].some(p => (p.querySelector('.map-pin-badge, .map-pin-hidden') && !p.querySelector('.map-pin-badge, .map-pin-hidden').closest('.map-pin-label .map-pin-marks'))))) fail('A printed pin\'s dot or eye-off is not in its label')
+    { const hit = await js(() => { const h = getComputedStyle(document.querySelector('.location-map .map-pin[data-id="market"] .map-pin-hit')); return [h.backgroundColor, h.borderTopStyle, h.boxShadow].join('|') })
+      if (hit !== 'rgba(0, 0, 0, 0)|none|none') fail('The hit box over a printed key is drawn: ' + hit) }
+    if (await js(() => document.querySelector('.location-map .map-pin[data-id="market"]').title) !== 'Market Square (T1)') fail('A printed pin\'s tooltip is not its reference: ' + await js(() => document.querySelector('.location-map .map-pin[data-id="market"]').title))
+    const labelUnder = id => js(s => {
+      const p = document.querySelector(s), m = document.querySelector('.location-map').getBoundingClientRect(), l = p.querySelector('.map-pin-label').getBoundingClientRect(), h = p.querySelector('.map-pin-hit').getBoundingClientRect()
+      const x = m.left + parseFloat(p.style.left), y = m.top + parseFloat(p.style.top)
+      return { dx: l.left + l.width / 2 - x, top: l.top - y, r: h.width / 2, centred: Math.abs(h.left + h.width / 2 - x) < 0.6 && Math.abs(h.top + h.height / 2 - y) < 0.6 }
+    }, pin(id))
+    { const u = await labelUnder('market'); if (Math.abs(u.dx) > 1 || Math.abs(u.top - u.r - 2) > 1 || !u.centred) fail('A printed pin\'s label is not just under its point (half the key down), centred: ' + JSON.stringify(u)) }
+    // The printed key is a handle too (the DM, 2026-12-11: "the key itself should still be clickable in all cases"):
+    // what is under the key's centre is the pin's hit box, with the grab cursor; a click there selects the pin.
+    {
+      const k = await js(s => { const h = document.querySelector(s + ' .map-pin-hit'), r = h.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, el = document.elementFromPoint(x, y); return { x, y, on: el?.closest('.map-pin')?.dataset.id, hit: !!el?.closest('.map-pin-hit'), cursor: getComputedStyle(h).cursor } }, pin('market'))
+      if (k.on !== 'market' || !k.hit || k.cursor !== 'grab') fail('The printed key is not the pin\'s handle: ' + JSON.stringify(k))
+      await js(k => document.elementFromPoint(k.x, k.y).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: k.x, clientY: k.y })), k)
+      await until(s => document.querySelector(s)?.classList.contains('selected'), 'the pin selected by a click on its key', pin('market'))
+      await js(() => document.querySelector('.location-map').click())
+      await until(() => !document.querySelector('.location-map .map-pin.selected'), 'deselected')
+    }
+    // A place named nothing, its key printed on the map: no label, only the hit box, its tooltip saying what it is.
+    await js(l => window.api.entity.save('location', l), { id: 'nameless', name: '', parentId: 'town', key: '9', mapPos: { x: 0.8, y: 0.2 }, revealed: true, createdAt: now, updatedAt: now })
+    await until(s => !!document.querySelector(s), 'the nameless place\'s pin', pin('nameless'))
+    { const n = await js(s => { const p = document.querySelector(s); return { label: !!p.querySelector('.map-pin-label'), hit: !!p.querySelector('.map-pin-hit'), title: p.title } }, pin('nameless'))
+      if (n.label || !n.hit || n.title !== 'Unnamed location (T9)') fail('A printed pin named nothing is not its hit box alone: ' + JSON.stringify(n)) }
+    await js(() => window.api.entity.delete('location', 'nameless'))
+    await until(s => !document.querySelector(s), 'the nameless place gone', pin('nameless'))
+    // The tray draws each place as its pin would be on this map (on a map image its label alone, no ring: its key, as
+    // none is printed under it, then its name).
+    { const t = await js(() => { const p = document.querySelector('.location-map-strip .location-tray .location-tray-place[data-id="gallows"] .map-pin'); return p && { printed: p.classList.contains('printed'), marker: !!p.querySelector('.map-pin-marker, .map-pin-hit'), key: p.querySelector('.map-pin-label .map-pin-key')?.textContent, name: p.querySelector('.map-pin-name')?.textContent } })
+      if (JSON.stringify(t) !== JSON.stringify({ printed: true, marker: false, key: 'T4', name: 'Gallows Hill' })) fail('The unplaced place is not in the strip as its label with its key: ' + JSON.stringify(t)) }
     // The pane shows the town itself: its description, Events here (the story events there, not those mentioning it), then + for what it has none of.
     if (await js(() => document.querySelector('.location-here .location-notes')?.textContent) !== 'A fishing town on a drowned coast.') fail('The pane does not show the town\'s description')
     if (await js(() => document.querySelector('.location-here-facts .location-fact-events')?.textContent) !== 'Wreckers on the road') fail('The pane does not list the event linking the town: ' + await js(() => document.querySelector('.location-here-facts .location-fact-events')?.textContent))
@@ -327,7 +356,7 @@ app.whenReady().then(async () => {
     // puts the move back; the grab cursor on a pin ──
     // A drag of a pin's marker by (dx, dy), its click (if any) dispatched in the same task as the release, as a browser does.
     const drag = async (id, dx, dy, click = false) => {
-      const c = await center(pin(id) + ' .map-pin-marker')
+      const c = await center(pin(id) + ' :is(.map-pin-hit, .map-pin-marker)')
       await js((s, c, dx, dy, click) => {
         const el = document.querySelector(s)
         const ev = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 1, pointerId: 1, isPrimary: true })
@@ -336,9 +365,9 @@ app.whenReady().then(async () => {
         window.dispatchEvent(ev('pointermove', c.x + dx, c.y + dy))
         window.dispatchEvent(ev('pointerup', c.x + dx, c.y + dy))
         if (click) el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: c.x + dx, clientY: c.y + dy }))
-      }, pin(id) + ' .map-pin-marker', c, dx, dy, click)
+      }, pin(id) + ' :is(.map-pin-hit, .map-pin-marker)', c, dx, dy, click)
     }
-    if (await js(s => getComputedStyle(document.querySelector(s + ' .map-pin-marker')).cursor, pin('market')) !== 'grab') fail('A pin does not show the grab cursor')
+    if (await js(s => getComputedStyle(document.querySelector(s + ' :is(.map-pin-hit, .map-pin-marker)')).cursor, pin('market')) !== 'grab') fail('A pin does not show the grab cursor')
     await drag('market', 2, 1, true)
     await until(s => document.querySelector(s)?.classList.contains('selected'), 'a tiny drag selecting the pin (a click)', pin('market'))
     await sleep(300)
@@ -350,12 +379,41 @@ app.whenReady().then(async () => {
     await until(s => document.querySelector(s)?.classList.contains('selected'), 'the moved pin selected', pin('market'))
     await key('z', { ctrlKey: true })
     await until(() => window.api.entity.get('location', 'market').then(l => l.mapPos.x === 0.45 && l.mapPos.y === 0.4), 'the move undone')
+    // The label is the handle: a plain drag on it moves the pin by the drag (the point keeps its offset from the
+    // pointer, no jump), the label staying under it; selected, the label's background is the highlight, its text unchanged.
+    {
+      const v = await mapView(), before = await labelUnder('market')
+      const look = () => js(s => { const cs = getComputedStyle(document.querySelector(s + ' .map-pin-label')); return { bg: cs.backgroundColor, weight: cs.fontWeight, size: cs.fontSize, color: cs.color } }, pin('market'))
+      await js(() => document.querySelector('.location-map').click())
+      await until(() => !document.querySelector('.location-map .map-pin.selected'), 'nothing selected')
+      const off = await look()
+      const c = await center(pin('market') + ' .map-pin-label')
+      await js((s, c) => {
+        const el = document.querySelector(s)
+        const ev = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0, buttons: 1, pointerId: 1, isPrimary: true })
+        el.dispatchEvent(ev('pointerdown', c.x, c.y))
+        window.dispatchEvent(ev('pointermove', c.x + 30, c.y + 15))
+        window.dispatchEvent(ev('pointermove', c.x + 60, c.y + 30))
+        window.dispatchEvent(ev('pointerup', c.x + 60, c.y + 30))
+        el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: c.x + 60, clientY: c.y + 30 }))
+      }, pin('market') + ' .map-pin-label', c)
+      const want = { x: 0.45 + 60 / (v.scale * 900), y: 0.4 + 30 / (v.scale * 600) }
+      await until(w => window.api.entity.get('location', 'market').then(l => Math.abs(l.mapPos.x - w.x) < 0.002 && Math.abs(l.mapPos.y - w.y) < 0.002), 'the pin moved by its label\'s drag, by the drag', want)
+      await until(s => document.querySelector(s)?.classList.contains('selected'), 'the pin dragged by its label selected', pin('market'))
+      await sleep(200)
+      const after = await labelUnder('market'), on = await look()
+      if (Math.abs(after.dx - before.dx) > 1 || Math.abs(after.top - before.top) > 1) fail('The label did not keep its place under the point: ' + JSON.stringify({ before, after }))
+      if (on.bg === off.bg || on.weight !== off.weight || on.size !== off.size || on.color !== off.color) fail('Selecting a printed pin does not highlight its label\'s background alone: ' + JSON.stringify({ off, on }))
+      await shot(win, 'out/locations-printed-selected.png', await js(s => { const r = document.querySelector(s).getBoundingClientRect(); return { x: Math.round(r.left - 30), y: Math.round(r.top - 30), width: Math.round(r.width + 60), height: Math.round(r.height + 60) } }, pin('market') + ' .map-pin-label'))
+      await key('z', { ctrlKey: true })
+      await until(() => window.api.entity.get('location', 'market').then(l => l.mapPos.x === 0.45 && l.mapPos.y === 0.4), 'the label\'s move undone')
+    }
 
     // ── Zoom and pan: the wheel zooms around the pointer (the image point under it stays put), a middle-button
     // drag pans (a left drag does not), + - 0 and the corner buttons zoom and fit; pins keep their screen size ──
     const townImg = { w: 900, h: 600 }
     const v1 = await mapView()
-    const markerW = () => js(s => document.querySelector(s + ' .map-pin-marker').getBoundingClientRect().width, pin('market'))
+    const markerW = () => js(s => document.querySelector(s + ' :is(.map-pin-hit, .map-pin-marker)').getBoundingClientRect().width, pin('market'))
     const labelFont = () => js(s => getComputedStyle(document.querySelector(s + ' .map-pin-label')).fontSize, pin('market'))
     const [w1, f1] = [await markerW(), await labelFont()]
     const under = { x: 0.3, y: 0.6 }
@@ -364,8 +422,10 @@ app.whenReady().then(async () => {
     await until(s => +document.querySelector('.location-map').dataset.scale > s * 1.2, 'the map zoomed in by the wheel', v1.scale)
     const stays = await screenAt(under, townImg)
     if (Math.hypot(stays.x - at.x, stays.y - at.y) > 1) fail('The wheel did not zoom around the pointer: ' + JSON.stringify({ at, stays }))
-    // Markers are sized with the map (2026-12-02: @common/pin-size), never under 12px; labels stay screen-sized.
-    { const v = await mapView(), w2 = await markerW(), want = Math.max(12, w1 / v1.scale * v.scale); if (Math.abs(w2 - want) > 1.5 || w1 < 11.5) fail(`A pin did not scale with the map: ${w1} at ${v1.scale}, ${w2} at ${v.scale}`) }
+    // Markers (a printed pin's hit box over its key) are sized with the map (@common/pin-size), never under 12px; labels
+    // stay screen-sized. Fitted, the town's key box may sit at the 12px floor: then zoomed in it is only bigger.
+    { const v = await mapView(), w2 = await markerW(), clamped = w1 < 12.5, want = Math.max(12, w1 / v1.scale * v.scale)
+      if (w1 < 11.5 || (clamped ? w2 <= w1 + 1 : Math.abs(w2 - want) > 1.5)) fail(`A pin did not scale with the map: ${w1} at ${v1.scale}, ${w2} at ${v.scale}`) }
     if (await labelFont() !== f1) fail('A pin\'s label changed its size with the zoom')
     if (await js(() => { const main = document.querySelector('.location-page').parentElement; return main.scrollHeight > main.clientHeight })) fail('Zooming scrolled the page')
     await sleep(200)
@@ -400,7 +460,7 @@ app.whenReady().then(async () => {
     await dragOn(from, 60, 40, 1)
     await until(v => { const m = document.querySelector('.location-map'); return Math.abs(+m.dataset.x - v.x - 60) < 0.5 && Math.abs(+m.dataset.y - v.y - 40) < 0.5 }, 'the map panned by a middle drag', v2)
     {
-      const v = await viewNow(), at = await js(s => { const r = document.querySelector(s + ' .map-pin-marker').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } }, pin('market'))
+      const v = await viewNow(), at = await js(s => { const r = document.querySelector(s + ' :is(.map-pin-hit, .map-pin-marker)').getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 } }, pin('market'))
       const before = await js(() => window.api.entity.get('location', 'market').then(l => JSON.stringify(l.mapPos)))
       await dragOn(at, -20, -10, 1, '.map-pin')
       await until(v => Math.abs(+document.querySelector('.location-map').dataset.x - v.x + 20) < 0.5, 'a middle drag from a pin panning', v)
@@ -502,12 +562,12 @@ app.whenReady().then(async () => {
     // A plain right click on a pin (a press, the menu event Linux sends with it, a release, no motion): the menu opens
     // on the release, not the press.
     {
-      const c = await center(pin('market') + ' .map-pin-marker')
+      const c = await center(pin('market') + ' :is(.map-pin-hit, .map-pin-marker)')
       await js((s, c) => {
         const el = document.querySelector(s), ev = type => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: c.x, clientY: c.y, button: 2, buttons: 2, pointerId: 1, isPrimary: true })
         el.dispatchEvent(ev('pointerdown'))
         el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: c.x, clientY: c.y, button: 2 }))
-      }, pin('market') + ' .map-pin-marker', c)
+      }, pin('market') + ' :is(.map-pin-hit, .map-pin-marker)', c)
       await sleep(200)
       if (await js(() => !!document.querySelector('.location-menu'))) fail('A right press opened the menu before its release')
       await js(c => window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, clientX: c.x + 1, clientY: c.y, button: 2, pointerId: 1, isPrimary: true })), c)
@@ -525,9 +585,9 @@ app.whenReady().then(async () => {
       window.dispatchEvent(ev('pointermove', (c.x + to.x) / 2, (c.y + to.y) / 2))
       window.dispatchEvent(ev('pointermove', to.x, to.y))
       if (!opts.hold) window.dispatchEvent(ev('pointerup', to.x, to.y))
-    }, pin(fromId) + ' .map-pin-marker', to, opts)
+    }, pin(fromId) + ' :is(.map-pin-hit, .map-pin-marker)', to, opts)
     const releaseRight = to => js(to => window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, clientX: to.x, clientY: to.y, button: 2, pointerId: 1, isPrimary: true })), to)
-    await rightDrag('market', await center(pin('inn') + ' .map-pin-marker'))
+    await rightDrag('market', await center(pin('inn') + ' :is(.map-pin-hit, .map-pin-marker)'))
     await until(() => window.api.entity.list('connection').then(cs => cs.length === 1 && cs[0].a === 'market' && cs[0].b === 'inn'), 'the market and the inn connected by a right drag')
     await until(() => !!document.querySelector('.location-map .map-connection[data-a="market"][data-b="inn"]') && !!document.querySelector('.location-connection-pane'), 'the line drawn and the connection in the pane')
     if (await js(() => !!document.querySelector('.location-menu'))) fail('A right drag opened the menu')
@@ -542,7 +602,7 @@ app.whenReady().then(async () => {
     // The markers are centred on the places' points, and the drawn line starts and ends at their rims (sized with the map).
     const rim = await js(() => {
       const g = document.querySelector('.map-connection[data-a="market"][data-b="inn"]'), d = g.querySelector('.map-connection-line').getAttribute('d').match(/-?[\d.]+/g).map(Number)
-      const m = document.querySelector('.location-map').getBoundingClientRect(), mk = document.querySelector('.location-map .map-pin[data-id="market"] .map-pin-marker').getBoundingClientRect()
+      const m = document.querySelector('.location-map').getBoundingClientRect(), mk = document.querySelector('.location-map .map-pin[data-id="market"] :is(.map-pin-hit, .map-pin-marker)').getBoundingClientRect()
       return { r: mk.width / 2, start: Math.hypot(d[0] - +g.dataset.x1, d[1] - +g.dataset.y1), end: Math.hypot(d[4] - +g.dataset.x2, d[5] - +g.dataset.y2),
         centred: Math.hypot(mk.left + mk.width / 2 - m.left - +g.dataset.x1, mk.top + mk.height / 2 - m.top - +g.dataset.y1) }
     })
@@ -568,7 +628,7 @@ app.whenReady().then(async () => {
     await js(() => window.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })))
     await until(() => !document.querySelector('.location-menu'), 'the menu closed')
     // Esc drops a drag in progress: the line following the pointer goes, and the release connects nothing.
-    const chapelAt = await center(pin('chapel') + ' .map-pin-marker')
+    const chapelAt = await center(pin('chapel') + ' :is(.map-pin-hit, .map-pin-marker)')
     await rightDrag('market', chapelAt, { hold: true })
     await until(() => !!document.querySelector('.map-connection-draft') && document.querySelector('.map-pin[data-id="chapel"]').classList.contains('droptarget'), 'a connection being drawn')
     await sleep(200)
@@ -740,7 +800,7 @@ app.whenReady().then(async () => {
         const l = g.querySelector('.map-connection-line'), ring = g.querySelector('.map-connection-stub-end')
         const x1 = +l.getAttribute('x1'), y1 = +l.getAttribute('y1'), x2 = +l.getAttribute('x2'), y2 = +l.getAttribute('y2')
         const label = document.querySelector('.map-connection-stub-label[data-far="abbey"]').getBoundingClientRect(), box = document.querySelector('.location-map').getBoundingClientRect()
-        const pins = Object.fromEntries([...document.querySelectorAll('.location-map .map-pin')].map(p => { const m = p.querySelector('.map-pin-marker').getBoundingClientRect(), t = p.querySelector('.map-pin-label').getBoundingClientRect(); return [p.dataset.id, { dx: t.left - m.left, dy: t.top - m.top, form: p.querySelector('.map-pin-label').dataset.form }] }))
+        const pins = Object.fromEntries([...document.querySelectorAll('.location-map .map-pin')].map(p => { const m = p.querySelector(':is(.map-pin-hit, .map-pin-marker)').getBoundingClientRect(), t = p.querySelector('.map-pin-label').getBoundingClientRect(); return [p.dataset.id, { dx: t.left - m.left, dy: t.top - m.top, form: p.querySelector('.map-pin-label').dataset.form }] }))
         return { angle: Math.atan2(y2 - y1, x2 - x1), ring: { x: +ring.getAttribute('cx'), y: +ring.getAttribute('cy') }, label: { dx: label.left - box.left - +ring.getAttribute('cx'), dy: label.top - box.top - +ring.getAttribute('cy') }, pins }
       })
       const near = (a, b, eps = 0.5) => Math.abs(a - b) <= eps
@@ -949,7 +1009,7 @@ app.whenReady().then(async () => {
     // PCs are: the chapel (Ilsa inside it) and the inn while Brannoc is there; the revealed market, empty, has none.
     await untilPlayer('chapel:I, inn:B', 'the hidden inn shown with a PC there')
     // No place text on the players' map (labels are the DM's alone): no label, key, face text or tooltip, nor a name anywhere.
-    const placeText = await pjs(() => { const m = document.querySelector('.player-map'); return [...m.querySelectorAll('.map-pin, .map-pin-marker, .map-pin-label, .map-pin-key, .map-pin-name')].length + '|' + [...m.querySelectorAll('.player-marker')].map(e => e.title).join('') })
+    const placeText = await pjs(() => { const m = document.querySelector('.player-map'); return [...m.querySelectorAll('.map-pin, :is(.map-pin-hit, .map-pin-marker), .map-pin-label, .map-pin-key, .map-pin-name')].length + '|' + [...m.querySelectorAll('.player-marker')].map(e => e.title).join('') })
     if (placeText !== '0|') fail('The Player window\'s map shows place text: ' + placeText)
     // On black, so the image's edges never show where the map ends; an unmasked map (no rooms) fits the whole image.
     if (await pjs(() => getComputedStyle(document.querySelector('.player-map').parentElement).backgroundColor) !== 'rgb(0, 0, 0)') fail('The Player window\'s map is not on black')
@@ -1027,7 +1087,7 @@ app.whenReady().then(async () => {
     })
     await untilPlayer('chapel:I, market:B', 'Brannoc\'s tab: the town\'s map, the PCs\' chips')
     await playerPcsOnly('Maud and Sefton at the PCs\' place')
-    if (await pjs(() => { const m = document.querySelector('.player-map .player-marker'); if (!m || m.querySelector('.map-pin-marker')) return false; const r = m.getBoundingClientRect(), b = m.parentElement.getBoundingClientRect(); return Math.abs(r.left + r.width / 2 - b.left - parseFloat(m.style.left)) < 1.5 && Math.abs(r.top + r.height / 2 - b.top - parseFloat(m.style.top)) < 1.5 }) !== true) fail('The Player window\'s PC chips are not a cluster centred on the place')
+    if (await pjs(() => { const m = document.querySelector('.player-map .player-marker'); if (!m || m.querySelector(':is(.map-pin-hit, .map-pin-marker)')) return false; const r = m.getBoundingClientRect(), b = m.parentElement.getBoundingClientRect(); return Math.abs(r.left + r.width / 2 - b.left - parseFloat(m.style.left)) < 1.5 && Math.abs(r.top + r.height / 2 - b.top - parseFloat(m.style.top)) < 1.5 }) !== true) fail('The Player window\'s PC chips are not a cluster centred on the place')
     // Dragged onto the chapel (where Ilsa is): moved, her history kept; still not on the Player window.
     await js((from, to) => {
       const chip = document.querySelector(from), target = document.querySelector(to)
@@ -1253,7 +1313,7 @@ app.whenReady().then(async () => {
     await sleep(300)
     // Every label shown (full or short) against every other one and every other pin's marker.
     const labelClashes = () => js(() => {
-      const shown = [...document.querySelectorAll('.location-map .map-pin')].map(p => ({ id: p.dataset.id, form: p.querySelector('.map-pin-label').dataset.form, label: p.querySelector('.map-pin-label').getBoundingClientRect(), marker: p.querySelector('.map-pin-marker').getBoundingClientRect() }))
+      const shown = [...document.querySelectorAll('.location-map .map-pin')].map(p => ({ id: p.dataset.id, form: p.querySelector('.map-pin-label').dataset.form, label: p.querySelector('.map-pin-label').getBoundingClientRect(), marker: p.querySelector(':is(.map-pin-hit, .map-pin-marker)').getBoundingClientRect() }))
       const hit = (a, b) => a.left + 0.5 < b.right && b.left + 0.5 < a.right && a.top + 0.5 < b.bottom && b.top + 0.5 < a.bottom
       const out = []
       for (const a of shown) if (a.form !== 'none') for (const b of shown) if (a !== b) {

@@ -1,7 +1,10 @@
-// A place's pin on a map (location-map.tsx): a round marker centred on the place's point (on a map image a thin ring over
-// the key printed there; on a sketch its face filling it), its label under it (a sketch's: key and name; an image's: the
-// name) and its PCs' and NPCs' chips under that, all sized with the map but the label (@common/pin-size). The Player window draws only its blank marker and chips (PlayerMap.tsx:
-// no label, face, key, badge or hidden mark: place text is the DM's alone).
+// A place's pin on a map (location-map.tsx). On a sketch: a round marker centred on the place's point, its face filling
+// it, its label (key and name) under it. On a map image (2026-12-11, the DM: "get rid of the rings/circles around
+// detected text labels ... put the full-name labels under each key label"): nothing drawn over the key printed there
+// (an invisible hit box over it), its name label just under the key, the label being the handle and carrying its
+// states (selected, hidden, the difficulty dot). The PCs' and NPCs' chips go under the label, all sized with the map
+// but the label (@common/pin-size). The Player window draws only its blank marker and chips (PlayerMap.tsx: no label,
+// face, key, badge or hidden mark: place text is the DM's alone).
 
 import { forwardRef, useEffect, useLayoutEffect, useState } from 'react'
 import { rotatedSize, type MapView } from '@common/location-map'
@@ -68,10 +71,17 @@ export interface MapPinProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 
   /** Its centre (the place's point), in pixels of the map's box. */
   x: number
   y: number
-  /** Its marker's radius on the screen (it scales with the map, @common/pin-size). */
+  /** Its marker's radius on the screen (it scales with the map, @common/pin-size); a printed pin's: half its printed key. */
   r?: number
-  /** On a map image (2026-12-02): a thin ring with a clear centre, so the key printed under it shows; no face. */
-  ring?: boolean
+  /**
+   * On a map image (2026-12-11): nothing drawn over the key printed there, only an invisible hit box (`hit`); the label
+   * (its name) is the pin, carrying its states (selected, hidden, the difficulty dot before the name).
+   */
+  printed?: boolean
+  /** A printed pin's invisible hit box over its key (none in the tray). */
+  hit?: boolean
+  /** No label (a printed pin named nothing: its key is printed on the map): the hit box alone, its tooltip saying what it is. */
+  noLabel?: boolean
   /** Its face: the place's banner, else its own map; without one, `faceText` (a sketch's pins only). */
   faceImageId?: string
   faceText: string
@@ -83,8 +93,8 @@ export interface MapPinProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 
   label?: React.ReactNode
   /** Where its label goes (usePinLabels): its form and its box in the map's box (and its chips'); before it is placed, under the marker. */
   labelAt?: Placement
-  /** Its encounter's difficulty color, a dot at the ring's rim (DM only). */
-  badge?: { color: string; title: string }
+  /** Its encounter's difficulty color, a dot at the marker's rim or before a printed pin's name (DM only); `hollow` for a target alone, as the pills. */
+  badge?: { color: string; title: string; hollow?: boolean }
   /** Hidden from players (DM only): faded, grey, dashed, an eye-off mark. */
   hidden?: boolean
   selected?: boolean
@@ -94,31 +104,32 @@ export interface MapPinProps extends Omit<React.HTMLAttributes<HTMLDivElement>, 
   chipLayout?: ChipLayout | null
   /** Its chips' names, the count's tooltip. */
   chipNames?: string
-  /** A ring's key, shown inside it (the tray's pins: no printed key under them). */
-  ringText?: string
   /** More inside the pin (a selected pin's link handle), placed from its centre. */
   extra?: React.ReactNode
 }
 
 export const MapPin = forwardRef<HTMLDivElement, MapPinProps>(function MapPin(
-  { id, name, x, y, r = MARKER_RADIUS, ring, faceImageId, faceText, keyText, fullText, label, labelAt, badge, hidden, selected, droptarget, chips, chipLayout, chipNames, ringText, extra, className, style, title, ...rest }, ref) {
-  const url = useImage(ring ? undefined : faceImageId)
+  { id, name, x, y, r = MARKER_RADIUS, printed, hit = true, noLabel, faceImageId, faceText, keyText, fullText, label, labelAt, badge, hidden, selected, droptarget, chips, chipLayout, chipNames, extra, className, style, title, ...rest }, ref) {
+  const url = useImage(printed ? undefined : faceImageId)
   const faceImage = useImageSize(url)
   const form = labelAt?.form ?? 'full'
   // Short or left out, the tooltip carries the whole label (and it shows in full on hover or focus).
-  const tip = form === 'full' && !ring ? title : [fullText ?? name, title].filter(Boolean).join(' · ')
+  const tip = form === 'full' && !printed ? title : [fullText ?? name, title].filter(Boolean).join(' · ')
   // The pin is an anchor at the place's point; its parts are placed from it: the marker centred, the label and the chips where usePinLabels put them.
   const at = labelAt ? { left: labelAt.rect.x - x, top: labelAt.rect.y - y, transform: 'none' } : { left: 0, top: r + 2, transform: 'translateX(-50%)' }
   const block = chipLayout && (labelAt?.attached ?? { x: x - chipLayout.w / 2, y: y + r + 2, w: chipLayout.w, h: chipLayout.h })
+  const dot = badge && <span className={`map-pin-badge${badge.hollow ? ' hollow' : ''}`} title={badge.title} style={badge.hollow ? { borderColor: badge.color } : { background: badge.color }} />
+  const eye = hidden && <span className="map-pin-hidden" title="Hidden from players"><Icon name="eye-off" /></span>
   return (
-    <div ref={ref} {...rest} data-id={id} title={tip} className={`map-pin${ring ? ' ring' : ''}${selected ? ' selected' : ''}${hidden ? ' hidden-pin' : ''}${droptarget ? ' droptarget' : ''}${className ? ' ' + className : ''}`}
+    <div ref={ref} {...rest} data-id={id} title={tip} className={`map-pin${printed ? ' printed' : ''}${selected ? ' selected' : ''}${hidden ? ' hidden-pin' : ''}${droptarget ? ' droptarget' : ''}${className ? ' ' + className : ''}`}
       style={{ left: x, top: y, ...style }}>
-      <span className="map-pin-marker" style={{ width: 2 * r, height: 2 * r, left: -r, top: -r }}>
-        {!ring && <span className="map-pin-face" style={{ fontSize: Math.max(7, Math.min(13, r * 0.6)), ...(url && { backgroundImage: `url("${url}")`, backgroundSize: faceSize(faceImage), backgroundPosition: 'center' }) }}>{url ? '' : faceText}</span>}
-        {badge && <span className="map-pin-badge" title={badge.title} style={{ background: badge.color }} />}
-        {ring && ringText && <span className="map-pin-ring-key" style={{ fontSize: Math.max(7, Math.min(13, r * 0.6)) }}>{ringText}</span>}
-        {hidden && <span className="map-pin-hidden" title="Hidden from players"><Icon name="eye-off" /></span>}
-      </span>
+      {printed
+        ? hit && <span className="map-pin-hit" style={{ width: 2 * r, height: 2 * r, left: -r, top: -r }} />
+        : <span className="map-pin-marker" style={{ width: 2 * r, height: 2 * r, left: -r, top: -r }}>
+            <span className="map-pin-face" style={{ fontSize: Math.max(7, Math.min(13, r * 0.6)), ...(url && { backgroundImage: `url("${url}")`, backgroundSize: faceSize(faceImage), backgroundPosition: 'center' }) }}>{url ? '' : faceText}</span>
+            {dot}
+            {eye}
+          </span>}
       {block && chipLayout && (
         <span className="map-pin-chips" style={{ left: block.x - x, top: block.y - y, width: block.w, height: block.h }}>
           {'count' in chipLayout
@@ -126,21 +137,24 @@ export const MapPin = forwardRef<HTMLDivElement, MapPinProps>(function MapPin(
             : (chips ?? []).map((c, i) => chipLayout.at[i] && <span key={i} className="map-pin-chip-at" style={{ left: chipLayout.at[i].x, top: chipLayout.at[i].y }}>{c}</span>)}
         </span>
       )}
-      <span className={`map-pin-label ${form}`} data-label={id} data-form={form} style={at}>
-        {keyText && <span className="map-pin-key" data-part="key">{keyText}</span>}
-        <span className="map-pin-name" data-part="name">{label ?? name}</span>
-      </span>
+      {!noLabel && (
+        <span className={`map-pin-label ${form}`} data-label={id} data-form={form} style={at}>
+          {printed && (dot || eye) && <span className="map-pin-marks">{dot}{eye}</span>}
+          {keyText && <span className="map-pin-key" data-part="key">{keyText}</span>}
+          <span className="map-pin-name" data-part="name">{label ?? name}</span>
+        </span>
+      )}
       {extra}
     </div>
   )
 })
 
 /** A pin to place a label for: its id, its marker's centre on the screen and radius, its chips (counts and size: null, a count), its key (the order). */
-export interface PinLabel { id: string; at: { x: number; y: number }; r?: number; chips: { pcs: number; npcs: number; chip: number | null }; key?: string; name: string; pinned?: boolean }
+export interface PinLabel { id: string; at: { x: number; y: number }; r?: number; chips: { pcs: number; npcs: number; chip: number | null }; key?: string; name: string; pinned?: boolean; /** A printed pin (on a map image): its label measured whole (its marks before the name), no short form. */ printed?: boolean }
 
 /** A label's padding (each side) and the gap between key and name (location-map.css `.map-pin-label`). */
 const LABEL_PAD = 4, LABEL_GAP = 3
-/** The gap between the ring and its label, and between the label and its chips. */
+/** The gap between the marker (a printed key) and its label, and between the label and its chips. */
 const STACK_GAP = 2
 
 /** A pin's chips laid out for a label `labelW` wide (rows as wide as the label), or none. */
@@ -161,7 +175,7 @@ export function pinObstacles(p: PinLabel, chips?: ChipLayout | null): Obstacle[]
 
 /**
  * Where each pin's label goes on a map (@common/label-placement): under its marker if that's free, its chips under it
- * (2026-12-02: the stack, ring, label, chips), else above, right, left or off centre, the chips then under the marker;
+ * (2026-12-02: the stack, marker, label, chips; on a map image the printed key, label, chips), else above, right, left or off centre, the chips then under the marker;
  * crowded, the key alone; with no room even for that, none (the tooltip and a hover show it). Pins claim places in key
  * order (then name), so labels don't jump between renders. Recomputed on every render, from the pins' screen positions
  * at screen size, each label keeping its last place while that is still free (useLabelPlacement): a pan moves none, and
@@ -175,7 +189,7 @@ export function usePinLabels(root: () => HTMLElement | null | undefined, pins: r
   for (const p of pins) {
     const s = sizes[p.id]
     const key = s?.parts.key ?? 0, name = s?.parts.name ?? 0
-    const f = { w: 2 * LABEL_PAD + key + (key && name ? LABEL_GAP : 0) + name, h: s?.h ?? 0 }
+    const f = p.printed ? { w: s?.w ?? 0, h: s?.h ?? 0 } : { w: 2 * LABEL_PAD + key + (key && name ? LABEL_GAP : 0) + name, h: s?.h ?? 0 }
     full.set(p.id, f)
     chips.set(p.id, pinChipLayout(p, f.w))
   }
