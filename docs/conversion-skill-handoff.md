@@ -161,3 +161,18 @@ These are the gaps a skill must cover; details in `audit.md`.
 - How much the skill asks versus decides. The DM prefers forgiving, derived structure (memory `structure-serves-ideas`) and terse UI.
 - The DC object design (memory `dc-objects`).
 - Whether conditional attitudes (7 in TMM, such as the fetchlings after the trial) need app support or stay in prose.
+
+## The DM's principle: automate numbers, not choices (2026-12-11)
+
+- **Automate** the number crunching that has one objective answer: converting DCs (a PF "hard Reflex DC" has a direct 4e equivalent), skills, saves into attacks, parsing maps, setting up encounter entries at an equivalent difficulty (target encounter level), the gold and XP scale.
+- **Never automate content selection:** choosing treasure items and choosing creatures. Give the DM hints instead:
+  - candidate 4e creatures and items that may be close equivalents;
+  - how each compares in level, XP and cost to the original adventure's scale;
+  - filters that narrow to suitable candidates.
+
+  The DM makes every selection.
+- **Encounters don't translate directly.** The number and type of creatures may change heavily while keeping the encounter's narrative theme. Lone creatures and every other encounter are decided per encounter, from proposed options.
+- **Treasure adjustments too** (trimming or reshaping toward the 4e budget): propose per item, the DM decides.
+- TMM's automated item picks (data pass 5, 2026-12-03) are being revised with the DM on this basis.
+- **Check the source.** Never invent facts about the book: TMM has no level-up before Part Two; it is level 4 throughout, the party reaching 5th at the end.
+- **Locks** use the PHB lock table (p. 189), not the relative method.
