@@ -49,7 +49,7 @@ import { partMenuItem } from './location-part'
 import { markMenuItems } from '../story/level-mark'
 import { GridPanel, addRoomPart, blockToPlace, detectGrid, findRoomsOnMap, measureOnMap, paintOnMap, undoPaint, type Blocks, type MeasureState, type PaintUndo } from './location-areas'
 import { applyMeasure, otherCount, type Measure } from '@common/grid-measure'
-import { blockIdOf, isBlockKey, paintedOnMap } from '@common/map-blocks'
+import { blockIdOf, isBlockKey, paintedOnMap, revealAllOnMap, withBlocksRevealed, type RevealAll } from '@common/map-blocks'
 import { type Cell, type MapGrid } from '@common/map-grid'
 import { useStory } from '../../hooks/use-story'
 import '../creature/statblock.css'
@@ -140,9 +140,12 @@ function LocationPage({ here, bannerImageId, selectId, selectBlock: selectBlockI
   const [notice, setNotice] = useState<string | null>(null)
   const [renamingId, setRenamingId] = useState<string | null>(rename && selectId ? selectId : null)
   const [renumbering, setRenumbering] = useState(false)
+  // Hide all / Show all on this map, asking first: what it would change.
+  const [revealing, setRevealing] = useState<{ reveal: boolean; change: RevealAll } | null>(null)
   const [deleting, setDeleting] = useState<Location | null>(null)
-  // What Ctrl+Z puts back: a pin move (the place and where it was) or a table drop (the keys it changed, as they were).
-  const undo = useRef<({ id: string; pos: Pos | undefined } | { keys: { id: string; key: string | undefined }[] } | { paint: PaintUndo })[]>([])
+  // What Ctrl+Z puts back: a pin move (the place and where it was), a table drop (the keys it changed, as they were),
+  // a paint, or Hide all / Show all (each place's and block's shown state before).
+  const undo = useRef<({ id: string; pos: Pos | undefined } | { keys: { id: string; key: string | undefined }[] } | { paint: PaintUndo } | { reveal: RevealAll })[]>([])
   const map = hasMap(here)
   const table = !map || view === 'table'
 
@@ -273,6 +276,21 @@ function LocationPage({ here, bannerImageId, selectId, selectBlock: selectBlockI
   }
   // A block: Hidden, Make a place (its squares become a new place's, named at once), Delete (Ctrl+Z puts it back).
   const blockHidden = (id: string) => { forgetPaints(); blocks.save(blocks.list.map(b => b.id === id ? { ...b, revealed: b.revealed ? undefined : true } : b)) }
+  // Hide all / Show all on this map (the page's ⋯): the shown state of every place directly on it and every block,
+  // set (`states` each as it should be); Ctrl+Z sets them back. Places on other maps (sub-maps) keep theirs.
+  const setReveals = (states: RevealAll) => {
+    forgetPaints()
+    if (states.blocks.length) blocks.save(withBlocksRevealed(blocks.list, new Map(states.blocks.map(b => [b.id, b.revealed]))))
+    for (const p of states.places) { const l = latest(p.id); if (l) void saveLocation(l, { revealed: p.revealed || undefined }) }
+  }
+  const revealAll = (reveal: boolean) => revealAllOnMap(locations, here.id, blocks.list, reveal)
+  const applyRevealAll = (reveal: boolean) => {
+    const change = revealAll(reveal)
+    setRevealing(null)
+    if (!change.places.length && !change.blocks.length) return
+    undo.current.push({ reveal: change })
+    setReveals({ places: change.places.map(p => ({ id: p.id, revealed: reveal || undefined })), blocks: change.blocks.map(b => ({ id: b.id, revealed: reveal || undefined })) })
+  }
   const deleteBlock = (id: string) => {
     const before = blocks.list
     if (!before.some(b => b.id === id)) return
@@ -367,7 +385,7 @@ function LocationPage({ here, bannerImageId, selectId, selectBlock: selectBlockI
   // Ctrl+Z puts the last pin move back, the context menu key (or Shift+F10) opens a focused place's menu.
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {})
   onKey.current = e => {
-    if (menu || renumbering || deleting || notice || replacing) return
+    if (menu || renumbering || revealing || deleting || notice || replacing) return
     if (e.key === 'Escape' && gridEdit) {
       e.preventDefault()
       // One thing per press: the count asked, Measure, then Grid… itself (the grid put back).
@@ -398,6 +416,7 @@ function LocationPage({ here, bannerImageId, selectId, selectBlock: selectBlockI
     } else if (e.key.toLowerCase() === 'z' && (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey) {
       const last = undo.current.pop()
       if (last && 'paint' in last) { e.preventDefault(); void undoPaint(last.paint, blocks); return }
+      if (last && 'reveal' in last) { e.preventDefault(); setReveals(last.reveal); return }
       if (last && 'keys' in last) {
         e.preventDefault()
         for (const k of last.keys) { const l = latest(k.id); if (l) void saveLocation(l, { key: k.key }) }
@@ -483,6 +502,16 @@ function LocationPage({ here, bannerImageId, selectId, selectBlock: selectBlockI
       ...(map ? [{ label: 'Remove map', icon: 'image-off', onSelect: () => onSetMap({ mapImageId: undefined, mapSketch: undefined, mapRotation: undefined, mapGrid: undefined, mapBlocks: undefined, mapOpenings: undefined }) }] : []),
       ...(map ? [{ label: 'Rotate', icon: 'rotate-cw', title: 'Turn the map a quarter turn clockwise', onSelect: rotate }] : []),
       ...(map ? [{ label: 'Renumber', icon: 'hash', title: 'Number the places on the map in reading order', onSelect: () => setRenumbering(true) }] : []),
+      // Resetting the fog of war: every room, pin and block of this map at once (never the places on other maps).
+      ...(map ? ([false, true] as const).map((reveal, i): MenuItem => {
+        const change = revealAll(reveal)
+        const none = !change.places.length && !change.blocks.length
+        return {
+          label: reveal ? 'Show all on this map' : 'Hide all on this map', icon: reveal ? 'eye' : 'eye-off', separated: i === 0, disabled: none,
+          title: none ? (reveal ? 'Everything here is shown' : 'Nothing here is shown') : reveal ? 'Show every place and passage on this map to players' : 'Hide every place and passage on this map from players',
+          onSelect: () => setRevealing({ reveal, change }),
+        }
+      }) : []),
     ],
   ]
 
@@ -526,6 +555,11 @@ function LocationPage({ here, bannerImageId, selectId, selectBlock: selectBlockI
         <p style={{ margin: 0 }}>{notice}</p>
       </Modal>}
       {renumbering && <RenumberDialog places={places} prefix={here.keyPrefix} onClose={() => setRenumbering(false)} />}
+      {revealing && (
+        <ConfirmDialog title={revealing.reveal ? 'Show all' : 'Hide all'} confirmLabel={revealing.reveal ? 'Show' : 'Hide'} danger={false}
+          message={`${revealing.reveal ? 'Show' : 'Hide'} ${[revealing.change.places.length && countText(revealing.change.places.length, 'room'), revealing.change.blocks.length && countText(revealing.change.blocks.length, 'passage')].filter(Boolean).join(' and ')} ${revealing.reveal ? 'to' : 'from'} players?`}
+          onConfirm={() => applyRevealAll(revealing.reveal)} onCancel={() => setRevealing(null)} />
+      )}
       {replacing && (
         <ConfirmDialog title="Find rooms" confirmLabel="Find rooms" danger={false}
           message={`Find rooms replaces the squares you painted on ${[replacing.rooms && countText(replacing.rooms, 'room'), replacing.blocks && countText(replacing.blocks, 'block')].filter(Boolean).join(' and ')}.`}

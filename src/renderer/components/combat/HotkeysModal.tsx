@@ -111,7 +111,7 @@ export const LOCATION_HOTKEYS: HotkeySection[] = [
       { key: 'Right click', desc: 'Menu (on release)' },
       { key: 'Shift+F10', desc: 'Menu of the focused place' },
       { key: 'Delete', desc: 'Delete the selected' },
-      { key: 'Ctrl+Z', desc: 'Undo a move' },
+      { key: 'Ctrl+Z', desc: 'Undo a move or Hide / Show all' },
       { key: 'Double click map', desc: 'New place there' },
       { key: 'Drag', desc: 'Move a pin (from the tray: place it), bend a line, move an NPC\'s chip (PCs move on Play)' },
       { key: 'Right drag', desc: 'Connect two places (pin onto pin, room or passage)' },

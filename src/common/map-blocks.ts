@@ -7,6 +7,7 @@
 // at most.
 
 import type { Location, MapBlock } from './types'
+import { childrenOf } from './location-tree'
 import { areaCells, cellCentre, cellKey, decodeSquares, encodeSquares, paintSquares, type Cell, type MapGrid } from './map-grid'
 
 /** A block's key among a map's areas (places by their ids, blocks by these), as painting sees them. */
@@ -164,4 +165,33 @@ export function middlePoint(grid: MapGrid, cells: readonly Cell[], w: number, h:
 /** What a block gives the place made from it (Make a place): its squares as its area (the DM's when the block was), Hidden as it was. */
 export function placeFromBlock(block: MapBlock): Pick<Location, 'area' | 'revealed'> {
   return { area: { squares: block.squares, ...(block.manual && { manual: true }) }, ...(block.revealed && { revealed: true }) }
+}
+
+/** What Hide all / Show all on a map changes: its places and blocks whose `revealed` differs, each as it was. */
+export interface RevealAll {
+  /** The places directly on the map (the holder's children) to change, with their `revealed` before. */
+  places: { id: string; revealed: boolean | undefined }[]
+  /** The map's blocks to change, with their `revealed` before. */
+  blocks: { id: string; revealed: boolean | undefined }[]
+}
+
+/**
+ * Hide all (`reveal` false) or Show all (true) on the map of `holderId`: every place directly on it (its children,
+ * rooms and pins; never the holder, never places on other maps, so sub-maps keep theirs) and every block of it whose
+ * shown state differs. Places where active PCs are now are included: the next move there reveals them again.
+ */
+export function revealAllOnMap(locations: readonly Pick<Location, 'id' | 'name' | 'parentId' | 'revealed'>[], holderId: string, blocks: readonly MapBlock[] | undefined, reveal: boolean): RevealAll {
+  return {
+    places: childrenOf(locations, holderId).filter(l => !!l.revealed !== reveal).map(l => ({ id: l.id, revealed: l.revealed })),
+    blocks: (blocks ?? []).filter(b => !!b.revealed !== reveal).map(b => ({ id: b.id, revealed: b.revealed })),
+  }
+}
+
+/** The blocks with `revealed` set as `states` say (undefined: hidden, stored as no field); others as they are. */
+export function withBlocksRevealed(blocks: readonly MapBlock[], states: ReadonlyMap<string, boolean | undefined>): MapBlock[] {
+  return blocks.map(b => {
+    if (!states.has(b.id)) return b
+    const { revealed: _, ...rest } = b
+    return states.get(b.id) ? { ...rest, revealed: true } : rest
+  })
 }

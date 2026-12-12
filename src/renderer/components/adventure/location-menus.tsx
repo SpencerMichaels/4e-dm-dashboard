@@ -17,6 +17,8 @@ export interface MenuItem {
   hint?: string
   title?: string
   danger?: boolean
+  /** Shown but not choosable (Hide all with nothing shown). */
+  disabled?: boolean
   onSelect?: () => void
   /** Double click on an item with a submenu (Move PCs: all of them). */
   onDoubleClick?: () => void
@@ -31,7 +33,7 @@ export interface MenuItem {
 
 /** Moves focus among a menu's own items (not its submenu's). */
 function stepFocus(menu: HTMLElement, delta: number) {
-  const items = [...menu.querySelectorAll<HTMLButtonElement>(':scope > button, :scope > .location-menu-sub > button, :scope > .location-menu-row > button:first-child')]
+  const items = [...menu.querySelectorAll<HTMLButtonElement>(':scope > button:not(:disabled), :scope > .location-menu-sub > button, :scope > .location-menu-row > button:first-child')]
   const i = items.indexOf(menu.ownerDocument.activeElement as HTMLButtonElement)
   items[(i + delta + items.length) % items.length]?.focus()
 }
@@ -48,7 +50,7 @@ function MenuList({ items, onClose, sub, style, className, label }: {
   const ref = useRef<HTMLDivElement>(null)
   const [open, setOpen] = useState<number | null>(null)
   const [left, setLeft] = useState(false)
-  const first = () => ref.current?.querySelector<HTMLButtonElement>(':scope > button, :scope > .location-menu-sub > button, :scope > .location-menu-row > button:first-child')
+  const first = () => ref.current?.querySelector<HTMLButtonElement>(':scope > button:not(:disabled), :scope > .location-menu-sub > button, :scope > .location-menu-row > button:first-child')
   useEffect(() => { first()?.focus() }, [])
   // A submenu that would leave the window opens to the left.
   useLayoutEffect(() => { if (sub && ref.current && ref.current.getBoundingClientRect().right > windowOf(ref.current).innerWidth) setLeft(true) }, [])
@@ -80,7 +82,7 @@ function MenuList({ items, onClose, sub, style, className, label }: {
       {items.map((item, i) => {
         const button = (
           <button role={item.checked === undefined ? 'menuitem' : 'menuitemcheckbox'} aria-checked={item.checked} data-index={i} title={item.title} className={`${item.danger ? 'danger' : 'neutral'}${item.className ? ' ' + item.className : ''}`}
-            aria-haspopup={item.submenu ? 'menu' : undefined} aria-expanded={item.submenu ? open === i : undefined}
+            disabled={item.disabled} aria-haspopup={item.submenu ? 'menu' : undefined} aria-expanded={item.submenu ? open === i : undefined}
             onClick={() => { if (item.submenu) { openSub(i); return } onClose(); item.onSelect?.() }}
             onDoubleClick={item.onDoubleClick && (() => { onClose(); item.onDoubleClick!() })}>
             {item.checked !== undefined && !item.icon ? <Icon name={item.checked ? 'square-check' : 'square'} /> : item.icon && <Icon name={item.icon} />}

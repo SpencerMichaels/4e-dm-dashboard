@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { blockKey, mapAreas, mapFromRooms, matchBlocks, middlePoint, paintMap, paintedOnMap, placeFromBlock } from './map-blocks'
+import { blockKey, mapAreas, mapFromRooms, matchBlocks, middlePoint, paintMap, paintedOnMap, placeFromBlock, revealAllOnMap, withBlocksRevealed } from './map-blocks'
 import { cellKey, decodeSquares, encodeSquares, ownerOf, type Cell } from './map-grid'
 
 const row = (r: number, c0: number, c1: number): Cell[] => Array.from({ length: c1 - c0 + 1 }, (_, i) => [c0 + i, r, 0])
@@ -122,5 +122,37 @@ describe('Make a place', () => {
     expect(placeFromBlock({ id: 'b', squares: ['0: 1..3'] })).toEqual({ area: { squares: ['0: 1..3'] } })
     expect(middlePoint({ size: 10, x: 0, y: 0 }, row(0, 1, 3), 100, 50)).toEqual({ x: 0.25, y: 0.1 })
     expect(middlePoint({ size: 10, x: 0, y: 0 }, [], 100, 50)).toBeNull()
+  })
+})
+
+describe('revealAllOnMap', () => {
+  const locations = [
+    { id: 'manor', name: 'Manor', parentId: 'root', revealed: true },
+    { id: 'hall', name: 'Hall', parentId: 'manor', revealed: true },
+    { id: 'study', name: 'Study', parentId: 'manor' },
+    { id: 'cellar', name: 'Cellar', parentId: 'manor', revealed: true },
+    { id: 'vault', name: 'Vault', parentId: 'cellar', revealed: true },
+    { id: 'garden', name: 'Garden', parentId: 'root', revealed: true },
+  ]
+  const blocks = [{ id: 'b1', squares: ['0: 0'], revealed: true }, { id: 'b2', squares: ['1: 0'] }]
+
+  it('hides the shown places directly on the map and its shown blocks; never the holder, its siblings or a sub-map\'s places', () => {
+    const out = revealAllOnMap(locations, 'manor', blocks, false)
+    expect(out.places).toEqual([{ id: 'cellar', revealed: true }, { id: 'hall', revealed: true }])
+    expect(out.blocks).toEqual([{ id: 'b1', revealed: true }])
+  })
+
+  it('shows the hidden ones', () => {
+    const out = revealAllOnMap(locations, 'manor', blocks, true)
+    expect(out.places).toEqual([{ id: 'study', revealed: undefined }])
+    expect(out.blocks).toEqual([{ id: 'b2', revealed: undefined }])
+    expect(revealAllOnMap(locations, 'cellar', undefined, true)).toEqual({ places: [], blocks: [] })
+  })
+
+  it('sets and puts back blocks\' states, hidden stored as no field', () => {
+    const hidden = withBlocksRevealed(blocks, new Map([['b1', false]]))
+    expect(hidden[0]).toEqual({ id: 'b1', squares: ['0: 0'] })
+    expect(hidden[1]).toBe(blocks[1])
+    expect(withBlocksRevealed(hidden, new Map([['b1', true]]))[0]).toEqual(blocks[0])
   })
 })

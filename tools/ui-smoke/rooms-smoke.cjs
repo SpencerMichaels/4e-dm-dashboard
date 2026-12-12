@@ -12,7 +12,8 @@
 // every room as the first time, the painted block gone, a revealed block kept revealed; Make a place of the hall's
 // block (its menu), its connections moving to the new place; a right drag from a pin onto a block connects them (drawn
 // from the block's middle square; the shrine's exit arrow then leads onto the block); deleting a block (Del, Ctrl+Z); Grid… moves the grid's overlay and the saved grid, and its Measure sets
-// the grid from a drag across 3 x 2 squares of the drawn grid. Windows are hidden and render offscreen. Run with `npm run test:ui -- rooms` (or
+// the grid from a drag across 3 x 2 squares of the drawn grid; Hide all on this map (the ⋯) hides its rooms and blocks
+// (not a sub-map's place), the Player window then showing nothing of it, and Ctrl+Z puts them back. Windows are hidden and render offscreen. Run with `npm run test:ui -- rooms` (or
 // `npm run build` and electron on this file).
 process.env.FOUR_E_HIDDEN_WINDOWS = '1'
 const { app, BrowserWindow } = require('electron')
@@ -687,6 +688,44 @@ app.whenReady().then(async () => {
     await js(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
     await until(() => !document.querySelector('.location-map').classList.contains('painting') && !document.querySelector('.location-map .location-grid'), 'the rooms view and grid gone')
 
+
+    // ── Hide all on this map (the page's ⋯, resetting the fog of war): asks with the counts shown, hides every room and
+    // block on the crypt's map (not the crypt, not a sub-map's place), the Player window's masked map then showing
+    // nothing of it; Hide all is then disabled; Ctrl+Z puts the shown ones back ──
+    await js(ls => Promise.all(ls.map(l => window.api.entity.save('location', l))), [loc('nook', 'Bone Nook', { parentId: 'r2', revealed: true })])
+    await js(() => window.api.entity.get('location', 'r3').then(l => window.api.entity.save('location', { ...l, revealed: true, updatedAt: new Date().toISOString() })))
+    await until(() => !document.querySelector('.location-map .map-area[data-id="r3"]')?.classList.contains('hidden-area'), 'the shrine shown')
+    const shownKeys = ['block:' + corridors[1].id, playerPlaceKey('r1'), playerPlaceKey('r3')].sort().join()
+    const playerAreas = () => pjs(() => [...document.querySelectorAll('.player-map-mask .player-map-area')].map(g => g.dataset.id).sort().join())
+    await waitFor(async () => await playerAreas() === shownKeys, 'the guard room, the shrine and the corridor on the Player window')
+    const openMore = async () => {
+      await js(() => document.querySelector('.location-more').click())
+      await until(() => !!document.querySelector('.location-menu'), 'the page\'s menu')
+    }
+    const itemDisabled = label => js(l => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent.startsWith(l))?.disabled, label)
+    await openMore()
+    if (await itemDisabled('Hide all on this map') !== false || await itemDisabled('Show all on this map') !== false) fail('Hide all or Show all missing or disabled with some shown and some hidden')
+    await menuItem('Hide all on this map')
+    await until(() => document.querySelector('.dialog-shell')?.textContent.includes('Hide 2 rooms and 1 passage from players?'), 'Hide all asking with the counts')
+    await js(() => [...document.querySelectorAll('.dialog-shell button')].find(b => b.textContent === 'Hide').click())
+    await waitFor(async () => (await list()).filter(l => l.parentId === 'crypt').every(l => !l.revealed) && (await blocksNow()).every(b => !b.revealed), 'every room and block on the crypt\'s map hidden')
+    if (!(await get('nook')).revealed) fail('Hide all hid a place on a sub-map')
+    if (!(await get('crypt')).revealed) fail('Hide all hid the map\'s holder')
+    await waitFor(async () => await playerAreas() === '', 'the Player window\'s map showing nothing of it')
+    await sleep(300)
+    await shot(player, 'out/rooms-hide-all-player.png')
+    await openMore()
+    if (await itemDisabled('Hide all on this map') !== true || await itemDisabled('Show all on this map') !== false) fail('Hide all is not disabled with nothing shown')
+    await js(() => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+    await until(() => !document.querySelector('.location-menu'), 'the menu closed')
+    await js(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true })))
+    await waitFor(async () => await playerAreas() === shownKeys, 'Ctrl+Z showing the guard room, the shrine and the corridor again')
+    const after = await list()
+    if (after.filter(l => l.parentId === 'crypt' && l.revealed).map(l => l.id).sort().join() !== 'r1,r3' || (await blocksNow()).filter(b => b.revealed).map(b => b.id).join() !== corridors[1].id) fail('Ctrl+Z did not put back exactly what was shown')
+    // As they were for what follows.
+    await js(() => window.api.entity.delete('location', 'nook'))
+    await js(() => window.api.entity.get('location', 'r3').then(l => window.api.entity.save('location', (({ revealed, ...r }) => ({ ...r, updatedAt: new Date().toISOString() }))(l))))
+    await waitFor(async () => !(await get('r3')).revealed && !(await list()).some(l => l.id === 'nook'), 'the shrine hidden again, the nook gone')
 
     // ── Pins on a map image (2026-12-11): nothing drawn over the printed key (an invisible hit box), its name label just
     // under it, the chips under the label in rows as wide as it (at least three a row; NPCs only: PCs are Play's); the key
