@@ -161,9 +161,16 @@ export interface ConnectionArc { along: number; across: number }
 
 export interface Connection {
   id: string
-  /** Its ends, location ids; a one-way connection goes from `a` to `b`. */
+  /**
+   * Its ends, location ids; a one-way connection goes from `a` to `b`. An end may be a block of a battle map (an unnamed
+   * hallway, stairs up from it; 2026-12-11): its `a` (or `b`) is then the place holding that map and `aBlock` (`bBlock`)
+   * the block's id there (`Location.mapBlocks`). A block gone since (Find rooms changed the map, or it was deleted) reads
+   * as that place (@common/location-connections `endKey`), the pane warning of it.
+   */
   a: string
   b: string
+  aBlock?: string
+  bBlock?: string
   label?: string
   oneWay?: boolean
   /** A way the players don't know of (drawn dashed). */

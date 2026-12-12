@@ -13,7 +13,7 @@ export type ViewMode =
    * A location's page (a container: open-place.ts), or the adventure's root without `locationId`; `selectId` selects a
    * place in it (a room opened, or coming back from that place), `rename` starts typing its name; `n` makes each view new.
    */
-  | { type: 'location'; locationId?: string; selectId?: string; rename?: boolean; n?: number }
+  | { type: 'location'; locationId?: string; selectId?: string; /** A block of its map selected (a connection's end followed there). */ selectBlock?: string; rename?: boolean; n?: number }
   | { type: 'combat' }
   /** Rewards (experience and treasure) by level frame; `level` selects a level. */
   | { type: 'rewards'; level?: number }

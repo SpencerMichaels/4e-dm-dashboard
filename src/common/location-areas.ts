@@ -46,7 +46,7 @@ export const PARTY_MARKER_MARGIN = 6
  * map) and every area it opens into (@common/map-exits `regionAdjacency`; on a masked map only the revealed ones, the
  * rest being dark), as their squares; with no area, only the group's PCs (their markers, `playerFocus`).
  */
-export function partyFit(map: Location, places: readonly Location[], connections: readonly Pick<Connection, 'a' | 'b' | 'oneWay' | 'secret'>[], spot: Spot, pcs: readonly string[], masked: boolean): PlayerFit {
+export function partyFit(map: Location, places: readonly Location[], connections: readonly Pick<Connection, 'a' | 'b' | 'aBlock' | 'bBlock' | 'oneWay' | 'secret'>[], spot: Spot, pcs: readonly string[], masked: boolean): PlayerFit {
   const fit: PlayerFit = { pcs: [...pcs] }
   const region = spot.blockId ? (spot.placeId === map.id ? blockRegion(spot.blockId) : null) : places.some(p => p.id === spot.placeId) ? placeRegion(spot.placeId) : null
   const areas = regionAreas(map, places)

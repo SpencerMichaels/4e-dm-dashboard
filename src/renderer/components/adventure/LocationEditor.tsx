@@ -44,6 +44,7 @@ import { PlacesBox, hasMap, usePlacesView, type Here, type MapPatch, type Pos } 
 import { LocationPane, type PaneMode } from './location-pane'
 import { Menu, type MenuItem } from './location-menus'
 import { ConnectionActionsContext, connectPlaces, connectionMenu, type ConnectionActions } from './location-connections'
+import { blockEnd, blockMadePlace, parseEnd } from '@common/location-connections'
 import { partMenuItem } from './location-part'
 import { markMenuItems } from '../story/level-mark'
 import { GridPanel, addRoomPart, blockToPlace, detectGrid, findRoomsOnMap, measureOnMap, paintOnMap, undoPaint, type Blocks, type MeasureState, type PaintUndo } from './location-areas'
@@ -63,7 +64,7 @@ const saveLocation = (l: Location, patch: Partial<Location>) => window.api.entit
  * (`pageFor`): a view still naming a room (an old view, or a place whose map or places just went) shows the page
  * holding it with it selected.
  */
-export function LocationEditor({ locationId, selectId, rename, n }: { locationId?: string; selectId?: string; rename?: boolean; n?: number }) {
+export function LocationEditor({ locationId, selectId, selectBlock, rename, n }: { locationId?: string; selectId?: string; selectBlock?: string; rename?: boolean; n?: number }) {
   const id = useAdventureStore(s => locationId ?? s.adventure?.rootLocationId)
   const locations = useAdventureStore(s => s.locations)
   const page = id ? pageFor(locations, id) : undefined
@@ -71,10 +72,10 @@ export function LocationEditor({ locationId, selectId, rename, n }: { locationId
   if (!page || !stored) return <div style={{ color: 'var(--muted)', padding: 'var(--space-6)' }}>This location no longer exists.</div>
   return page.selectId
     ? <PlacePage key={stored.id} stored={stored} selectId={page.selectId} />
-    : <PlacePage key={stored.id} stored={stored} selectId={selectId} rename={rename} n={n} />
+    : <PlacePage key={stored.id} stored={stored} selectId={selectId} selectBlock={selectBlock} rename={rename} n={n} />
 }
 
-function PlacePage({ stored, selectId, rename, n }: { stored: Location; selectId?: string; rename?: boolean; n?: number }) {
+function PlacePage({ stored, selectId, selectBlock, rename, n }: { stored: Location; selectId?: string; selectBlock?: string; rename?: boolean; n?: number }) {
   // Edits go on the latest version at once (a broadcast older than the last edit is ignored), so typing never jumps back.
   const [location, save] = useLiveRecord(stored, 'location')
   const locations = useAdventureStore(s => s.locations)
@@ -88,15 +89,17 @@ function PlacePage({ stored, selectId, rename, n }: { stored: Location; selectId
   // root's map often has none: its places' keys show alone, as the top level's always did).
   const setMap = (patch: MapPatch) =>
     save({ ...patch, ...(!location.keyPrefix && !hasMap(location) && (patch.mapImageId || patch.mapSketch) && { keyPrefix: nextKeyPrefix(locations, location.id, location.name) }) })
-  return <LocationPage here={here} bannerImageId={location.sceneImageId} selectId={selectId} rename={rename} n={n} onSaveHere={save} onSetMap={setMap} />
+  return <LocationPage here={here} bannerImageId={location.sceneImageId} selectId={selectId} selectBlock={selectBlock} rename={rename} n={n} onSaveHere={save} onSetMap={setMap} />
 }
 
 type MenuState = { kind: 'place'; id: string; x: number; y: number } | { kind: 'block'; id: string; x: number; y: number } | { kind: 'page'; x: number; y: number; mapOnly?: boolean } | { kind: 'connection'; id: string; x: number; y: number }
 
-function LocationPage({ here, bannerImageId, selectId, rename, n, onSaveHere, onSetMap }: {
+function LocationPage({ here, bannerImageId, selectId, selectBlock: selectBlockId, rename, n, onSaveHere, onSetMap }: {
   here: Here
   bannerImageId?: string
   selectId?: string
+  /** A block of its map selected (a connection's end followed here). */
+  selectBlock?: string
   rename?: boolean
   n?: number
   onSaveHere: (patch: Partial<Location>) => void
@@ -111,7 +114,7 @@ function LocationPage({ here, bannerImageId, selectId, rename, n, onSaveHere, on
   const selected = (selectedId && places.find(l => l.id === selectedId)) || null
   // The map's blocks (floor no place has): the one selected (a place or a block, never both), and the latest list
   // (saved at once, before its broadcast comes back), for painting and Find rooms.
-  const [selectedBlock, setSelectedBlock] = useState<string | null>(null)
+  const [selectedBlock, setSelectedBlock] = useState<string | null>(selectBlockId ?? null)
   const blockList = here.mapBlocks ?? []
   const block = (selectedBlock && blockList.find(b => b.id === selectedBlock)) || null
   const blocksNow = useRef(blockList)
@@ -150,15 +153,24 @@ function LocationPage({ here, bannerImageId, selectId, rename, n, onSaveHere, on
   const firstView = useRef(true)
   useEffect(() => {
     if (firstView.current) { firstView.current = false; return }
-    select(selectId ?? null)
+    if (selectBlockId) selectBlock(selectBlockId)
+    else select(selectId ?? null)
     if (rename && selectId) setRenamingId(selectId)
-  }, [selectId, n])
+  }, [selectId, selectBlockId, n])
   // Opening a place (double click, Enter, Open): a container's page; a room (no page: pageFor) is selected here.
   const open = (id: string) => { const l = latest(id); if (l && !hasPage(useAdventureStore.getState().locations, l)) select(id); else openPlace(id) }
   const back = () => here.up && setView({ type: 'location', locationId: here.up.id, selectId: here.id })
-  // Connections: an end on this map is selected; any other is shown selected on the map holding it.
+  // Connections: an end on this map is selected; any other is shown selected on the map holding it (a block's end: on
+  // its holder's map, the block selected).
   const connectionActions: ConnectionActions = {
-    follow: id => {
+    follow: key => {
+      const end = parseEnd(key)
+      if (end.blockId) {
+        if (end.placeId === here.id) selectBlock(end.blockId)
+        else setView({ type: 'location', locationId: end.placeId, selectBlock: end.blockId, n: Date.now() })
+        return
+      }
+      const id = end.placeId
       if (places.some(p => p.id === id)) { select(id); return }
       const l = latest(id)
       if (l) setView({ type: 'location', locationId: parentOf(useAdventureStore.getState().locations, l) ?? id, selectId: id })
@@ -167,7 +179,13 @@ function LocationPage({ here, bannerImageId, selectId, rename, n, onSaveHere, on
     menu: (id, x, y) => setMenu({ kind: 'connection', id, x, y }),
   }
   const connect = async (a: string, b: string) => { const c = await connectPlaces(a, b); if (c) connectionActions.select(c.id) }
-  const connectFrom = (id: string) => { setSelectedId(id === here.id ? null : id); setSelectedBlock(null); setMode({ kind: 'connect', from: id }) }
+  // Connect to… from an end: a place (its id) or a block (its key, `blockEnd`), selected meanwhile.
+  const connectFrom = (id: string) => {
+    const end = parseEnd(id)
+    setSelectedId(end.blockId || id === here.id ? null : id)
+    setSelectedBlock(end.blockId ?? null)
+    setMode({ kind: 'connect', from: id })
+  }
   const latest = (id: string) => useAdventureStore.getState().locations.find(l => l.id === id)
   const create = async (patch: Partial<Location>) => {
     const l: Location = { id: generateId(), name: 'New Location', description: '', tags: [], createdAt: now(), updatedAt: now(), parentId: here.id, ...patch }
@@ -270,6 +288,8 @@ function LocationPage({ here, bannerImageId, selectId, rename, n, onSaveHere, on
     forgetPaints()
     void run(async () => {
       const l = await blockToPlace(b, here.id, mapId, grid, blocks)
+      // The connections ending on the block end on the new place.
+      for (const c of blockMadePlace(useAdventureStore.getState().connections, here.id, id, l.id)) await window.api.entity.save('connection', { ...c, updatedAt: now() } as unknown as Record<string, unknown>)
       setSelectedBlock(null)
       setSelectedId(l.id)
       setMode({ kind: 'here' })
@@ -446,6 +466,7 @@ function LocationPage({ here, bannerImageId, selectId, rename, n, onSaveHere, on
     return [
       { label: 'Hidden', icon: 'eye-off', checked: !b.revealed, title: 'Hidden from players', onSelect: () => blockHidden(id) },
       ...(here.mapImageId && here.mapGrid && !table ? [{ label: 'Paint squares', icon: 'paintbrush', title: 'The rooms and blocks in colours: drag from one to extend it, right drag to erase (Esc ends)', onSelect: () => void startPainting({ block: id }) }] : []),
+      { label: 'Connect to…', icon: 'link', title: 'A way from this passage to a place (stairs, a door)', onSelect: () => connectFrom(blockEnd(here.id, id)) },
       { label: 'Make a place', icon: 'map-pin-plus', title: 'A place of its own, with these squares', onSelect: () => makePlace(id) },
       { label: 'Delete', icon: 'trash', hint: 'Del', danger: true, separated: true, onSelect: () => deleteBlock(id) },
     ]

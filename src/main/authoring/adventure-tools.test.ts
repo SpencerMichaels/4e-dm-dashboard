@@ -76,6 +76,9 @@ describe('adventure tools', () => {
     expect(problemsOf('encounter', { name: '', locationId: 'a', eventId: 'b', targetLevel: 5 })).toEqual(['an encounter belongs to a place or an event, not both'])
     expect(problemsOf('level', { id: '4', level: 4 })).toEqual([])
     expect(problemsOf('location', { name: 'x', mapPos: { x: 2, y: 0 } })).toEqual(['mapPos must be {x, y} within 0-1 of its parent\'s map'])
+    // A connection may end on a block: two blocks of one map are two ends.
+    expect(problemsOf('connection', { a: 'map', aBlock: 'h1', b: 'map', bBlock: 'h2' })).toEqual([])
+    expect(problemsOf('connection', { a: 'map', b: 'map' })).toEqual(['a and b must differ'])
     expect(linksIn('[A8](location:a8) and [Anya](npc:n1), [web](https://x.y)')).toEqual([{ kind: 'location', id: 'a8' }, { kind: 'npc', id: 'n1' }, { kind: 'https', id: '//x.y' }])
   })
 
@@ -94,6 +97,8 @@ describe('adventure tools', () => {
 
   it('check_adventure lists dangling references, self links and doubled encounters', async () => {
     const m = memory()
+    m.table('location').set('root', { ...m.table('location').get('root'), mapBlocks: [{ id: 'hall', squares: ['0: 0'] }] })
+    m.table('connection').set('c1', { id: 'c1', a: 'root', aBlock: 'hall', b: 'root', bBlock: 'cellar' })
     m.table('event').set('e1', { id: 'e1', partId: 'p1', number: '1', name: 'Collapse', notes: 'See [Collapse](event:e1).', where: ['gone'] })
     m.table('encounter').set('x1', { id: 'x1', name: '', creatures: [], tags: [], locationId: 'root' })
     m.table('encounter').set('x2', { id: 'x2', name: '', creatures: [], tags: [], locationId: 'root' })
@@ -101,6 +106,7 @@ describe('adventure tools', () => {
     expect(problems).toEqual([
       'event e1 (Collapse): where: no location gone',
       'event e1 (Collapse): notes: links to itself',
+      'connection c1: bBlock: no block cellar on the map of root (it reads as that place)',
       'location root: 2 encounters (x1, x2); a place has one',
     ])
   })

@@ -114,7 +114,7 @@ export const LOCATION_HOTKEYS: HotkeySection[] = [
       { key: 'Ctrl+Z', desc: 'Undo a move' },
       { key: 'Double click map', desc: 'New place there' },
       { key: 'Drag', desc: 'Move a pin (from the tray: place it), bend a line, move an NPC\'s chip (PCs move on Play)' },
-      { key: 'Right drag', desc: 'Connect two places (pin onto pin)' },
+      { key: 'Right drag', desc: 'Connect two places (pin onto pin, room or passage)' },
       { key: 'Drag the link handle', desc: 'Connect the selected place to another' },
       ...VIEW_KEYS,
     ],

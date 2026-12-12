@@ -10,7 +10,8 @@
 // empty square makes a new block with nothing selected and adds to the selected block otherwise, Esc ends; Find rooms
 // again starts from scratch: it asks before replacing the painted room and block (Cancel changes nothing), then finds
 // every room as the first time, the painted block gone, a revealed block kept revealed; Make a place of the hall's
-// block (its menu); deleting a block (Del, Ctrl+Z); Grid… moves the grid's overlay and the saved grid, and its Measure sets
+// block (its menu), its connections moving to the new place; a right drag from a pin onto a block connects them (drawn
+// from the block's middle square; the shrine's exit arrow then leads onto the block); deleting a block (Del, Ctrl+Z); Grid… moves the grid's overlay and the saved grid, and its Measure sets
 // the grid from a drag across 3 x 2 squares of the drawn grid. Windows are hidden and render offscreen. Run with `npm run test:ui -- rooms` (or
 // `npm run build` and electron on this file).
 process.env.FOUR_E_HIDDEN_WINDOWS = '1'
@@ -183,8 +184,36 @@ app.whenReady().then(async () => {
     await mouseAt(corner('r1'), 'click')
     await until(() => document.querySelector('.location-map .map-area.selected')?.dataset.id === 'r1' && document.querySelector('.location-map .map-pin.selected')?.dataset.id === 'r1', 'the guard room selected by its area')
 
+    // ── A connection may end on a block (2026-12-11: stairs often start or end in a hallway): a right drag from the
+    // shrine's pin onto the hall's block connects them, drawn from the block's middle square; the pane names it ──
+    const hallEnd = `block:crypt:${hall.id}`
+    const hallAt = await screenAt(centre('hall'))
+    await js((s, to) => {
+      const el = document.querySelector(s), r = el.getBoundingClientRect(), c = { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+      const ev = (type, x, y) => new PointerEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 2, buttons: 2, pointerId: 1, isPrimary: true })
+      el.dispatchEvent(ev('pointerdown', c.x, c.y))
+      el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: c.x, clientY: c.y, button: 2 }))
+      window.dispatchEvent(ev('pointermove', (c.x + to.x) / 2, (c.y + to.y) / 2))
+      window.dispatchEvent(ev('pointermove', to.x, to.y))
+    }, '.location-map .map-pin[data-id="r3"] :is(.map-pin-hit, .map-pin-marker)', hallAt)
+    let stairs
+    await sleep(100)
+    await js(to => window.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, cancelable: true, clientX: to.x, clientY: to.y, button: 2, pointerId: 1, isPrimary: true })), hallAt)
+    await waitFor(async () => { stairs = (await js(() => window.api.entity.list('connection')))[0]; return !!stairs }, 'the shrine connected to the hall by a right drag')
+    if (stairs.a !== 'r3' || stairs.b !== 'crypt' || stairs.bBlock !== hall.id || stairs.aBlock) fail('The connection does not end on the hall\'s block: ' + JSON.stringify(stairs))
+    await until(e => !!document.querySelector(`.location-map .map-connection[data-a="r3"][data-b="${e}"]`) && /Passage \(on Ash Crypt\)/.test(document.querySelector('.location-connection-pane')?.textContent ?? ''), 'the line drawn and the pane naming the passage', hallEnd)
+    const blockPoint = await js(e => {
+      const g = document.querySelector(`.location-map .map-connection[data-b="${e}"]`), box = document.querySelector('.location-map').getBoundingClientRect(), l = document.querySelector('.location-map .location-map-layer').getBoundingClientRect()
+      return { x: (box.left + Number(g.dataset.x2) - l.left) / l.width, y: (box.top + Number(g.dataset.y2) - l.top) / l.height, dot: !!g.querySelector('.map-connection-block-end') }
+    }, hallEnd)
+    const hallMid = centre('hall')
+    if (!blockPoint.dot || !decode(hall.squares).includes(cellOf(blockPoint)) || Math.hypot((blockPoint.x - hallMid.x) * W, (blockPoint.y - hallMid.y) * H) > grid.size) fail('The line is not drawn from the hall\'s middle square: ' + JSON.stringify({ blockPoint, hallMid }))
+    await shot(win, 'out/rooms-connection-block.png')
+
     // ── Reveal the guard room (Hidden in its area's menu) and show the map (the dashboard's Show map: Vela is in the
     // crypt, which holds it): players see exactly its squares ──
+    // (A right click so soon after a right drag's release is taken for its menu event: useMapView ignores it.)
+    await sleep(400)
     await mouseAt(corner('r1'), 'contextmenu')
     await until(() => !!document.querySelector('.location-menu'), 'the area\'s menu')
     const items = await js(() => [...document.querySelectorAll('.location-menu > button, .location-menu > .location-menu-sub > button')].map(b => b.textContent).join('|'))
@@ -266,7 +295,7 @@ app.whenReady().then(async () => {
     await mouseAt(square(13, 9), 'contextmenu')
     await until(() => !!document.querySelector('.location-menu'), 'the block\'s menu')
     const blockItems = await js(() => [...document.querySelectorAll('.location-menu > button')].map(b => b.textContent).join('|'))
-    if (!/Hidden/.test(blockItems) || !/Make a place/.test(blockItems) || !/Delete/.test(blockItems) || /Open|Move PCs|Connect/.test(blockItems)) fail('The block\'s menu is wrong: ' + blockItems)
+    if (!/Hidden/.test(blockItems) || !/Make a place/.test(blockItems) || !/Delete/.test(blockItems) || !/Connect to…/.test(blockItems) || /Open|Move PCs/.test(blockItems)) fail('The block\'s menu is wrong: ' + blockItems)
     await menuItem('Hidden')
     await waitFor(async () => blockAt(square(13, 9), await blocksNow())?.revealed === true, 'the corridor block revealed')
     await until(id => !document.querySelector(`.location-map .map-area[data-block="${id}"]`).classList.contains('hidden-area'), 'the block drawn as revealed', corridors[1].id)
@@ -421,6 +450,15 @@ app.whenReady().then(async () => {
     if (await blockMenu(corridors[0].id) !== 'Move this group here|Shown to players+') fail('Shown to players is not checked once shown')
     await wjs(mapWin, () => [...document.querySelectorAll('.location-menu button')].find(b => b.textContent === 'Shown to players').click())
     await waitFor(async () => !blockAt(square(8, 3), await blocksNow())?.revealed, 'the ossuary corridor hidden again')
+    // The shrine's connection to the hall's block is an exit: Vela in the shrine has an arrow onto the block, and a
+    // click puts her on it.
+    await js(() => window.api.pc.move(['vela'], 'r3'))
+    await waitFor(async () => (await js(() => window.api.entity.get('player-character', 'vela'))).locationId === 'r3', 'Vela in the shrine')
+    await puntil(mapWin, e => !!document.querySelector(`.location-map .map-exit[data-to="block:${e}"]`), 'the shrine\'s exit onto the hall\'s block (its connection)', hall.id)
+    await Promise.race([pshot(mapWin, 'out/rooms-exit-connection-block.png'), sleep(3000)])
+    await wjs(mapWin, e => document.querySelector(`.location-map .map-exit[data-to="block:${e}"]`).click(), hall.id)
+    await waitFor(async () => { const v = await js(() => window.api.entity.get('player-character', 'vela')); return v.locationId === 'crypt' && v.blockId === hall.id }, 'Vela through the connection onto the hall\'s block')
+    await js(() => window.api.entity.get('location', 'r3').then(l => window.api.entity.save('location', (({ revealed, ...r }) => ({ ...r, updatedAt: new Date().toISOString() }))(l))))
     mapWin.close()
     await nav('Locations')
     await until(() => document.querySelectorAll('.location-map .map-area').length >= 7, 'the crypt\'s map again')
@@ -568,6 +606,8 @@ app.whenReady().then(async () => {
     await waitFor(async () => { made = (await list()).find(l => l.parentId === 'crypt' && !['r1', 'r2', 'r3'].includes(l.id)); return !!made }, 'a place made of the block')
     if (made.key || made.revealed || !made.mapPos || decode(made.area?.squares).length !== decode(hall.squares).length || !has(made, made.mapPos)) fail('The place made of the hall is wrong: ' + JSON.stringify(made))
     await waitFor(async () => !(await blocksNow()).some(b => b.id === hall.id), 'the hall block gone')
+    // The shrine's connection to the hall's block now ends on the place made of it.
+    await waitFor(async () => { const c = await js(id => window.api.entity.get('connection', id), stairs.id); return c.a === 'r3' && c.b === made.id && !c.bBlock && !c.aBlock }, 'the connection moved to the place made of the block')
     await until(() => document.activeElement?.getAttribute('aria-label') === 'Name', 'its name being typed on its pin')
     await js(t => { const el = document.activeElement; document.execCommand('selectAll'); document.execCommand('insertText', false, t); el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })) }, 'Great Hall')
     await waitFor(async () => (await get(made.id)).name === 'Great Hall', 'the place named')

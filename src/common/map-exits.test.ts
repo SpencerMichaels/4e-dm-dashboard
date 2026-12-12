@@ -105,6 +105,33 @@ describe('spots', () => {
     expect(exitsOfSpot(locations, [], { placeId: 'R' })!.exits.map(e => e.spot)).toEqual([{ placeId: 'map', blockId: 'p' }])
     expect(exitsOfSpot(locations, [], { placeId: 'map', blockId: 'p' })!.exits.map(e => e.spot)).toEqual([{ placeId: 'R' }, { placeId: 'S' }])
   })
+  // A second floor (map `up`): a room A and a hallway block H, apart (no opening between them).
+  const A = loc('A', { parentId: 'up', area: { squares: encodeSquares(rect(0, 0, 3, 3)) } })
+  const H: MapBlock = { id: 'h', squares: encodeSquares(rect(6, 0, 9, 3)) }
+  const up = loc('up', { parentId: 'root', mapGrid: grid, mapBlocks: [H], mapOpenings: encodeOpenings([], []) })
+  const floors = [...locations, up, A]
+  const way = (id: string, a: string, b: string, more: object = {}) => ({ id, a, b, createdAt: now, updatedAt: now, ...more })
+  it('a connection ending on a block is an exit into it, on its map (T to the passage, which no opening joins)', () => {
+    const stairs = way('c', 'T', 'map', { bBlock: 'p' })
+    expect(regionAdjacency(map, [R, S, T], [stairs]).get(placeRegion('T'))!.map(e => e.to)).toContain(blockRegion('p'))
+    expect(exitsOfSpot(floors, [stairs], { placeId: 'T' })!.exits.find(e => e.connection)!.spot).toEqual({ placeId: 'map', blockId: 'p' })
+    // And back, from the block.
+    expect(exitsOfSpot(floors, [stairs], { placeId: 'map', blockId: 'p' })!.exits.map(e => e.spot)).toContainEqual({ placeId: 'T' })
+  })
+  it('stairs to another floor are exits: a room to a hallway block there, and a block to a room (one-way only its way)', () => {
+    const stairs = way('s', 'R', 'up', { bBlock: 'h' })
+    const fromR = exitsOfSpot(floors, [stairs], { placeId: 'R' })!.exits
+    expect(fromR.map(e => e.spot)).toEqual([{ placeId: 'map', blockId: 'p' }, { placeId: 'up', blockId: 'h' }])
+    expect(fromR[1]).toMatchObject({ connection: true, sides: [] })
+    expect(exitsOfSpot(floors, [stairs], { placeId: 'up', blockId: 'h' })!.exits.map(e => e.spot)).toEqual([{ placeId: 'R' }])
+    const down = way('d', 'up', 'A', { aBlock: 'h', oneWay: true, secret: true })
+    expect(exitsOfSpot(floors, [down], { placeId: 'up', blockId: 'h' })!.exits).toMatchObject([{ spot: { placeId: 'A' }, secret: true }])
+    expect(exitsOfSpot(floors, [down], { placeId: 'A' })!.exits).toEqual([])
+  })
+  it('a block gone reads as the place holding its map: no exit onto it', () => {
+    const stairs = way('s', 'R', 'up', { bBlock: 'gone' })
+    expect(exitsOfSpot(floors, [stairs], { placeId: 'R' })!.exits.map(e => e.spot)).toEqual([{ placeId: 'map', blockId: 'p' }])
+  })
 })
 
 describe('framed around the party (partyFit, playerFocus)', () => {

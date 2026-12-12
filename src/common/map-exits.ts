@@ -16,6 +16,7 @@
 import type { Connection, Location, MapOpenings } from './types'
 import { areaCells, cellCentre, cellKey, decodeSquares, encodeSquares, latticeOf, type Cell, type MapGrid } from './map-grid'
 import { blockCells, middleCell } from './map-blocks'
+import { endKey, liveConnections, parseEnd, spotEnd } from './location-connections'
 
 /** Where a group stands: a place, or a block on the map of `placeId` (the place holding that map). */
 export interface Spot { placeId: string; blockId?: string }
@@ -51,7 +52,14 @@ export function encodeOpenings(right: readonly Cell[], down: readonly Cell[]): M
   return { right: encodeSquares(right), down: encodeSquares(down) }
 }
 
-type MapHolder = Pick<Location, 'mapOpenings' | 'mapBlocks'>
+type MapHolder = Pick<Location, 'mapOpenings' | 'mapBlocks'> & { id?: string }
+type Way = Pick<Connection, 'a' | 'b' | 'aBlock' | 'bBlock' | 'oneWay' | 'secret'>
+
+/** A connection's end as a region of the map of `mapId`: a block of it (`block:<id>`), else its place's. */
+function endRegion(c: Way, side: 'a' | 'b', mapId: string | undefined): RegionKey {
+  const block = side === 'a' ? c.aBlock : c.bBlock
+  return block && mapId && c[side] === mapId ? blockRegion(block) : placeRegion(c[side])
+}
 type Area = Pick<Location, 'id' | 'area'>
 
 /** Every area on a map, by region key: its places' (with squares) first, then its blocks. */
@@ -67,7 +75,7 @@ export function regionAreas(map: Pick<Location, 'mapBlocks'>, places: readonly A
  * openings decide when the map has them; else (none recorded) any shared side. Then the
  * connections between two places with areas, where no opening joins them (both ways, one-way only from `a`).
  */
-export function regionAdjacency(map: MapHolder, places: readonly Area[], connections: readonly Pick<Connection, 'a' | 'b' | 'oneWay' | 'secret'>[] = []): Map<RegionKey, Exit[]> {
+export function regionAdjacency(map: MapHolder, places: readonly Area[], connections: readonly Way[] = []): Map<RegionKey, Exit[]> {
   const areas = regionAreas(map, places)
   const owner = new Map<string, RegionKey>()
   for (const [key, cells] of areas) for (const c of cells) if (!owner.has(cellKey(c))) owner.set(cellKey(c), key)
@@ -95,7 +103,7 @@ export function regionAdjacency(map: MapHolder, places: readonly Area[], connect
     }
   }
   for (const c of connections) {
-    const a = placeRegion(c.a), b = placeRegion(c.b)
+    const a = endRegion(c, 'a', map.id), b = endRegion(c, 'b', map.id)
     if (a === b || !areas.has(a) || !areas.has(b)) continue
     for (const [x, y] of c.oneWay ? [[a, b]] : [[a, b], [b, a]]) {
       const list = exits.get(x)!
@@ -126,15 +134,29 @@ export function regionSpot(holderId: string, key: RegionKey): Spot {
   return 'blockId' in r ? { placeId: holderId, blockId: r.blockId } : { placeId: r.placeId }
 }
 
-/** A spot's exits (`regionAdjacency` on the map holding it), each with the spot it leads to; none when it is no area on a map. */
-export function exitsOfSpot(locations: readonly Location[], connections: readonly Pick<Connection, 'a' | 'b' | 'oneWay' | 'secret'>[], spot: Spot): { holderId: string; region: RegionKey; exits: (Exit & { spot: Spot })[] } | undefined {
+/**
+ * A spot's exits (`regionAdjacency` on the map holding it), each with the spot it leads to; none when it is no area on a
+ * map. Then its connections to an area of another map (stairs to another floor, its room or hallway block: 2026-12-11,
+ * the DM: "so the party can move between floors"), keyed `far:<end key>`, with no sides (no arrow on this map).
+ */
+export function exitsOfSpot(locations: readonly Location[], connections: readonly Way[], spot: Spot): { holderId: string; region: RegionKey; exits: (Exit & { spot: Spot })[] } | undefined {
   const at = spotRegion(locations, spot)
   if (!at) return undefined
   const holder = locations.find(l => l.id === at.holderId)
   if (!holder) return undefined
   const places = locations.filter(l => l.parentId === holder.id)
-  const exits = regionAdjacency(holder, places, connections).get(at.region) ?? []
-  return { ...at, exits: exits.map(e => ({ ...e, spot: regionSpot(holder.id, e.to) })) }
+  const live = liveConnections(connections, locations)
+  const exits: (Exit & { spot: Spot })[] = (regionAdjacency(holder, places, live).get(at.region) ?? []).map(e => ({ ...e, spot: regionSpot(holder.id, e.to) }))
+  const here = spotEnd(spot)
+  for (const c of live) {
+    const a = endKey(c, 'a', locations), b = endKey(c, 'b', locations)
+    const far = a === here ? b : b === here && !c.oneWay ? a : null
+    if (!far) continue
+    const to = parseEnd(far), there = spotRegion(locations, to)
+    if (!there || there.holderId === at.holderId || exits.some(e => sameSpot(e.spot, to))) continue
+    exits.push({ to: `far:${far}`, sides: [], connection: true, ...(c.secret && { secret: true as const }), spot: to })
+  }
+  return { ...at, exits }
 }
 
 /** An exit's arrow on the map: a point in the image's pixels (on the opening's side) and the way it points (a unit vector, image axes). */

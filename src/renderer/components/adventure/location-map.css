@@ -201,6 +201,9 @@
 .map-connection.secret .map-connection-casing, .map-connection.secret .map-connection-line { stroke-dasharray: 7 5; stroke-linecap: butt; }
 .map-connection-arrow { fill: var(--pin-ink); stroke: var(--pin-paper); stroke-width: 1.5; stroke-linejoin: round; }
 .map-connection-stub-end { fill: var(--pin-paper); stroke: var(--pin-ink); stroke-width: 1.5; }
+/* A connection ending on a block (a hallway): a dot of ink at its middle square, no marker round it. */
+.map-connection-block-end { fill: var(--pin-ink); stroke: var(--pin-paper); stroke-width: 1.5; pointer-events: none; }
+.location-connection-gone { display: inline-flex; vertical-align: middle; margin-left: 2px; }
 .map-connection-hit { stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
 .map-connection.selected .map-connection-line { stroke: var(--accent); stroke-width: 3; }
 .map-connection.selected .map-connection-arrow { fill: var(--accent); }
@@ -241,6 +244,7 @@
 .map-area.hidden-area { fill: color-mix(in srgb, #808080 14%, transparent); stroke: #6e6e6e; stroke-dasharray: 6 4; stroke-opacity: 0.8; }
 .map-area.hidden-area:hover { fill: color-mix(in srgb, #808080 24%, transparent); }
 .map-area.selected { fill: color-mix(in srgb, var(--accent) 16%, transparent); stroke: var(--accent); stroke-width: 2.5; stroke-opacity: 1; }
+.map-area.link-target { fill: color-mix(in srgb, var(--accent) 22%, transparent); stroke: var(--accent); stroke-width: 2.5; stroke-opacity: 1; stroke-dasharray: none; }
 
 /* Painting squares: every room and block filled in its colour (`--area-<n>`, theme.css; no two touching alike) with a
    thin outline in it, hidden ones dashed; the selected one outlined in the accent. */

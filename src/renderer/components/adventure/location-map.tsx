@@ -45,6 +45,7 @@ import type { Placement } from '@common/label-placement'
 import { MapTools, useMapView, type Pos } from './use-map-view'
 import { EncounterCell, PlaceChips, chipDragged, chipNodes, dropChip, pinNpcs, pinPcs, useActivePcs, useEncounterFacts, useUnfoundWorth, worthText } from './location-places'
 import { ConnectedTo, ConnectionActionsContext, ConnectionLayer } from './location-connections'
+import { blockEnd } from '@common/location-connections'
 import { AreaLayer, GridLines, MeasureLayer, OpeningMarks, SeedMarks, blockText, paintPreview, usePrintedKeySize, type MeasureState } from './location-areas'
 import { useViewOnly } from '../shared/view-only'
 import { BlockChips, ExitLayer, type ExitGroup } from './location-exits'
@@ -140,7 +141,7 @@ export interface PlacesProps {
   onBack?: () => void
   /** The connection shown in the pane (highlighted on the map). */
   selectedConnectionId: string | null
-  /** A right drag (or the link handle's drag) from one pin to another. */
+  /** A right drag (or the link handle's drag) from one end to another: pins' place ids, or blocks' keys (`blockEnd`). */
   onConnect: (a: string, b: string) => void
   /** The link handle clicked: Connect to… from that place. */
   onConnectTo?: (id: string) => void
@@ -273,23 +274,27 @@ function PlaceMap(props: PlacesProps) {
     const p = toImage(local(x, y), size, rotation, shown)
     return p.x < 0 || p.x > 1 || p.y < 0 || p.y > 1 ? null : { x: round(p.x), y: round(p.y) }
   }
-  // A right drag from a pin (or a left drag from a selected pin's link handle): a dashed line follows the pointer, the
-  // pin under it ringed; released over another pin, they're connected; anywhere else, or Esc, nothing. A right press
-  // that doesn't move is a right click: the map opens the pin's menu on its release (useMapView).
-  const [linking, setLinking] = useState<{ from: Location; to: Pos; over: string | null } | null>(null)
-  const startLink = (e: React.PointerEvent, place: Location) => {
+  // A right drag from a pin or a block (or a left drag from a selected pin's link handle): a dashed line follows the
+  // pointer, the pin under it ringed; released over another pin, a room's floor or a block (2026-12-11: stairs often
+  // start or end in a hallway), they're connected; anywhere else, or Esc, nothing. A right press that doesn't move is a
+  // right click: the map opens the pin's (or block's) menu on its release (useMapView). Ends are a place's id or a
+  // block's key (@common/location-connections `blockEnd`).
+  const [linking, setLinking] = useState<{ from: string; to: Pos; over: string | null } | null>(null)
+  const startLink = (e: React.PointerEvent, from: string) => {
     if (!shown || !size) return
     e.stopPropagation()
     if (e.button === 0) e.preventDefault()
     const win = windowOf(e.currentTarget)
-    const pinAt = (x: number, y: number) => {
+    const endAt = (x: number, y: number) => {
       const id = (win.document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('.location-map .map-pin')?.dataset.id
-      return id && id !== place.id ? id : null
+      const owner = !id && grid ? ownerOf(areasNow, cellAt(grid, imagePx(x, y))) : null
+      const end = id ?? (owner ? isBlockKey(owner) ? blockEnd(here.id, blockIdOf(owner)) : owner : null)
+      return end && end !== from ? end : null
     }
     followPress(e, {
       slack: e.button === 2 ? MENU_SLACK : DRAG_SLACK,
-      onMove: ev => setLinking({ from: place, to: local(ev.clientX, ev.clientY), over: pinAt(ev.clientX, ev.clientY) }),
-      onDrop: ev => { setLinking(null); const to = pinAt(ev.clientX, ev.clientY); if (to) props.onConnect(place.id, to) },
+      onMove: ev => setLinking({ from, to: local(ev.clientX, ev.clientY), over: endAt(ev.clientX, ev.clientY) }),
+      onDrop: ev => { setLinking(null); const to = endAt(ev.clientX, ev.clientY); if (to) props.onConnect(from, to) },
       onCancel: () => setLinking(null),
     })
   }
@@ -505,14 +510,15 @@ function PlaceMap(props: PlacesProps) {
         onSelect(p.id)
       }}>
       {shown && size && <MapImage url={here.mapImageId ? url : null} size={size} rotation={rotation} view={shown} />}
-      {frame && <AreaLayer places={places} blocks={props.blocks} selectedBlock={props.selectedBlock} onSelectBlock={props.onSelectBlock} onBlockMenu={props.onBlockMenu} grid={grid} frame={frame} selectedId={selectedId} panned={panned} passive={!!placing || !!seeding || painting} preview={preview} colors={colors}
+      {frame && <AreaLayer places={places} blocks={props.blocks} selectedBlock={props.selectedBlock} onSelectBlock={props.onSelectBlock} onBlockMenu={props.onBlockMenu} grid={grid}
+        linkTarget={linking?.over ?? null} onBlockPress={viewOnly ? undefined : (id, e) => { if (e.button === 2) startLink(e, blockEnd(here.id, id)) }} frame={frame} selectedId={selectedId} panned={panned} passive={!!placing || !!seeding || painting} preview={preview} colors={colors}
         onSelect={onSelect} onOpen={onOpen} onMenu={onMenu} />}
       {frame && grid && props.gridShown && <GridLines grid={grid} frame={frame} region={props.gridShown.region} />}
       {frame && painting && <SeedMarks place={selectedPlace} frame={frame} />}
       {frame && painting && grid && <OpeningMarks openings={here.location.mapOpenings} grid={grid} frame={frame} />}
       {frame && measure && measureCorner && <MeasureLayer measure={measure} frame={frame} corner={measureCorner} />}
       {measuring && <div className="grid-measure-drag" style={{ left: measuring.x0, top: measuring.y0, width: measuring.x1 - measuring.x0, height: measuring.y1 - measuring.y0 }} />}
-      {shown && size && <ConnectionLayer parentId={here.id} selectedId={props.selectedConnectionId} panned={panned} img={size} taken={labels.taken} radiusOf={radiusOf}
+      {shown && size && <ConnectionLayer parentId={here.id} selectedId={props.selectedConnectionId} panned={panned} img={size} grid={grid} taken={labels.taken} radiusOf={radiusOf}
         posOf={p => p.mapPos ? (moving?.id === p.id ? moving.pos : p.mapPos) : null}
         project={pos => toScreen(pos, size, rotation, shown)} unproject={at => toImage(at, size, rotation, shown)}
         draft={linking && { from: linking.from, to: linking.to }} onSelect={id => actions.select(id)} onMenu={actions.menu} onFollow={actions.follow} />}
@@ -520,8 +526,8 @@ function PlaceMap(props: PlacesProps) {
         return <Pin key={p.id} place={p} at={at} r={r} printed={ringed} noLabel={unlabelled(p)} chip={chip} chipLayout={labels.chips.get(p.id) ?? null} labelAt={labels.placed.get(p.id)} prefix={here.keyPrefix} dup={isDuplicateKey(dups, p.key)} selected={selectedId === p.id}
           pcs={ps} npcs={ns} renaming={props.renamingId === p.id} onRenameEnd={props.onRenameEnd} onSave={onSave} linkTarget={linking?.over === p.id}
           handle={!viewOnly && selectedId === p.id && !placing && !seeding && !painting && !linking && !moving}
-          onHandleDown={e => startLink(e, p)} onHandleClick={() => props.onConnectTo?.(p.id)}
-          onPointerDown={e => { if (viewOnly) return; if (e.button === 2) startLink(e, p); else if (e.button === 0) startMove(e, p) }}
+          onHandleDown={e => startLink(e, p.id)} onHandleClick={() => props.onConnectTo?.(p.id)}
+          onPointerDown={e => { if (viewOnly) return; if (e.button === 2) startLink(e, p.id); else if (e.button === 0) startMove(e, p) }}
           onClick={e => { e.stopPropagation(); if (!placing) onSelect(p.id) }}
           onDoubleClick={e => { e.stopPropagation(); onOpen(p.id) }}
           onContextMenu={e => { e.preventDefault(); e.stopPropagation(); if (!linking) onMenu(p.id, e.clientX, e.clientY) }} />

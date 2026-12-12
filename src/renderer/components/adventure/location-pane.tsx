@@ -40,7 +40,7 @@ import { LocationTraps, SectionHeader, addChallengeHere, attachEncounter, create
 import { DifficultyPill, EncounterPickPreview, EncounterSection, EncounterSelector, useUnplacedEncounters } from './location-encounters'
 import { useActivePcs, useEncounterFacts, useUnfoundWorth, worthText } from './location-places'
 import { PcChip } from './location-pin'
-import { connectionsOf } from '@common/location-connections'
+import { connectionsAt, endExists } from '@common/location-connections'
 import { hasPage } from '@common/location-tree'
 import { addMapImage, newPlaceInside, sketchLayout } from './open-place'
 import type { Here } from './location-map'
@@ -165,10 +165,11 @@ function PaneConnection({ id, note, onGone }: { id: string; note?: number; onGon
   return connection ? <ConnectionPane connection={connection} editNote={note} /> : null
 }
 
+/** Connect to… from an end: a place's id or a block's key (a block's menu). */
 function PaneConnect({ from, onDone }: { from: string; onDone: () => void }) {
-  const place = useAdventureStore(s => s.locations.find(l => l.id === from))
-  useEffect(() => { if (!place) onDone() }, [!place])
-  return place ? <ConnectPicker from={place} onDone={onDone} /> : null
+  const there = useAdventureStore(s => endExists(s.locations, from))
+  useEffect(() => { if (!there) onDone() }, [there])
+  return there ? <ConnectPicker from={from} onDone={onDone} /> : null
 }
 
 /** A row's stat block: a creature, trap or skill challenge of the encounter, a trap here, an item of the treasure. */
@@ -251,8 +252,10 @@ function HereView({ location, onMode, onSaveHere }: PaneProps & { location: Loca
 
 /** This location's own connections (a building's door to the street), when it has any. */
 function OwnConnections({ id, onAdd }: { id: string; onAdd: () => void }) {
-  const connections = useAdventureStore(s => s.connections)
-  if (!connections.some(c => c.a === id || c.b === id)) return null
+  const connections = useConnections()
+  const locations = useAdventureStore(s => s.locations)
+  // Its own ends (a connection ending on a block of its map is the block's).
+  if (!connectionsAt(connections, id, locations).length) return null
   return (
     <div className="stat-block-4e location-connections-section" style={{ fontSize: 12, lineHeight: 1.5, flexShrink: 0 }}>
       <SectionHeader title="Connected to"><AddIcon label="Connect to…" onClick={onAdd} /></SectionHeader>
@@ -428,7 +431,7 @@ function PlaceSummary({ here, place: stored, onOpen, renamingId, onRenameEnd, ac
   // A room (no map, nothing inside) has no page: it is shown here, with the ways to give it one.
   const container = hasPage(locations, place)
   const treasure = worthText(worth.get(place.id))
-  const connected = connectionsOf(connections, place.id).length > 0
+  const connected = connectionsAt(connections, place.id, locations).length > 0
   const hasNpcs = useAdventureStore(s => s.npcs.some(n => n.locationId === place.id))
   const eventsHere = useEventsHere(place.id)
   const name = (id: string) => { const l = locations.find(x => x.id === id); return l ? placeLabel(l, locations) : '?' }

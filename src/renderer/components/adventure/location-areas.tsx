@@ -195,7 +195,7 @@ export interface ImageFrame { w: number; h: number; matrix: string }
  * a stroke being painted. Click selects its place or block, double click opens a place, right click opens its menu.
  * While the DM fixes squares (`colors`, @common/area-colors), each is filled in its colour instead, hidden ones dashed.
  */
-export function AreaLayer({ places, blocks, grid, frame, selectedId, selectedBlock, panned, passive, preview, colors, onSelect, onOpen, onMenu, onSelectBlock, onBlockMenu }: {
+export function AreaLayer({ places, blocks, grid, frame, selectedId, selectedBlock, panned, passive, preview, colors, onSelect, onOpen, onMenu, onSelectBlock, onBlockMenu, onBlockPress, linkTarget }: {
   places: readonly Location[]
   /** The map's blocks (floor no place has). */
   blocks: readonly MapBlock[]
@@ -215,8 +215,13 @@ export function AreaLayer({ places, blocks, grid, frame, selectedId, selectedBlo
   onMenu: (id: string, x: number, y: number) => void
   onSelectBlock: (id: string) => void
   onBlockMenu: (id: string, x: number, y: number) => void
+  /** A press on a block (a right drag from it connects it: location-map.tsx). */
+  onBlockPress?: (id: string, e: React.PointerEvent) => void
+  /** The end a connecting drag is over (a place's id or a block's key): ringed. */
+  linkTarget?: string | null
 }) {
   type Shape = { key: string; place?: Location; block?: MapBlock; revealed: boolean; selected: boolean; d: string }
+  const target = (s: Shape) => !!linkTarget && (s.place ? linkTarget === s.place.id : !!s.block && linkTarget.startsWith('block:') && linkTarget.endsWith(`:${s.block.id}`))
   const shapes = useMemo(() => {
     if (!grid) return []
     const out: Shape[] = []
@@ -244,13 +249,14 @@ export function AreaLayer({ places, blocks, grid, frame, selectedId, selectedBlo
     // A block has no page: a double click does nothing (not a new place there either).
     onDoubleClick: (e: React.MouseEvent) => { e.stopPropagation() },
     onContextMenu: (e: React.MouseEvent) => { if (passive) return; e.preventDefault(); e.stopPropagation(); onBlockMenu(s.block!.id, e.clientX, e.clientY) },
+    onPointerDown: (e: React.PointerEvent) => { if (!passive) onBlockPress?.(s.block!.id, e) },
   } : {}
   return (
     <svg className="location-areas" aria-hidden style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', overflow: 'visible', pointerEvents: 'none' }}>
       <g transform={frame.matrix}>
         {shapes.map(s => (
           <path key={s.key} d={s.d} fillRule="evenodd" vectorEffect="non-scaling-stroke" {...handlers(s)}
-            className={`map-area${s.place ? '' : ' map-block'}${s.revealed ? '' : ' hidden-area'}${s.selected ? ' selected' : ''}${colors?.has(s.key) ? ` area-c${colors.get(s.key)}` : ''}`}
+            className={`map-area${s.place ? '' : ' map-block'}${s.revealed ? '' : ' hidden-area'}${s.selected ? ' selected' : ''}${target(s) ? ' link-target' : ''}${colors?.has(s.key) ? ` area-c${colors.get(s.key)}` : ''}`}
             data-color={colors?.get(s.key)}>
             <title>{`${s.place ? s.place.name || 'Unnamed location' : s.block ? `${blockText(blockCells(s.block).length)}${s.block.manual ? ', painted' : ''}` : 'Block'}${s.revealed ? '' : ' (hidden from players)'}`}</title>
           </path>

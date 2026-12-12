@@ -7,7 +7,7 @@
 import type { Connection, EventLink, Location, Npc, PlayerCharacter, StoryEvent } from './types'
 import { ancestorsOf, parentOf } from './location-tree'
 import { pcPlace, placeLabel, placesIn } from './location-map'
-import { connectionsOf, liveConnections, otherEnd } from './location-connections'
+import { connectionsAt, liveConnections, otherEnd, parseEnd, spotEnd } from './location-connections'
 import { linkedIds, storyOrder, whereOf } from './story-events'
 import { companionsOf } from './npcs'
 import { sameSpot, type Spot } from './map-exits'
@@ -553,8 +553,10 @@ export function tabNearby(input: {
   const add = (id: string | undefined, kind: NearbyKind, why: string) => addSpot(id, kind, why)
   addSpot(input.history[0], 'came-from', 'Came from')
   for (const e of input.exits ?? []) addSpot(e.spot, 'exit', e.secret ? 'Secret way' : e.connection ? 'Connected' : 'Exit')
-  for (const c of connectionsOf(liveConnections(input.connections, locations), placeId)) {
-    add(otherEnd(c, placeId), 'connection', [c.secret ? 'Secret way' : 'Connected', c.label && `via ${c.label}`].filter(Boolean).join(' '))
+  // The connections of where it stands (its block's, when on one) and of its place.
+  const live = liveConnections(input.connections, locations)
+  for (const end of [...new Set([spotEnd(here), placeId])]) for (const c of connectionsAt(live, end, locations)) {
+    addSpot(parseEnd(otherEnd(c, end, locations)), 'connection', [c.secret ? 'Secret way' : 'Connected', c.label && `via ${c.label}`].filter(Boolean).join(' '))
   }
   for (const l of placesIn(locations, placeId)) add(l.id, 'inside', 'Inside')
   // Where each link is: "In this place's notes", "In Entering the Mirror" (several events: the first and "+N").

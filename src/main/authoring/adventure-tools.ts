@@ -101,9 +101,16 @@ export function problemsOf(type: AdventureType, r: Record<string, any>): string[
       need('name'); need('number'); opt('when', str, 'text'); opt('done', v => typeof v === 'boolean', 'true or false')
       opt('pos', point, '{x, y}'); opt('levelMark', level, 'a level 1-30')
       break
-    case 'event-link': case 'connection':
+    case 'event-link':
       need('a'); need('b')
       if (r.a && r.a === r.b) p.push('a and b must differ')
+      opt('label', str, 'text')
+      break
+    case 'connection':
+      // An end may be a block of a battle map: `a` the place holding the map, `aBlock` the block's id there.
+      need('a'); need('b')
+      opt('aBlock', str, 'a block id on the map of a'); opt('bBlock', str, 'a block id on the map of b')
+      if (r.a && r.a === r.b && (r.aBlock ?? '') === (r.bBlock ?? '')) p.push('a and b must differ')
       opt('label', str, 'text')
       break
     case 'arc': need('name'); opt('order', Number.isFinite, 'a number'); opt('endLevel', level, 'a level 1-30'); break
@@ -142,6 +149,8 @@ type Index = Map<string, Set<string>>
 async function indexOf(deps: AdventureDeps): Promise<Index> {
   const ix: Index = new Map()
   for (const t of [...ADVENTURE_TYPES, 'player-character'] as const) ix.set(t === 'player-character' ? 'pc' : t, new Set((await deps.list(t)).map(r => r.id)))
+  // The blocks of each map, as "<place id>:<block id>" (a connection may end on one).
+  ix.set('block', new Set((await deps.list('location')).flatMap(l => (l.mapBlocks ?? []).map((b: { id: string }) => `${l.id}:${b.id}`))))
   return ix
 }
 
@@ -151,6 +160,10 @@ function danglingIn(type: AdventureType, r: Record<string, any>, ix: Index): str
   for (const [f, to, many] of REFS[type]) {
     const ids: string[] = many ? (Array.isArray(r[f]) ? r[f] : []) : r[f] ? [r[f]] : []
     for (const id of ids) if (!ix.get(to)?.has(id)) out.push(`${f}: no ${to} ${id}`)
+  }
+  if (type === 'connection') for (const side of ['a', 'b']) {
+    const block = r[`${side}Block`]
+    if (block && ix.get('location')?.has(r[side]) && !ix.get('block')?.has(`${r[side]}:${block}`)) out.push(`${side}Block: no block ${block} on the map of ${r[side]} (it reads as that place)`)
   }
   for (const f of NOTES[type]) for (const l of linksIn(r[f] ?? '')) {
     const to = LINK_TYPES[l.kind]

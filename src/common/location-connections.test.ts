@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Connection } from './types'
-import { arcControl, arcOf, arcPoint, arcThrough, distanceToSegment, trimCurve, canConnect, connectionBetween, connectionsOf, curveTangent, directionFrom, liveConnections, mapConnections, mapStubDirections, newConnection, otherEnd, reversed, screenDirection, stubDirections, withoutBend } from './location-connections'
+import { arcControl, arcOf, arcPoint, arcThrough, distanceToSegment, trimCurve, canConnect, connectionBetween, connectionsOf, curveTangent, directionFrom, liveConnections, mapConnections, mapStubDirections, newConnection, otherEnd, reversed, screenDirection, stubDirections, withoutBend, blockEnd, blockGone, blockMadePlace, connectionsAt, endKey, parseEnd } from './location-connections'
 import { toImage, toScreen, type MapView, type Rotation } from './location-map'
 
 const loc = (id: string, more: { parentId?: string; mapPos?: { x: number; y: number } } = {}) => ({ id, name: id, ...more })
@@ -28,13 +28,13 @@ describe('location connections', () => {
 
   it('splits a map\'s connections into lines between its pins and stubs to places off it', () => {
     const town = mapConnections(all, places, 'town')
-    expect(town.lines.map(l => `${l.connection.id}:${l.a.id}-${l.b.id}`)).toEqual(['road:market-inn'])
+    expect(town.lines.map(l => `${l.connection.id}:${l.a.key}-${l.b.key}`)).toEqual(['road:market-inn'])
     // The unplaced gallows, the nave inside the chapel, the abbey up the tree: stubs from the pin here.
-    expect(town.stubs.map(s => `${s.connection.id}:${s.near.id}>${s.far.id}`)).toEqual(['lane:market>gallows', 'door:market>nave', 'path:inn>abbey'])
+    expect(town.stubs.map(s => `${s.connection.id}:${s.near.key}>${s.far.key}`)).toEqual(['lane:market>gallows', 'door:market>nave', 'path:inn>abbey'])
     // The chapel's map: the aisle between its pins, the door a stub out to the market.
     const chapel = mapConnections(all, places, 'chapel')
     expect(ids(chapel.lines.map(l => l.connection))).toEqual(['aisle'])
-    expect(chapel.stubs.map(s => `${s.near.id}>${s.far.id}`)).toEqual(['nave>market'])
+    expect(chapel.stubs.map(s => `${s.near.key}>${s.far.key}`)).toEqual(['nave>market'])
     // The root's map has no pins placed: nothing.
     expect(mapConnections(all, places, 'root')).toEqual({ lines: [], stubs: [] })
   })
@@ -72,6 +72,62 @@ describe('location connections', () => {
     // A line already leaving the pin that way: the stub turns away from it.
     const [clear] = stubDirections({ x: 300, y: 100 }, { x: 100, y: 100 }, 1, [0.1])
     expect(Math.abs(Math.atan2(clear.y, clear.x) - 0.1)).toBeGreaterThanOrEqual(0.6)
+  })
+})
+
+describe('connections ending on a block (a hallway on a battle map)', () => {
+  // The chapel's map has a passage block p; the town's map a lane block l.
+  const withBlocks = places.map(p => p.id === 'chapel' ? { ...p, mapBlocks: [{ id: 'p', squares: ['0: 0'] }] } : p.id === 'town' ? { ...p, mapBlocks: [{ id: 'l', squares: ['0: 0'] }] } : p)
+  const stairs = conn('stairs', 'chapel', 'vestry', { aBlock: 'p' })
+  const lane = conn('lane', 'town', 'nave', { aBlock: 'l' })
+
+  it('names a block end by its key, apart from the place holding its map', () => {
+    expect(blockEnd('chapel', 'p')).toBe('block:chapel:p')
+    expect(parseEnd('block:chapel:p')).toEqual({ placeId: 'chapel', blockId: 'p' })
+    expect(parseEnd('nave')).toEqual({ placeId: 'nave' })
+    expect(endKey(stairs, 'a', withBlocks)).toBe('block:chapel:p')
+    expect(otherEnd(stairs, 'vestry', withBlocks)).toBe('block:chapel:p')
+    expect(ids(connectionsAt([stairs], 'chapel', withBlocks))).toEqual([])
+    expect(ids(connectionsAt([stairs], 'block:chapel:p', withBlocks))).toEqual(['stairs'])
+    // Deleting the chapel deletes it all the same.
+    expect(ids(connectionsOf([stairs], 'chapel'))).toEqual(['stairs'])
+  })
+
+  it('connects a pin to a block, a block to a block of the same map, never a block that isn\'t there', () => {
+    expect(newConnection([], withBlocks, 'nave', 'block:chapel:p', 'x', 'now')).toEqual({ id: 'x', a: 'nave', b: 'chapel', bBlock: 'p', createdAt: 'now', updatedAt: 'now' })
+    expect(canConnect([stairs], withBlocks, 'vestry', 'block:chapel:p')).toBe(false)
+    expect(canConnect([], withBlocks, 'block:chapel:p', 'block:chapel:p')).toBe(false)
+    expect(canConnect([], withBlocks, 'block:chapel:p', 'block:town:l')).toBe(true)
+    expect(canConnect([], withBlocks, 'block:chapel:gone', 'nave')).toBe(false)
+    expect(canConnect([], withBlocks, 'block:chapel:p', 'chapel')).toBe(true)
+  })
+
+  it('draws a block end on its holder\'s map (a line to a pin there, a stub to another map)', () => {
+    const chapel = mapConnections([stairs, lane], withBlocks, 'chapel')
+    expect(chapel.lines.map(l => `${l.a.key}-${l.b.key}:${l.a.block?.id}`)).toEqual(['block:chapel:p-vestry:p'])
+    expect(chapel.stubs.map(s => `${s.near.key}>${s.far.key}`)).toEqual(['nave>block:town:l'])
+    const town = mapConnections([stairs, lane], withBlocks, 'town')
+    expect(town.stubs.map(s => `${s.near.key}>${s.far.key}:${s.far.place.id}`)).toEqual(['block:town:l>nave:nave'])
+  })
+
+  it('a block gone reads as the place holding its map, never dropped; reversing swaps the blocks too', () => {
+    const gone = conn('g', 'chapel', 'vestry', { aBlock: 'old' })
+    expect(blockGone(gone, 'a', withBlocks)).toBe(true)
+    expect(blockGone(stairs, 'a', withBlocks)).toBe(false)
+    expect(endKey(gone, 'a', withBlocks)).toBe('chapel')
+    expect(ids(liveConnections([gone], withBlocks))).toEqual(['g'])
+    expect(ids(connectionsAt([gone], 'chapel', withBlocks))).toEqual(['g'])
+    // Drawn from the chapel's pin on the town's map, a stub into it.
+    expect(mapConnections([gone], withBlocks, 'town').stubs.map(s => `${s.near.key}>${s.far.key}`)).toEqual(['chapel>vestry'])
+    // A block ending on its own holder, once the block is gone, is no connection to draw (but is kept).
+    expect(liveConnections([conn('self', 'chapel', 'chapel', { aBlock: 'old' })], withBlocks)).toEqual([])
+    expect(reversed(stairs)).toMatchObject({ a: 'vestry', b: 'chapel', bBlock: 'p' })
+    expect(reversed(stairs).aBlock).toBeUndefined()
+  })
+
+  it('Make a place: its connections end on the new place', () => {
+    const out = blockMadePlace([stairs, lane, conn('both', 'chapel', 'chapel', { aBlock: 'p', bBlock: 'q' })], 'chapel', 'p', 'hall')
+    expect(out.map(c => [c.id, c.a, c.aBlock, c.b, c.bBlock])).toEqual([['stairs', 'hall', undefined, 'vestry', undefined], ['both', 'hall', undefined, 'chapel', 'q']])
   })
 })
 
