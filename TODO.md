@@ -289,3 +289,13 @@ Plan: [docs/shared-library-plan.md](docs/shared-library-plan.md) (2026-11-14). A
   - Shared today: kit `CharacterSnapshot.items`, names and equipped only
   - What pairing would exchange: a small kit "holding" type (an item reference, name, version (level/+N), quantity, equipped), each app resolving the reference against its own content; not either app's full item format
   - References: names work (`content:cb-items` matches 3,567 of 3,694 items by normalized name, versions by enhancement); sturdier would be the content pack storing each version's CB record id, which `cb-items` already works out. Don't add it until live play is designed
+
+## Adventure conversion (`skills/convert-adventure`, `tools/convert/`)
+- [x] MCP adventure tools, `convert:pdf` / `convert:check` / `convert:build` / `convert:audit`, and the skill (2026-12-02 to 2026-12-11; tried on *Feast of Ravenmoor* in a sandbox userData). Gaps the test found, detailed in `GAPS-HANDOFF.md`:
+- [ ] Notes can't show tables or images: a book's rolled tables become Markdown lists, its handout images have no place in a note (`entities/NotesEditor`)
+- [ ] No entity link kind for a Part: "see Local Reactions" can't link to a Part's notes (`entities/entity-kinds.tsx`)
+- [ ] Treasure has no quantity: three potions are three records, "4 vials of antitoxin" no one item line (`Treasure` in `src/common/types/treasure.ts`)
+- [ ] Find rooms and Grid… run only in the dashboard UI (on the map's pixels in the renderer): an agent places pins but can't make the rooms; an MCP tool for them (with the existing "Rooms, later" item: a render of the map with its areas for an agent to review)
+- [ ] `convert:pdf map` can't blank a drawing printed on a map image (Kriegler Manor's house elevation beside its floor plan)
+- [ ] `mechanics.md` has no row for escaping restraints (the test agent used PHB p. 181; verify)
+- [ ] `authoring search-local` text search misses exact names ("Magic Weapon" not in the top results)
